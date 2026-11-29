@@ -36,12 +36,12 @@ const libraryLists = (year?: number) => {
     vehicles: sized(list(kinds.vehicle)),
     buildings: sized(list(kinds.building)),
     props: list(kinds.prop),
-    flying: list(kinds.prop)
-      .split(" ")
+    flying: [...new Set([...list(kinds.prop).split(" "), ...list(kinds.vehicle).split(" "), ...list(kinds.animal).split(" ")])]
       .filter((id) => Z[id]?.place === "air")
       .join(" "),
     trees: list(kinds.tree),
     walls: sized([...new Set([...list(kinds.wall).split(" "), "wagonFort"])].filter(Boolean).join(" ")),
+    icons: list(kinds.icon),
     scatter: S.SCATTER.join(" "),
     effects: S.EFFECTS.join(" "),
   };
@@ -60,7 +60,7 @@ const frameLine = (scene: { shot?: string; kind?: string }, ctx: { frame?: [numb
 };
 export const motionSceneSpecPrompt = (scene: { sceneTemplate?: string; shot?: string; kind?: string; devices?: string[]; drawingNote?: string }, ctx: { year?: number; map?: boolean; cast?: string; task?: string; frame?: [number, number]; language?: string; genre?: string; profile?: string }): string =>
   [
-    ctx.task || P.ROLE,
+    ctx.task || P.ROLE_OF(ctx.genre, ctx.profile),
     P.YEAR(ctx.year),
     ctx.language ? P.LANGUAGE(ctx.language) : undefined,
     ctx.task ? undefined : P.SCENE(scene.shot, scene.kind, scene.devices),
@@ -102,7 +102,8 @@ const itemOf = (raw: unknown, index: number): MotionSpecItem | undefined => {
   }
   if (isObj(raw.look)) item.look = { ...raw.look };
   if (S.DISTANCES.includes(String(raw.dist))) item.dist = String(raw.dist) as MotionSpecItem["dist"];
-  if (typeof raw.pose === "string" && fn !== "person" && !item.look?.pose) item.look = { ...(item.look || {}), pose: raw.pose };
+  if (typeof raw.pose === "string" && !item.look?.pose) item.look = { ...(item.look || {}), pose: raw.pose };
+  if (fn === "person" && typeof raw.hold === "string" && !item.look?.hold) item.look = { ...(item.look || {}), hold: raw.hold };
   if (Array.isArray(raw.keys))
     item.keys = raw.keys
       .map(keyOf)
@@ -165,7 +166,10 @@ export const motionSceneSpecRead = (raw: unknown, frame?: [number, number]): Mot
       tilt: clamp(num(h.tilt) ?? -4, -12, 12),
     };
   }
-  if (isObj(src.interior)) spec.interior = { wall: String(src.interior.wall || "#b8a98a"), floor: String(src.interior.floor || "#8a7356") };
+  if (src.interior === true || isObj(src.interior)) {
+    const room = isObj(src.interior) ? src.interior : {};
+    spec.interior = { wall: String(room.wall || "#b8a98a"), floor: String(room.floor || "#8a7356") };
+  }
   if (isObj(src.sky)) spec.sky = { clouds: clamp(num(src.sky.clouds) ?? 3, 0, 8), birds: src.sky.birds === true, sun: src.sky.sun !== false, sunX: num(src.sky.sunX) };
   if (Array.isArray(src.water))
     spec.water = src.water
@@ -301,11 +305,12 @@ export const motionSceneSpecFix = (spec: MotionSceneSpec, ctx: Ctx = {}): string
   const warn: string[] = [];
   const W = spec.frame?.[0] || S.WIDTH,
     H = spec.frame?.[1] || S.HEIGHT,
-    H0 = spec.horizon;
+    H0 = spec.interior ? Math.round(H * 0.65) : spec.horizon;
   if (ctx.header) spec.header = ctx.header;
   if (spec.map) return warn;
   spec.items = spec.items.filter((it) => {
     if (it.fn === "sticker" || it.fn === "person" || it.fn === "bridge") return true;
+    if (it.fn === "wall" && (it.kind === "window" || it.kind === "door")) it.fn = "prop";
     if (!it.kind) {
       if (it.fn === "animal") {
         it.kind = "horse";
@@ -348,25 +353,72 @@ export const motionSceneSpecFix = (spec: MotionSceneSpec, ctx: Ctx = {}): string
   });
   const ids = new Set(spec.items.map((it) => it.id));
   for (const it of spec.items) {
-    if (it.fn === "sticker" && it.heldBy) {
-      if (!ids.has(it.heldBy)) delete it.heldBy;
-      continue;
+    if (it.heldBy && !ids.has(it.heldBy)) delete it.heldBy;
+    if (it.fn === "prop" && it.heldBy && it.kind) {
+      const holder = spec.items.find((p) => p.id === it.heldBy && p.fn === "person");
+      if (holder && !holder.look?.hold && (VOCAB.hold as readonly string[]).includes(it.kind)) {
+        holder.look = { ...(holder.look || {}), hold: it.kind };
+      }
     }
+    if (it.fn === "sticker" && it.heldBy) continue;
+    if (it.x == null && !it.heldBy && it.fn !== "wall" && !it.keys?.some((k) => k.x != null)) it.x = Math.round(W * 0.5);
     if (it.y == null && it.keys?.[0]?.y == null) it.y = H0 + (H - H0) * 0.6;
     if (it.h == null || !(it.h > 0)) it.h = (H - H0) * 0.4;
     const low = H0 + 2;
-    const flies = (it.keys || []).filter((k) => k.y != null || k.x != null).length >= 2 || motionObjectPlace(it.kind, it.look?.pose as string | undefined) === "air";
-    if (!flies && (it.y ?? low) < low && !spec.interior) {
+    const wallProp = spec.interior && ((R.WALL_PROPS as readonly string[]).includes(it.kind || "") || it.fn === "icon");
+    const flies = it.fn === "icon" || (it.keys || []).filter((k) => k.y != null || k.x != null).length >= 2 || motionObjectPlace(it.kind, it.look?.pose as string | undefined) === "air";
+    if (spec.interior) {
+      if (wallProp) {
+        it.y = clamp(it.y ?? Math.round(H0 * 0.62), Math.round(H * 0.16), H0 - 10);
+      } else if (it.kind === "door") {
+        it.y = H0;
+      } else if (!flies && !it.on && (it.y ?? low) < H0 + Math.round(H * 0.03)) {
+        it.y = H0 + Math.round(H * 0.06);
+        warn.push(S.WARN.GROUNDED(it.id));
+      }
+    } else if (!flies && (it.y ?? low) < low) {
       it.y = low + 4;
       warn.push(S.WARN.GROUNDED(it.id));
     }
-    if (!flies)
+    if (!flies && !wallProp && it.kind !== "door")
       it.keys?.forEach((k) => {
-        if (k.y != null && k.y < low && !spec.interior) k.y = low + 4;
+        const minFloor = spec.interior ? H0 + Math.round(H * 0.03) : low + 4;
+        if (k.y != null && k.y < minFloor) k.y = minFloor;
       });
     if (it.on && (!ids.has(it.on) || it.on === it.id)) {
       delete it.on;
       warn.push(S.WARN.SEAT(it.id));
+    }
+  }
+  for (const it of spec.items) {
+    if (it.fn !== "prop" || it.heldBy || it.on || !it.kind || Z[it.kind]?.place !== "held" || (spec.interior && (R.WALL_PROPS as readonly string[]).includes(it.kind)) || (it.keys || []).some((k) => k.x != null || k.y != null)) continue;
+    const owner = spec.items
+      .filter((p) => p.fn === "person" && (p.h ?? 0) > 0 && p.x != null && p.y != null)
+      .sort((a, b) => Math.hypot(a.x! - (it.x ?? 0), a.y! - (it.y ?? 0)) - Math.hypot(b.x! - (it.x ?? 0), b.y! - (it.y ?? 0)))[0];
+    if (!owner || Math.abs(owner.x! - (it.x ?? 0)) > (owner.h ?? 150) * 1.1) continue;
+    if ((it.y ?? 0) < owner.y! - (owner.h ?? 150) * 0.15) {
+      const ownPrefix = it.id.startsWith(owner.id + "_") || it.id.endsWith("_" + owner.id);
+      if (ownPrefix && !owner.look?.hold && (VOCAB.hold as readonly string[]).includes(it.kind)) {
+        owner.look = { ...(owner.look || {}), hold: it.kind };
+      } else {
+        it.y = owner.y!;
+        warn.push(S.WARN.GROUNDED(it.id));
+      }
+    }
+  }
+  const unmounted = spec.items.filter((it) => it.fn === "person" && !it.mount && (it.h ?? 0) > 0 && (it.y ?? 0) > H0 + 8 && it.look?.pose !== "sit" && it.look?.pose !== "lie");
+  if (unmounted.length) {
+    for (const r of spec.items) {
+      if (r.fn !== "person" || !r.mount || !(r.h && r.h > 0) || !(r.y && r.y > H0 + 8)) continue;
+      const q = unmounted.slice().sort((a, b) => Math.abs(a.y! - r.y!) - Math.abs(b.y! - r.y!))[0];
+      const want = ((q.h! * (r.y! - H0)) / (q.y! - H0)) * S.RIDER;
+      if (Math.abs(r.h / want - 1) > 0.08) {
+        const f = want / r.h;
+        r.h = want;
+        r.keys?.forEach((k) => {
+          if (k.h != null) k.h *= f;
+        });
+      }
     }
   }
   const people = spec.items.filter((it) => it.fn === "person" && (it.h ?? 0) > 0 && (it.y ?? 0) > H0 + 4).map((it) => ({ y: it.y!, h: it.h! / (it.mount ? S.RIDER : 1) }));
@@ -388,7 +440,7 @@ export const motionSceneSpecFix = (spec: MotionSceneSpec, ctx: Ctx = {}): string
       place = motionObjectPlace(it.kind, it.look?.pose as string | undefined);
     if (it.fn === "prop" && place !== "air" && Math.max(real.h, real.l) >= R.LONG * Math.min(real.h, real.l)) continue;
     let want: number | undefined;
-    if (place === "air") want = it.dist ? leadH * real.h * MOTION_AIR_DISTANCE[it.dist] : undefined;
+    if (place === "air") want = it.dist ? leadH * real.h * MOTION_AIR_DISTANCE[it.dist] : it.fn === "prop" ? leadH * real.h : undefined;
     else if (place === "held") {
       const x = it.x ?? it.keys?.[0]?.x ?? 0,
         y = it.y ?? it.keys?.[0]?.y ?? 0;
@@ -479,7 +531,7 @@ export const motionSceneSpecFix = (spec: MotionSceneSpec, ctx: Ctx = {}): string
       for (const dx of tries) {
         shift(other, dx);
         const box = boxAt(other, 0.5);
-        if (worst() <= S.COVER_MAX && (other.keys?.some((k) => k.x != null) || (box.x1 > 0 && box.x0 < W))) {
+        if (worst() <= S.COVER_MAX && (other.keys?.some((k) => k.x != null) || (box.x0 >= W * 0.02 && box.x1 <= W * 0.98))) {
           warn.push(S.WARN.MOVED(other.id, target.id));
           done = true;
           break;

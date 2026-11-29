@@ -4,8 +4,12 @@ const PW = process.env.PLAYWRIGHT;
 const { chromium } = await import(PW && path.isAbsolute(PW) ? pathToFileURL(PW).href : PW || "playwright");
 const [dir, out, ...ts] = process.argv.slice(2);
 const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ["--no-sandbox", "--allow-file-access-from-files"] });
-const vert = process.env.BORN_VERT === "1";
-const p = await b.newPage({ viewport: vert ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } });
+const aspect = process.env.BORN_ASPECT || (process.env.BORN_VERT === "1" ? "9:16" : "16:9");
+const vp = {
+  width: aspect === "16:9" ? 1920 : 1080,
+  height: aspect === "9:16" ? 1920 : aspect === "4:5" ? 1350 : 1080,
+};
+const p = await b.newPage({ viewport: vp });
 const errs = [];
 p.on("pageerror", (e) => errs.push(e.message));
 await p.goto(pathToFileURL(path.join(dir, "index.html")).href);

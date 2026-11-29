@@ -26,14 +26,14 @@ const BORN = {
     return el;
   },
   curve(sx, sy, ex, ey, cut = 0, hook = false) {
-    const cx = sx + (ex - sx) * (hook ? 0.1 : 0.3), cy = hook ? ey : sy + (ey - sy) * 0.7;
+    const cx = sx + (ex - sx) * (hook ? 0.18 : 0.35), cy = sy + (ey - sy) * (hook ? 0.82 : 0.55);
     const ang = Math.atan2(ey - cy, ex - cx), L = Math.hypot(ex - cx, ey - cy);
     const k = Math.min(cut, Math.max(0, L - 30)), hx = ex - Math.cos(ang) * k, hy = ey - Math.sin(ang) * k;
     return { d: `M${sx} ${sy} Q${cx} ${cy} ${hx} ${hy}`, ang, hx, hy };
   },
-  arrowStart(box, ex, ey, pad = 14) {
+  arrowStart(box, ex, ey, pad = 12) {
     const w = box.r - box.l, cx = (box.l + box.r) / 2, vert = ey > box.b || ey < box.t;
-    const x = vert ? (ex > box.r ? box.l + w * 0.8 : ex < box.l ? box.r - w * 0.8 : Math.min(box.r - 20, Math.max(box.l + 20, ex + (ex >= cx ? 90 : -90)))) : ex > cx ? box.r + pad * 0.6 : box.l - pad * 0.6;
+    const x = vert ? (ex > box.r ? box.l + w * 0.78 : ex < box.l ? box.r - w * 0.78 : Math.min(box.r - 16, Math.max(box.l + 16, cx + (ex - cx) * 0.35))) : ex > cx ? box.r + pad * 0.6 : box.l - pad * 0.6;
     const y = ey > box.b ? box.b + pad : ey < box.t ? box.t - pad : (box.t + box.b) / 2;
     return [x, y];
   },
@@ -53,47 +53,58 @@ const BORN = {
     const l = dir === 1 ? ax : dir === -1 ? ax - w : ax - w / 2, tp = below ? ay : ay - h;
     const [sx, sy0] = BORN.arrowStart({ l, r: l + w, t: tp, b: tp + h }, ex, ey);
     const lean = !dir ? 0 : (sx - (l + w * BORN.LABEL_ORIGIN)) * Math.sin((BORN.LABEL_TILT * -(dir || 1) * Math.PI) / 180), sy = sy0 > tp + h ? sy0 + Math.max(0, lean) * BORN.LEAN_SHARE : sy0 < tp ? sy0 + Math.min(0, lean) * BORN.LEAN_SHARE : sy0;
-    const a = BORN.curve(sx, sy, ex, ey, stop, sy < ey), hx = a.hx, hy = a.hy;
+    const a = BORN.curve(sx, sy, ex, ey, stop, dir !== 0 && sy < ey), hx = a.hx, hy = a.hy;
     wrap.querySelectorAll(".bl-a > path").forEach((p) => p.setAttribute("d", a.d));
-    const hl = 28, sp = 0.6;
+    const hl = 18, sp = 0.55;
     const hd = `M${hx - hl * Math.cos(a.ang - sp)} ${hy - hl * Math.sin(a.ang - sp)} L${hx} ${hy} L${hx - hl * Math.cos(a.ang + sp)} ${hy - hl * Math.sin(a.ang + sp)}`;
     wrap.querySelectorAll(".h path").forEach((p) => p.setAttribute("d", hd));
     return { wrap, ex: hx, ey: hy, dir };
   },
   labelIn(tl, lab, t) {
     const w = lab.wrap;
-    tl.fromTo(w.querySelector(".bl-t"), { scale: 0.2, rotation: -12, opacity: 0 }, { scale: 1, rotation: -BORN.LABEL_TILT * (lab.dir || 1), opacity: 1, duration: 0.22, ease: "back.out(2.4)" }, t);
-    tl.fromTo(w.querySelectorAll(".bl-a > path"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.32, ease: "power2.out" }, t + 0.22);
-    tl.fromTo(w.querySelector(".h"), { opacity: 0, scale: 0.3, svgOrigin: `${lab.ex} ${lab.ey}` }, { opacity: 1, scale: 1, duration: 0.14, ease: "back.out(3)", svgOrigin: `${lab.ex} ${lab.ey}` }, t + 0.52);
+    tl.fromTo(w.querySelector(".bl-t"), { scale: 0.2, rotation: -8, opacity: 0 }, { scale: 1, rotation: -BORN.LABEL_TILT * 0.5 * (lab.dir || 1), opacity: 1, duration: 0.22, ease: "back.out(2.2)" }, t);
+    tl.fromTo(w.querySelectorAll(".bl-a > path"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.3, ease: "power2.out" }, t + 0.2);
+    tl.fromTo(w.querySelector(".h"), { opacity: 0, scale: 0.3, svgOrigin: `${lab.ex} ${lab.ey}` }, { opacity: 1, scale: 1, duration: 0.14, ease: "back.out(3)", svgOrigin: `${lab.ex} ${lab.ey}` }, t + 0.48);
   },
   out(tl, el, t) { tl.to(el.wrap || el, { opacity: 0, duration: 0.25 }, t); },
-  plate(root, { id, text, sub = "", x, y, size = 56, rot = -3, tail, cls = "" }) {
+  plate(root, { id, text, sub = "", x, y, size = 50, rot = -2, tail, cls = "" }) {
     const wrap = document.createElement("div");
     wrap.className = "bp " + cls;
     wrap.id = id;
+    const scSize = Math.round(size * 0.88);
     const tl2 = tail ? BORN.curve(x, y, tail[0], tail[1]) : null;
-    wrap.innerHTML = (tl2 ? `<svg class="bl-a" width="1920" height="1080" viewBox="0 0 1920 1080"><path class="o" d="${tl2.d}"/><path class="w" d="${tl2.d}"/></svg>` : "") + `<div class="bp-p" style="left:${x}px;top:${y}px;font-size:${size}px"><b>${text}</b>${sub ? `<i>${sub}</i>` : ""}</div>`;
+    wrap.innerHTML = (tl2 ? `<svg class="bl-a" width="1920" height="1080" viewBox="0 0 1920 1080"><path class="o" d="${tl2.d}"/><path class="w" d="${tl2.d}"/></svg>` : "") + `<div class="bp-p" style="left:${x}px;top:${y}px;font-size:${scSize}px"><b>${text}</b>${sub ? `<i>${sub}</i>` : ""}</div>`;
     root.appendChild(wrap);
     const p = wrap.querySelector(".bp-p");
     gsap.set(p, { xPercent: -50, yPercent: -50, rotation: rot });
     return { wrap, p, rot, tail: !!tl2 };
   },
   plateIn(tl, pl, t) {
-    tl.fromTo(pl.p, { scale: 0.3, opacity: 0, rotation: pl.rot - 8 }, { scale: 1, opacity: 1, rotation: pl.rot, duration: 0.26, ease: "back.out(2.2)" }, t);
-    if (pl.tail) tl.fromTo(pl.wrap.querySelectorAll(".bl-a path"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.3, ease: "power2.out" }, t + 0.2);
+    tl.fromTo(pl.p, { scale: 0.3, opacity: 0, rotation: pl.rot - 6 }, { scale: 1, opacity: 1, rotation: pl.rot, duration: 0.24, ease: "back.out(2.1)" }, t);
+    if (pl.tail) tl.fromTo(pl.wrap.querySelectorAll(".bl-a path"), { drawSVG: "0%" }, { drawSVG: "100%", duration: 0.28, ease: "power2.out" }, t + 0.18);
   },
-  tag(root, { id, text, sub = "", corner = "tr", size = 52 }) {
-    const at = BORN.TAG_AT || { tl: [330, 140], tr: [1570, 140] }, x = (at[corner] || at.tr)[0], y = at[corner] ? at[corner][1] : corner[0] === "b" ? 950 : at.tr[1];
-    return BORN.plate(root, { id, text, sub, x, y, size, rot: corner === "tl" ? -3 : 3 });
+  tag(root, { id, text, sub = "", corner = "tr", size = 40 }) {
+    const at = BORN.TAG_AT || { tl: [220, 92], tr: [1700, 92] }, x = (at[corner] || at.tr)[0], y = at[corner] ? at[corner][1] : corner[0] === "b" ? 950 : at.tr[1];
+    return BORN.plate(root, { id, text, sub, x, y, size, rot: corner === "tl" ? -1.5 : 1.5, cls: "bp-tag" });
   },
-  bubble(root, { id, text, x, y, tail, size = 50, maxW = 640 }) {
+  bubble(root, { id, text, x, y, tail, size = 36, maxW = 460 }) {
     const wrap = document.createElement("div");
     wrap.className = "bb";
     wrap.id = id;
-    const [tx, ty] = tail, s = tx < x ? -1 : 1;
-    wrap.innerHTML = `<svg class="bb-a" width="1920" height="1080" viewBox="0 0 1920 1080"><path d="M${x - 34 + s * 30} ${y} L${tx} ${ty} L${x + 34 + s * 30} ${y}Z"/></svg><div class="bb-p" style="left:${x}px;top:${y}px;font-size:${size}px;max-width:${maxW}px">${text}</div>`;
+    const [tx, ty] = tail;
+    wrap.innerHTML = `<svg class="bb-a" width="1920" height="1080" viewBox="0 0 1920 1080"><path/></svg><div class="bb-p" style="left:${x}px;top:${y}px;font-size:${size}px;max-width:${maxW}px">${text}</div>`;
     root.appendChild(wrap);
     const p = wrap.querySelector(".bb-p");
+    const bw = p.offsetWidth || Math.min(maxW, 380), bh = p.offsetHeight || 110;
+    const dx = tx - x, dy = ty - y, dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist, uy = dy / dist;
+    const edgeDist = Math.min((bw * 0.44) / Math.max(0.15, Math.abs(ux)), (bh * 0.48) / Math.max(0.15, Math.abs(uy)));
+    const baseDist = Math.max(10, edgeDist - 8);
+    const tipDist = Math.max(edgeDist + 16, Math.min(dist - 44, edgeDist + 34));
+    const bx = x + ux * baseDist, by = y + uy * baseDist;
+    const px = Math.round(x + ux * tipDist), py = Math.round(y + uy * tipDist);
+    const nx = -uy * 14, ny = ux * 14;
+    wrap.querySelector(".bb-a path").setAttribute("d", `M${Math.round(bx - nx)} ${Math.round(by - ny)} L${px} ${py} L${Math.round(bx + nx)} ${Math.round(by + ny)}Z`);
     gsap.set(p, { xPercent: -50, yPercent: -50 });
     return { wrap, p, tx, ty };
   },
@@ -165,11 +176,11 @@ const BORN = {
 };
 const BORN_CSS = `
 .ba{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;pointer-events:none}
-.bl,.bp,.bb{position:absolute;inset:0;pointer-events:none}.bl-t{position:absolute;transform-origin:40% 70%;white-space:nowrap;font-variant-numeric:lining-nums}.bl-t b{display:block;font-family:'Alegreya Sans';font-weight:900;font-size:58px;color:#fff;-webkit-text-stroke:10px #16100c;paint-order:stroke fill;line-height:1.12;padding-top:.14em}.bl-t i{display:block;margin:-.12em 0 0 4px;font-family:'Alegreya Sans';font-style:normal;font-weight:800;font-size:30px;color:#f3e3bf;-webkit-text-stroke:7px #16100c;paint-order:stroke fill;line-height:1.2;padding-top:.1em}
-.bl-a{position:absolute;inset:0;overflow:visible}.bl-a path{fill:none;stroke-linecap:round;stroke-linejoin:round}.bl-a path.o{stroke:#16100c;stroke-width:16}.bl-a path.w{stroke:#fff;stroke-width:9}
-.icn{position:absolute;text-align:center;transform-origin:50% 60%;filter:drop-shadow(.06em .1em 0 rgba(8,5,3,.55))}.icn img{display:block}.icn svg{position:absolute;left:0;top:0;overflow:visible}.icn .xo{stroke:#16100c;stroke-width:34;stroke-linecap:round;fill:none}.icn .xi{stroke:#d3261c;stroke-width:20;stroke-linecap:round;fill:none}.icn b{display:inline-block;margin-top:14px;font:900 44px 'Alegreya Sans';color:#fff;-webkit-text-stroke:9px #16100c;paint-order:stroke fill;letter-spacing:.01em;white-space:nowrap}.bp-p{position:absolute;white-space:nowrap;font-variant-numeric:lining-nums;text-align:center;background:#f4eee0;border:.1em solid #16100c;border-radius:.36em;padding:.1em .62em .16em;box-shadow:.1em .13em 0 rgba(8,5,3,.6);transform-origin:50% 60%}.bp-p b{display:block;font-family:'Alegreya Sans';font-weight:900;color:#16100c;line-height:1.12;padding-top:.12em}.bp-p i{display:block;font-family:'Alegreya Sans';font-style:normal;font-weight:800;font-size:.52em;color:#6e4526;line-height:1.1;margin-top:-.08em;padding-bottom:.08em}
-.bb-a{position:absolute;inset:0;overflow:visible}.bb-a path{fill:#fff;stroke:#16100c;stroke-width:6;stroke-linejoin:round}.bb-p{position:absolute;font-variant-numeric:lining-nums;max-width:640px;text-align:center;background:#fff;border:6px solid #16100c;border-radius:44px;padding:.32em .8em .36em;font-family:'Alegreya Sans';font-weight:800;color:#16100c;line-height:1.15}
-.bsr{position:absolute;right:56px;top:46px;background:#16100c;border:3px solid #c7a15a;border-radius:10px;padding:8px 22px 9px;font-family:'Alegreya Sans SC';font-weight:800;font-size:25px;letter-spacing:5px;color:#ead9ae;line-height:1.2}
+.bl,.bp,.bb{position:absolute;inset:0;pointer-events:none}.bl-t{position:absolute;transform-origin:40% 70%;white-space:nowrap;font-variant-numeric:lining-nums}.bl-t b{display:block;font-family:'Alegreya Sans';font-weight:900;font-size:36px;letter-spacing:.03em;color:#fff;-webkit-text-stroke:6px #16100c;paint-order:stroke fill;line-height:1.12;padding-top:.12em}.bl-t i{display:block;margin:-.08em 0 0 2px;font-family:'Alegreya Sans';font-style:normal;font-weight:800;font-size:21px;color:#f3e3bf;-webkit-text-stroke:4.5px #16100c;paint-order:stroke fill;line-height:1.18;padding-top:.08em}
+.bl-a{position:absolute;inset:0;overflow:visible}.bl-a path{fill:none;stroke-linecap:round;stroke-linejoin:round}.bl-a path.o{stroke:#16100c;stroke-width:9}.bl-a path.w{stroke:#fff;stroke-width:4.5}
+.icn{position:absolute;text-align:center;transform-origin:50% 60%;filter:drop-shadow(.06em .1em 0 rgba(8,5,3,.55))}.icn img{display:block}.icn svg{position:absolute;left:0;top:0;overflow:visible}.icn .xo{stroke:#16100c;stroke-width:34;stroke-linecap:round;fill:none}.icn .xi{stroke:#d3261c;stroke-width:20;stroke-linecap:round;fill:none}.icn b{display:inline-block;margin-top:14px;font:900 38px 'Alegreya Sans';color:#fff;-webkit-text-stroke:7px #16100c;paint-order:stroke fill;letter-spacing:.01em;white-space:nowrap}.bp-p{position:absolute;white-space:nowrap;font-variant-numeric:lining-nums;text-align:center;background:#f4eee0;border:.085em solid #16100c;border-radius:.28em;padding:.08em .54em .13em;box-shadow:.08em .1em 0 rgba(8,5,3,.58);transform-origin:50% 60%}.bp-tag .bp-p{border-radius:.2em;padding:.07em .48em .11em}.bp-p b{display:block;font-family:'Alegreya Sans';font-weight:900;color:#16100c;line-height:1.1;padding-top:.1em}.bp-p i{display:block;font-family:'Alegreya Sans';font-style:normal;font-weight:800;font-size:.52em;color:#6e4526;line-height:1.1;margin-top:-.06em;padding-bottom:.06em}
+.bb-a{position:absolute;inset:0;overflow:visible}.bb-a path{fill:#fff;stroke:#16100c;stroke-width:4.5;stroke-linejoin:round}.bb-p{position:absolute;font-variant-numeric:lining-nums;max-width:460px;text-align:center;background:#fff;border:4.5px solid #16100c;border-radius:26px;padding:.26em .72em .3em;font-family:'Alegreya Sans';font-weight:800;color:#16100c;line-height:1.16;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.bsr{position:absolute;right:48px;top:40px;opacity:0;background:rgba(20,14,10,.88);border:2.5px solid #c7a15a;border-radius:8px;padding:6px 18px 7px;font-family:'Alegreya Sans',sans-serif;font-weight:800;font-size:21px;letter-spacing:3.5px;text-transform:uppercase;color:#ead9ae;line-height:1.2}
 .brb{position:absolute;white-space:nowrap;font-variant-numeric:lining-nums;font-family:'Alegreya Sans';font-weight:900;color:#b8231a;border:.09em solid #b8231a;border-radius:.14em;padding:.08em .32em 0;letter-spacing:.04em;line-height:1.15;mix-blend-mode:multiply}
 .bf{position:absolute;inset:0;opacity:0;pointer-events:none}.bg{position:absolute;border-radius:50%;mix-blend-mode:soft-light;opacity:0;pointer-events:none}.bw{position:absolute;inset:0;background:#fff;opacity:0}
 `;

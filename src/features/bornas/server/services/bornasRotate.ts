@@ -9,23 +9,35 @@ export interface BornasBustReport {
 }
 const castOf = (sprite: string): BornasCast => ({ sprite, slot: "c", place: "ground", swap: [] });
 export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string>, total: number): { stats: Record<string, number>; busts: BornasBustReport } => {
-  const suffix = `${BORNAS_BUSTS.SUFFIX}r`;
-  const ids = _.uniq([...kinds.keys()].filter((n) => n.endsWith(suffix)).map((n) => n.slice(0, -suffix.length)));
+  const bustMap = new Map<string, string>();
+  for (const k of kinds.keys()) {
+    const m = k.match(/^(.+)_b_(r|l|talk|fierce|shock|smile)(?:_[rl])?$/i);
+    if (m && (!bustMap.has(`${m[1]}:${m[2].toLowerCase()}`) || !/_[rl]$/i.test(k))) {
+      bustMap.set(`${m[1]}:${m[2].toLowerCase()}`, k);
+    }
+  }
+  const ids = _.uniq([...bustMap.keys()].map((k) => k.split(":")[0]).filter((id) => bustMap.has(`${id}:r`)));
   const idOf = (sprite: string): string | undefined =>
     _.maxBy(
       ids.filter((id) => sprite.startsWith(`${id}_`) && !sprite.includes(BORNAS_BUSTS.SUFFIX)),
       (id) => id.length,
     );
-  const bust = (id: string, view: string) => `${id}${BORNAS_BUSTS.SUFFIX}${view}`;
+  const bust = (id: string, v: string): string | undefined => bustMap.get(`${id}:${v}`);
+  const ROOM_FURN_RE = /(?:map_table|office_desk|writing_desk|wooden_table|wooden_chair|filing_cabinet|flag_pole|prison_cell_cot|hospital_bed|iron_bed)/i;
   const counts = _.countBy(beats.flatMap((b) => b.cast.map((c) => idOf(c.sprite)).filter(Boolean)));
   const hero = _.maxBy(Object.keys(counts), (id) => counts[id]);
   const end = (i: number): number => beats[i + 1]?.t0 ?? total;
   const used = new Map<string, number>();
-  const view = (id: string, t: number): string | undefined =>
-    _.minBy(
-      BORNAS_BUSTS.NEUTRAL.map((v) => bust(id, v)).filter((n) => kinds.has(n) && t - (used.get(n) ?? -Infinity) >= BORNAS_ROTATION.REPEAT_GAP),
+  const view = (id: string, t: number, preferMood?: string): string | undefined => {
+    if (preferMood) {
+      const m = bust(id, preferMood);
+      if (m && kinds.has(m) && t - (used.get(m) ?? -Infinity) >= BORNAS_ROTATION.REPEAT_GAP * 0.5) return m;
+    }
+    return _.minBy(
+      BORNAS_BUSTS.NEUTRAL.map((v) => bust(id, v)).filter((n): n is string => !!n && kinds.has(n) && t - (used.get(n) ?? -Infinity) >= BORNAS_ROTATION.REPEAT_GAP),
       (n) => used.get(n) ?? -Infinity,
     );
+  };
   const stats: Record<string, number> = {};
   let k = 0,
     last = "",
@@ -37,10 +49,11 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
   const recent: string[] = [];
   let lastSig = "",
     sigRun = 0;
-  beats.forEach((b, i) => {
+    let waistToggle = 0;
+    beats.forEach((b, i) => {
     const dur = end(i) - b.t0;
     const roomFor = (): boolean => !prevBust && b.t0 - lastBust >= BORNAS_ROTATION.BUST_GAP && (bustTime + dur) / Math.max(1, total) <= BORNAS_ROTATION.BUST_SHARE;
-    if (b.kind !== "scene" || !b.bg || b.montage || b.endCard) {
+    if (b.kind !== "scene" || !b.bg || b.montage || b.endCard || b.keep || b.fg || b.silhouette || b.ruler) {
       if (b.kind === "bust") {
         for (const c of b.cast) used.set(c.sprite, b.t0);
         bustTime += dur;
@@ -55,19 +68,22 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
       prevBg = b.bg;
     }
     recent.push(b.bg);
+    const hasAnyLiving = b.cast.some((c) => ["person", "animal"].includes(kinds.get(c.sprite) || ""));
     const people = b.cast.map((c, n) => ({ id: idOf(c.sprite), n, crowd: !!c.crowd })).filter((p): p is { id: string; n: number; crowd: boolean } => !!p.id && !p.crowd);
     const lead = people.find((p) => p.id === hero) || people[0];
     const others = people.filter((p) => p.id !== lead?.id);
-    const prop = b.cast.find((c) => !c.crowd && (BORNAS_ROTATION.PROP_KINDS as readonly string[]).includes(kinds.get(c.sprite) || ""))?.sprite;
+    const otherBust = others.length ? bust(others[0].id, "l") : undefined;
+    const prop = b.cast.find((c) => !c.crowd && (BORNAS_ROTATION.PROP_KINDS as readonly string[]).includes(kinds.get(c.sprite) || "") && !ROOM_FURN_RE.test(c.sprite))?.sprite;
     const target = b.label?.cast ?? b.bubble?.cast;
     const talking = !!b.bubble && lead && b.bubble.cast === lead.n;
-    const leadView = lead && view(lead.id, b.t0);
+    const leadView = lead && view(lead.id, b.t0, talking ? "talk" : undefined);
+    const hasAnchoredPose = b.cast.some((c) => /(?:sit|kneel|lie|lying|ride|riding|desk|bed|cot|wheelchair|with_child|carry|show_pass|tree)/i.test(c.sprite));
     const fits = (want: Comp): boolean =>
       want === "wide" ||
       (want === "act" && !!people.length) ||
-      (want === "prop" && !!prop && !b.label && !b.bubble) ||
-      (want === "two" && !!leadView && !!others.length && target === undefined && roomFor() && kinds.has(bust(others[0].id, "l"))) ||
-      (want === "bust" && !!leadView && (target === undefined || talking) && roomFor());
+      (want === "prop" && !!prop && !hasAnyLiving && !b.label && !b.bubble) ||
+      (want === "two" && !!leadView && !!otherBust && people.length === 2 && !hasAnchoredPose && !b.cast.some((c) => !!c.crowd) && target === undefined && !b.plate && roomFor() && kinds.has(otherBust)) ||
+      (want === "bust" && !!leadView && (target === undefined || talking) && !b.plate && roomFor() && b.cast.length <= 1 && !hasAnchoredPose);
     let comp: Comp = "wide";
     if (k > 0 && talking && fits("bust")) comp = "bust";
     else if (k > 0 && target !== undefined) comp = "act";
@@ -88,7 +104,7 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
         b.subject = anyone;
         comp = "act";
         sigRun = 0;
-      } else if (prop && !b.label && !b.bubble) comp = "prop";
+      } else if (prop && !hasAnyLiving && !b.label && !b.bubble) comp = "prop";
     }
     if (comp === "act" && lead) {
       b.frame = "medium";
@@ -102,7 +118,7 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
     } else if (comp === "bust" || comp === "two") {
       const keep = { label: b.label, bubble: b.bubble };
       b.kind = "bust";
-      b.cast = comp === "two" ? [castOf(leadView!), castOf(bust(others[0].id, "l"))] : [castOf(leadView!)];
+      b.cast = comp === "two" && otherBust ? [castOf(leadView!), castOf(otherBust)] : [castOf(leadView!)];
       if (comp === "bust") {
         b.frame = closeNext ? "close" : "medium";
         closeNext = !closeNext;
@@ -113,6 +129,24 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
       b.subject = 0;
       bustTime += dur;
       lastBust = end(i);
+    }
+    if (b.kind === "scene" && !b.stage) {
+      const personActors = b.cast.filter((c) => kinds.get(c.sprite) === "person");
+      const hasFullOnly = b.cast.some(
+        (c) =>
+          !!c.crowd ||
+          c.place === "sky" ||
+          !!c.move ||
+          ["vehicle", "aircraft", "ship", "animal"].includes(kinds.get(c.sprite) || "") ||
+          /(?:sit|kneel|crouch|prone|aim|cut_wire|lie|lying|ride|riding|cradle|crib|bed|cot|desk|wheelchair|tree|campfire|grave)/i.test(c.sprite),
+      );
+      if (!hasFullOnly && personActors.length >= 1 && personActors.length <= 3) {
+        waistToggle += 1;
+        if (b.frame === "medium" || b.frame === "close" || !!b.bubble || waistToggle % 3 !== 0) {
+          b.stage = "waist";
+          if (b.frame === "wide") b.frame = "medium";
+        }
+      }
     }
     prevBust = b.kind === "bust";
     stats[comp] = (stats[comp] || 0) + 1;

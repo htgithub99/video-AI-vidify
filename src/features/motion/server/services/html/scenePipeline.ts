@@ -307,7 +307,7 @@ export const generateMotionHtmlScene = async (
   save: () => void = () => undefined,
 ): Promise<void> => {
   const isMap = settings.kind === MOTION_HTML_WRITING.MAP_KIND;
-  const render = { profile: settings.profile, proportion: motionProportionOf({ profileId: settings.profile, proportion: settings.proportion }), layout: MOTION_LAYOUT_WIDE, year: settings.year, scene: { shot: settings.shot, kind: settings.kind, sceneTemplate: scene.sceneTemplate } };
+  const render = { profile: settings.profile, proportion: motionProportionOf({ profileId: settings.profile, proportion: settings.proportion }), movement: settings.movement, layout: MOTION_LAYOUT_WIDE, year: settings.year, scene: { shot: settings.shot, kind: settings.kind, sceneTemplate: scene.sceneTemplate } };
   const required = motionHtmlRequired(scene.sceneTemplate);
   const looks = isMap
     ? undefined

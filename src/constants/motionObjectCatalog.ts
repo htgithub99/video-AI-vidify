@@ -62,6 +62,13 @@ const vehicle = (id: string, years: object, draw = id, names: string[] = [], mor
 const building = (id: string, years: object, draw = id, names: string[] = [], more: Partial<MotionCatalogEntry> = {}): MotionCatalogEntry => ({ id, fn: "building", names, ...(TALL.includes(id) ? { fit: "elastic" as const } : {}), ...years, variants: [{ kit: ["building", draw] }], ...more });
 const animal = (id: string, names: string[] = []): MotionCatalogEntry => ({ id, fn: "animal", names, fit: "rigid", variants: [{ kit: ["animal", id] }] });
 const tree = (id: string, names: string[] = []): MotionCatalogEntry => ({ id, fn: "tree", names, variants: [{ kit: ["tree", id] }] });
+const icon = (id: string, names: string[] = []): MotionCatalogEntry => ({ id, fn: "icon", names, fit: "rigid", variants: [{ kit: ["icon", id] }] });
+const ICON_IDS = [
+  "house", "factory", "coin", "clock", "globe", "bulb", "heart", "warning", "check", "cross", "pin", "person", "money", "battery", "book", "gear",
+  "atom", "cell", "virus", "flame", "drop", "lightning", "crown", "swords", "skull", "flag", "chart", "magnifier", "calendar", "document", "scale",
+  "hourglass", "key", "lock", "shield", "medal", "trophy", "star", "question", "exclaim", "eye", "brain", "dna", "plant", "sun", "moon", "cloud",
+  "rain", "snow", "wind", "rice", "bread", "phone", "computer", "factoryGear", "arrowUp", "arrowDown", "infantry", "cavalry", "armor", "fleet", "fortress",
+];
 const prop = (id: string, years: object = ALWAYS, names: string[] = [], draw = id): MotionCatalogEntry => ({ id, fn: "prop", names, ...years, ...(RIGID_PROPS.includes(id) ? { fit: "rigid" as const } : FLAT_PROPS.includes(id) ? { fit: "ground" as const } : {}), variants: [{ kit: ["prop", draw] }] });
 export const MOTION_CATALOG_ERRORS = { DUPLICATE: (word: string, fn: string): string => `motion catalogue: "${word}" names two ${fn} entries` } as const;
 export const MOTION_OBJECT_CATALOG: MotionCatalogEntry[] = [
@@ -161,10 +168,10 @@ export const MOTION_OBJECT_CATALOG: MotionCatalogEntry[] = [
     names: [],
     fit: "elastic",
     from: 1916,
-    to: 1955,
     variants: [
       { to: 1918, kit: ["vehicle", "tankWW1"] },
-      { from: 1919, kit: ["vehicle", "tank"] },
+      { from: 1919, to: 1955, kit: ["vehicle", "tank"] },
+      { from: 1956, kit: ["vehicle", "tankModern"] },
     ],
   },
   vehicle("tankModern", { from: 1955 }),
@@ -505,6 +512,7 @@ export const MOTION_OBJECT_CATALOG: MotionCatalogEntry[] = [
       { from: 1900, kit: ["bridge", "concrete"] },
     ],
   },
+  ...ICON_IDS.map((id) => icon(id)),
   ...MOTION_LIBRARY_PARTS.flatMap((part) =>
     part.items.map((item): MotionCatalogEntry => ({ id: item.id, fn: part.fn, names: item.names || [], ...(item.from != null ? { from: item.from } : {}), ...(item.to != null ? { to: item.to } : {}), ...(item.fit ? { fit: item.fit } : part.fn === "vehicle" ? { fit: "elastic" as const } : part.fn === "animal" ? { fit: "rigid" as const } : {}), variants: [{ kit: [part.fn, item.id] }] })),
   ),

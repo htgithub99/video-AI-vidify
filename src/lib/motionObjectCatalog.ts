@@ -17,13 +17,14 @@ export const MOTION_CATALOG_RUNTIME: MotionCatalogRuntime = (() => {
   return { entries: MOTION_OBJECT_CATALOG.map(({ names: _names, ...entry }) => entry), words };
 })();
 export const motionCatalogEntries = (fn: MotionCatalogFn, year?: number): MotionCatalogEntry[] => MOTION_OBJECT_CATALOG.filter((entry) => entry.fn === fn && inYears(entry, year) && entry.variants.some((variant) => variant.builds || inYears(variant, year)));
-const CORE: Record<"vehicle" | "building" | "animal" | "tree" | "prop" | "wall", string[]> = {
+const CORE: Record<"vehicle" | "building" | "animal" | "tree" | "prop" | "wall" | "icon", string[]> = {
   vehicle: ["wagon", "cart", "boat", "car", "truck", "tank"],
   building: ["house", "hut", "tent", "castle", "tower", "barn", "church", "temple", "pagoda", "ruins"],
   animal: ["horse", "dog", "ox", "cow", "chicken", "crow"],
   tree: ["oak", "pine", "birch", "willow", "palm", "bamboo", "banana", "dead", "bush"],
   prop: ["spear", "sword", "bow", "arrows", "shieldProp", "banner", "barrel", "crate", "sack", "basket", "campfire", "torch", "lantern", "table", "chair", "rock", "boulder", "log", "grass", "flowers", "haystack", "woodpile", "well", "fence", "rifle", "musket"],
   wall: ["palisade", "wall", "gate", "fence", "sandbags", "barbedWire", "stakeRow", "earthwork"],
+  icon: ["check", "cross", "question", "scale", "swords", "crown", "coin", "clock", "warning", "magnifier", "chart", "arrowUp", "arrowDown"],
 };
 const textWords = (text: string): Set<string> => {
   const list = text
@@ -37,14 +38,14 @@ const textWords = (text: string): Set<string> => {
     .map(motionCatalogWord);
   return new Set([...list, ...raw, ...list.slice(1).map((word, index) => list[index] + word)]);
 };
-export const motionCatalogKinds = (year?: number, text?: string): Record<"vehicle" | "building" | "animal" | "tree" | "prop" | "wall", string> => {
+export const motionCatalogKinds = (year?: number, text?: string): Record<"vehicle" | "building" | "animal" | "tree" | "prop" | "wall" | "icon", string> => {
   const words = text == null ? null : textWords(text);
-  const ids = (fn: "vehicle" | "building" | "animal" | "tree" | "prop" | "wall") =>
+  const ids = (fn: "vehicle" | "building" | "animal" | "tree" | "prop" | "wall" | "icon") =>
     motionCatalogEntries(fn, year)
       .filter((entry) => !words || CORE[fn].includes(entry.id) || [entry.id, ...entry.names].some((name) => words.has(motionCatalogWord(name))))
       .map((entry) => entry.id)
       .join(", ");
-  return { vehicle: ids("vehicle"), building: ids("building"), animal: ids("animal"), tree: ids("tree"), prop: ids("prop"), wall: ids("wall") };
+  return { vehicle: ids("vehicle"), building: ids("building"), animal: ids("animal"), tree: ids("tree"), prop: ids("prop"), wall: ids("wall"), icon: ids("icon") };
 };
 export type MotionCatalogGap = { fn: MotionCatalogFn; kind: string; build?: string; reason: "unknown" | "period" | "build" };
 const THING_GAP_FNS: MotionCatalogFn[] = ["vehicle", "building", "prop", "animal", "tree"];

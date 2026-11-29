@@ -6,10 +6,11 @@ export const SKIN_PART_HORSE_REAL = `(c, o, K) => {
   const D = K.shade(B, 0.84), M = o.mane ? K.toneOf(o.mane) : K.shade(B, 0.62);
   const w = Math.max(3.2, 1.3 / s) * K.clamp(K.num(st.lw, 0.042) / 0.042, 0.6, 3), ol = st.ol;
   const rr = (x0, y0, x1, y1, q) => [[x0 + q, y0], [x1 - q, y0], [x1, y0], [x1, y0 + q], [x1, y1 - q], [x1, y1], [x1 - q, y1], [x0 + q, y1], [x0, y1], [x0, y1 - q], [x0, y0 + q], [x0, y0]];
-  const moving = o.pose === "walk" || o.pose === "run" || o.phase != null || o.distance != null, run = o.pose === "run";
+  const hasD = o.distance != null && isFinite(+o.distance) && Math.abs(+o.distance) > 1.5;
+  const moving = o.pose === "walk" || o.pose === "run" || o.phase != null || hasD, run = o.pose === "run";
   const amp = run ? 0.62 : 0.3, legLen = 190 * s;
   const stride = Math.max(0.05 * R, 2 * Math.sin(amp) * legLen * 0.8);
-  const ph = o.distance != null && isFinite(+o.distance) ? +o.distance * K.PI / stride : K.num(o.phase, t * (run ? 10 : 5) + K.num(o.seed, 0));
+  const ph = hasD ? +o.distance * K.PI / stride : K.num(o.phase, t * (run ? 10 : 5) + K.num(o.seed, 0));
   const bob = moving ? Math.abs(Math.sin(ph)) * (run ? 14 : 5) : 0;
   const m = (p) => [451 - p[0], p[1] - 552];
   const rot = (p, q, a) => { const dx = p[0] - q[0], dy = p[1] - q[1], cs = Math.cos(a), sn = Math.sin(a); return [q[0] + dx * cs - dy * sn, q[1] + dx * sn + dy * cs]; };
@@ -124,7 +125,7 @@ export const SKIN_PART_HORSE_REAL = `(c, o, K) => {
   const earTop = oy + (Math.min(nh([[257, 106]])[0][1], 212) - 552 + lieDy) * s - bob * s;
   let rider = null;
   if (o.rider) {
-    const rr = K.num(o.rider.r, R * 0.62);
+    const rr = K.num(o.rider.r, R * 0.56);
     c.save(); c.translate(ox, oy); c.scale(f, 1);
     const seat = m([497, 230]);
     const info = K.person(c, Object.assign({}, o.rider, { x: seat[0] * s, y: (seat[1] - bob + lieDy) * s + st.hip * rr, r: rr, facing: 1, pose: "ride", noShadow: true, look: K.num(o.rider.look, 0) * f, t }));

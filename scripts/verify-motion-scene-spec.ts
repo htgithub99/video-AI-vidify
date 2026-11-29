@@ -138,7 +138,7 @@ const person = (id: string, x: number, extra: Record<string, unknown> = {}) => (
   assert.equal(motionMasterTarget({ frame: [1280, 720], genre: "kids story" }).target, 0.27);
   assert.equal(motionMasterTarget({ frame: [720, 1280] }).px.target, Math.round(0.25 * 720 * 1.6), "a portrait frame measures against its width");
   const text = motionSceneSpecPrompt({ sceneTemplate: "5. REQUIRED: you (focal): a soldier", shot: "wide" }, { year: 1241, frame: [1280, 720] });
-  assert.ok(text.includes("158-202 px (target 180 px)") && /wagon\(0\.85×2\.4\)/.test(text) && text.includes('"dist"'), "the prompt gives the master size, the real sizes and the air distances");
+  assert.ok(text.includes("158-202 px (target 180 px)") && /wagon\(1\.25×2\.4\)/.test(text) && text.includes('"dist"'), "the prompt gives the master size, the real sizes and the air distances");
 }
 {
   const { spec, warnings } = fix({ items: [person("you", 640, { focal: true }), { id: "barn", fn: "building", kind: "house", x: 640, y: 680, h: 420 }], haze: { kind: "dust", amount: 0.9 } });
@@ -161,7 +161,8 @@ assert.doesNotThrow(() => new Function(MOTION_SCENE_ENGINE), "the engine is vali
 const RECORD =
   "window.__MOTION_HOST__=true;window.__motionMarks=[];window.motionMark=function(ctx,id,x,y,w,h){const t=ctx.getTransform();const p=[[x,y],[x+w,y],[x,y+h],[x+w,y+h]].map(([a,b])=>[t.a*a+t.c*b+t.e,t.b*a+t.d*b+t.f]);const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]);window.__motionMarks.push({id:String(id),x:Math.min(...xs),y:Math.min(...ys),w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)});};";
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "scene-spec-"));
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome" });
+import { findNativeChrome } from "../src/server/services/nativeProxyBrowser.js";
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || findNativeChrome(), headless: true });
 const show = async (spec: MotionSceneSpec, name: string, progress = 0.5, profile = "history") => {
   const tab = await browser.newPage({ viewport: { width: spec.frame?.[0] || 1280, height: spec.frame?.[1] || 720 } });
   const errors: string[] = [];
@@ -480,7 +481,7 @@ try {
     assert.ok(!ids.includes("horse") && scout.mountLook?.color === "#6b3822" && scout.mountKeys?.[0]?.pose === "rear", "the saddled horse at the rider's spot is the rider's own mount (its colour and its rearing kept)");
     assert.ok(!you.look.wet && notes.some(([k]) => k === "wet"), "wet on dry ground with no rain is left off");
     assert.ok(you.y >= 380 + 120, "nobody stands in the river");
-    assert.ok(Math.abs(scout.h / 1.35 - (200 * (scout.y - 300)) / (650 - 300)) < 200 * 0.13, "a rider is as tall as a man standing at that depth, times RIDER: " + scout.h);
+    assert.ok(Math.abs(scout.h / S.RIDER - (200 * (scout.y - 300)) / (650 - 300)) < 200 * 0.13, "a rider is as tall as a man standing at that depth, times RIDER: " + scout.h);
     assert.equal(spec.time, "dawn", "the story clock sets the sky");
     assert.ok(!(spec.effects || []).some((e: any) => e.kind === "fireflies"), "fireflies of the old night are left out at dawn");
     assert.ok(!ids.includes("pot"), "a speck that is not required is left out");

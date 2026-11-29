@@ -36,10 +36,11 @@ export const SKIN_PART_QUAD = `(c, o, K) => {
   const st = K.S(), R = K.num(o.r, 30), f = K.num(o.facing, 1) < 0 ? -1 : 1, t = K.num(o.t, K.num(window.__motionKitTime, 0));
   const ink = !!st.hatch, ol = st.ol, w = K.LW(R / 1.6) * 1.0;
   const B = o.color ? K.toneOf(o.color) : K.toneOf(A.col), Dk = K.shade(B, 0.82);
-  const moving = o.pose === "walk" || o.pose === "run" || o.phase != null || o.distance != null, run = o.pose === "run";
+  const hasD = o.distance != null && isFinite(+o.distance) && Math.abs(+o.distance) > 1.5;
+  const moving = o.pose === "walk" || o.pose === "run" || o.phase != null || hasD, run = o.pose === "run";
   const backY = -A.back, bellyY = -A.back + A.D, L = A.L, legLen = -bellyY + 0.3 * A.D;
   const amp = run ? 0.55 : 0.28, stride = Math.max(0.05, 2 * Math.sin(amp) * legLen * 0.8) * R;
-  const ph = o.distance != null && isFinite(+o.distance) ? +o.distance * K.PI / stride : K.num(o.phase, t * (run ? 10 : 5) + K.num(o.seed, 0));
+  const ph = hasD ? +o.distance * K.PI / stride : K.num(o.phase, t * (run ? 10 : 5) + K.num(o.seed, 0));
   const bob = moving ? Math.abs(Math.sin(ph)) * (run ? 0.08 : 0.025) : 0;
   const rot = (p, q, a) => { const dx = p[0] - q[0], dy = p[1] - q[1], cs = Math.cos(a), sn = Math.sin(a); return [q[0] + dx * cs - dy * sn, q[1] + dx * sn + dy * cs]; };
   const S = (pts) => { let ar = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; ar += a[0] * b[1] - b[0] * a[1]; } const q = ar < 0 ? pts.slice().reverse() : pts; return K.smooth(q.map(([x, y]) => [x * R, y * R]), true); };

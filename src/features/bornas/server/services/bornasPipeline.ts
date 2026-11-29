@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import _ from "lodash";
 import { logger } from "../../../../lib/logger.js";
+import { retainGlobalBrowser } from "../../../../server/services/imageGeneratorService.js";
 import { runInMotionAiSession, closeMotionStandaloneBrowser } from "../../../motion/server/services/motionStoryService.js";
 import { HEAVY_RENDER, HEAVY_VOICE, runHeavyJob } from "../../../../server/utils/heavyJobQueue.js";
 import { HEAVY_JOB_TEXT } from "../../../../constants/mediaEncoder.js";
@@ -64,7 +65,7 @@ const runVideo = async (job: BornasJob, video: BornasVideo, script: BornasScript
       saveBornasJob(job);
       return;
     }
-    if (step === "render") await heavy(job, HEAVY_RENDER, step, signal, () => renderBornasVideo(video, log, signal));
+    if (step === "render") await heavy(job, HEAVY_RENDER, step, signal, () => renderBornasVideo(video, log, signal, job.channel));
     stepProgress(job, step);
     bornasStep(job, step, { status: job.steps[step].progress >= 1 ? "done" : "idle", message: "" });
     saveBornasJob(job);
@@ -106,6 +107,7 @@ const execute = async (job: BornasJob, from: BornasStepId, only?: number[]): Pro
   job.error = undefined;
   saveBornasJob(job, true);
   const log = (text: string, level?: "info" | "warn" | "error") => bornasLog(job, text, level);
+  const releaseBrowser = retainGlobalBrowser();
   try {
     await runInMotionAiSession(
       job.id,
@@ -152,6 +154,7 @@ const execute = async (job: BornasJob, from: BornasStepId, only?: number[]): Pro
     if (!aborted) logger.warn(job.error);
     bornasLog(job, job.error, aborted ? "warn" : "error");
   } finally {
+    releaseBrowser();
     setBornasController(job.id);
     saveBornasJob(job, true);
     await closeMotionStandaloneBrowser().catch(_.noop);
@@ -160,7 +163,7 @@ const execute = async (job: BornasJob, from: BornasStepId, only?: number[]): Pro
 export const inspectBornasSource = inspectBornasSample;
 export const startBornas = async (body: { path?: string; channel?: Partial<BornasChannel>; ai?: Partial<BornasAiSettings> }): Promise<BornasJob> => {
   const channel = cleanBornasChannel(body.channel);
-  if (!channel.voiceChannel) throw new Error(BORNAS_ERROR.NO_VOICE);
+  if (channel.voiceEnabled !== false && !channel.voiceChannel) throw new Error(BORNAS_ERROR.NO_VOICE);
   const sample = await inspectBornasSample(String(body.path || ""));
   const now = Date.now();
   const job: BornasJob = { id: randomUUID(), createdAt: now, updatedAt: now, status: "running", channel, ai: cleanAi(body.ai), sample, videos: [], steps: bornasEmptySteps(), logs: [], warnings: [] };
@@ -177,7 +180,7 @@ export const approveBornas = (jobId: string, scripts: unknown): BornasJob => {
     void execute(job, "render", waitingRender);
     return job;
   }
-  const list = _.compact((Array.isArray(scripts) ? scripts : job.scripts || []).map(cleanBornasScript));
+  const list = _.compact((Array.isArray(scripts) ? scripts : job.scripts || []).map((s) => cleanBornasScript(s, job.channel.language)));
   if (!list.length) throw new Error(BORNAS_ERROR.NO_SCRIPTS);
   job.scripts = list;
   job.videos = list.map((s, index) => ({ index, title: s.title, status: "idle" }));

@@ -28,13 +28,13 @@ const anger = (x, y, s) => `<svg style="position:absolute;left:${x}px;top:${y}px
 const fit = (text, maxW, maxPx, ratio = 0.62) => Math.max(40, Math.min(maxPx, Math.floor(maxW / Math.max(1, [...text].length * ratio))));
 const split = (it) => {
   const word = esc(it.word);
-  const size = fit(it.word, 560, 92, 0.6);
+  const size = fit(it.word, 500, 88, 0.66);
   return `<div class="half wall" style="left:0;width:${W / 2}px">${it.baby ? `<img class="spr" src="${url(it.baby)}" style="height:${it.babyH || 470}px;max-width:560px">` : ""}
   ${anger(468, 150, 92)}
   <div class="t" style="left:44px;top:34px;font-size:104px;color:#fff;-webkit-text-stroke:16px #1b120b">${esc(it.age)}</div></div>
   <div class="half" style="left:${W / 2}px;width:${W / 2}px">${it.bg ? `<img class="bg" src="${url(it.bg)}">` : ""}<div class="vig"></div>
   ${it.bust ? `<img class="spr" src="${url(it.bust)}" style="height:600px;max-width:620px">` : ""}
-  <div class="t" style="right:30px;top:36px;font-size:${size}px;color:#e3262b;-webkit-text-stroke:${Math.round(size * 0.2)}px #fff;filter:drop-shadow(0 6px 0 #1b120b) drop-shadow(0 0 2px #1b120b);transform:rotate(-2deg)">${word}</div></div>
+  <div class="t" style="left:50%;top:36px;font-size:${size}px;color:#e3262b;-webkit-text-stroke:${Math.round(size * 0.2)}px #fff;filter:drop-shadow(0 6px 0 #1b120b) drop-shadow(0 0 2px #1b120b);transform:translateX(-50%) rotate(-2deg)">${word}</div></div>
   <div class="seam"></div>`;
 };
 const born = (it) => {

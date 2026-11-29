@@ -6,7 +6,7 @@ import { deleteOutputEntries, type OutputDeleteResult } from "../../../../server
 import { logger } from "../../../../lib/logger.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { motionLanguageCode } from "../../../../lib/motionLanguage.js";
-import { BORNAS_DIR, BORNAS_LIMITS, BORNAS_STATE, BORNAS_STEPS, bornasAiSettings, bornasDoneList, bornasGenre, bornasHeroName, bornasMusicChoice } from "../../constants/bornasConfig.js";
+import { BORNAS_DIR, BORNAS_LIMITS, BORNAS_STATE, BORNAS_STEPS, bornasAiSettings, bornasAspect, bornasDoneList, bornasGenre, bornasHeroName, bornasMusicChoice, bornasQuality } from "../../constants/bornasConfig.js";
 import { BORNAS_ERROR, BORNAS_LOG } from "../../constants/bornasServerText.js";
 import type { BornasChannel, BornasJob, BornasLog, BornasState, BornasStepId, BornasStepState } from "../../types/bornas.js";
 interface Entry {
@@ -147,10 +147,15 @@ export const cleanBornasChannel = (raw: Partial<BornasChannel> | undefined): Bor
     language: motionLanguageCode(raw.language),
     genre: bornasGenre(raw.genre),
     music: bornasMusicChoice(raw.music),
+    aspect: bornasAspect(raw.aspect),
+    quality: bornasQuality(raw.quality),
     count: _.clamp(Math.round(Number(raw.count) || 1), 1, 10),
     seconds: _.clamp(Math.round(Number(raw.seconds) || 120), 30, 1200),
     review: raw.review === true,
     short: raw.short !== false,
+    subtitles: raw.subtitles !== false,
+    voiceEnabled: raw.voiceEnabled !== false,
+    sfxEnabled: raw.sfxEnabled !== false,
     done: bornasDoneList(raw.done),
     ...(raw.sample ? { sample: String(raw.sample) } : {}),
   };

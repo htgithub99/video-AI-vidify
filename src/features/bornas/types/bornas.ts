@@ -4,6 +4,8 @@ export type BornasTopic = "world" | "ww" | "ancient" | "medieval" | "eastasia" |
 export type BornasLanguage = MotionLanguageCode;
 export type BornasGenre = "bornas" | "survive" | "worst" | "day" | "whatif";
 export type BornasMusicChoice = "off" | "library";
+export type BornasAspect = "16:9" | "9:16" | "1:1" | "4:5";
+export type BornasQuality = "draft" | "standard" | "high" | "ultra";
 export type BornasStepId = "sample" | "script" | "voice" | "assets" | "shots" | "build" | "package" | "render";
 export type BornasStepStatus = "idle" | "running" | "done" | "waiting" | "error";
 export type BornasJobStatus = "running" | "waiting" | "done" | "error" | "cancelled";
@@ -16,10 +18,15 @@ export interface BornasChannel {
   language: BornasLanguage;
   genre: BornasGenre;
   music: BornasMusicChoice;
+  aspect: BornasAspect;
+  quality: BornasQuality;
   count: number;
   seconds: number;
   review: boolean;
   short: boolean;
+  subtitles?: boolean;
+  voiceEnabled?: boolean;
+  sfxEnabled?: boolean;
   sample?: string;
   done: string[];
 }
@@ -198,6 +205,9 @@ export interface BornasVideo {
   shortDir?: string;
   shortFile?: string;
   shortUrl?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
   seo?: BornasSeo;
 }
 export interface BornasSeoOption {
@@ -241,5 +251,5 @@ export interface BornasJobSummary {
   channelName: string;
   status: BornasJobStatus;
   updatedAt: number;
-  videos: (Pick<BornasVideo, "index" | "title" | "status" | "seconds" | "outputUrl" | "previewUrl" | "sheetUrl" | "shortUrl"> & { sizeBytes?: number })[];
+  videos: (Pick<BornasVideo, "index" | "title" | "status" | "seconds" | "outputUrl" | "previewUrl" | "sheetUrl" | "shortUrl" | "width" | "height" | "fps"> & { sizeBytes?: number })[];
 }

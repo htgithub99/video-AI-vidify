@@ -34,7 +34,22 @@ const GENRE_TEXT = {
   SAMPLE: " STYLE SAMPLE (self-made with invented content; imitate its person, rhythm, sentence length and devices, never its content, names or images): ",
   CHECK: " BEFORE ANSWERING, CHECK EVERY LINE: ",
 } as const;
-export const motionVideoGenre = (value: unknown): MotionVideoGenre => (_.includes(_.values(MOTION_VIDEO_GENRES), value) ? (value as MotionVideoGenre) : MOTION_VIDEO_GENRE_DEFAULT);
+const LEGACY_GENRES: Record<string, MotionVideoGenre> = {
+  ghost_tale: MOTION_VIDEO_GENRES.WITNESS,
+  folk_horror: MOTION_VIDEO_GENRES.WITNESS,
+  horror: MOTION_VIDEO_GENRES.WITNESS,
+  history_story: MOTION_VIDEO_GENRES.CHRONICLE,
+  entire_history: MOTION_VIDEO_GENRES.CHRONICLE,
+  documentary: MOTION_VIDEO_GENRES.CHRONICLE,
+  hypothesis: MOTION_VIDEO_GENRES.VERDICT,
+  debate: MOTION_VIDEO_GENRES.VERDICT,
+  explainer: MOTION_VIDEO_GENRES.VERDICT,
+};
+export const motionVideoGenre = (value: unknown): MotionVideoGenre => {
+  if (_.includes(_.values(MOTION_VIDEO_GENRES), value)) return value as MotionVideoGenre;
+  const key = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return LEGACY_GENRES[key] || MOTION_VIDEO_GENRE_DEFAULT;
+};
 export const motionGenreSpec = (value: unknown): MotionGenreSpec => PROFILES[motionVideoGenre(value)];
 export const motionVideoGenrePackaging = (value: unknown): string => GENRE_TEXT.PACKAGING + PROFILES[motionVideoGenre(value)].PACKAGING;
 export const motionRetentionCraft = (mode: unknown): string => (mode === MOTION_STORYTELLING_MODES.PLAIN ? RETENTION_CRAFT_PLAIN : RETENTION_CRAFT_GRIPPING);

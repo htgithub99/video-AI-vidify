@@ -3,7 +3,7 @@ export const BORNAS_STYLES = {
   SEO_HINT: "text-[11px] leading-relaxed text-slate-500",
   THUMB_ROW: "grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2",
   THUMB_ITEM: "min-w-0",
-  THUMB_REFRESH: "absolute top-2 right-10 z-10 w-7 h-7 rounded-lg text-white/90 hover:text-purple-300 flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] hover:scale-110 transition-all",
+  THUMB_REFRESH: "btn-icon-tiny absolute top-2 right-10 z-10 w-7 h-7 min-w-[28px] max-w-[28px] min-h-[28px] max-h-[28px] !p-0 rounded-lg bg-transparent hover:bg-transparent text-white/90 hover:text-purple-300 flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] hover:scale-110 transition-all border-none shadow-none",
   RIGHT: "xl:col-span-5 2xl:col-span-4 flex flex-col gap-6 min-w-0 xl:self-start",
   CHANNEL_BAR: "flex flex-wrap items-center gap-1",
   CHANNEL_BUTTON: "inline-flex max-w-[220px] items-center gap-1 truncate rounded-lg px-2 py-1 text-[11px] font-bold transition-colors",

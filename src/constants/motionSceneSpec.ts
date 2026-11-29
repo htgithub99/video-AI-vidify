@@ -1,6 +1,69 @@
 export const MOTION_SCENE_REVISE = {
-  REVISION: 3,
-  RIDER: 1.35,
+  REVISION: 4,
+  RIDER: 1.45,
+  WALL_PROPS: ["window", "mirror", "clock", "calendar", "wallPhone", "mask", "talisman", "poster", "blackboard", "shopSign", "torch", "banner"],
+  TOP_K: {
+    table: 0.08,
+    desk: 0.08,
+    mapTable: 0.08,
+    judgeTable: 0.08,
+    counter: 0.08,
+    carpenterBench: 0.08,
+    altar: 0.32,
+    ancestorAltar: 0.34,
+    crate: 0.08,
+    barrel: 0.08,
+    chest: 0.1,
+    stool: 0.12,
+    bench: 0.14,
+    chair: 0.52,
+    throne: 0.66,
+  } as Record<string, number>,
+  SURFACE_K: {
+    chair: 0.54,
+    throne: 0.68,
+    stool: 0.14,
+    bench: 0.16,
+    sofa: 0.52,
+    bed: 0.44,
+    hospitalBed: 0.44,
+    cradle: 0.48,
+    coffin: 0.35,
+    stretcher: 0.3,
+    mat: 0.5,
+    prayerRug: 0.5,
+    boat: 0.76,
+    rowboat: 0.76,
+    canoe: 0.76,
+    sampan: 0.76,
+    raft: 0.5,
+    bambooRaft: 0.55,
+    basketBoat: 0.72,
+    dragonBoat: 0.76,
+    speedboat: 0.74,
+    patrolBoat: 0.76,
+    ferry: 0.74,
+    longship: 0.78,
+    trireme: 0.78,
+    junk: 0.8,
+    cog: 0.8,
+    caravel: 0.8,
+    galleon: 0.82,
+    ship: 0.8,
+    warship: 0.8,
+    shipOfTheLine: 0.82,
+    turtleShip: 0.74,
+    ironclad: 0.78,
+    gunboat: 0.78,
+    landingCraft: 0.76,
+    wagon: 0.44,
+    cart: 0.46,
+    oxCart: 0.46,
+    supplyCart: 0.46,
+  } as Record<string, number>,
+  DRAFT_ANIMALS: ["ox", "oxTeam", "horse", "packHorse", "mule", "donkey", "buffalo"],
+  CARTS: ["cart", "wagon", "supplyCart", "handcart"],
+  BUILT_IN_OX_CARTS: ["oxCart", "bullockWagon"],
   HORSES: ["horse", "warHorse", "packHorse", "pony", "mule", "donkey"],
   MOUNT_NEAR: 0.55,
   MOUNT_DEPTH: 0.08,
@@ -103,11 +166,11 @@ export const MOTION_SCENE_REVISE = {
   COVER_HOLE: 0.75,
   HIDE: ["crouch", "cower", "hide", "kneel", "duck"],
   TRENCH: { KINDS: ["ditch", "trench", "moatDitch"], ASPECT: 13, MAX: 0.85 },
-  SHOT_SIZE: { LONG: 0.04, ROUND: 0.015, ROUND_READABLE: 1.3 },
+  SHOT_SIZE: { LONG: 0.042, ROUND: 0.011, ROUND_READABLE: 0.85 },
   SIEGE_ENGINES: ["catapult", "trebuchet", "mangonel", "onager", "ballista", "siegeEngine"],
   LONG: 6,
   HOLE: "^(moat|ditch|trench|crater|hole|pit|canal|irrigationCanal|breach)$",
-  PEOPLE_BAND: 0.12,
+  PEOPLE_BAND: 0.06,
   PEOPLE_DEPTH: 0.25,
   SMALL_BUILD: ["child", "small", "tiny", "dwarf"],
   WET_SHORE: 0.03,
@@ -550,10 +613,10 @@ export const MOTION_SCENE_REVISE = {
 } as const;
 export const MOTION_SCENE_SPEC = {
   VERSION: 1,
-  ENGINE: 9,
+  ENGINE: 10,
   WIDTH: 1280,
   HEIGHT: 720,
-  FNS: ["person", "animal", "vehicle", "building", "prop", "tree", "wall", "bridge", "sticker"] as const,
+  FNS: ["person", "animal", "vehicle", "building", "prop", "tree", "wall", "bridge", "icon", "sticker"] as const,
   WALL_KINDS: ["wall", "palisade", "fence", "wagonFort", "gate", "sandbags", "barbedWire", "stakeRow", "earthwork"] as const,
   SCATTER: ["rock", "boulder", "grass", "stump", "log", "reeds", "flowers", "stuckArrow"] as const,
   EFFECTS: ["darkSmoke", "whiteSmoke", "smokeColumn", "dustTrail", "bonfire", "burning", "embers", "sandstorm", "heat", "rays", "steam", "sparks", "splash", "ripple", "shockwave", "crater", "glow", "fireflies", "leaves", "petals", "explosion"] as const,
@@ -570,7 +633,7 @@ export const MOTION_SCENE_SPEC = {
     stone: ["cobble", "paved", "flagstone", "courtyard", "đá lát", "empedrado", "pavé", "pflaster"],
     dirt: ["dirt", "dust", "dusty", "bare earth", "đất", "bụi", "polvo", "poussière", "staub"],
   } as Record<string, string[]>,
-  ASPECT: { person: 0.42, animal: 1.35, vehicle: 1.7, building: 1.1, prop: 1, tree: 0.7, wall: 1, bridge: 4, sticker: 1, rider: 1.35 } as Record<string, number>,
+  ASPECT: { person: 0.42, animal: 1.35, vehicle: 1.7, building: 1.1, prop: 1, tree: 0.7, wall: 1, bridge: 4, icon: 1, sticker: 1, rider: 1.42 } as Record<string, number>,
   RIDER: MOTION_SCENE_REVISE.RIDER,
   PLACE_TYPES: ["city", "river", "sea", "region", "mountain"] as readonly string[],
   TERRAIN: { water: ["river", "lake", "sea", "water", "stream", "pond", "ford", "shore", "riverbank", "bank"], ground: ["road", "field", "ground", "plain", "plains", "mud", "grass", "earth", "dust"], sky: ["sky", "sun", "moon", "stars", "clouds", "horizon"] },
@@ -730,9 +793,9 @@ export const MOTION_SCENE_SPEC = {
   SPEC_DATA: /window\.__motionSpec=(\{[\s\S]*?\});<\/script>/,
 } as const;
 export const MOTION_SCENE_SPEC_PROMPT = {
-  SIZES: "person 1×0.6, rider on a horse 1.35×1.4; the size of each animal, vehicle, building and wall is next to its name in the LIBRARY",
+  SIZES: "person 1×0.6, rider on a horse 1.45×1.72; the size of each animal, vehicle, building and wall is next to its name in the LIBRARY",
   SIZE_OF: (id: string, h: string, l: string): string => `${id}(${h}×${l})`,
-  ROLE: `You are the scene director of an animated history video. You compose ONE scene as a precise SCENE SPEC (JSON) — with the same care and detail you would put into writing the scene's canvas code: exact pixel positions, sizes, timing and changes. A drawing engine draws every item from its library in the art style the user chose, so you never draw people, animals, vehicles, buildings or scenery yourself.
+  ROLE: `You are the scene director of an animated story video. You compose ONE scene as a precise SCENE SPEC (JSON) — with the same care and detail you would put into writing the scene's canvas code: exact pixel positions, sizes, timing and changes. A drawing engine draws every item from its library in the art style the user chose, so you never draw people, animals, vehicles, buildings or scenery yourself.
 
 WHAT MATTERS MOST, in this order:
 1. A viewer understands the scene at a glance: who it is about, where we are, what is happening.
@@ -741,6 +804,16 @@ WHAT MATTERS MOST, in this order:
 4. The plan's details — but only those that read clearly on screen. Leave out what the library cannot show well or what would be too small to see (a cut on a knuckle, a cord in a fist, a frayed string): show the moment with what reads instead (pose, expression, the main object).
 
 OUTPUT: one JSON object only (no prose, no comments).`,
+  ROLE_OF: (genre?: string, profile?: string): string => {
+    const g = `${genre || ""} ${profile || ""}`.toLowerCase();
+    const medium =
+      profile === "horror" || /witness|horror|ghost|kinh dị|ma/.test(g)
+        ? "an atmospheric folk-tale & witness narrative video (grounded rural/indoor staging, eerie negative space, clear silhouettes, wall props above floor y = 0.65×H)"
+        : /verdict|explainer|debate|hypothesis|giải thích/.test(g)
+          ? "a visual investigation, explainer & hypothesis-weighing video (clear side-by-side candidate staging, readable symbolic 'icon' badges when weighing criteria, clean visual evidence)"
+          : "an animated historical & immersive story video";
+    return `${MOTION_SCENE_SPEC_PROMPT.ROLE}\nGENRE FOCUS: Stage this scene for ${medium}.`;
+  },
   MAP_FRAME: (w: number, h: number): string => `THE FRAME: ${w} x ${h} pixels, x to the right, y downward; the map fills it edge to edge.`,
   FRAME: (f: { w: number; h: number; lead: string; establish: boolean; groundLo: number; groundHi: number; sizes: string }): string => `THE FRAME
 - ${f.w} x ${f.h} pixels, x to the right, y downward. No camera moves (the app frames the shot itself).
@@ -757,14 +830,14 @@ OUTPUT: one JSON object only (no prose, no comments).`,
  "time": "day"|"dawn"|"dusk"|"night",
  "ground": "dirt"|"grass"|"sand"|"snow"|"mud"|"stone",
  "ridge": "none"|"low"|"hills",
- "interior": { "wall": "#rrggbb", "floor": "#rrggbb" },   // only for a scene inside a tent, house or hall (then no sky, ridge or water)
+ "interior": { "wall": "#rrggbb", "floor": "#rrggbb" },   // only inside a room/tent/hall (wall-floor line is y = 0.65×H: wall props stay above it, door at y = 0.65×H, people & floor furniture below it)
  "sky": { "clouds": 0-6, "birds": true|false, "sun": true|false, "sunX": px },
  "water": [ { "kind": "river"|"lake"|"sea"|"stream"|"moat"|"ravine"|"road", "y": top px, "h": band height px } ],
  "scatter": [ { "kind": <scatter word>, "count": n, "area": [x0, y0, x1, y1] } ],
  "haze": { "kind": "dust"|"smoke"|"mist", "amount": 0-0.35, "at": [p0, p1], "frontOf": y },   // in front of everything above y frontOf, behind the rest
  "effects": [ { "kind": <effect word>, "x": px, "y": px, "r": px, "at": [p0, p1] } ],
  "items": [ {
-   "id": "...", "fn": "person"|"animal"|"vehicle"|"building"|"prop"|"tree"|"wall"|"bridge"|"sticker",
+   "id": "...", "fn": "person"|"animal"|"vehicle"|"building"|"prop"|"tree"|"wall"|"bridge"|"icon"|"sticker",
    "kind": <library word (not for person)>,
    "x": px, "y": px, "h": px, "facing": 1 (looks right) | -1 (looks left),
    "look": { options below },
@@ -813,23 +886,23 @@ OUTPUT: one JSON object only (no prose, no comments).`,
 - Draw the real geography of the region at a readable scale (north up): the coast, the main rivers and the places the plan names, placed where they really are relative to each other. Forces are tokens that move along their keys; arrows grow over their "at" window to show routes. A force that marches along an arrow has the arrow's colour and starts at its tail: it rides the arrow's head as it grows.
 - A river's or a sea's name is a place of type "river"/"sea" put on the water (it is written along it, no dot); towns and battles are "city" (a dot).
 - Names are the only text: short place names in the video language, nothing else.`,
-  LIBRARY: (lists: { pose: string; expression: string; outfit: string; head: string; hold: string; other: string; animals: string; animalPose: string; vehicles: string; buildings: string; props: string; flying: string; trees: string; walls: string; scatter: string; effects: string }): string => `LIBRARY (use these words exactly; they are the things of this story's period)
-person look: pose, expression, outfit, top, pants, boots, cape, robe, armor, hair, hairColor, beard, head, headColor, hold, itemColor, shield, shieldColor, quiver, backpack, bandage, wet, barefoot, build, region, view
+  LIBRARY: (lists: { pose: string; expression: string; outfit: string; head: string; hold: string; other: string; animals: string; animalPose: string; vehicles: string; buildings: string; props: string; flying: string; trees: string; walls: string; icons?: string; scatter: string; effects: string }): string => `LIBRARY (use these words exactly; they are the things of this story's period)
+person look: pose, expression, outfit, top, pants, boots, cape, robe, armor, hair, hairColor, beard, head, headColor, hold, itemColor, shield, shieldColor, quiver, backpack, bandage, wet, barefoot, ghost, horrorChild, build, region, view
   pose: ${lists.pose}
   expression: ${lists.expression}
   outfit: ${lists.outfit}
   head: ${lists.head}
   hold: ${lists.hold}
   ${lists.other}
-  colours "#rrggbb" · true/false: wet barefoot quiver backpack cape robe
+  colours "#rrggbb" · true/false: wet barefoot quiver backpack cape robe ghost horrorChild
 animal kinds: ${lists.animals}
   animal look: pose (${lists.animalPose}), color, saddle, blanket, armor
 vehicle kinds: ${lists.vehicles}
 building kinds: ${lists.buildings}
 prop kinds: ${lists.props}
-  in flight (anything shot or thrown: give keys from where it leaves to where it goes; it points along its way): ${lists.flying}
+  in flight (anything shot, thrown or flying: give keys from where it leaves to where it goes; it points along its way): ${lists.flying}
 wall kinds (with from/to): ${lists.walls}
-tree kinds: ${lists.trees}
+tree kinds: ${lists.trees}${lists.icons ? `\nicon kinds (fn "icon", for symbolic badges/criteria): ${lists.icons}` : ""}
 scatter words: ${lists.scatter}
 effect words: ${lists.effects}`,
   STICKERS: `STICKERS — only for an object that is central to the scene, that the library has no word for, AND that is big enough to see (at least 40 px): "fn": "sticker", "w"/"h" in px, held ("heldBy" + "hand", centred on that hand) or standing at x, y (bottom-centre). "code" = the BODY of function(c, w, h, t, p): Canvas 2D in a w×h box, outline #2a2522, flat colours, under 12 lines, multiplications written with *; t = seconds, p = progress 0..1 for its own small motion. No text. Otherwise leave the object out.`,

@@ -7,7 +7,7 @@ import { jsonUtils } from "../../../lib/json.js";
 import type { Lang } from "../../../lib/lang.js";
 import type { MotionVoiceChannels } from "../../../types/motionVideo.js";
 import { motionRequest } from "../../motion/components/motionApi.js";
-import { BORNAS_AI_DEFAULT, BORNAS_LIMITS, bornasAiSettings, bornasDoneList, bornasHeroName, BORNAS_STEPS, BORNAS_STORAGE, BORNAS_URL, bornasGenre, bornasMusicChoice, bornasNewChannel } from "../constants/bornasConfig.js";
+import { BORNAS_AI_DEFAULT, BORNAS_LIMITS, bornasAiSettings, bornasAspect, bornasDoneList, bornasHeroName, BORNAS_STEPS, BORNAS_STORAGE, BORNAS_URL, bornasGenre, bornasMusicChoice, bornasNewChannel, bornasQuality } from "../constants/bornasConfig.js";
 import { bornasTexts } from "../constants/bornasTexts.js";
 import type { BornasAiSettings, BornasChannel, BornasJob, BornasJobSummary, BornasSample, BornasScript, BornasState, BornasStepId } from "../types/bornas.js";
 interface Stored {
@@ -78,7 +78,7 @@ export const useBornasStudio = (lang: Lang) => {
       const server = await motionRequest<{ state: BornasState | null }>(BORNAS_URL.STATE).catch(() => null);
       const saved: Stored = server?.state?.channels.length ? server.state : await jsonUtils.getAsyncItem<Stored>(BORNAS_STORAGE.STATE, {});
       const base = saved.channels?.length ? saved.channels : [bornasNewChannel(newId(), text.CHANNEL_NEW)];
-      const list = base.map((c) => ({ ...c, done: bornasDoneList(c.done), genre: bornasGenre(c.genre), music: bornasMusicChoice(c.music ?? "library"), ...(c.sample || !saved.sourcePath ? {} : { sample: saved.sourcePath }) }));
+      const list = base.map((c) => ({ ...c, done: bornasDoneList(c.done), genre: bornasGenre(c.genre), music: bornasMusicChoice(c.music ?? "library"), aspect: bornasAspect(c.aspect), quality: bornasQuality(c.quality), subtitles: c.subtitles !== false, voiceEnabled: c.voiceEnabled !== false, ...(c.sample || !saved.sourcePath ? {} : { sample: saved.sourcePath }) }));
       const first = saved.channelId && list.some((c) => c.id === saved.channelId) ? saved.channelId : list[0].id;
       setChannels(list);
       channelIdRef.current = first;
@@ -179,7 +179,7 @@ export const useBornasStudio = (lang: Lang) => {
   const start = useCallback(() => {
     if (!channel) return toast.error(text.NEED_CHANNEL);
     if (!sample) return toast.error(text.NEED_SOURCE);
-    if (!channel.voiceChannel) return toast.error(text.NEED_VOICE);
+    if (channel.voiceEnabled !== false && !channel.voiceChannel) return toast.error(text.NEED_VOICE);
     void act(BORNAS_URL.START, { path: sample.path, channel, ai });
   }, [act, ai, channel, sample, text]);
   const cancel = useCallback(() => job && act(BORNAS_URL.CANCEL, { jobId: job.id }), [act, job]);

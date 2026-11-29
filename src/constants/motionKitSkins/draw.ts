@@ -148,5 +148,4 @@ const BASE_DRAW: Record<string, string> = {
   "headwear:greek": "helmetRoman",
 };
 export const MOTION_KIT_PARTS_DRAW: Record<string, string> = { ...BASE_DRAW, ...MOTION_KIT_LIBRARY_DRAW };
-const OWN_PEOPLE = /^(hair|headwear):/;
-export const MOTION_KIT_THINGS_DRAW: Record<string, string> = Object.fromEntries(Object.entries(MOTION_KIT_PARTS_DRAW).filter(([key]) => !OWN_PEOPLE.test(key)));
+export const MOTION_KIT_THINGS_DRAW: Record<string, string> = MOTION_KIT_PARTS_DRAW;

@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { Clock, Film, Monitor, PauseCircle, Play, Plus, Radio, Rocket, RotateCcw, Smartphone, Trash2 } from "lucide-react";
+import { Captions, Clock, Film, Mic, Monitor, PauseCircle, Play, Plus, Radio, Rocket, RotateCcw, Smartphone, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "../../../components/ui/Button.js";
 import { StudioDeleteConfirm, useStudioDeleteConfirm } from "../../../components/common/StudioDeleteConfirm.js";
 import { StudioCard, StudioFieldset, StudioInput } from "../../../components/ui/Studio.js";
@@ -12,10 +12,10 @@ import { MotionSettingsGroup } from "../../motion/components/MotionSettingsGroup
 import { MOTION_NOTICE_IDS } from "../../motion/constants/motionNotices.js";
 import { ReupSelect, ReupTextArea, ReupTextField, ReupToggle, reupClock } from "../../reup/components/ReupControls.js";
 import { REUP_STYLES as S } from "../../reup/constants/reupStyles.js";
-import { BORNAS_COUNTS, BORNAS_GENRES, BORNAS_STATE, BORNAS_LENGTHS, BORNAS_MUSIC_CHOICES, BORNAS_STEPS, BORNAS_TOPICS } from "../constants/bornasConfig.js";
+import { BORNAS_ASPECTS, BORNAS_COUNTS, BORNAS_GENRES, BORNAS_LENGTHS, BORNAS_MUSIC_CHOICES, BORNAS_QUALITIES, BORNAS_STATE, BORNAS_STEPS, BORNAS_TOPICS } from "../constants/bornasConfig.js";
 import { BORNAS_STYLES as B } from "../constants/bornasStyles.js";
 import type { BornasStudio } from "../hooks/useBornasStudio.js";
-import type { BornasGenre, BornasLanguage, BornasMusicChoice, BornasTopic } from "../types/bornas.js";
+import type { BornasAspect, BornasGenre, BornasLanguage, BornasMusicChoice, BornasQuality, BornasTopic } from "../types/bornas.js";
 export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({ studio, ui }) => {
   const { text, channel, channels, patchChannel, sample, job, running } = studio;
   const voiceText = MOTION_VOICE_CHANNEL_TEXT[ui];
@@ -72,8 +72,11 @@ export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({
             <ReupSelect<BornasLanguage> label={text.LANGUAGE} value={channel.language} options={MOTION_LANGUAGE_CODES.map((value) => ({ value, label: MOTION_LANGUAGES[value].label[ui] }))} onChange={(language) => patchChannel({ language })} />
             <ReupSelect<number> label={text.LENGTH} value={channel.seconds} options={BORNAS_LENGTHS.map((value) => ({ value, label: text.MINUTES(value / 60) }))} onChange={(seconds) => patchChannel({ seconds })} />
             <ReupSelect<number> label={text.COUNT} value={channel.count} options={BORNAS_COUNTS.map((value) => ({ value, label: text.COUNT_VALUE(value) }))} onChange={(count) => patchChannel({ count })} />
+            <ReupSelect<BornasAspect> label={text.ASPECT} value={channel.aspect || "16:9"} options={BORNAS_ASPECTS.map((value) => ({ value, label: text.ASPECTS[value] }))} onChange={(aspect) => patchChannel({ aspect })} />
+            <ReupSelect<BornasQuality> label={text.QUALITY} value={channel.quality || "draft"} options={BORNAS_QUALITIES.map((value) => ({ value, label: text.QUALITIES[value] }))} onChange={(quality) => patchChannel({ quality })} />
             <ReupToggle label={text.REVIEW} icon={PauseCircle} checked={channel.review} on={text.REVIEW_ON} off={text.REVIEW_OFF} onChange={(review) => patchChannel({ review })} />
             <ReupToggle label={text.SHORT_MAKE} icon={Smartphone} checked={channel.short !== false} on={text.SHORT_ON} off={text.SHORT_OFF} onChange={(short) => patchChannel({ short })} />
+            <ReupToggle label={text.SUBTITLES_MODE} icon={Captions} checked={channel.subtitles !== false} on={text.SUBTITLES_ON} off={text.SUBTITLES_OFF} onChange={(subtitles) => patchChannel({ subtitles })} />
           </MotionSettingsGroup>
           <MotionSettingsGroup title={text.GROUP_CONTENT}>
             <ReupSelect<BornasTopic> label={text.TOPIC} title={text.TOPIC_HINT} value={channel.topic} options={BORNAS_TOPICS.map((value) => ({ value, label: text.TOPICS[value] }))} onChange={(topic) => patchChannel({ topic })} />
@@ -81,8 +84,10 @@ export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({
             <ReupTextArea label={text.DONE(channel.done.length)} placeholder={text.DONE_HINT} value={channel.done.join(BORNAS_STATE.DONE_JOIN)} onChange={(value) => patchChannel({ done: value.split(BORNAS_STATE.DONE_SPLIT).map((item) => item.trim()).filter(Boolean) })} />
           </MotionSettingsGroup>
           <MotionSettingsGroup title={text.GROUP_AUDIO}>
-            <ReupSelect<string> label={text.VOICE} title={voiceText.CHANNELS_HINT} value={channel.voiceChannel} options={[{ value: "", label: voiceText.NO_CHANNEL }, ...studio.voiceChannels.channels.map((c) => ({ value: c.id, label: c.name }))]} onChange={(voiceChannel) => patchChannel({ voiceChannel })} />
+            <ReupToggle label={text.VOICE_MAKE} icon={Mic} checked={channel.voiceEnabled !== false} on={text.VOICE_ON} off={text.VOICE_OFF} onChange={(voiceEnabled) => patchChannel({ voiceEnabled })} />
+            {channel.voiceEnabled !== false && <ReupSelect<string> label={text.VOICE} title={voiceText.CHANNELS_HINT} value={channel.voiceChannel} options={[{ value: "", label: voiceText.NO_CHANNEL }, ...studio.voiceChannels.channels.map((c) => ({ value: c.id, label: c.name }))]} onChange={(voiceChannel) => patchChannel({ voiceChannel })} />}
             <ReupSelect<BornasMusicChoice> label={text.MUSIC} title={text.MUSIC_HINT} value={channel.music} options={BORNAS_MUSIC_CHOICES.map((value) => ({ value, label: text.MUSIC_CHOICES[value] }))} onChange={(music) => patchChannel({ music })} />
+            <ReupToggle label={text.SFX_MAKE} icon={Sparkles} checked={channel.sfxEnabled !== false} on={text.SFX_ON} off={text.SFX_OFF} onChange={(sfxEnabled) => patchChannel({ sfxEnabled })} />
           </MotionSettingsGroup>
         </StudioFieldset>
         <div className={S.ACTIONS}>

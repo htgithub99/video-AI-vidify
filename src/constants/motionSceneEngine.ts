@@ -18,10 +18,10 @@ const rnd = (s, i) => { const v = Math.sin(s * 127.1 + i * 311.7) * 43758.5453; 
 const mix = (a, b, k) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const FIG = window.MotionFigures.use({});
 const K = window.MotionKit;
-const H0 = S.interior ? FH : clamp(+S.horizon || FH * 0.42, 120, FH * 0.78);
+const H0 = S.interior ? Math.round(FH * 0.65) : clamp(+S.horizon || FH * 0.42, Math.round(FH * 0.16), FH * 0.78);
 const SKY = { day: ['#8fb9d9', '#e4eee6'], dawn: ['#c4a3c4', '#f3d8b4'], dusk: ['#d28659', '#f1d09a'], night: ['#141d36', '#33456a'] };
 const LAND = { dirt: '#b39a72', grass: '#8ea566', sand: '#d8c294', snow: '#e9eef1', mud: '#6f5a3f', stone: '#a29c8f' };
-const ASPECT = { person: 0.42, animal: 1.35, vehicle: 1.7, building: 1.1, prop: 1, tree: 0.7, wall: 1, bridge: 4, sticker: 1 };
+const ASPECT = { person: 0.42, animal: 1.35, vehicle: 1.7, building: 1.1, prop: 1, tree: 0.7, wall: 1, bridge: 4, icon: 1, sticker: 1 };
 const NUM = ['x', 'y', 'h', 'w'];
 function stateAt(it, p) {
   const base = Object.assign({}, it.look || {}, { x: isFinite(+it.x) ? it.x : isFinite(+it.from) && isFinite(+it.to) ? (+it.from + +it.to) / 2 : it.x, y: it.y, h: it.h, w: it.w, facing: it.facing });
@@ -33,7 +33,7 @@ function stateAt(it, p) {
   const i = Math.max(0, frames.findIndex((f, j) => j + 1 >= frames.length || p < frames[j + 1].at)), next = frames[i + 1];
   const dx = next && isFinite(+next.x) && isFinite(+frames[i].x) ? next.x - frames[i].x : 0;
   out.moving = !!out.moving && Math.abs(dx) > 2;
-  if (out.moving && !keys.some((k) => k.facing != null)) out.facing = dx < 0 ? -1 : 1;
+  if (out.moving && Math.abs(dx) > 3 && !(keys[i + 1] && keys[i + 1].facing != null)) out.facing = dx < 0 ? -1 : 1;
   if (!isFinite(+out.distance)) out.distance = 0;
   delete out.at; delete out.k; delete out.index;
   return out;
@@ -193,6 +193,7 @@ function drawOne(it, st, o, t, first) {
     const b = r.box || { x: o.x - m.w / 2, y: o.y - m.h, w: m.w, h: m.h }, top = Math.min(b.y, isFinite(+r.rider.top) ? +r.rider.top : b.y);
     return Object.assign({}, r.rider, { box: { x: b.x, y: top, w: b.w, h: b.y + b.h - top } });
   }
+  if (it.fn === 'icon') return FIG.icon(ctx, Object.assign({}, o, { r: o.h / 2 }));
   if (it.fn === 'bridge') return FIG.bridge(ctx, Object.assign({}, o, { w: +it.w || +st.w || o.h * ASPECT.bridge, build: o.build || undefined }, Array.isArray(it.from) && Array.isArray(it.to) ? { from: it.from, to: it.to } : {}, it.railOnly ? { railOnly: true, mark: undefined } : {}));
   if (it.fn === 'wall' || WALLS.indexOf(it.kind) >= 0) {
     if (it.shape === 'ring' && isFinite(+it.from) && isFinite(+it.to)) return ringWall(it, o);
@@ -240,9 +241,20 @@ function drawItem(it, p, t) {
       look.angle = clamp(Math.atan2(vy, Math.abs(vx)) * facing, -lim, lim);
     }
   }
-  if (!it.keys || !it.keys.length) x = clamp(x, w * 0.45, FW - w * 0.45);
+  const holder = it.heldBy && RES[it.heldBy];
+  if (holder) {
+    const hp = it.hand === 'back' ? holder.backHand || holder.hand : holder.hand || holder.backHand;
+    facing = (+holder.facing || facing) < 0 ? -1 : 1;
+    x = hp ? hp[0] : holder.x + facing * holder.h * 0.16;
+    y = hp ? hp[1] + h * 0.35 : holder.y - holder.h * 0.42;
+  } else if (!it.keys || !it.keys.length) x = clamp(x, w * 0.45, FW - w * 0.45);
+  const surfItem = it.on && S.items.find((q) => q.id === it.on), surfKind = surfItem && surfItem.kind;
   const seat = it.on && RES[it.on] && RES[it.on].box;
-  if (seat) x = seat.x + seat.w / 2;
+  const surfWater = surfKind && (SIZE_STD[surfKind] || {}).place === 'water';
+  const surfBed = /^(bed|hospitalBed|cradle|coffin|stretcher|mat|prayerRug)$/.test(String(surfKind || ''));
+  const surfCart = /^(wagon|cart|oxCart|supplyCart)$/.test(String(surfKind || ''));
+  const surfWide = surfWater || surfBed || surfCart || /^(bench|sofa|table|desk|mapTable|judgeTable|counter|carpenterBench|altar|ancestorAltar)$/.test(String(surfKind || ''));
+  if (seat && !holder) x = surfWide ? clamp(x, seat.x + seat.w * 0.16, seat.x + seat.w * 0.84) : seat.x + seat.w / 2;
   ctx.save();
   if (it.fade) ctx.globalAlpha = 1 - smooth(it.fade[0], it.fade[1], p);
   const g = it.group || {}, n = Math.max(1, Math.round(+g.count || 1)), rows = Math.max(1, Math.round(+g.rows || (n > 6 ? 2 : 1))), gw = +g.width || w * n * 0.6, depth = +g.depth || h * 0.14;
@@ -269,11 +281,24 @@ function drawItem(it, p, t) {
   }
   members.sort((a, b) => a.y - b.y);
   members.forEach((m, j) => {
-    const o = Object.assign({}, look, { mark: it.id, x: m.x, y: m.y, h: h * m.s, w: +st.w > 0 || it.fn === 'person' || it.fn === 'animal' || it.mount || flying ? w * m.s : undefined, facing, seed: 3 + m.i * 5 + it.id.length, distance: st.distance + ((m.i * 0.618) % 1) * 1.3 * h * m.s });
+    const o = Object.assign({}, look, { mark: it.id, x: m.x, y: m.y, h: h * m.s, w: +st.w > 0 || it.fn === 'person' || it.fn === 'animal' || it.mount || flying ? w * m.s : undefined, facing, seed: 3 + m.i * 5 + it.id.length, distance: st.moving ? st.distance + ((m.i * 0.618) % 1) * 1.3 * h * m.s : undefined });
     if (it.kind) o.kind = it.kind;
+    if (holder) o.noShadow = true;
+    if (S.interior && REVISE.WALL_PROPS && REVISE.WALL_PROPS.indexOf(it.kind) >= 0) { o.noShadow = true; o.flat = true; }
     if (m.turn !== undefined) { if (!o.lying) o.angle = (+o.angle || 0) + m.turn; if (m.flip) o.facing = -facing; }
     if ((it.fn === 'person' || it.fn === 'animal') && st.moving && (!o.pose || o.pose === 'stand' || o.pose === 'walk')) o.pose = o.pose === 'walk' ? 'walk' : 'run';
-    if (seat && it.fn === 'person') { o.pose = o.pose || 'sit'; o.y = seat.y + hipDrop(o) + seat.h * 0.06; }
+    if (seat && it.fn === 'person') {
+      const sk = surfKind && REVISE.SURFACE_K && REVISE.SURFACE_K[surfKind] != null ? REVISE.SURFACE_K[surfKind] : 0.48;
+      const sy = seat.y + seat.h * sk;
+      o.noShadow = true;
+      if (surfBed) { o.pose = o.pose || 'lie'; o.y = sy; }
+      else if (surfWater || surfCart) { o.pose = o.pose || 'stand'; o.y = o.pose === 'sit' || o.pose === 'row' ? sy + hipDrop(o) : sy; }
+      else { o.pose = o.pose || 'sit'; o.y = sy + hipDrop(o); }
+    } else if (seat && !holder && (it.fn === 'prop' || it.fn === 'icon')) {
+      const tk = surfKind && REVISE.TOP_K && REVISE.TOP_K[surfKind] != null ? REVISE.TOP_K[surfKind] : 0.1;
+      o.y = seat.y + seat.h * tk;
+      o.noShadow = true;
+    }
     if (it.fn === 'person') { o.tremble = trembleOf(it, o, members.length - 1 - j, t); o.trembleHz = REVISE.TREMBLE.HZ; }
     if (it.fn === 'person' && n > 1) { ['top', 'pants'].forEach((k, q) => { if (HEX.test(String(o[k] || ''))) o[k] = mix(o[k], rnd(47 + q, m.i) > 0.5 ? '#ffffff' : '#000000', rnd(53 + q, m.i) * REVISE.CROWD.TONE); }); if (!look.hairColor) o.hairColor = REVISE.CROWD.HAIR[Math.floor(rnd(59, m.i) * REVISE.CROWD.HAIR.length)];
       const C = REVISE.CROWD, kin = C.HEADS[String(look.head || 'none')];
@@ -371,13 +396,14 @@ function order(p) {
   return list.sort((a, b) => a.z - b.z).map((e) => e.it);
 }
 function room() {
-  const wall = S.interior.wall || '#b8a98a', floor = S.interior.floor || '#8a7356', fy = FH * 0.65;
+  const wall = S.interior.wall || '#b8a98a', floor = S.interior.floor || '#8a7356', fy = H0;
   let g = ctx.createLinearGradient(0, 0, 0, fy); g.addColorStop(0, mix(wall, '#000000', 0.25)); g.addColorStop(1, wall);
   ctx.fillStyle = g; ctx.fillRect(-20, -20, (FW + 40), fy + 20);
   g = ctx.createLinearGradient(0, fy, 0, (FH + 20)); g.addColorStop(0, mix(floor, '#000000', 0.15)); g.addColorStop(1, floor);
   ctx.fillStyle = g; ctx.fillRect(-20, fy, (FW + 40), (FH + 40));
   ctx.save(); ctx.strokeStyle = 'rgba(40,30,20,0.25)'; ctx.lineWidth = 2;
-  for (let i = 0; i < 9; i++) { const x = 70 + i * 145 + 30 * rnd(3, i); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 6, fy); ctx.stroke(); }
+  const planks = Math.max(5, Math.round(FW / 145)), step = FW / planks;
+  for (let i = 1; i < planks; i++) { const x = i * step + 24 * (rnd(3, i) - 0.5); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + 4, fy); ctx.stroke(); }
   ctx.beginPath(); ctx.moveTo(-20, fy); ctx.lineTo((FW + 20), fy); ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
 }
 const OVERLAY = ['thought', 'inset', 'count', 'time'], OVERLAY_MAX = 2, TITLE_SAFE = FW < FH ? 0.08 : 0.05;
@@ -557,7 +583,8 @@ function chart(p, t) {
   const M = S.map, paper = M.paper || '#e6d6b0', ink = '#3a2f26';
   ctx.fillStyle = paper; ctx.fillRect(-20, -20, (FW + 40), (FH + 40));
   ctx.save(); ctx.strokeStyle = 'rgba(90,70,40,0.12)'; ctx.lineWidth = 1;
-  for (let g = 0; g < (FW + 20); g += 80) { ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, FH); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, g * 0.5625); ctx.lineTo(FW, g * 0.5625); ctx.stroke(); }
+  for (let gx = 0; gx <= FW + 20; gx += 80) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, FH); ctx.stroke(); }
+  for (let gy = 0; gy <= FH + 20; gy += 80) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(FW, gy); ctx.stroke(); }
   ctx.restore();
   const SAFE = FW < FH ? 0.08 : 0.05;
   const off = (q) => q[0] <= 2 || q[0] >= FW - 2 || q[1] <= 2 || q[1] >= FH - 2;
@@ -810,8 +837,8 @@ function dryFlags() {
   });
 }
 function toolsByVerb() {
-  const V = REVISE.TOOL_VERBS, ws = TEXT.split(/[^a-zÀ-ɏ']+/).filter(Boolean);
-  const named = (w) => S.items.find((it) => it.fn === 'person' && !(it.group && +it.group.count > 1) && String(it.id).toLowerCase().split(/[^a-zà-ɏ]+/).indexOf(w.replace(/'s$/, '')) >= 0);
+  const V = REVISE.TOOL_VERBS, ws = TEXT.split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  const named = (w) => S.items.find((it) => it.fn === 'person' && !(it.group && +it.group.count > 1) && String(it.id).toLowerCase().split(/[^\p{L}\p{N}]+/u).indexOf(w.replace(/'s$/, '')) >= 0);
   ws.forEach((w, i) => {
     const verb = Object.keys(V).find((v) => w.indexOf(v) === 0);
     if (!verb) return;
@@ -827,8 +854,8 @@ function toolsByVerb() {
   });
 }
 function verbPoses() {
-  const V = REVISE.VERB_POSES, ws = TEXT.split(/[^a-zÀ-ɏ']+/).filter(Boolean), done = new Set();
-  const named = (w) => S.items.find((it) => it.fn === 'person' && !(it.group && +it.group.count > 1) && (it.id === w || String(it.id).toLowerCase().split(/[^a-zà-ɏ]+/).indexOf(w.replace(/'s$/, '')) >= 0));
+  const V = REVISE.VERB_POSES, ws = TEXT.split(/[^\p{L}\p{N}']+/u).filter(Boolean), done = new Set();
+  const named = (w) => S.items.find((it) => it.fn === 'person' && !(it.group && +it.group.count > 1) && (it.id === w || String(it.id).toLowerCase().split(/[^\p{L}\p{N}]+/u).indexOf(w.replace(/'s$/, '')) >= 0));
   ws.forEach((w, i) => {
     const verb = Object.keys(V.MAP).find((v) => w.indexOf(v) === 0);
     if (!verb) return;
@@ -867,14 +894,17 @@ const inked = (kind) => {
 };
 const smallKind = (kind) => { const real = kind && SIZE_STD[kind]; return !!real && Math.max(real.h, real.l) <= REVISE.INSET.SMALL && !LONG_HELD.test(kind); };
 function insetThing(d, who) {
+  if (d.thing && smallKind(d.thing) && inked(d.thing)) return { kind: d.thing, direct: true };
   const h = +who.h || 170, hx = +who.x, hy = +who.y - h * 0.5;
-  const near = S.items.find((it) => it.fn === 'prop' && it.kind && !it.group && it !== who && isFinite(+it.x) && Math.hypot(+it.x - hx, +it.y - hy) < h * 0.7 && smallKind(it.kind) && inked(it.kind));
-  if (near) return near.kind;
+  const byHand = S.items.find((it) => it.fn === 'prop' && it.kind && it.heldBy === who.id && smallKind(it.kind) && inked(it.kind));
+  if (byHand) return { kind: byHand.kind, direct: true };
+  const near = S.items.find((it) => it.fn === 'prop' && it.kind && !it.group && it !== who && isFinite(+it.x) && Math.hypot(+it.x - hx, +it.y - hy) < h * 0.85 && smallKind(it.kind) && inked(it.kind));
+  if (near) return { kind: near.kind, direct: true };
   const held = String((who.look && who.look.hold) || '');
-  if (held && smallKind(held) && inked(held)) return held;
+  if (held && smallKind(held) && inked(held)) return { kind: held, direct: true };
   const words = ((window.__motionCatalog || {}).words || {}).prop || {}, entries = (window.__motionCatalog || {}).entries || [];
-  const told = TEXT.split(/[^a-zÀ-ɏ]+/).map((w) => entries[words[w]]).find((e) => e && smallKind(e.id) && inked(e.id));
-  return told ? told.id : '';
+  const told = TEXT.split(/[^\p{L}\p{N}]+/u).map((w) => entries[words[w]]).find((e) => e && smallKind(e.id) && inked(e.id));
+  return told ? { kind: told.id, direct: false } : null;
 }
 const ART = {};
 function artOf(kind) {
@@ -903,7 +933,7 @@ function drawArt(c, kind, x, y, r) {
   c.restore();
 }
 function topical(kind) {
-  const cat = window.__motionCatalog || {}, words = (cat.words || {}).prop || {}, entries = cat.entries || [], ws = TEXT.split(/[^a-zÀ-ɏ']+/).filter(Boolean);
+  const cat = window.__motionCatalog || {}, words = (cat.words || {}).prop || {}, entries = cat.entries || [], ws = TEXT.split(/[^\p{L}\p{N}']+/u).filter(Boolean);
   const TOUCH = REVISE.WORDS.TOUCH, near = REVISE.INSET.TOPIC_WORDS;
   return ws.some((w, i) => { const e = entries[words[w]]; if (!e || e.id !== kind) return false; const span = ' ' + ws.slice(Math.max(0, i - near), i + 2).join(' ') + ' '; return TOUCH.some((v) => span.indexOf(' ' + v) >= 0); });
 }
@@ -911,7 +941,7 @@ function speakers() {
   const W = REVISE.WORDS, out = new Set();
   S.items.filter((it) => it.fn === 'person' && !(it.group && +it.group.count > 1)).forEach((it) => {
     if (it.id === 'you') { if (said(W.YOU_THINK)) out.add(it.id); return; }
-    const names = String(it.id).toLowerCase().split(/[^a-zà-ɏ]+/).filter((w) => w.length > 2);
+    const names = String(it.id).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
     if (names.some((n) => TEXT.indexOf(n) >= 0) && said(W.SPEECH)) out.add(it.id);
   });
   return out;
@@ -942,8 +972,8 @@ function deviceRules() {
       if (ok && echoes(d)) ok = false;
     }
     if (ok && d.kind === 'inset' && d.part !== 'head') {
-      const thing = insetThing(d, byId[d.of]);
-      if (thing && topical(thing)) { d.part = 'hand'; d.thing = thing; }
+      const found = insetThing(d, byId[d.of]);
+      if (found && (found.direct || topical(found.kind))) { d.part = 'hand'; d.thing = found.kind; }
       else ok = S.items.some((it) => it.fn === 'sticker' && it.heldBy === d.of);
     }
     if (!ok) { if (d.kind === 'inset') note('inset', d.of); else note('device', d.kind + (d.of ? ':' + d.of : '')); }
@@ -989,7 +1019,7 @@ function scaleRiders() {
   const small = (it) => REVISE.SMALL_BUILD.indexOf(String((it.look || {}).build || '')) >= 0;
   const stand = S.items.filter((it) => it.fn === 'person' && !it.mount && +it.h > 0 && +it.y > H0 + 8 && !small(it) && (it.look || {}).pose !== 'sit' && (it.look || {}).pose !== 'lie');
   S.items.filter((it) => it.fn === 'person' && it.mount && +it.h > 0 && +it.y > H0 + 8).forEach((r) => {
-    const q = stand.filter((p) => Math.abs(+p.y - +r.y) <= Math.max(24, (+p.y - H0) * REVISE.PEOPLE_DEPTH)).sort((a, b) => Math.abs(+a.y - +r.y) - Math.abs(+b.y - +r.y))[0];
+    const q = stand.filter((p) => +p.y > H0 + 16).sort((a, b) => Math.abs(+a.y - +r.y) - Math.abs(+b.y - +r.y))[0];
     if (!q) return;
     const want = (+q.h * (+r.y - H0)) / (+q.y - H0) * REVISE.RIDER, k = +r.h / want;
     if (Math.abs(k - 1) <= REVISE.PEOPLE_BAND) return;
@@ -1015,12 +1045,13 @@ function crossRel(band, bridges) {
   const C = REVISE.CROSS, mid = H0 + (FH - H0) * C.NEAR;
   const fore = S.items.filter((it) => it.fn === 'person' && !it.heldBy && it.bank !== 'far' && +stateAt(it, 0).y > mid);
   const regions = fore.map((it) => (it.look || {}).region).filter((r, i, l) => r && l.indexOf(r) === i);
+  const combat = regions.length > 1 && fore.some((it) => C.POSES.indexOf(poseOf(it)) >= 0 || poseOf(it) === 'ride' || poseOf(it) === 'run');
   const melee = regions.length > 1 && fore.some((it) => C.MELEE.indexOf(poseOf(it)) >= 0);
   CROSS_AT.melee = melee;
-  if (bridges.length && regions.length > 1 && said(REVISE.WORDS.BRIDGE) && (melee || said(REVISE.WORDS.DECK))) return 'deck';
-  if (bridges.length && melee && said(REVISE.WORDS.ON_DECK)) return 'deck';
+  if (bridges.length && regions.length > 1 && said(REVISE.WORDS.BRIDGE) && (combat || said(REVISE.WORDS.DECK))) return 'deck';
+  if (bridges.length && (melee || combat) && said(REVISE.WORDS.ON_DECK)) return 'deck';
   if (+band.y + +band.h >= mid) return 'across';
-  return bridges.some((b) => +b.y >= +band.y - 4 && +b.y <= +band.y + +band.h + 4) && said(REVISE.WORDS.FORD) ? 'across' : '';
+  return bridges.length && (said(REVISE.WORDS.BRIDGE) || said(REVISE.WORDS.FORD)) ? 'across' : '';
 }
 const CROSS_AT = { melee: false, rel: '', hold: null };
 function crossing(water, bridges) {
@@ -1028,16 +1059,17 @@ function crossing(water, bridges) {
   if (!band) return;
   const rel = crossRel(band, bridges);
   CROSS_AT.rel = rel;
-  if (!rel || (!VIEW.crossing && rel !== 'deck')) return;
-  const site = VIEW.crossing || { over: band.kind || 'river', x: C.X, wide: C.WIDE, near: 'left', sides: {} };
+  if (!rel || (!VIEW.crossing && rel !== 'deck' && !bridges.length)) return;
+  const site = VIEW.crossing || { over: band.kind || 'river', x: bridges[0] && isFinite(+bridges[0].x) ? clamp(+bridges[0].x / FW, C.X_RANGE[0], C.X_RANGE[1]) : C.X, wide: C.WIDE, near: 'left', sides: {} };
   VIEW.crossing = site;
   const over = C.KINDS.indexOf(site.over) >= 0 && band.kind !== 'stream' ? site.over : band.kind || 'river';
   const deck = [];
-  let b0 = bridges.filter((b) => +b.y >= +band.y - 4 && +b.y <= +band.y + +band.h + 4)[0];
+  const padY = Math.max(28, (+band.h || 60) * 0.55);
+  let b0 = bridges.filter((b) => +b.y >= +band.y - padY && +b.y <= +band.y + +band.h + padY)[0] || bridges[0];
   if (rel === 'deck') {
     b0 = bridges.slice().sort((u, v) => (+v.w || 0) - (+u.w || 0))[0];
     const mid = H0 + (FH - H0) * C.NEAR, fore = S.items.filter((it) => it.fn === 'person' && !it.heldBy && it.bank !== 'far' && +stateAt(it, 0).y > mid);
-    const ys = fore.filter((it) => C.MELEE.indexOf(poseOf(it)) >= 0 || poseOf(it) === 'ride' || poseOf(it) === 'run').map((it) => +stateAt(it, 0).y).sort((u, v) => u - v);
+    const ys = fore.filter((it) => C.POSES.indexOf(poseOf(it)) >= 0 || poseOf(it) === 'ride' || poseOf(it) === 'run').map((it) => +stateAt(it, 0).y).sort((u, v) => u - v);
     const w = FW * C.BOTTOM * C.SPAN, h = w * C.BRIDGE_H;
     const deckY = clamp(ys.length ? ys[ys.length >> 1] : FH * 0.8, H0 + (FH - H0) * C.DECK_DEPTH[0], Math.min(H0 + (FH - H0) * C.DECK_DEPTH[1], FH - h * 0.7));
     b0.y = deckY - h * REVISE.DECK_SINK; b0.h = h; b0.w = w;
@@ -1047,7 +1079,8 @@ function crossing(water, bridges) {
     band.into = { x: clamp(+site.x, C.X_RANGE[0], C.X_RANGE[1]) * FW, base: +b0.y + h, wide: FW * C.BOTTOM, kind: over };
   } else {
     if (!b0 && +band.y + +band.h < H0 + (FH - H0) * C.NEAR) return;
-    const base = b0 ? +b0.y + (+b0.h || 0) : H0 + (FH - H0) * C.BASE;
+    if (b0 && (+b0.y < H0 + (FH - H0) * 0.22 || +b0.y > FH * 0.9)) b0.y = clamp(+band.y + (+band.h || 60) * 0.5, H0 + (FH - H0) * 0.35, FH * 0.82);
+    const base = b0 ? +b0.y + (+b0.h || FH * 0.08) : H0 + (FH - H0) * C.BASE;
     band.into = { x: clamp(+site.x, C.X_RANGE[0], C.X_RANGE[1]) * FW, base, wide: clamp(+site.wide, C.WIDE_RANGE[0], C.WIDE_RANGE[1]) * FW, kind: over };
   }
   STRIP.on = band.into;
@@ -1140,9 +1173,12 @@ function onBanks() {
   const margin = FH * REVISE.WATER_MARGIN;
   const bridges = S.items.filter((it) => it.fn === 'bridge');
   crossing(water, bridges);
-  water.forEach((w) => { if (!w.into && +w.y + +w.h > FH * REVISE.NEAR_BANK && +w.y < FH * REVISE.NEAR_BANK - FH * 0.04) { w.h = FH * REVISE.NEAR_BANK - +w.y; note('shore', ''); } });
+  water.forEach((w) => {
+    const openSea = w.kind === 'sea' && +w.y <= H0 + 14 && +w.h >= (FH - H0) * 0.72;
+    if (!openSea && !w.into && +w.y + +w.h > FH * REVISE.NEAR_BANK && +w.y < FH * REVISE.NEAR_BANK - FH * 0.04) { w.h = FH * REVISE.NEAR_BANK - +w.y; note('shore', ''); }
+  });
   const across = (it) => told(it, REVISE.WORDS.ACROSS);
-  const afloat = (it) => (SIZE_STD[it.kind] || {}).place === 'water' || /swim|wade|row/.test(String((it.look || {}).pose || '')) || (it.deck && bridges.some((b) => b.id === it.deck)) || it.fn === 'bridge' || it.fn === 'wall' || it.heldBy || it.fn === 'sticker';
+  const afloat = (it) => (SIZE_STD[it.kind] || {}).place === 'water' || (SIZE_STD[it.kind] || {}).place === 'air' || (it.on && S.items.some((s) => s.id === it.on && (SIZE_STD[s.kind] || {}).place === 'water')) || /swim|wade|row/.test(String((it.look || {}).pose || '')) || (it.deck && bridges.some((b) => b.id === it.deck)) || it.fn === 'bridge' || it.fn === 'wall' || it.fn === 'icon' || it.heldBy || it.fn === 'sticker';
   S.items = S.items.filter((it) => {
     const y = +stateAt(it, 0).y, y1 = +stateAt(it, 1).y, inside = (w, v) => v > +w.y + 2 && v < +w.y + +w.h - 2;
     if (afloat(it) || !isFinite(y)) return true;
@@ -1151,7 +1187,17 @@ function onBanks() {
     const onBridge = bridges.some((b) => { const half = (+b.w || +b.h * 4) / 2; return Math.abs(+it.x - +b.x) < half && Math.abs(y - +b.y) < +b.h * 0.6; });
     if (onBridge) return true;
     const far = +band.y - 2, nearY = +band.y + +band.h + margin, to = (it.bank ? it.bank === 'far' : across(it)) && far > H0 + 6 ? far : nearY;
-    if (to >= FH - 4 || to <= H0 + 2) { if (isKey(it) || it.fn === 'person') return true; note('water', it.id); return false; }
+    if (to >= FH - 4 || to <= H0 + 2) {
+      const vessels = S.items.filter((s) => (SIZE_STD[s.kind] || {}).place === 'water' && isFinite(+s.x));
+      if (it.fn === 'person' && vessels.length) {
+        const nearShip = vessels.slice().sort((a, b) => Math.abs(+a.x - +it.x) - Math.abs(+b.x - +it.x))[0];
+        it.on = nearShip.id;
+        return true;
+      }
+      if (isKey(it) || it.fn === 'person') return true;
+      note('water', it.id);
+      return false;
+    }
     moveDepth(it, (to - H0) / Math.max(1, y - H0));
     note('bank', it.id);
     return true;
@@ -1236,7 +1282,7 @@ function castMarks() {
 function titles() {
   const T = REVISE.TITLES;
   S.items.filter((it) => it.fn === 'person' && it.look).forEach((it) => {
-    const look = it.look, own = String(it.id || '').toLowerCase().split(/[^a-zà-ɏ]+/).filter((w) => w.length > 2), ws = TEXT.split(/[^a-zà-ɏ]+/).filter(Boolean);
+    const look = it.look, own = String(it.id || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2), ws = TEXT.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const told = own.concat(...ws.map((w, i) => (w !== 'you' && own.indexOf(w) >= 0 ? ws.slice(Math.max(0, i - 2), i + 2) : []))), name = '_' + told.join('_') + '_', has = (re) => told.some((w) => new RegExp(re).test('_' + w + '_')) || new RegExp(re).test(name);
     const armed = !!look.armor || ['sword', 'spear', 'axe', 'mace', 'lance', 'bow', 'crossbow'].indexOf(String(look.hold || '')) >= 0;
     if (T.CROWNS.indexOf(String(look.head || '')) >= 0 && look.outfit !== 'king' && !has(T.ROYAL)) { look.head = look.armor ? 'helmet' : 'none'; note('crown', it.id); }
@@ -1247,7 +1293,7 @@ function titles() {
     if (has(T.WOMAN) && !look.armor) { look.robe = look.robe || look.top || T.DRESS; if (!look.head || look.head === 'cap') look.head = 'veil'; }
   });
 }
-const told = (it, list) => { const words = [it.kind || ''].concat(String(it.id || '').toLowerCase().split(/[^a-z]+/)).filter((w) => w.length > 2).map((w) => w.toLowerCase()); return list.some((c) => { let i = TEXT.indexOf(c); while (i >= 0) { const win = TEXT.slice(Math.max(0, i - 60), i + c.length + 60); if (words.some((w) => win.indexOf(w) >= 0)) return true; i = TEXT.indexOf(c, i + 1); } return false; }); };
+const told = (it, list) => { const words = [it.kind || ''].concat(String(it.id || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length > 2).map((w) => w.toLowerCase()); return list.some((c) => { let i = TEXT.indexOf(c); while (i >= 0) { const win = TEXT.slice(Math.max(0, i - 60), i + c.length + 60); if (words.some((w) => win.indexOf(w) >= 0)) return true; i = TEXT.indexOf(c, i + 1); } return false; }); };
 function heldTwins() {
   const H = REVISE.HELD, word = (it) => [it.kind || ''].concat(String(it.id || '').split(/[^A-Za-z]+/)).filter(Boolean);
   const wants = (it) => { const out = []; word(it).forEach((w) => { const k = Object.keys(H.KIND).find((q) => q.toLowerCase() === w.toLowerCase()); if (k) out.push(['hold', H.KIND[k]]); const v = Object.keys(H.WORN).find((q) => q.toLowerCase() === w.toLowerCase()); if (v) out.push(['worn', H.WORN[v]]); const part = Object.keys(H.PART).find((q) => q.toLowerCase() === w.toLowerCase()); if (part) out.push(['hold', H.PART[part]]); }); return out; };
@@ -1478,6 +1524,41 @@ function outsideWalls() {
     });
   });
 }
+function hitchCarts() {
+  const drafts = S.items.filter((it) => it.fn === 'animal' && !it.mount && !it.group && !moves(it) && REVISE.DRAFT_ANIMALS && REVISE.DRAFT_ANIMALS.indexOf(it.kind) >= 0 && +it.h > 0 && isFinite(+it.x) && isFinite(+it.y));
+  const builtIn = S.items.filter((it) => (it.fn === 'vehicle' || it.fn === 'prop') && !it.group && !it.heldBy && REVISE.BUILT_IN_OX_CARTS && REVISE.BUILT_IN_OX_CARTS.indexOf(it.kind) >= 0 && +it.h > 0 && isFinite(+it.x) && isFinite(+it.y));
+  builtIn.forEach((cart) => {
+    const dup = drafts.filter((d) => !d.__hitched && Math.abs(+d.y - +cart.y) < Math.max(+d.h, +cart.h) * 0.35 && Math.abs(+d.x - +cart.x) < Math.max(+d.h, +cart.h) * 1.8)[0];
+    if (dup) { dup.__drop = true; dup.__hitched = true; note('mount', dup.id); }
+  });
+  S.items = S.items.filter((it) => !it.__drop);
+  const carts = S.items.filter((it) => (it.fn === 'vehicle' || it.fn === 'prop') && !it.group && !it.heldBy && !moves(it) && REVISE.CARTS && REVISE.CARTS.indexOf(it.kind) >= 0 && +it.h > 0 && isFinite(+it.x) && isFinite(+it.y));
+  carts.forEach((cart) => {
+    const ox = drafts.filter((d) => !d.__hitched && !d.__drop && Math.abs(+d.y - +cart.y) < Math.max(+d.h, +cart.h) * 0.35 && Math.abs(+d.x - +cart.x) < Math.max(+d.h, +cart.h) * 2.2)[0];
+    if (!ox) return;
+    ox.__hitched = true;
+    const f = (+cart.facing || +ox.facing || 1) < 0 ? -1 : 1;
+    cart.facing = f; ox.facing = f;
+    const cw = +cart.w || +cart.h * footOf(cart), ow = +ox.w || +ox.h * footOf(ox);
+    ox.x = clamp(+cart.x + f * (cw * 0.52 + ow * 0.38), ow * 0.5, FW - ow * 0.5);
+    ox.y = +cart.y;
+  });
+}
+function leadInFrontOfCrowd() {
+  const lead = S.items.find((it) => it.fn === 'person' && !it.group && !it.on && !it.deck && (it.id === S.focus || it.focal) && +it.h > 0 && isFinite(+it.x) && isFinite(+it.y));
+  if (!lead) return;
+  S.items.filter((g) => g.fn === 'person' && g.group && +g.group.count > 1 && +g.h > 0 && isFinite(+g.x) && isFinite(+g.y)).forEach((g) => {
+    const gw = (+g.group.width || +g.h * 2) / 2 + +lead.h * 0.35;
+    if (Math.abs(+lead.x - +g.x) > gw || Math.abs(+lead.y - +g.y) > +lead.h * 0.28) return;
+    if (+g.y - H0 > 48 && !moves(g)) {
+      const wantY = Math.max(H0 + 24, +lead.y - Math.max(18, +lead.h * 0.14));
+      if (wantY < +g.y) moveDepth(g, (wantY - H0) / Math.max(1, +g.y - H0));
+    } else if (+lead.y < FH * 0.9) {
+      const ny = Math.min(FH * 0.92, +g.y + Math.max(16, +lead.h * 0.12));
+      moveDepth(lead, (ny - H0) / Math.max(1, +lead.y - H0));
+    }
+  });
+}
 function revise() {
   offstage();
   noHolds();
@@ -1487,6 +1568,7 @@ function revise() {
   castMarks();
   varyFar();
   mergeMounts();
+  hitchCarts();
   unseat();
   staysDown();
   restingPoles();
@@ -1558,11 +1640,12 @@ function stage() {
   });
   if (TEXT.trim() && !said(REVISE.WORDS.MISSILE)) S.items = S.items.filter((it) => { if (it.fn !== 'prop' || !(SHOT.test(it.kind) || it.kind === 'arrowVolley') || !moves(it) || isKey(it)) return true; note('unsaid', it.id); return false; });
   S.items.forEach((it) => {
-    if (it.fn === 'person' || it.fn === 'animal' || it.mount || it.fn === 'sticker' || it.heldBy || moves(it) || it.id === S.focus || !isFinite(+it.y) || !(+it.h > 0)) return;
+    if (it.fn === 'person' || it.fn === 'animal' || it.fn === 'icon' || it.mount || it.fn === 'sticker' || it.heldBy || moves(it) || it.id === S.focus || !isFinite(+it.y) || !(+it.h > 0)) return;
     if (+it.y < FH * 0.9) return;
     if (NATURAL.indexOf(it.kind) >= 0) { it.h = Math.min(+it.h, FH * FG_MAX); if (isFinite(+it.w)) it.w = Math.min(+it.w, FW * 0.3); it.__frame = true; return; }
     if (it.fn === 'wall' || it.group) return;
     if (/^(fg|foreground)(_|$)/i.test(String(it.id || ''))) { it.__drop = true; return; }
+    if (S.interior) return;
     const y = H0 + (FH - H0) * 0.62;
     moveDepth(it, (y - H0) / Math.max(1, +it.y - H0));
   });
@@ -1571,13 +1654,14 @@ function stage() {
   const focal = S.items.find((it) => it.id === S.focus);
   const lead = people.find((it) => it.id === S.focus) || (focal && focal.fn !== 'person' ? null : people.slice().sort((a, b) => +b.h - +a.h)[0]);
   const leadH = lead ? Math.max(+lead.h, ...keysOf(lead).map((q) => +q.h || 0)) : 0;
+  const leadManH = lead ? leadH / (lead.mount ? REVISE.RIDER : 1) : 0;
   const shotOf = S.interior ? 'interior' : /establish|extreme|landscape|overhead|aerial/i.test(String((VIEW.scene || {}).shot || '')) ? 'ews' : 'ws';
   const base = FH > FW ? FW * MASTER_STD.PORTRAIT_WIDTH : FH, range = MASTER_STD.SHOTS[shotOf];
   const target = shotOf === 'ws' ? clamp(+S.master || (VIEW.profile === 'horror' ? MASTER_STD.GENRE.horror : MASTER_STD.GENRE.default), range[0], range[1]) : (range[0] + range[1]) / 2;
   const thingRange = MASTER_STD.THING[shotOf], thingLen = focal && focal.fn !== 'person' && +focal.h > 0 ? Math.max((+focal.w || +focal.h * (SIZE_STD[focal.kind] ? SIZE_STD[focal.kind].l / SIZE_STD[focal.kind].h : ASPECT[focal.fn] || 1)) / FW, +focal.h / FH) : 0;
-  const shrink = lead ? (leadH > base * range[1] ? (base * target) / leadH : 1) : thingLen > thingRange[1] ? (thingRange[0] + thingRange[1]) / 2 / thingLen : 1;
+  const shrink = lead ? (leadManH > base * range[1] ? (base * target) / leadManH : 1) : thingLen > thingRange[1] ? (thingRange[0] + thingRange[1]) / 2 / thingLen : 1;
   if (shrink < 1) {
-    const s = Math.max(MASTER_STD.LEAST_SCALE, shrink), cx = FW / 2, ay = S.interior ? FH * 0.65 : H0;
+    const s = Math.max(MASTER_STD.LEAST_SCALE, shrink), cx = FW / 2, ay = H0;
     const X = (x) => (x < 0 ? x * s : x > FW ? FW + (x - FW) * s : cx + (x - cx) * s), Y = (y) => ay + (y - ay) * s;
     const edgeL = FW * 0.04, edgeR = FW * 0.96;
     S.items.forEach((it) => {
@@ -1622,7 +1706,7 @@ function stage() {
     const scaleBy = (it, f) => { it.h = +it.h * f; if (isFinite(+it.w)) it.w = +it.w * f; keysOf(it).forEach((q) => { if (isFinite(+q.h)) q.h = +q.h * f; }); };
     S.items.forEach((it) => {
       const real = it.kind && SIZE_STD[it.kind];
-      if (!real || it.fn === 'person' || it.fn === 'sticker' || it.heldBy || !(+it.h > 0) || it === focal || HOLE.test(it.kind)) return;
+      if (!real || it.fn === 'person' || it.fn === 'icon' || it.fn === 'sticker' || it.heldBy || !(+it.h > 0) || it === focal || HOLE.test(it.kind)) return;
       const air = real.place === 'air' && !/parked|launch/.test(String((it.look || {}).pose || ''));
       const shot = air && it.fn === 'prop' && SHOT.test(it.kind);
       const long = !air && it.fn === 'prop' && Math.max(real.h, real.l) >= REVISE.LONG * Math.min(real.h, real.l), side = (q) => (long ? Math.max(real.h, real.l) : real.h) * q;
@@ -1648,12 +1732,21 @@ function stage() {
     });
     S.items = S.items.filter((it) => {
       const real = it.kind && SIZE_STD[it.kind];
-      if (!real || it.fn === 'person' || it.fn === 'sticker' || it.heldBy || it.group || !(+it.h > 0) || HOLE.test(it.kind)) return true;
+      if (!real || it.fn === 'person' || it.fn === 'icon' || it.fn === 'sticker' || it.heldBy || it.group || !(+it.h > 0) || HOLE.test(it.kind)) return true;
       const shot = it.fn === 'prop' && SHOT.test(it.kind), round = shot && ROUND_SHOT.test(it.kind), longest = shot ? (round ? +it.h : +it.h * real.l / real.h) : lengthOf(it, true), M = REVISE.MIN_SIDE, Z0 = REVISE.SHOT_SIZE, least = shot ? (round ? Math.min(FW, FH) * Z0.ROUND : Math.max(FW, FH) * Z0.LONG) : FH * (isKey(it) ? M.KEY : M.THING);
       if (longest >= least) return true;
       if (isKey(it) || shot) { scaleBy(it, least / longest); keysOf(it).forEach((k) => { if (isFinite(+k.h)) k.h = +it.h; }); return true; }
       note('tiny', it.id);
       return false;
+    });
+  } else {
+    const roomPpl = S.items.filter((it) => it.fn === 'person' && +it.h > 0 && (it.look || {}).pose !== 'sit' && (it.look || {}).pose !== 'lie');
+    const roomMan = roomPpl.length ? Math.max(...roomPpl.map((p) => +p.h / (p.mount ? REVISE.RIDER : 1))) : base * target;
+    S.items.forEach((it) => {
+      const real = it.kind && SIZE_STD[it.kind];
+      if (!real || it.fn !== 'prop' || it.heldBy || !(+it.h > 0) || it === focal) return;
+      const want = real.h * roomMan, k = +it.h / want;
+      if (k > 1.7 || k < 1 / 1.7) { const f = want / +it.h; it.h = want; if (isFinite(+it.w)) it.w = +it.w * f; keysOf(it).forEach((q) => { if (isFinite(+q.h)) q.h = +q.h * f; }); }
     });
   }
   heldSizes();
@@ -1691,6 +1784,7 @@ function stage() {
   passBy();
   separate();
   crowds();
+  leadInFrontOfCrowd();
   placeLook();
   onBanks();
   if (STRIP.on) { separate(); outOfStrip(); }

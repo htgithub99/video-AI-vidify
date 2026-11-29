@@ -80,8 +80,8 @@ const drawWith = async (provider: BornasDrawProvider, prompt: string, headless: 
   const visualConfig = { generateType: GenerateType.Image, aspectRatio: "16:9", chromeHeadless: headless, ...(referenceImages.length ? { referenceImages } : {}) };
   const result =
     provider === "labs-flow"
-      ? await generateImageWithPlaywright({ prompt, visualConfig: { ...visualConfig, generationMode: ImageGenerationMode.LabsFlow }, sandboxConfig: {} } as Parameters<typeof generateImageWithPlaywright>[0])
-      : await generateImageWithGeminiChat({ prompt, roomKey, visualConfig: { ...visualConfig, generationMode: ImageGenerationMode.GeminiChat } } as Parameters<typeof generateImageWithGeminiChat>[0]);
+      ? await generateImageWithPlaywright({ prompt, retainBrowserSession: true, visualConfig: { ...visualConfig, generationMode: ImageGenerationMode.LabsFlow }, sandboxConfig: {} } as Parameters<typeof generateImageWithPlaywright>[0])
+      : await generateImageWithGeminiChat({ prompt, roomKey, retainBrowserSession: true, visualConfig: { ...visualConfig, generationMode: ImageGenerationMode.GeminiChat } } as Parameters<typeof generateImageWithGeminiChat>[0]);
   const r = result as { success?: boolean; base64?: string | null; base64s?: string[]; fallbackUrl?: string; warning?: string };
   const data = r.base64 || r.base64s?.[0] || (r.fallbackUrl?.startsWith("data:") ? r.fallbackUrl.split(",")[1] : "");
   if (data) return Buffer.from(data, "base64");

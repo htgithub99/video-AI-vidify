@@ -1,10 +1,11 @@
+import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import _ from "lodash";
 import { runMotionAi } from "../../../motion/server/services/motionStoryService.js";
 import { reupExec } from "../../../reup/server/services/reupAiService.js";
 import { reupFfmpeg } from "../../../reup/server/services/reupFfmpeg.js";
-import { BORNAS_AGE_WORDS, BORNAS_AI_CACHE, BORNAS_CAST_STAND, BORNAS_ANN, BORNAS_LIB_KEEP, BORNAS_LONG, BORNAS_POSTURE, BORNAS_BUSTS, BORNAS_DIR, BORNAS_KIND_SIZES, BORNAS_LIMITS, BORNAS_OBJECT_KINDS, BORNAS_RENDER, BORNAS_SIZES, bornasStyleLine, BORNAS_TOPIC_LIBS, BORNAS_SIZE_RANGE } from "../../constants/bornasConfig.js";
+import { BORNAS_AGE_WORDS, BORNAS_AI_CACHE, BORNAS_CAST_STAND, BORNAS_ANN, BORNAS_LIB_KEEP, BORNAS_LONG, BORNAS_POSTURE, BORNAS_BUSTS, BORNAS_DIR, BORNAS_KIND_SIZES, BORNAS_LIMITS, BORNAS_OBJECT_KINDS, BORNAS_RENDER, BORNAS_SIZES, bornasHeroName, bornasStyleLine, BORNAS_TOPIC_LIBS, BORNAS_SIZE_RANGE } from "../../constants/bornasConfig.js";
 import { BORNAS_ARTIFACT, BORNAS_BUST_LOOKS, BORNAS_PROMPT } from "../../constants/bornasPrompts.js";
 import { BORNAS_ERROR, BORNAS_LOG } from "../../constants/bornasServerText.js";
 import type { BornasPosture, BornasAiSettings, BornasDrawChoice, BornasAssetPlan, BornasBackground, BornasBgAnn, BornasJob, BornasScript, BornasSprite, BornasSpriteAnn, BornasVideo } from "../../types/bornas.js";
@@ -93,7 +94,7 @@ const partsPrefix = (prefix: string): string => {
 // outlaw from the same sheet, and a horse herd took a coyote and a rattlesnake. Without a group, no variants.
 const headNoun = (it: LibItem): string => (it.ann?.is || "").toLowerCase().split(/[^a-z]+/).filter(Boolean).pop() || "";
 const sameGroup = (a: LibItem, b: LibItem): boolean => (a.kind === "person" ? !!a.ann?.group && a.ann.group === b.ann?.group : !!headNoun(a) && headNoun(a) === headNoun(b));
-const keyedSplit = async (job: BornasJob, raw: string, sheetPrefix: string, wanted: Wanted[], log: Log, signal?: AbortSignal): Promise<(string | undefined)[]> => {
+const keyedSplit = async (job: BornasJob, raw: string, sheetPrefix: string, wanted: Wanted[], log: Log, signal?: AbortSignal, singleRow = false): Promise<(string | undefined)[]> => {
   const prefix = partsPrefix(sheetPrefix);
   const keyed = `${prefix}_key.png`;
   await runKitPy("alpha_key.py", [raw, keyed], log, signal);
@@ -102,8 +103,9 @@ const keyedSplit = async (job: BornasJob, raw: string, sheetPrefix: string, want
   const files = out.files || [];
   files.forEach((f, i) => cropEdge.set(path.resolve(f), out.edges?.[i] === true));
   log(BORNAS_LOG.SPLIT(files.length, wanted.length), files.length === wanted.length ? "info" : "warn");
-  if (wanted.length === 1 && files.length === 1) {
-    if (BORNAS_OBJECT_KINDS.has(wanted[0].kind || "")) await runKitPy("alpha_key.py", ["--objects", files[0], files[0]], log, signal);
+  if ((wanted.length === 1 && files.length === 1) || (singleRow && files.length === wanted.length)) {
+    const objects = files.flatMap((f, k) => (f && BORNAS_OBJECT_KINDS.has(wanted[k]?.kind || "") ? [f, f] : []));
+    if (objects.length) await runKitPy("alpha_key.py", ["--objects", ...objects], log, signal);
     return files;
   }
   const matched = await matchCrops(job, files, wanted, prefix, log, signal);
@@ -155,6 +157,20 @@ export const drawBornasSingle = async (job: BornasJob, prompt: string, raw: stri
   const [file] = await keyedSplit(job, raw, raw.replace(/\.png$/, ""), [{ name, desc }], log, signal);
   return file;
 };
+const TABLETOP_BG_RE = /(?:tabletop|desk_top|wood_table|parchment_map|map_table|altar_top)/i;
+const defaultTabletopAnn = (): BornasBgAnn => ({
+  v: BORNAS_ANN.BG_VERSION,
+  ground: [880, 880, 880],
+  person: [420, 420, 420],
+  spots: [],
+  walls: [],
+  table: [340, 1580, 620],
+  water: null,
+  free: [],
+  seats: [],
+  rails: null,
+  boats: null,
+});
 const cleanPlan = (raw: unknown, items: Record<string, LibItem>, bgs: Record<string, LibBg>): BornasAssetPlan => {
   const r = (raw || {}) as Record<string, unknown>;
   const arr = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []);
@@ -166,30 +182,61 @@ const cleanPlan = (raw: unknown, items: Record<string, LibItem>, bgs: Record<str
       heightM: _.clamp(Number(c.heightM) || 1.75, 0.5, 2.1),
       poses: _.uniqBy(
         arr(c.poses)
+          .filter((p) => !/^bust$/i.test(String(p.name || "").trim()))
           .slice(0, BORNAS_LIMITS.POSES_MAX)
           .map((p) => ({ name: slug(String(p.name || "pose"), 20), desc: String(p.desc || "").trim() })),
         "name",
       ),
     }))
     .filter((c) => c.desc && c.poses.length);
+  const pickedItems = new Set(((Array.isArray(r.items) ? r.items : []) as unknown[]).map(String).filter((n) => items[n] && !["building", "structure"].includes(items[n].kind)));
+  const pickedBgs = new Set(((Array.isArray(r.backgrounds) ? r.backgrounds : []) as unknown[]).map(String).filter((n) => bgs[n]));
+  const byTail = new Map<string, string>();
+  for (const k of Object.keys(items)) {
+    if (["building", "structure"].includes(items[k].kind)) continue;
+    const tail = k.split("__").pop() || k;
+    if (!byTail.has(tail)) byTail.set(tail, k);
+  }
+  const newItems = _.uniqBy(
+    arr(r.newItems)
+      .filter((it) => !["building", "structure"].includes(String(it.kind || "").toLowerCase()))
+      .slice(0, BORNAS_LIMITS.NEW_ITEMS_MAX)
+      .map((it) => ({ name: slug(String(it.name || "item"), BORNAS_LIMITS.NAME_MAX), desc: String(it.desc || "").trim(), kind: String(it.kind || "prop"), heightM: sizeOf(String(it.name || ""), String(it.kind || "prop"), Number(it.heightM)) }))
+      .filter((it) => {
+        if (!it.desc) return false;
+        const existing = items[it.name] ? it.name : byTail.get(it.name);
+        if (existing) {
+          pickedItems.add(existing);
+          return false;
+        }
+        return true;
+      }),
+    "name",
+  );
+  const newBackgrounds = _.uniqBy(
+    arr(r.newBackgrounds)
+      .slice(0, BORNAS_LIMITS.NEW_BG_MAX)
+      .map((b) => ({ name: slug(String(b.name || "bg_new"), BORNAS_LIMITS.NAME_MAX).replace(/^(?!bg_)/, "bg_"), desc: String(b.desc || "").trim() }))
+      .filter((b) => {
+        if (!b.desc) return false;
+        if (bgs[b.name]) {
+          pickedBgs.add(b.name);
+          return false;
+        }
+        if (TABLETOP_BG_RE.test(b.name) && bgs.bg_tabletop_wood) {
+          pickedBgs.add("bg_tabletop_wood");
+          return false;
+        }
+        return true;
+      }),
+    "name",
+  );
   return {
     cast: _.uniqBy(cast, "id"),
-    items: _.uniq((Array.isArray(r.items) ? r.items : []).map(String).filter((n) => items[n])),
-    backgrounds: _.uniq((Array.isArray(r.backgrounds) ? r.backgrounds : []).map(String).filter((n) => bgs[n])),
-    newItems: _.uniqBy(
-      arr(r.newItems)
-        .slice(0, BORNAS_LIMITS.NEW_ITEMS_MAX)
-        .map((it) => ({ name: slug(String(it.name || "item"), BORNAS_LIMITS.NAME_MAX), desc: String(it.desc || "").trim(), kind: String(it.kind || "prop"), heightM: sizeOf(String(it.name || ""), String(it.kind || "prop"), Number(it.heightM)) }))
-        .filter((it) => it.desc),
-      "name",
-    ),
-    newBackgrounds: _.uniqBy(
-      arr(r.newBackgrounds)
-        .slice(0, BORNAS_LIMITS.NEW_BG_MAX)
-        .map((b) => ({ name: slug(String(b.name || "bg_new"), BORNAS_LIMITS.NAME_MAX).replace(/^(?!bg_)/, "bg_"), desc: String(b.desc || "").trim() }))
-        .filter((b) => b.desc),
-      "name",
-    ),
+    items: [...pickedItems],
+    backgrounds: [...pickedBgs],
+    newItems,
+    newBackgrounds,
   };
 };
 export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, script: BornasScript, log: Log, signal?: AbortSignal): Promise<void> => {
@@ -202,20 +249,33 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
     for (const n of Object.keys(cats[lib].items)) itemLib[n] ||= lib;
     for (const n of Object.keys(cats[lib].backgrounds)) bgLib[n] ||= lib;
   }
-  const allItems = Object.fromEntries(Object.entries(itemLib).flatMap(([n, lib]) => (cats[lib].items[n]?.ann && bornasBadAnn(cats[lib].items[n].ann!) ? [] : [[n, cats[lib].items[n]]])));
+  const allItems = Object.fromEntries(Object.entries(itemLib).flatMap(([n, lib]) => (cats[lib].items[n]?.ann && bornasBadAnn(cats[lib].items[n].ann!, n) ? [] : !["building", "structure"].includes(cats[lib].items[n]?.kind) ? [[n, cats[lib].items[n]]] : [])));
   const allBgs = Object.fromEntries(Object.entries(bgLib).map(([n, lib]) => [n, cats[lib].backgrounds[n]]));
+  const scriptKeywords = new Set(
+    script.lines
+      .flatMap((l) => `${l.text} ${l.idea}`.toLowerCase().split(/[^a-z0-9]+/))
+      .filter((w) => w.length >= 3),
+  );
+  const itemScore = (n: string, it: LibItem): number => {
+    const tokens = `${words(n)} ${it.ann?.is || ""} ${it.note || ""} ${it.ann?.group || ""}`.toLowerCase().split(/[^a-z0-9]+/);
+    return tokens.reduce((acc, t) => (t.length >= 3 && scriptKeywords.has(t) ? acc + 2 : acc), 0) + (it.kind === "prop" || it.kind === "weapon" ? 0.5 : 0);
+  };
+  const rankedItems = _.orderBy(Object.entries(allItems), [([n, it]) => itemScore(n, it)], ["desc"]).slice(0, BORNAS_LIMITS.CATALOG_PROMPT_MAX * 4);
   const assets = bornasVideoDir(job, video, BORNAS_DIR.ASSETS);
   const prompt = BORNAS_PROMPT.ASSETS({
     script,
-    items: Object.entries(allItems)
-      .slice(0, BORNAS_LIMITS.CATALOG_PROMPT_MAX * 4)
-      .map(([n, it]) => `${n} | ${it.kind} | ${it.heightM}`)
+    items: rankedItems
+      .map(([n, it]) => `${n} | ${it.kind} | ${it.heightM}m | ${it.ann?.place || "ground"}${it.ann?.group ? ` | ${it.ann.group}` : ""} — ${String(it.ann?.is || it.note || words(n)).slice(0, 90)}`)
       .join("\n"),
     backgrounds: Object.entries(allBgs)
-      .map(([n, b]) => `${n}: ${b.desc || words(n)}`)
+      .map(([n, b]) => {
+        const hasFloorFurn = !TABLETOP_BG_RE.test(n) && !!(b.ann?.seats?.length || b.ann?.table);
+        return `${n}: ${b.desc || words(n)}${hasFloorFurn ? " [has built-in floor furniture]" : ""}`;
+      })
       .join("\n"),
     analysis: job.analysis!,
     topic: job.channel.topic,
+    genre: job.channel.genre,
   });
   log(BORNAS_LOG.PLAN);
   const raw = await bornasAiCached<unknown>({ dir: assets, prefix: BORNAS_AI_CACHE.PLAN_PREFIX, ai: job.ai.directAi, prompt, artifact: BORNAS_ARTIFACT.ASSETS, log, signal, ok: (r) => !!r && typeof r === "object" });
@@ -255,44 +315,41 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
     return w.join("_");
   };
   const postureOf = (text: string): BornasPosture => BORNAS_POSTURE.find(([, re]) => re.test(text.replace(/_/g, " ")))?.[0] || "stand";
-  for (const c of _.sortBy(plan.cast, (c) => (c.poses.some((p) => /bust/.test(p.name)) ? 0 : 1))) {
+  const mainCastId = _.maxBy(plan.cast, (c) => c.poses.length)?.id || plan.cast[0]?.id;
+  for (const c of _.sortBy(plan.cast, (c) => (c.id === mainCastId ? 0 : 1))) {
     const files: (string | undefined)[] = [];
-    // A bust is never a pose inside a full-body sheet (it came out as a small half figure in the row): body poses go
-    // on the sheets, each bust pose is its own single large drawing.
-    c.poses = [...c.poses.filter((p) => !/bust/.test(p.name)), ...c.poses.filter((p) => /bust/.test(p.name))];
-    for (const [k, group] of _.chunk(c.poses.filter((p) => !/bust/.test(p.name)), BORNAS_LIMITS.CAST_ROW).entries()) {
+    // Keep only full-body poses in cast sheets; bust expressions come from BORNAS_BUSTS.SHEETS below.
+    c.poses = c.poses.filter((p) => !/bust/.test(p.name));
+    for (const [k, group] of _.chunk(c.poses, BORNAS_LIMITS.CAST_ROW).entries()) {
       const raw = path.join(raws, `cast_${c.id}_${k}.png`);
       const ref = castRef[personOf(c.id)];
       const ok = fs.existsSync(raw) || (await drawSheet(BORNAS_PROMPT.CAST_SHEET(bornasStyleLine(job.channel.topic), c.desc, group, !!ref), raw, c.id, job.ai.drawAi, log, misses, signal, ref ? [ref] : [], room("cast")));
       if (ok && !ref) castRef[personOf(c.id)] = raw;
-      files.push(...(ok ? await keyedSplit(job, raw, path.join(raws, `cast_${c.id}_${k}`), group, log, signal) : group.map(() => undefined)));
-    }
-    for (const pose of c.poses.filter((p) => /bust/.test(p.name))) {
-      const single = path.join(raws, `bust_${c.id}.png`);
-      const drawn = fs.existsSync(single) || (await drawSheet(BORNAS_PROMPT.BUST_SINGLE(bornasStyleLine(job.channel.topic), c.desc, pose.desc), single, `${c.id} ${pose.name}`, job.ai.drawAi, log, misses, signal, [], room("cast")));
-      files.push(drawn ? (await keyedSplit(job, single, path.join(raws, `bust_${c.id}`), [pose], log, signal))[0] : undefined);
+      files.push(...(ok ? await keyedSplit(job, raw, path.join(raws, `cast_${c.id}_${k}`), group, log, signal, group.length <= 3) : group.map(() => undefined)));
     }
     // Poses Gemini left out of the sheet are drawn once more on their own sheet; without this a hero could end up
     // with only a sitting pose and every shot of that age reused it.
-    const lost = c.poses.flatMap((p, i) => (!files[i] && !/bust/.test(p.name) ? [i] : []));
+    const lost = c.poses.flatMap((_p, i) => (!files[i] ? [i] : []));
     for (const [k, idx] of _.chunk(lost, BORNAS_LIMITS.CAST_ROW).entries()) {
       const group = idx.map((i) => c.poses[i]);
       const raw = path.join(raws, `cast_${c.id}_redo${k}.png`);
       const ref = castRef[personOf(c.id)];
       log(BORNAS_LOG.POSE_REDO(c.id, group.map((g) => g.name)), "warn");
       const ok = fs.existsSync(raw) || (await drawSheet(BORNAS_PROMPT.CAST_SHEET(bornasStyleLine(job.channel.topic), c.desc, group, !!ref), raw, c.id, job.ai.drawAi, log, misses, signal, ref ? [ref] : [], room("cast")));
-      const got = ok ? await keyedSplit(job, raw, path.join(raws, `cast_${c.id}_redo${k}`), group, log, signal) : [];
+      const got = ok ? await keyedSplit(job, raw, path.join(raws, `cast_${c.id}_redo${k}`), group, log, signal, group.length <= 3) : [];
       idx.forEach((i, j) => (files[i] ||= got[j]));
     }
-    // every age of a character needs one standing pose: without it every shot of that age reused a sitting or riding pose
-    const body = c.poses.filter((p, i) => files[i] && !/bust/.test(p.name));
-    if (body.length && !body.some((p) => postureOf(`${p.name} ${p.desc}`) === "stand")) {
+    // Only add a fallback standing pose if the character has multiple poses (>= 2) and none of them is a standing pose;
+    // a brief single-pose stage (e.g., elderly sitting in a wheelchair in one final scene) never wastes a draw request on an unused stand pose.
+    const body = c.poses.filter((_p, i) => files[i]);
+    const immobile = /(?:wheelchair|bedridden|paralyzed|crib|cradle|infant|newborn|baby|dying_bed)/i.test(`${c.id} ${c.desc} ${body.map((p) => p.name).join(" ")}`);
+    if (!immobile && body.length >= 2 && !body.some((p) => postureOf(`${p.name} ${p.desc}`) === "stand")) {
       const stand = { name: BORNAS_CAST_STAND.name, desc: BORNAS_CAST_STAND.desc };
       const raw = path.join(raws, `cast_${c.id}_stand.png`);
       const ref = castRef[personOf(c.id)];
       log(BORNAS_LOG.POSE_REDO(c.id, [stand.name]), "warn");
       const ok = fs.existsSync(raw) || (await drawSheet(BORNAS_PROMPT.CAST_SHEET(bornasStyleLine(job.channel.topic), c.desc, [stand], !!ref), raw, c.id, job.ai.drawAi, log, misses, signal, ref ? [ref] : [], room("cast")));
-      const [file] = ok ? await keyedSplit(job, raw, path.join(raws, `cast_${c.id}_stand`), [stand], log, signal) : [];
+      const [file] = ok ? await keyedSplit(job, raw, path.join(raws, `cast_${c.id}_stand`), [stand], log, signal, true) : [];
       if (file) {
         c.poses.push(stand);
         files.push(file);
@@ -304,20 +361,19 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
       copyCrop(files[c.poses.indexOf(p)]!, path.join(png, `${name}.png`));
       return name;
     });
-    for (const [i, pose] of poses.entries()) {
-      if (!/bust/.test(pose.name)) continue;
-      const single = path.join(raws, `bust_${c.id}.png`);
-      const drawn = fs.existsSync(single) || (await drawSheet(BORNAS_PROMPT.BUST_SINGLE(bornasStyleLine(job.channel.topic), c.desc, pose.desc), single, `${c.id} ${pose.name}`, job.ai.drawAi, log, misses, signal, [], room("cast")));
-      const [file] = drawn ? await keyedSplit(job, single, path.join(raws, `bust_${c.id}`), [pose], log, signal) : [];
-      if (file) copyCrop(file, path.join(png, `${names[i]}.png`));
-    }
-    names.forEach((name, i) => add(name, path.join(png, `${name}.png`), /bust/.test(poses[i].name) ? "bust" : "person", c.heightM, "r", `${c.desc}; ${poses[i].desc}`, undefined, { char: c.id, person: personOf(c.id), ...(/bust/.test(poses[i].name) ? {} : { posture: postureOf(`${poses[i].name} ${poses[i].desc}`) }) }));
+    names.forEach((name, i) => add(name, path.join(png, `${name}.png`), "person", c.heightM, "r", `${c.desc}; ${poses[i].desc}`, undefined, { char: c.id, person: personOf(c.id), posture: postureOf(`${poses[i].name} ${poses[i].desc}`) }));
     if (BORNAS_BUSTS.SKIP.test(c.id) || !poses.length) continue;
-    for (const sheet of BORNAS_BUSTS.SHEETS) {
+    // Draw the full 2-sheet (6 expressions) bust pack ONLY for the primary hero cast, and 1 sheet (3 expressions) for an adult/elder stage of the same hero; skip bust sheets for side characters and young children to save ~5 redundant draw requests per video.
+    const isMainHero = c.id === mainCastId;
+    const isSameHeroAdultOrElder = !isMainHero && mainCastId && personOf(c.id) === personOf(mainCastId) && !/\b(?:child|kid|boy|girl|infant|baby)\b/i.test(c.id);
+    if (!isMainHero && !isSameHeroAdultOrElder) continue;
+    const bustSheets = isMainHero ? BORNAS_BUSTS.SHEETS : BORNAS_BUSTS.SHEETS.slice(0, 1);
+    const bustRef = castRef[personOf(c.id)];
+    for (const sheet of bustSheets) {
       const triple = path.join(raws, `busts_${c.id}${sheet.file}.png`);
       let parts: string[] = [];
       for (let tries = 1; tries <= BORNAS_BUSTS.TRIES; tries++) {
-        const drew = fs.existsSync(triple) || (await drawSheet(BORNAS_PROMPT.BUST_TRIPLE(bornasStyleLine(job.channel.topic), c.desc, sheet.views), triple, `${c.id} busts${sheet.file}`, job.ai.drawAi, log, misses, signal, [], room("cast")));
+        const drew = fs.existsSync(triple) || (await drawSheet(BORNAS_PROMPT.BUST_TRIPLE(bornasStyleLine(job.channel.topic), c.desc, sheet.views, !!bustRef), triple, `${c.id} busts${sheet.file}`, job.ai.drawAi, log, misses, signal, bustRef ? [bustRef] : [], room("cast")));
         if (!drew) break;
         const keyed = path.join(raws, `busts_${c.id}${sheet.file}_key.png`);
         await runKitPy("alpha_key.py", ["--edge", triple, keyed], log, signal);
@@ -335,35 +391,63 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
       if (parts.length !== sheet.views.length || parts.some((f) => pngSize(f)[0] < pngSize(f)[1] * BORNAS_BUSTS.MIN_WIDE)) continue;
       parts.slice(0, sheet.views.length).forEach((file, i) => {
         const view = sheet.views[i];
-        add(`${c.id}${BORNAS_BUSTS.SUFFIX}${view}`, file, "bust", c.heightM, BORNAS_BUSTS.FACING[view], `${c.desc}; bust, ${BORNAS_BUST_LOOKS[view]}`, undefined, { char: c.id, person: personOf(c.id) });
+        const bName = `${c.id}${BORNAS_BUSTS.SUFFIX}${view}`;
+        const [bw, bh] = pngSize(file);
+        const bFacing = BORNAS_BUSTS.FACING[view];
+        const bAnn: BornasSpriteAnn = {
+          v: BORNAS_ANN.VERSION,
+          foot: 0.5,
+          pad: 0,
+          aspect: _.round(bw / Math.max(1, bh), 4),
+          face: { l: 0.24, r: 0.76, t: 0.04, b: 0.56 },
+          mouth: [0.5, 0.44],
+          place: "ground",
+          facing: bFacing,
+          text: false,
+          double: false,
+          cut: false,
+          mismatch: false,
+          partial: false,
+          furniture: false,
+          aims: false,
+        };
+        add(bName, file, "bust", c.heightM, bFacing, `${c.desc}; bust, ${BORNAS_BUST_LOOKS[view]}`, undefined, { char: c.id, person: personOf(c.id) });
+        const lastSp = sprites[sprites.length - 1];
+        if (lastSp?.name === bName) lastSp.ann = bAnn;
       });
     }
   }
   const stamp = new Date().toISOString().slice(2, 10).replace(/-/g, "");
   const added: { lib: string; names: string[] } = { lib: home, names: [] };
-  // Pictures of a main character (a portrait of the hero, the hero's horse by name) stay with this video only:
-  // they are drawn into the library folder but never written to its catalog, so other videos cannot reuse them.
-  const castWords = new Set(plan.cast.flatMap((c) => `${c.id} ${String(c.desc || "").split(BORNAS_LIB_KEEP.NAME_END)[0]} ${script.hero || ""}`.toLowerCase().split(/[^a-z]+/)).filter((w) => w.length >= BORNAS_LIB_KEEP.MIN_WORD && !BORNAS_LIB_KEEP.GENERIC.includes(w)));
-  const personal = (name: string, desc = ""): boolean => `${name} ${desc}`.toLowerCase().split(/[^a-z]+/).some((w) => castWords.has(w));
+  // Filter out personal proper-noun portraits/items and story-specific family portraits from shared library catalogs.
+  const heroProperName = bornasHeroName(script.hero || "");
+  const castWords = new Set(
+    [heroProperName, ...plan.cast.map((c) => c.id)]
+      .flatMap((s) => s.toLowerCase().split(/[^a-z]+/))
+      .filter((w) => w.length >= BORNAS_LIB_KEEP.MIN_WORD && !BORNAS_LIB_KEEP.GENERIC.includes(w)),
+  );
+  const personal = (name: string): boolean => name.toLowerCase().split(/[^a-z]+/).some((w) => castWords.has(w)) || /mystery_portrait|portrait_photo|family_portrait|grandfather_portrait/i.test(name);
+  const personalBg = (name: string): boolean => name.toLowerCase().split(/[^a-z]+/).some((w) => castWords.has(w)) || /auschwitz|mokotow|pawiak|treblinka|dachau|buchenwald|alcatraz|bastille/i.test(name);
   for (const [k, group] of _.chunk(plan.newItems, BORNAS_LIMITS.SHEET_ITEMS).entries()) {
     const cols = Math.min(6, group.length),
       rows = Math.ceil(group.length / cols);
-    const sheet = `auto_${stamp}_${job.id.slice(0, 6)}_${video.index + 1}${k}`;
+    const groupHash = createHash("md5").update(group.map((g) => g.name).join("|")).digest("hex").slice(0, 4);
+    const sheet = `auto_${stamp}_${job.id.slice(0, 6)}_${video.index + 1}${k}_${groupHash}`;
     const raw = bornasLib(home, "raw", `${sheet}.jpg`);
     const tmp = path.join(raws, `${sheet}.png`);
     const ok = fs.existsSync(tmp) || (await drawSheet(BORNAS_PROMPT.ITEM_SHEET(bornasStyleLine(job.channel.topic), group, cols, rows), tmp, group.map((g) => g.name).join(", "), job.ai.drawAi, log, misses, signal, [], room("item")));
     if (!ok) continue;
     await reupFfmpeg(["-y", "-i", tmp, "-q:v", "2", raw], { signal });
-    const files = await keyedSplit(job, tmp, path.join(raws, sheet), group, log, signal);
+    const files = await keyedSplit(job, tmp, path.join(raws, sheet), group, log, signal, rows === 1);
     // items Gemini left out are drawn once more on their own sheet
     const lost = group.flatMap((_it, i) => (files[i] ? [] : [i]));
     if (lost.length) {
       const redo = path.join(raws, `${sheet}_redo.png`);
       const sub = lost.map((i) => group[i]);
       log(BORNAS_LOG.ITEM_REDO(sub.map((g) => g.name)), "warn");
-      const c2 = Math.min(6, sub.length);
-      const drew = fs.existsSync(redo) || (await drawSheet(BORNAS_PROMPT.ITEM_SHEET(bornasStyleLine(job.channel.topic), sub, c2, Math.ceil(sub.length / c2)), redo, sub.map((g) => g.name).join(", "), job.ai.drawAi, log, misses, signal, [], room("item")));
-      const got = drew ? await keyedSplit(job, redo, path.join(raws, `${sheet}_redo`), sub, log, signal) : [];
+      const c2 = Math.min(6, sub.length), r2 = Math.ceil(sub.length / c2);
+      const drew = fs.existsSync(redo) || (await drawSheet(BORNAS_PROMPT.ITEM_SHEET(bornasStyleLine(job.channel.topic), sub, c2, r2), redo, sub.map((g) => g.name).join(", "), job.ai.drawAi, log, misses, signal, [], room("item")));
+      const got = drew ? await keyedSplit(job, redo, path.join(raws, `${sheet}_redo`), sub, log, signal, r2 === 1) : [];
       lost.forEach((i, j) => (files[i] ||= got[j]));
     }
     const pairs = group.flatMap((it, i) => (files[i] ? [{ f: files[i]!, it, name: `${sheet}__${it.name}` }] : []));
@@ -375,25 +459,31 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
       cats[home].items[name] = cat.items[name];
       itemLib[name] = home;
       plan.items.push(name);
-      if (personal(it.name, it.desc)) delete cat.items[name];
+      if (personal(it.name)) delete cat.items[name];
       else added.names.push(name);
     }
     writeJson(catalogFile(home), cat);
   }
+  const jobLocalBgs = new Set<string>();
   for (const b of plan.newBackgrounds) {
     const tmp = path.join(raws, `${b.name}.png`);
     const ok = fs.existsSync(tmp) || (await drawSheet(BORNAS_PROMPT.BACKGROUND(bornasStyleLine(job.channel.topic), b.desc), tmp, b.name, job.ai.drawAi, log, misses, signal, [], room("bg")));
     if (!ok) continue;
     fs.mkdirSync(bornasLib(home, "bg"), { recursive: true });
     await reupFfmpeg(["-y", "-i", tmp, "-q:v", "2", bornasLib(home, "bg", `${b.name}.jpg`)], { signal });
-    fs.copyFileSync(bornasLib(home, "bg", `${b.name}.jpg`), bornasLib(home, "raw", `${b.name}.jpg`));
-    const cat = readCatalog(home);
-    cat.backgrounds[b.name] = { era: job.channel.topic, px: [1376, 768], desc: b.desc };
-    cats[home].backgrounds[b.name] = cat.backgrounds[b.name];
+    const bgEntry: LibBg = { era: job.channel.topic, px: [1376, 768], desc: b.desc, ...(TABLETOP_BG_RE.test(b.name) ? { ground: 880, ann: defaultTabletopAnn() } : {}) };
+    cats[home].backgrounds[b.name] = bgEntry;
     bgLib[b.name] = home;
     plan.backgrounds.push(b.name);
-    writeJson(catalogFile(home), cat);
-    added.names.push(b.name);
+    if (personalBg(b.name)) {
+      jobLocalBgs.add(b.name);
+    } else {
+      fs.copyFileSync(bornasLib(home, "bg", `${b.name}.jpg`), bornasLib(home, "raw", `${b.name}.jpg`));
+      const cat = readCatalog(home);
+      cat.backgrounds[b.name] = bgEntry;
+      writeJson(catalogFile(home), cat);
+      added.names.push(b.name);
+    }
   }
   if (added.names.length) log(BORNAS_LOG.LIB_ADD(added.names.length, added.lib));
   for (const name of plan.items) {
@@ -401,9 +491,11 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
     const file = bornasLib(itemLib[name], "sprites", `${name}.png`);
     if (fs.existsSync(file)) add(name, file, it.kind, it.kind === "person" ? it.heightM : sizeOf(name.split("__").pop() || name, it.kind, it.heightM), it.facing === "l" ? "l" : "r", it.note || words(name));
   }
-  // Crowd variants are chosen by each picture's group, so the plan's people and animals and their same-sheet
-  // siblings that still lack the current annotation are annotated first: pictures drawn in this very video
-  // (and library pictures never annotated before) can then be variants already in this video.
+  const libOf = (name: string): string | undefined => itemLib[name];
+  const castAnnFile = path.join(assets, BORNAS_ANN.CAST_FILE);
+  const castAnn = readJson<Record<string, BornasSpriteAnn>>(castAnnFile, {});
+  for (const sp of sprites) if (sp.kind === "bust" && sp.ann) castAnn[sp.name] = sp.ann;
+  // Batch pool sibling candidates AND unannotated video sprites (cast poses + newly drawn props) into a single Vision AI pass.
   const poolAnn = _.uniq(
     plan.items.flatMap((name) => {
       const lib = itemLib[name],
@@ -415,19 +507,28 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
   )
     .filter((n) => cats[itemLib[n]]?.items[n]?.ann?.v !== BORNAS_ANN.VERSION && fs.existsSync(bornasLib(itemLib[n], "sprites", `${n}.png`)))
     .slice(0, BORNAS_LIMITS.POOL_ANN_MAX);
-  if (poolAnn.length) {
-    const got = await annotateSprites(
-      poolAnn.map((n) => ({ name: n, png: bornasLib(itemLib[n], "sprites", `${n}.png`), kind: cats[itemLib[n]].items[n].kind, want: cats[itemLib[n]].items[n].note || words(n), edge: edgeOf(bornasLib(itemLib[n], "sprites", `${n}.png`)) })),
-      job.ai,
-      log,
-      signal,
-    );
-    for (const lib of _.uniq(Object.keys(got).map((n) => itemLib[n]))) {
+  const preNeedSprites = sprites.filter((sp) => {
+    if (sp.kind === "bust") return false;
+    const lib = libOf(sp.name);
+    return lib ? cats[lib].items[sp.name]?.ann?.v !== BORNAS_ANN.VERSION : castAnn[sp.name]?.v !== BORNAS_ANN.VERSION;
+  });
+  const unifiedList = _.uniqBy(
+    [
+      ...poolAnn.map((n) => ({ name: n, png: bornasLib(itemLib[n], "sprites", `${n}.png`), kind: cats[itemLib[n]].items[n].kind, want: cats[itemLib[n]].items[n].note || words(n), edge: edgeOf(bornasLib(itemLib[n], "sprites", `${n}.png`)) })),
+      ...preNeedSprites.map((sp) => ({ name: sp.name, png: path.join(png, `${sp.name}.png`), kind: sp.kind, want: sp.desc, edge: edgeOf(path.join(png, `${sp.name}.png`)) })),
+    ],
+    "name",
+  );
+  const fresh: Record<string, BornasSpriteAnn> = unifiedList.length ? await annotateSprites(unifiedList, job.ai, log, signal) : {};
+  if (Object.keys(fresh).length) {
+    for (const lib of _.uniq(Object.keys(fresh).map(libOf).filter((l): l is string => !!l))) {
       const cat = readCatalog(lib);
-      for (const [n, ann] of Object.entries(got)) if (itemLib[n] === lib && cat.items[n]) cat.items[n].ann = ann;
+      for (const [n, ann] of Object.entries(fresh)) if (libOf(n) === lib && cat.items[n]) cat.items[n].ann = ann;
       cats[lib].items = cat.items;
       writeJson(catalogFile(lib), cat);
     }
+    Object.assign(castAnn, Object.fromEntries(Object.entries(fresh).filter(([n]) => !libOf(n))));
+    writeJson(castAnnFile, castAnn);
   }
   const pooled = new Set(plan.items);
   let poolCount = 0;
@@ -436,7 +537,7 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
       it = cats[lib]?.items[name];
     if (!it || !BORNAS_LIMITS.POOL_KINDS.includes(it.kind)) continue;
     const sheet = name.split("__")[0];
-    const sibs = Object.keys(cats[lib].items).filter((n) => n !== name && !pooled.has(n) && n.split("__")[0] === sheet && cats[lib].items[n].kind === it.kind && sameGroup(it, cats[lib].items[n]) && !(cats[lib].items[n].ann && bornasBadAnn(cats[lib].items[n].ann!)) && fs.existsSync(bornasLib(lib, "sprites", `${n}.png`)));
+    const sibs = Object.keys(cats[lib].items).filter((n) => n !== name && !pooled.has(n) && n.split("__")[0] === sheet && cats[lib].items[n].kind === it.kind && sameGroup(it, cats[lib].items[n]) && !(cats[lib].items[n].ann && bornasBadAnn(cats[lib].items[n].ann!, n, cats[lib].items[n].kind)) && fs.existsSync(bornasLib(lib, "sprites", `${n}.png`)));
     for (const n of sibs.slice(0, BORNAS_LIMITS.POOL_PER_ITEM)) {
       if (poolCount >= BORNAS_LIMITS.POOL_MAX) break;
       pooled.add(n);
@@ -448,39 +549,42 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
   }
   const usedBgs = plan.backgrounds.filter((n) => fs.existsSync(bornasLib(bgLib[n], "bg", `${n}.jpg`)));
   for (const n of usedBgs) await reupFfmpeg(["-y", "-i", bornasLib(bgLib[n], "bg", `${n}.jpg`), "-vf", `scale=${BORNAS_RENDER.WIDTH}:${BORNAS_RENDER.HEIGHT}:flags=lanczos`, path.join(render, `${n}.png`)], { signal });
-  const libOf = (name: string): string | undefined => itemLib[name];
-  const needSprites = sprites.filter((sp) => {
+  const lateNeed = sprites.filter((sp) => {
+    if (sp.kind === "bust" || fresh[sp.name]) return false;
     const lib = libOf(sp.name);
-    return !(lib && cats[lib].items[sp.name]?.ann?.v === BORNAS_ANN.VERSION);
+    return lib ? cats[lib].items[sp.name]?.ann?.v !== BORNAS_ANN.VERSION : castAnn[sp.name]?.v !== BORNAS_ANN.VERSION;
   });
-  const castAnnFile = path.join(assets, BORNAS_ANN.CAST_FILE);
-  const castAnn = readJson<Record<string, BornasSpriteAnn>>(castAnnFile, {});
-  const fresh = await annotateSprites(
-    needSprites.filter((sp) => libOf(sp.name) || castAnn[sp.name]?.v !== BORNAS_ANN.VERSION).map((sp) => ({ name: sp.name, png: path.join(png, `${sp.name}.png`), kind: sp.kind, want: sp.desc, edge: edgeOf(path.join(png, `${sp.name}.png`)) })),
-    job.ai,
-    log,
-    signal,
-  );
-  for (const lib of _.uniq(
-    Object.keys(fresh)
-      .map(libOf)
-      .filter((l): l is string => !!l),
-  )) {
-    const cat = readCatalog(lib);
-    for (const [n, ann] of Object.entries(fresh)) if (libOf(n) === lib && cat.items[n]) cat.items[n].ann = ann;
-    cats[lib].items = cat.items;
-    writeJson(catalogFile(lib), cat);
+  if (lateNeed.length) {
+    const extra = await annotateSprites(
+      lateNeed.map((sp) => ({ name: sp.name, png: path.join(png, `${sp.name}.png`), kind: sp.kind, want: sp.desc, edge: edgeOf(path.join(png, `${sp.name}.png`)) })),
+      job.ai,
+      log,
+      signal,
+    );
+    Object.assign(fresh, extra);
+    for (const lib of _.uniq(Object.keys(extra).map(libOf).filter((l): l is string => !!l))) {
+      const cat = readCatalog(lib);
+      for (const [n, ann] of Object.entries(extra)) if (libOf(n) === lib && cat.items[n]) cat.items[n].ann = ann;
+      cats[lib].items = cat.items;
+      writeJson(catalogFile(lib), cat);
+    }
+    Object.assign(castAnn, Object.fromEntries(Object.entries(extra).filter(([n]) => !libOf(n))));
   }
-  writeJson(castAnnFile, { ...castAnn, ...Object.fromEntries(Object.entries(fresh).filter(([n]) => !libOf(n))) });
+  writeJson(castAnnFile, castAnn);
   const annOf = (n: string): BornasSpriteAnn | undefined => fresh[n] || (libOf(n) ? cats[libOf(n)!].items[n]?.ann : castAnn[n]);
   const keep = sprites.filter((sp) => {
+    if (sp.kind === "bust") return true;
     const a = annOf(sp.name);
-    return !a || !bornasBadAnn(a);
+    return !a || !bornasBadAnn(a, sp.name, sp.kind);
   });
   if (keep.length < sprites.length) log(BORNAS_LOG.ANN_DROP(sprites.filter((sp) => !keep.includes(sp)).map((sp) => sp.name)), "warn");
+  const LOCOMOTION_POSE_RE = /(?:^|_)(?:walk|run|sprint|march|flee|escape|charge|ride|gallop)(?:_|$)/i;
   const finalSprites = keep.map((sp) => {
-    const a = annOf(sp.name);
-    return { ...sp, ...(a ? { ann: a, facing: libOf(sp.name) ? sp.facing : a.facing } : {}) };
+    const a = sp.ann || annOf(sp.name);
+    if (!a) return sp;
+    // Prevent backward-glance ("looking back") on a right-drawn locomotion cast sprite from inverting body travel direction into a moonwalk.
+    const safeFacing = !libOf(sp.name) && sp.kind === "person" && LOCOMOTION_POSE_RE.test(sp.name) && a.facing === "l" && (!a.face || (a.face.l + a.face.r) / 2 >= 0.42) ? "r" : libOf(sp.name) ? sp.facing : a.facing;
+    return { ...sp, ann: { ...a, facing: safeFacing }, facing: safeFacing };
   });
   const castOf = (n: string) => plan.cast.find((c) => n.startsWith(`${c.id}_`));
   const failed = sprites.filter((sp) => !keep.includes(sp) && (castOf(sp.name) || added.names.includes(sp.name)));
@@ -542,7 +646,15 @@ export const prepareBornasAssets = async (job: BornasJob, video: BornasVideo, sc
   }
   const backgrounds: BornasBackground[] = usedBgs.map((n) => {
     const b = cats[bgLib[n]].backgrounds[n];
-    return { name: n, ground: b.ann ? Math.round(b.ann.ground[1]) : b.ground || BORNAS_LIMITS.GROUND, desc: b.desc || words(n), ...(b.ann ? { ann: b.ann } : {}) };
+    const rawAnn = TABLETOP_BG_RE.test(n) ? (b.ann?.table ? b.ann : defaultTabletopAnn()) : b.ann;
+    const ann = rawAnn
+      ? {
+          ...rawAnn,
+          ground: rawAnn.ground.map((g) => _.clamp(Math.round(g), 520, 925)) as [number, number, number],
+          person: rawAnn.person.map((p) => _.clamp(Math.round(p), BORNAS_ANN.PERSON_MIN, BORNAS_ANN.PERSON_MAX)) as [number, number, number],
+        }
+      : undefined;
+    return { name: n, ground: ann ? Math.round(ann.ground[1]) : _.clamp(b.ground || BORNAS_LIMITS.GROUND, 520, 925), desc: b.desc || words(n), ...(ann ? { ann } : {}) };
   });
   const castNames = finalSprites.filter((s) => plan.cast.some((c) => s.name.startsWith(`${c.id}_`))).map((s) => s.name);
   writeJson(path.join(assets, "catalog.json"), { actor: castNames.length ? `^(${castNames.map(_.escapeRegExp).join("|")})$` : "^$", facing: Object.fromEntries(finalSprites.filter((s) => s.facing === "l").map((s) => [s.name, "l"])), faceFix: {} });

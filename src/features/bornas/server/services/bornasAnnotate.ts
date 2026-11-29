@@ -18,8 +18,14 @@ export interface AnnSprite {
   want?: string;
   edge?: boolean;
 }
-const WHOLE_EXEMPT = /bust|sit|kneel|crouch|lying|lie|fallen|dead|ride|riding|mounted|swim/i;
-export const bornasBadAnn = (a: BornasSpriteAnn): boolean => a.place === "icon" || a.double || a.cut || a.mismatch === true || a.partial === true || a.furniture === true;
+const WHOLE_EXEMPT = /bust|sit|kneel|crouch|lying|lie|fallen|dead|ride|riding|mounted|swim|write|desk|wheelchair|bed/i;
+const INTENTIONAL_FURNITURE = /sit|write|desk|wheelchair|armchair|chair|bench|lying|lie|sick|bed|cot|cradle/i;
+const GHOST_ARTIFACT_RE = /\b(?:disembodied|floating|ghostly|translucent)\s+(?:hand|arm|head|spirit)\b/i;
+const TABLETOP_NAME_RE = /(?:tabletop|desk_top|wood_table|parchment_map|map_table|altar_top)/i;
+export const bornasBadAnn = (a: BornasSpriteAnn, name = "", kind = ""): boolean => {
+  const isBust = kind === "bust" || /_b_(?:r|l|talk|fierce|shock|smile)(?:_[rl])?$/i.test(name);
+  return a.place === "icon" || a.double || (!isBust && a.cut) || a.mismatch === true || (!isBust && a.partial === true) || GHOST_ARTIFACT_RE.test(a.is || "") || (a.furniture === true && !INTENTIONAL_FURNITURE.test(name));
+};
 export interface AnnBg {
   name: string;
   png: string;
@@ -44,11 +50,18 @@ const lastJson = <T>(text: string, fallback: T): T => {
     return fallback;
   }
 };
-const headFace = (head: [number, number], aspect: number): BornasFace => {
-  const fh = aspect < 0.8 ? 0.11 : aspect < 1.3 ? 0.09 : 0.28;
-  const fw = (fh / aspect) * 0.85;
-  const [x, y] = [_.clamp(head[0] / 100, 0, 1), _.clamp(head[1] / 100, 0, 1)];
-  return { l: _.round(x - fw / 2, 4), r: _.round(x + fw / 2, 4), t: _.round(y - fh / 2, 4), b: _.round(y + fh / 2, 4) };
+const headFace = (head: [number, number], aspect: number, isBust = false, fallback?: BornasFace): BornasFace => {
+  // Never inflate full-body face height to 0.28 on wide sprites (aspect >= 0.8), which caused personHeight() to shrink characters by 50%!
+  const fh = isBust ? 0.34 : aspect < 1.25 ? 0.14 : 0.22;
+  const fw = _.clamp((fh / Math.max(0.35, aspect)) * 0.85, 0.08, 0.45);
+  const rawX = _.clamp(head[0] / 100, fw / 2, 1 - fw / 2);
+  const maxHeadY = isBust ? 0.55 : aspect > 1.25 ? 0.55 : 0.32;
+  const rawY = _.clamp(head[1] / 100, fh / 2, maxHeadY);
+  // If Python pixel-contour face box is already in the upper head region and valid, blend or prefer its horizontal bounds so arrows never point into empty space.
+  if (fallback && fallback.t < 0.28 && fallback.b - fallback.t >= 0.08 && fallback.b - fallback.t <= (isBust ? 0.52 : 0.24)) {
+    return fallback;
+  }
+  return { l: _.round(rawX - fw / 2, 4), r: _.round(rawX + fw / 2, 4), t: _.round(Math.max(0, rawY - fh / 2), 4), b: _.round(Math.min(1, rawY + fh / 2), 4) };
 };
 export const annotateSprites = async (list: AnnSprite[], ai: BornasAiSettings, log: Log, signal?: AbortSignal): Promise<Record<string, BornasSpriteAnn>> => {
   if (!list.length) return {};
@@ -88,8 +101,11 @@ export const annotateSprites = async (list: AnnSprite[], ai: BornasAiSettings, l
       const a = answers.get(s.name);
       if (!a) continue;
       const people = PEOPLE.has(s.kind);
+      const isBust = s.kind === "bust";
       const head = Array.isArray(a.head) && a.head.length === 2 ? ([Number(a.head[0]), Number(a.head[1])] as [number, number]) : null;
-      const face = people ? (a.face_ok === true && m.face ? m.face : head ? headFace(head, m.aspect) : m.face) : undefined;
+      const pyFaceValid = !!m.face && (!m.suspect || !m.suspect.length);
+      const face = people ? ((a.face_ok === true || pyFaceValid) && m.face ? m.face : head ? headFace(head, m.aspect, isBust, m.face) : m.face) : undefined;
+      const hasIntentionalFurniture = INTENTIONAL_FURNITURE.test(s.name);
       out[s.name] = {
         v: BORNAS_ANN.VERSION,
         foot: m.foot,
@@ -100,19 +116,19 @@ export const annotateSprites = async (list: AnnSprite[], ai: BornasAiSettings, l
         facing: a.facing === "l" ? "l" : "r",
         text: a.text === true,
         double: a.double === true,
-        cut: (s.edge === undefined ? a.cut === true : s.edge) || (s.kind === "person" && !!face && m.aspect <= BORNAS_ANN.LIE_ASPECT && face.b - face.t > BORNAS_ANN.BUST_FACE),
+        cut: isBust ? false : Boolean(s.edge) || a.cut === true || (s.kind === "person" && !!face && m.aspect <= BORNAS_ANN.LIE_ASPECT && face.b - face.t > BORNAS_ANN.BUST_FACE),
         mismatch: a.match === false,
-        partial: s.kind === "person" && a.whole === false && !WHOLE_EXEMPT.test(s.name),
-        furniture: s.kind === "person" && !s.name.includes("__") && a.furniture === true,
+        partial: !isBust && s.kind === "person" && a.whole === false && !WHOLE_EXEMPT.test(s.name),
+        furniture: s.kind === "person" && !s.name.includes("__") && a.furniture === true && !hasIntentionalFurniture,
         aims: a.aims === true,
-        ...(BORNAS_POSTURES.includes(a.posture as BornasPosture) ? { posture: a.posture as BornasPosture } : {}),
+        ...(BORNAS_POSTURES.includes(a.posture as BornasPosture) ? { posture: (hasIntentionalFurniture && /sit|write|desk|wheelchair/.test(s.name) ? "stand" : a.posture) as BornasPosture } : {}),
         flat: a.flat === true,
         ...(typeof a.group === "string" && a.group.trim() ? { group: String(a.group).trim().toLowerCase().slice(0, 40) } : {}),
         ...(typeof a.is === "string" ? { is: String(a.is).slice(0, 80) } : {}),
       };
     }
     const bad = Object.entries(out)
-      .filter(([, v]) => bornasBadAnn(v))
+      .filter(([k, v]) => bornasBadAnn(v, k, usable.find((u) => u.name === k)?.kind))
       .map(([k]) => k);
     log(BORNAS_LOG.ANN_SPRITES_DONE(Object.keys(out).length, bad.length));
     return out;
@@ -142,15 +158,19 @@ const cleanBg = (raw: Obj, free: [number, number, number, number][], lineHz: num
   if (!g.some((v) => v !== null && v >= BORNAS_ANN.GROUND_MIN && v <= BORNAS_ANN.GROUND_MAX) && sea !== null && sea >= BORNAS_ANN.GROUND_MIN && sea <= BORNAS_ANN.GROUND_MAX) g.splice(0, g.length, sea, sea, sea);
   const known = g.filter((v): v is number => v !== null && v >= BORNAS_ANN.GROUND_MIN && v <= BORNAS_ANN.GROUND_MAX);
   if (!known.length) return undefined;
+  // Clamp walkable ground to the foreground road/floor plane (y >= 835..925) so characters stay clear of distant horizons and bottom subtitles.
+  const fgFloor = sea === null ? 835 : BORNAS_ANN.GROUND_MIN;
   const ground = [0, 1, 2].map((i) => {
     const v = g[i];
-    return v !== null && v !== undefined && v >= BORNAS_ANN.GROUND_MIN && v <= BORNAS_ANN.GROUND_MAX ? v : _.mean(known);
+    const rawG = v !== null && v !== undefined && v >= BORNAS_ANN.GROUND_MIN && v <= BORNAS_ANN.GROUND_MAX ? v : _.mean(known);
+    return Math.round(_.clamp(rawG, fgFloor, 925));
   }) as [number, number, number];
   const p = (Array.isArray(raw.person) ? raw.person : []).map(num);
   const okP = p.filter((v): v is number => v !== null && v >= BORNAS_ANN.PERSON_MIN && v <= BORNAS_ANN.PERSON_MAX);
   const person = [0, 1, 2].map((i) => {
     const v = p[i];
-    return Math.round(v !== null && v !== undefined && v >= BORNAS_ANN.PERSON_MIN && v <= BORNAS_ANN.PERSON_MAX ? v : okP.length ? _.mean(okP) : BORNAS_ANN.PERSON_DEFAULT);
+    const rawP = Math.round(v !== null && v !== undefined && v >= BORNAS_ANN.PERSON_MIN && v <= BORNAS_ANN.PERSON_MAX ? v : okP.length ? _.mean(okP) : BORNAS_ANN.PERSON_DEFAULT);
+    return _.clamp(rawP, BORNAS_ANN.PERSON_MIN, BORNAS_ANN.PERSON_MAX);
   }) as [number, number, number];
   const triple = (v: unknown): [number, number, number] | null => {
     const t = Array.isArray(v) ? v.map(num) : [];
@@ -158,7 +178,8 @@ const cleanBg = (raw: Obj, free: [number, number, number, number][], lineHz: num
   };
   const spots = (Array.isArray(raw.spots) ? raw.spots : [])
     .map(triple)
-    .filter((t): t is [number, number, number] => !!t && t[0] >= 60 && t[0] <= 1860 && t[1] >= BORNAS_ANN.GROUND_MIN && t[1] <= BORNAS_ANN.GROUND_MAX && t[2] >= BORNAS_ANN.PERSON_MIN * 0.6 && t[2] <= BORNAS_ANN.PERSON_MAX)
+    .filter((t): t is [number, number, number] => !!t && t[0] >= 120 && t[0] <= 1800 && t[1] >= BORNAS_ANN.GROUND_MIN && t[1] <= 980 && t[2] >= 180 && t[2] <= 900)
+    .map((t) => [t[0], Math.round(_.clamp(t[1], fgFloor, 925)), _.clamp(Math.round(t[2]), BORNAS_ANN.PERSON_MIN, BORNAS_ANN.PERSON_MAX)] as [number, number, number])
     .slice(0, 6);
   const walls = (Array.isArray(raw.walls) ? raw.walls : [])
     .map(triple)
@@ -176,7 +197,7 @@ const cleanBg = (raw: Obj, free: [number, number, number, number][], lineHz: num
   const boats = triple(raw.boats);
   const refHz = horizonOf(raw, ground);
   const hz = lineHz !== null && lineHz < Math.min(...ground) - BORNAS_SCALE.GROUND_GAP && (refHz === null || Math.abs(lineHz - refHz) <= BORNAS_SCALE.AGREE) ? lineHz : refHz;
-  const scaled = (y: number): number => Math.round(_.clamp(((y - hz!) * BORNAS_SCALE.PERSON_M) / BORNAS_SCALE.EYE_M, BORNAS_ANN.PERSON_MIN * 0.6, BORNAS_ANN.PERSON_MAX * 1.6));
+  const scaled = (y: number): number => Math.round(_.clamp(((y - hz!) * BORNAS_SCALE.PERSON_M) / BORNAS_SCALE.EYE_M, BORNAS_ANN.PERSON_MIN, BORNAS_ANN.PERSON_MAX));
   return {
     v: BORNAS_ANN.BG_VERSION,
     ground,
@@ -217,8 +238,8 @@ const checkScale = async (list: AnnBg[], out: Record<string, BornasBgAnn>, dir: 
       const keep = a.spots.filter((_s, i) => !bad.has(i));
       if (keep.length >= BORNAS_SCALE_CHECK.KEEP) a.spots = keep;
       if (f !== null && f >= BORNAS_SCALE_CHECK.MIN && f <= BORNAS_SCALE_CHECK.MAX && Math.abs(f - 1) > BORNAS_SCALE_CHECK.TOL) {
-        a.person = a.person.map((p) => Math.round(p * f)) as [number, number, number];
-        a.spots = a.spots.map((t) => [t[0], t[1], Math.round(t[2] * f)] as [number, number, number]);
+        a.person = a.person.map((p) => _.clamp(Math.round(p * f), BORNAS_ANN.PERSON_MIN, BORNAS_ANN.PERSON_MAX)) as [number, number, number];
+        a.spots = a.spots.map((t) => [t[0], t[1], _.clamp(Math.round(t[2] * f), BORNAS_ANN.PERSON_MIN, BORNAS_ANN.PERSON_MAX)] as [number, number, number]);
         if (a.horizon !== undefined) a.horizon = Math.round(a.ground[1] - (a.person[1] * BORNAS_SCALE.EYE_M) / BORNAS_SCALE.PERSON_M);
       }
       if (bad.size || (f !== null && Math.abs(f - 1) > BORNAS_SCALE_CHECK.TOL)) log(BORNAS_LOG.SCALE_FIXED(b.name, f ?? 1, bad.size), "warn");
@@ -227,18 +248,27 @@ const checkScale = async (list: AnnBg[], out: Record<string, BornasBgAnn>, dir: 
 };
 export const annotateBackgrounds = async (list: AnnBg[], ai: BornasAiSettings, log: Log, signal?: AbortSignal): Promise<{ ann: Record<string, BornasBgAnn>; open: string[] }> => {
   if (!list.length) return { ann: {}, open: [] };
-  log(BORNAS_LOG.ANN_BGS(list.length));
+  const out: Record<string, BornasBgAnn> = {};
+  const regular: AnnBg[] = [];
+  for (const b of list) {
+    if (TABLETOP_NAME_RE.test(b.name)) {
+      out[b.name] = { v: BORNAS_ANN.BG_VERSION, ground: [880, 880, 880], person: [420, 420, 420], spots: [], walls: [], table: [340, 1580, 620], water: null, free: [], seats: [], rails: null, boats: null };
+    } else {
+      regular.push(b);
+    }
+  }
+  if (!regular.length) return { ann: out, open: [] };
+  log(BORNAS_LOG.ANN_BGS(regular.length));
   const dir = workDir();
   try {
     const manifest = path.join(dir, "b.json");
-    writeJson(manifest, list);
+    writeJson(manifest, regular);
     const freeFile = path.join(dir, "free.json");
     await runKitPy("annotate.py", ["free", manifest, freeFile], log, signal);
     const free = readJson<Record<string, [number, number, number, number][]>>(freeFile, {});
     const lines = lastJson<Record<string, { horizon: number | null; lines: number; conf: number }>>(await runKitPy("horizon.py", [manifest], log, signal).catch(() => "{}"), {});
-    const out: Record<string, BornasBgAnn> = {};
     const open: string[] = [];
-    for (const batch of _.chunk(list, BORNAS_LIMITS.AI_IMAGES)) {
+    for (const batch of _.chunk(regular, BORNAS_LIMITS.AI_IMAGES)) {
       const bm = path.join(dir, "batch.json");
       writeJson(bm, batch);
       const files = lastJson<{ file: string; name: string }[]>(await runKitPy("annotate.py", ["bgs", bm, path.join(dir, `bg_${Object.keys(out).length}`)], log, signal), []);
@@ -258,7 +288,7 @@ export const annotateBackgrounds = async (list: AnnBg[], ai: BornasAiSettings, l
         else if (b) open.push(b.name);
       }
     }
-    await checkScale(list, out, dir, ai, log, signal);
+    await checkScale(regular, out, dir, ai, log, signal);
     log(BORNAS_LOG.ANN_BGS_DONE(Object.keys(out).length, list.length));
     if (open.length) log(BORNAS_LOG.ANN_BGS_OPEN(open));
     return { ann: out, open };

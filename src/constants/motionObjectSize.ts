@@ -12,22 +12,22 @@ const VEHICLES = [
   ...table(
     "ground",
     `
-    wagon 0.85 2.4, chariot 0.75 1.6, catapult 1.2 2.2, trebuchet 2.6 3, cannon 0.7 1.6, artillery 0.9 2.4, howitzer 1.1 3.2, bombard 0.6 1.8,
-    siegeMortar 0.7 1.2, fieldGun 0.9 2.4, antiTankGun 0.9 2.6, antiAircraftGun 1.2 2.4, rocketArtillery 1.6 4.2, siegeTower 5 2.4, ballista 0.9 1.6,
-    siegeLadder 3 0.5, mantlet 1.2 1.4, supplyCart 0.8 2, train 2.2 6, steamTrain 2.4 12, subwayTrain 2 12, tram 2 8, bicycle 0.6 1, motorbike 0.65 1.2,
-    sidecar 0.65 1.4, scooter 0.65 1.1, car 0.85 2.6, classicCar 0.85 2.6, taxi 0.85 2.6, police 0.85 2.7, vintageTaxi 0.95 2.4, vintagePolice 0.95 2.5,
-    jeep 1 2.2, pickupTruck 1.1 3.1, truck 1.7 4.4, semiTruck 2.4 9, bus 1.8 7, vintageBus 1.8 5.5, horseBus 1.6 4.5, ambulance 1.5 3.4, fireTruck 1.8 5,
-    tank 1.4 4.3, tankModern 1.4 5.5, apc 1.4 4, armoredCar 1.3 3.2, halftrack 1.3 3.6, tractor 1.6 2.4, combineHarvester 2.2 5.5, bulldozer 1.9 3.6,
-    constructionCrane 12 6, excavator 1.9 5, rickshaw 0.9 1.6, cyclo 0.9 1.6, oxCart 0.9 2.6, bullockWagon 1 3, horseCarriage 1.1 2.8, hansomCab 1.3 2.6,
-    dogSled 0.6 2.4, camelCaravan 1.3 6, elephantHowdah 2.4 2.6
+    wagon 1.25 2.4, chariot 0.95 1.8, catapult 1.45 2.2, trebuchet 3 3.2, cannon 0.8 1.7, artillery 0.95 2.4, howitzer 1.15 3.2, bombard 0.7 1.8,
+    siegeMortar 0.75 1.2, fieldGun 0.95 2.4, antiTankGun 0.95 2.6, antiAircraftGun 1.25 2.4, rocketArtillery 1.65 4.2, siegeTower 5 2.4, ballista 0.95 1.6,
+    siegeLadder 3 0.5, mantlet 1.25 1.4, supplyCart 0.95 2, train 2.2 6, steamTrain 2.4 12, subwayTrain 2 12, tram 2 8, bicycle 0.65 1.05, motorbike 0.7 1.25,
+    sidecar 0.7 1.4, scooter 0.68 1.1, car 0.9 2.6, classicCar 0.9 2.6, taxi 0.9 2.6, police 0.9 2.7, vintageTaxi 0.98 2.4, vintagePolice 0.98 2.5,
+    jeep 1.05 2.2, pickupTruck 1.15 3.1, truck 1.75 4.4, semiTruck 2.4 9, bus 1.85 7, vintageBus 1.85 5.5, horseBus 1.7 4.5, ambulance 1.55 3.4, fireTruck 1.85 5,
+    tank 1.45 4.3, tankModern 1.45 5.5, apc 1.45 4, armoredCar 1.35 3.2, halftrack 1.35 3.6, tractor 1.6 2.4, combineHarvester 2.2 5.5, bulldozer 1.9 3.6,
+    constructionCrane 12 6, excavator 1.9 5, rickshaw 0.95 1.6, cyclo 0.95 1.6, oxCart 1.15 2.6, bullockWagon 1.2 3, horseCarriage 1.35 2.8, hansomCab 1.4 2.6,
+    dogSled 0.65 2.4, camelCaravan 1.5 6, elephantHowdah 2.6 2.8
   `,
   ),
   ...table(
     "water",
     `
-    raft 0.15 2, bambooRaft 1.1 2.6, canoe 0.45 2.6, rowboat 0.45 2.5, basketBoat 0.35 1.1, sampan 0.6 4, boat 0.7 4, dragonBoat 1 9, speedboat 0.7 4.4,
-    patrolBoat 1.6 11, ferry 2.4 12, longship 7 13, trireme 8 20, junk 9 14, cog 10 12, caravel 12 12, galleon 18 22, ship 14 26, warship 14 30,
-    shipOfTheLine 30 34, turtleShip 2.2 20, ironclad 3 30, gunboat 3 18, landingCraft 1.6 9, carrier 14 150, containerShip 18 120, submarine 4.5 50
+    raft 0.18 2, bambooRaft 0.95 2.4, canoe 0.45 2.4, rowboat 0.48 2.4, basketBoat 0.38 1.1, sampan 0.65 3.2, boat 0.75 3.2, dragonBoat 1.05 5.6, speedboat 0.75 3.4,
+    patrolBoat 1.55 4.8, ferry 2.1 5.6, longship 2.6 4.8, trireme 3 5.6, junk 3.2 4.8, cog 3.2 4.2, caravel 3.5 4.6, galleon 4.2 5.6, ship 3.8 6.8, warship 3.8 7.5,
+    shipOfTheLine 4.6 6.2, turtleShip 2.4 5.2, ironclad 2.6 6.5, gunboat 2.4 5.2, landingCraft 1.6 4.8, carrier 4.8 11, containerShip 4.8 10, submarine 2.2 7.5
   `,
   ),
   ...table(
@@ -41,38 +41,38 @@ const VEHICLES = [
 const BUILDINGS = table(
   "ground",
   `
-  house 2.2 2.4, cottage 2 2.6, hut 1.6 1.8, stiltHouse 2.6 3, longhouse 2.2 6, yurt 1.5 2.4, tent 1.5 2.4, campTent 1.1 1.8, hideTent 1.2 1.8,
-  pavilionTent 1.6 2.4, domeTent 1.2 1.8, fieldHospitalTent 1.8 3.6, church 4 3.4, cathedral 9 7, temple 4 4.4, pagoda 6 2.4, mosque 5 4.4, stupa 4 3,
-  torii 2.6 2.8, ziggurat 6 9, pyramid 9 14, castle 5 7, palace 5 9, imperialPalace 5 11, tower 4.5 1.4, watchtower 4 1.4, lighthouse 7 1.6, waterTower 6 2,
-  gatehouse 3.4 3, cityGate 4 4.8, stockadeGate 2.6 2.6, hillFort 3 9, barn 2.6 3.4, windmill 4 2, factory 6 7, powerPlant 6 10, warehouse 3.4 6,
+  house 2.6 2.8, cottage 2.3 2.8, hut 1.9 2.1, stiltHouse 2.8 3.2, longhouse 2.4 6, yurt 1.75 2.6, tent 1.75 2.5, campTent 1.45 2, hideTent 1.4 1.9,
+  pavilionTent 1.9 2.6, domeTent 1.35 1.9, fieldHospitalTent 1.9 3.6, church 4.2 3.6, cathedral 9 7, temple 4.2 4.6, pagoda 6 2.6, mosque 5 4.4, stupa 4 3,
+  torii 2.8 2.8, ziggurat 6 9, pyramid 9 14, castle 5.2 7, palace 5.2 9, imperialPalace 5.2 11, tower 4.6 1.5, watchtower 4.2 1.5, lighthouse 7 1.6, waterTower 6 2,
+  gatehouse 3.6 3.2, cityGate 4.2 4.8, stockadeGate 2.8 2.8, hillFort 3.2 9, barn 2.8 3.6, windmill 4.2 2.2, factory 6 7, powerPlant 6 10, warehouse 3.4 6,
   skyscraper 20 6, apartmentBlock 9 7, townhouse 4 2, shophouse 3.6 2, tubeHouse 4.4 1.6, frenchVilla 3.6 4, romanVilla 2.6 6, insula 6 5,
-  halfTimberHouse 3.4 3, adobeHouse 1.8 2.4, mudHouse 1.6 2, logCabin 2 3, igloo 1.2 1.8, machiya 2.6 3, siheyuan 2.4 6, hanok 2.4 4, communalHouse 4 7,
-  stall 1.6 1.7, marketHall 3 7, inn 3 4, teahouse 2.4 3, school 3.4 6, hospital 4 8, railwayStation 4 9, bank 4 4, townHall 4.6 6, prison 3.4 7,
-  dock 0.9 6, oilRig 9 6, oilDerrick 6 1.6, bunker 1.4 3, trench 0.6 4, ruins 2 3.6, amphitheater 4 12, aqueduct 6 12, cave 2.4 3, caveMouth 2.4 3,
+  halfTimberHouse 3.4 3, adobeHouse 2 2.5, mudHouse 1.85 2.2, logCabin 2.2 3, igloo 1.3 1.9, machiya 2.6 3, siheyuan 2.4 6, hanok 2.4 4, communalHouse 4 7,
+  stall 1.75 1.8, marketHall 3 7, inn 3.2 4, teahouse 2.5 3, school 3.4 6, hospital 4 8, railwayStation 4 9, bank 4 4, townHall 4.6 6, prison 3.4 7,
+  dock 0.9 6, oilRig 9 6, oilDerrick 6 1.6, bunker 1.45 3, trench 0.65 4, ruins 2.2 3.6, amphitheater 4 12, aqueduct 6 12, cave 2.5 3.2, caveMouth 2.5 3.2,
   mountain 30 40, volcano 30 45, waterfall 6 4, karst 14 8, glacier 12 30, dunes 4 20, riceTerraces 4 14, cliff 8 10, villageCluster 2.6 8,
-  shipyardHull 3 9, wreckedTank 1.3 4.3
+  shipyardHull 3 9, wreckedTank 1.35 4.3
 `,
 );
 const ANIMALS = [
   ...table(
     "ground",
     `
-    horse 0.95 1.4, warHorse 1 1.5, packHorse 0.9 1.4, mule 0.85 1.3, donkey 0.75 1.1, ox 0.85 1.5, oxTeam 0.85 3.2, cow 0.8 1.4, buffalo 0.85 1.6,
-    yak 0.9 1.4, bison 1 1.7, camel 1.2 1.6, llama 1 0.9, elephant 1.8 2.5, giraffe 2.8 1.6, hippo 0.85 2.2, rhino 0.95 2.2, zebra 0.8 1.3,
-    deer 0.75 1, reindeer 0.75 1.1, moose 1.2 1.6, dog 0.4 0.55, wolf 0.45 0.75, fox 0.25 0.5, sheep 0.45 0.65, goat 0.45 0.6, pig 0.4 0.7,
-    boar 0.45 0.8, tiger 0.6 1.6, lion 0.65 1.5, leopard 0.45 1.2, bear 0.75 1.2, panda 0.5 0.9, gorilla 0.9 0.8, monkey 0.35 0.3, kangaroo 0.9 0.7,
-    cat 0.15 0.3, rat 0.05 0.12, rabbit 0.15 0.25, squirrel 0.1 0.2, chicken 0.18 0.2, rooster 0.2 0.22, duck 0.18 0.25, goose 0.28 0.35,
-    peacock 0.4 1.1, crane 0.6 0.6, crocodile 0.25 2.5, turtle 0.1 0.3, crab 0.04 0.1, snake 0.08 0.9, frog 0.04 0.06, lizard 0.04 0.15
+    horse 1.24 1.72, warHorse 1.3 1.8, packHorse 1.18 1.65, mule 1.1 1.52, donkey 0.98 1.35, ox 1.08 1.75, oxTeam 1.08 3.4, cow 1.02 1.65, buffalo 1.1 1.8,
+    yak 1.05 1.6, bison 1.15 1.85, camel 1.45 1.85, llama 1.1 1, elephant 2.1 2.8, giraffe 2.9 1.7, hippo 0.95 2.2, rhino 1.05 2.2, zebra 1.08 1.55,
+    deer 0.95 1.2, reindeer 0.98 1.3, moose 1.35 1.75, dog 0.45 0.62, wolf 0.52 0.82, fox 0.3 0.55, sheep 0.5 0.72, goat 0.52 0.68, pig 0.45 0.75,
+    boar 0.52 0.85, tiger 0.68 1.65, lion 0.72 1.6, leopard 0.52 1.25, bear 0.85 1.3, panda 0.58 0.95, gorilla 0.95 0.85, monkey 0.4 0.35, kangaroo 0.95 0.75,
+    cat 0.2 0.35, rat 0.08 0.16, rabbit 0.18 0.28, squirrel 0.12 0.22, chicken 0.22 0.24, rooster 0.25 0.26, duck 0.2 0.28, goose 0.32 0.38,
+    peacock 0.45 1.1, crane 0.68 0.6, crocodile 0.28 2.5, turtle 0.14 0.35, crab 0.06 0.14, snake 0.1 0.95, frog 0.06 0.09, lizard 0.06 0.18
   `,
   ),
   ...table(
     "air",
     `
-    dove 0.1 0.18, crow 0.12 0.25, eagle 0.35 0.5, vulture 0.4 0.6, owl 0.25 0.15, parrot 0.2 0.18, seagull 0.1 0.7, bat 0.05 0.25, butterfly 0.03 0.04,
-    beeSwarm 0.4 0.6, mosquito 0.01 0.01, locustSwarm 1.5 3
+    dove 0.12 0.2, crow 0.14 0.28, eagle 0.36 0.52, vulture 0.4 0.6, owl 0.25 0.16, parrot 0.22 0.2, seagull 0.14 0.65, bat 0.08 0.28, butterfly 0.04 0.05,
+    beeSwarm 0.4 0.6, mosquito 0.02 0.02, locustSwarm 1.5 3
   `,
   ),
-  ...table("water", `fishSchool 0.4 1.2, shark 0.5 2.4, whale 2 9, dolphin 0.35 1.4`),
+  ...table("water", `fishSchool 0.4 1.2, shark 0.55 2.4, whale 2.2 9, dolphin 0.4 1.5`),
 ];
 const TREES = table(
   "ground",
@@ -82,7 +82,7 @@ const TREES = table(
   dead 2.4 1.8, bush 0.7 1, sugarcane 1.6 0.8, teaBush 0.6 0.8, vine 1.2 1, lotusPlant 0.3 0.6
 `,
 );
-const WALLS = table("wall", `bridge 0.6 -, palisade 1.4 -, wall 2 -, gate 2.2 2, fence 0.55 -, wagonFort 0.85 -, sandbags 0.5 -, barbedWire 0.5 -, earthwork 0.6 -, stakeRow 0.65 -`);
+const WALLS = table("wall", `bridge 1.05 -, palisade 1.65 -, wall 2.6 -, gate 2.8 2.2, fence 0.65 -, wagonFort 1.25 -, sandbags 0.55 -, barbedWire 0.55 -, earthwork 0.85 -, stakeRow 0.85 -`);
 const PROPS = [
   ...table(
     "held",
@@ -93,8 +93,8 @@ const PROPS = [
     dao 0.55 0.1, dagger 0.18 0.04, axe 0.45 0.15, stoneAxe 0.35 0.12, mace 0.4 0.1, morningstar 0.45 0.15, flail 0.45 0.15, warhammer 0.5 0.12,
     club 0.45 0.08, sling 0.4 0.05, arquebus 0.8 0.12, musket 0.9 0.1, rifle 0.75 0.1, carbine 0.6 0.1, boltRifle 0.75 0.1, bayonet 0.2 0.03,
     pistol 0.12 0.15, revolver 0.12 0.15, submachineGun 0.4 0.15, machineGun 0.7 0.2, assaultRifle 0.55 0.15, handCannon 0.6 0.08,
-    grenade 0.05 0.05, stickGrenade 0.2 0.04, rocketLauncher 0.65 0.12, flamethrower 0.7 0.3, roundShield 0.5 0.5, kiteShield 0.6 0.35,
-    heaterShield 0.45 0.35, scutum 0.6 0.4, hopliteShield 0.5 0.5, rattanShield 0.5 0.5, horn 0.15 0.2, banner 1.8 0.6, signalFlag 0.6 0.3,
+    grenade 0.05 0.05, stickGrenade 0.2 0.04, rocketLauncher 0.65 0.12, flamethrower 0.7 0.3, roundShield 0.44 0.44, kiteShield 0.58 0.35,
+    heaterShield 0.44 0.34, scutum 0.6 0.4, hopliteShield 0.48 0.48, rattanShield 0.45 0.45, horn 0.15 0.2, banner 1.8 0.6, signalFlag 0.6 0.3,
     torch 0.4 0.08, lantern 0.2 0.12, candle 0.1 0.03, oilLamp 0.06 0.1, hammer 0.18 0.1, mallet 0.2 0.12, whetstone 0.05 0.12, sickle 0.25 0.2,
     scythe 1.1 0.5, hoe 0.9 0.15, pitchfork 1 0.12, shovel 0.9 0.12, pickaxe 0.5 0.35, saw 0.12 0.35, tongs 0.3 0.06, chisel 0.12 0.02,
     woodPlane 0.06 0.15, oar 1.3 0.1, fishingRod 1.4 0.03, broom 0.8 0.15, key 0.05 0.02, coins 0.04 0.06, scroll 0.15 0.05, document 0.17 0.12,
@@ -104,12 +104,12 @@ const PROPS = [
     fish 0.06 0.2, cheese 0.06 0.1, eggs 0.04 0.1, roastChicken 0.1 0.2, wineBottle 0.18 0.05, gourd 0.18 0.1, purse 0.08 0.08, abacus 0.08 0.2,
     ledger 0.15 0.12, paperMoney 0.05 0.1, rosary 0.15 0.05, mask 0.14 0.1, mirror 0.14 0.1, doll 0.15 0.08, crown 0.1 0.12, skull 0.1 0.12,
     hourglass 0.12 0.06, medal 0.05 0.03, sewingNeedle 0.03 0.01, syringe 0.07 0.01, bandageRoll 0.05 0.05, medicineBag 0.15 0.2, herbBasket 0.12 0.2,
-    talisman 0.1 0.05, jossPaper 0.1 0.08, firecrackers 0.2 0.05, paperLantern 0.25 0.18, kite 0.6 0.5 air, fireArrow 0.06 0.45 air, arrowVolley 0.6 3 air, arrow 0.06 0.45 air, bolt 0.06 0.25 air, thrownSpear 0.06 1.3 air,
-    cannonShot 0.08 0.25 air, slingStone 0.06 0.2 air, siegeStone 0.5 0.5 air, firePot 0.25 0.25 air,
+    talisman 0.1 0.05, jossPaper 0.1 0.08, firecrackers 0.2 0.05, paperLantern 0.25 0.18, kite 0.6 0.5 air, fireArrow 0.06 0.45 air, arrowVolley 0.45 1.9 air, arrow 0.06 0.45 air, bolt 0.06 0.25 air, thrownSpear 0.06 1.3 air,
+    cannonShot 0.08 0.16 air, slingStone 0.06 0.14 air, siegeStone 0.14 0.14 air, firePot 0.14 0.14 air,
     lock 0.05 0.04, threshingFlail 0.9 0.1, chain 0.05 0.6, rope 0.05 0.8, net 0.05 1, bundle 0.25 0.35, backpack 0.3 0.2, carryingPole 0.5 1.1,
     tray 0.05 0.3, teaSet 0.08 0.3, samovar 0.3 0.2, clock 0.15 0.15, calendar 0.2 0.15, wallPhone 0.15 0.08, candlestickPhone 0.18 0.06, radio 0.15 0.25,
     lute 0.4 0.15, corinthianHelmet 0.15 0.12, galeaHelmet 0.15 0.12, nasalHelmet 0.15 0.12, greatHelm 0.18 0.13, morionHelmet 0.15 0.18,
-    pickelhaube 0.15 0.12, brodieHelmet 0.1 0.18, helmetProp 0.15 0.13, shieldProp 0.5 0.45, lionDanceHead 0.4 0.4, offeringTray 0.06 0.3
+    pickelhaube 0.15 0.12, brodieHelmet 0.1 0.18, helmetProp 0.15 0.13, shieldProp 0.45 0.42, lionDanceHead 0.4 0.4, offeringTray 0.06 0.3
   `,
   ),
   ...table(

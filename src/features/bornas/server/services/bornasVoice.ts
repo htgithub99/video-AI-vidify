@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import _ from "lodash";
+import { motionLanguageRate, motionSpeechUnits } from "../../../../lib/motionLanguage.js";
 import { synthesizeMotionSpeech } from "../../../motion/server/services/motionVoiceSourceService.js";
 import { findVoiceChannel } from "../../../motion/server/services/motionVoiceLibraryService.js";
 import { transcribeVieneuAudio, vieneuRoot } from "../../../../server/services/vieneuTtsService.js";
@@ -20,6 +21,30 @@ const mapWords = (tokens: number, heard: { s: number; e: number }[], length: num
   });
 };
 export const voiceBornasVideo = async (job: BornasJob, video: BornasVideo, script: BornasScript, log: Log, signal?: AbortSignal): Promise<void> => {
+  const chapters = new Set(bornasChapterLines(script.lines, job.channel.seconds));
+  const gapsOf = () => script.lines.map((l, i) => (i + 1 === script.lines.length ? 0 : (l.pause ? BORNAS_LIMITS.BREAK_PAUSE : BORNAS_LIMITS.PAUSE) + (chapters.has(i + 1) ? BORNAS_CHAPTER.CARD_SECONDS + BORNAS_CHAPTER.LEAD * 2 : 0)));
+  if (job.channel.voiceEnabled === false) {
+    const rate = Math.max(1.8, motionLanguageRate(job.channel.language) || BORNAS_LIMITS.SAMPLE_RATE);
+    const seconds = script.lines.map((line) => _.round(Math.max(BORNAS_LIMITS.FRAGMENT_SECONDS, Math.max(1, motionSpeechUnits(line.text)) / rate), 3));
+    const gaps = gapsOf();
+    const starts: number[] = [];
+    let at = 0;
+    for (const [i, s] of seconds.entries()) {
+      starts.push(_.round(at, 3));
+      at += s + gaps[i];
+    }
+    const out = bornasVideoDir(job, video, "voice.wav");
+    await reupFfmpeg(["-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", Math.max(1, at).toFixed(3), "-c:a", "pcm_s16le", out], { signal });
+    const words = script.lines.map((line, i) => {
+      const tokens = Math.max(1, bornasTokens(line.text).length);
+      return mapWords(tokens, [], seconds[i]).map(([s, e]) => [_.round(starts[i] + s, 3), _.round(starts[i] + e, 3)] as [number, number]);
+    });
+    video.seconds = _.round(at, 2);
+    video.lineStarts = starts;
+    video.words = words;
+    log(BORNAS_LOG.VOICE_SILENT(video.seconds));
+    return;
+  }
   const voice = findVoiceChannel(job.channel.voiceChannel)?.narratorVoiceId;
   if (!voice) throw new Error(BORNAS_ERROR.NO_VOICE);
   const dir = bornasVideoDir(job, video, BORNAS_DIR.VOICE);
@@ -39,8 +64,7 @@ export const voiceBornasVideo = async (job: BornasJob, video: BornasVideo, scrip
     seconds.push(await probeMediaDurationSeconds(file));
     files.push(file);
   }
-  const chapters = new Set(bornasChapterLines(script.lines, job.channel.seconds));
-  const gaps = script.lines.map((l, i) => (i + 1 === script.lines.length ? 0 : (l.pause ? BORNAS_LIMITS.BREAK_PAUSE : BORNAS_LIMITS.PAUSE) + (chapters.has(i + 1) ? BORNAS_CHAPTER.CARD_SECONDS + BORNAS_CHAPTER.LEAD * 2 : 0)));
+  const gaps = gapsOf();
   const starts: number[] = [];
   let at = 0;
   for (const [i, s] of seconds.entries()) {

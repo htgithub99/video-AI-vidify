@@ -155,7 +155,7 @@ export const MotionSeoCard: FC<MotionSeoCardProps> = ({ seo, busy, seoBusy, canG
                     </span>
                   </div>
                   {thumbs && onThumbnail && (
-                    <Button variant={MR.MOTION_TEXT_UNSTYLED} type={MR.MOTION_TEXT_BUTTON} disabled={busy} onClick={(e) => (e.stopPropagation(), onThumbnail(thumb.optionIndex))} title={thumbs.refresh} aria-label={thumbs.refresh} className={thumbs.button}>
+                    <Button variant={MR.MOTION_TEXT_UNSTYLED} type={MR.MOTION_TEXT_BUTTON} disabled={busy} onClick={(e) => (e.stopPropagation(), onThumbnail(thumb.optionIndex))} title={thumbs.refresh} aria-label={thumbs.refresh} className={cn("btn-icon-tiny min-w-[28px] max-w-[28px] min-h-[28px] max-h-[28px] !p-0", thumbs.button)}>
                       {thumbnailBusy === thumb.optionIndex ? <MotionLoadingIcon className={MOTION_STYLES.W_3_5_H_3_5_ANIMATE_SPIN_SHRINK_0} /> : <RefreshCw className={MR.MOTION_TEXT_W_3_5_H_3_5} />}
                     </Button>
                   )}

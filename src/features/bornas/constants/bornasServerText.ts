@@ -49,6 +49,7 @@ export const BORNAS_LOG = {
   VIDEO: (i: number, n: number, title: string) => `Video ${i}/${n}: ${title}`,
   VOICE_LINE: (i: number, n: number) => `Đọc câu ${i}/${n}`,
   VOICE_DONE: (seconds: number) => `Giọng xong: ${clock(seconds)}`,
+  VOICE_SILENT: (seconds: number) => `Chế độ tắt giọng (test cảnh): tự căn nhịp ${clock(seconds)} (0 token)`,
   WORDS: "Đang lấy thời điểm từng từ…",
   PLAN: "AI chọn hình trong kho và liệt kê phần còn thiếu…",
   PLAN_DONE: (items: number, bgs: number, cast: number, missing: number) => `Dùng ${items} hình + ${bgs} nền có sẵn · ${cast} nhân vật chính · ${missing} món cần vẽ thêm`,

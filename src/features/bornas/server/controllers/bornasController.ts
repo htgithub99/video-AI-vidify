@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { pickMotionSaveFile } from "../../../motion/server/controllers/motionVideoController.js";
 import { BORNAS_ERROR } from "../../constants/bornasServerText.js";
+import { bornasOutputSize } from "../../constants/bornasConfig.js";
 import type { BornasJob, BornasJobSummary, BornasStepId } from "../../types/bornas.js";
 import { annotateLibrary, approveBornas, bornasLibraryAnnotation, cancelBornas, inspectBornasSource, rerunBornas, startBornas } from "../services/bornasPipeline.js";
 import { deleteBornasJobs, deleteBornasVideos, getBornasJob, listBornasJobs, readBornasState, saveBornasState } from "../services/bornasStore.js";
@@ -47,14 +48,17 @@ export const bornasCancelController = (req: Request, res: Response): void => {
   res.json({ success: true, job: job ? view(job) : null });
 };
 export const bornasJobsController = (_req: Request, res: Response): void => {
-  const jobs: BornasJobSummary[] = listBornasJobs().map((job) => ({
-    id: job.id,
-    channelId: job.channel.id,
-    channelName: job.channel.name,
-    status: job.status,
-    updatedAt: job.updatedAt,
-    videos: job.videos.map(({ index, title, status, seconds, outputUrl, previewUrl, sheetUrl, outputFile, shortUrl }) => ({ index, title, status, seconds, outputUrl, previewUrl, sheetUrl, shortUrl, sizeBytes: outputFile && fs.existsSync(outputFile) ? fs.statSync(outputFile).size : undefined })),
-  }));
+  const jobs: BornasJobSummary[] = listBornasJobs().map((job) => {
+    const fallbackSpec = bornasOutputSize(job.channel.aspect, job.channel.quality);
+    return {
+      id: job.id,
+      channelId: job.channel.id,
+      channelName: job.channel.name,
+      status: job.status,
+      updatedAt: job.updatedAt,
+      videos: job.videos.map(({ index, title, status, seconds, outputUrl, previewUrl, sheetUrl, outputFile, shortUrl, width, height, fps }) => ({ index, title, status, seconds, outputUrl, previewUrl, sheetUrl, shortUrl, width: width || fallbackSpec.width, height: height || fallbackSpec.height, fps: fps || fallbackSpec.fps, sizeBytes: outputFile && fs.existsSync(outputFile) ? fs.statSync(outputFile).size : undefined })),
+    };
+  });
   res.json({ success: true, jobs });
 };
 export const bornasDeleteController = async (req: Request, res: Response): Promise<void> => {

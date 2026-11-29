@@ -1,16 +1,15 @@
 import fs from "fs";
 import path from "path";
 import _ from "lodash";
-import { runMotionAi } from "../../../motion/server/services/motionStoryService.js";
-import { reupExec } from "../../../reup/server/services/reupAiService.js";
 import { MOTION_SEO } from "../../../../constants/motionSeo.js";
 import { MOTION_SEO_TEXTS } from "../../../../constants/motionVideoTexts.js";
 import { renderSeoOptionText } from "../../../../lib/motionSeo.js";
-import { BORNAS_CHAPTER, BORNAS_DIR, BORNAS_SEO, bornasStyleLine, BORNAS_THUMB_TEXT, bornasChapterLines, bornasGenre } from "../../constants/bornasConfig.js";
+import { BORNAS_CHAPTER, BORNAS_DIR, BORNAS_SEO, bornasHeroName, bornasStyleLine, BORNAS_THUMB_TEXT, bornasChapterLines, bornasGenre } from "../../constants/bornasConfig.js";
 import { BORNAS_ARTIFACT, BORNAS_PROMPT } from "../../constants/bornasPrompts.js";
 import { BORNAS_ERROR, BORNAS_LOG, BORNAS_SEO_TEXT } from "../../constants/bornasServerText.js";
 import type { BornasJob, BornasScript, BornasSeo, BornasSeoOption, BornasThumb, BornasVideo } from "../../types/bornas.js";
 import { drawBornasSingle } from "./bornasAssets.js";
+import { bornasAiCached } from "./bornasAiCache.js";
 import type { BornasPlan } from "./bornasShots.js";
 import { bornasUrl, listBornasJobs } from "./bornasStore.js";
 import { playwrightEnv, readJson, runKitNode, writeJson } from "./bornasTools.js";
@@ -45,7 +44,10 @@ const climaxBg = (plan: BornasPlan | undefined, video: BornasVideo): string | un
   return pick || video.backgrounds?.[0]?.name;
 };
 const heroOf = (video: BornasVideo) => {
-  const bust = video.sprites?.find((s) => s.kind === "bust")?.name;
+  const busts = (video.sprites || []).filter((s) => s.kind === "bust").map((s) => s.name);
+  const dramaticBust = busts.find((n) => /_b_(?:shock|fierce)(?:_[rl])?$/i.test(n)) || busts[0];
+  const calmBust = busts.find((n) => /_b_(?:r|fierce)(?:_[rl])?$/i.test(n)) || busts[0];
+  const bust = calmBust;
   const cast = video.plan?.cast.find((c) => bust?.startsWith(`${c.id}_`)) || video.plan?.cast[0];
   const person = cast?.id.split("_")[0];
   const young = _.minBy(
@@ -53,17 +55,22 @@ const heroOf = (video: BornasVideo) => {
     (c) => c.heightM,
   );
   const youngSprite = young && video.sprites?.find((s) => s.name.startsWith(`${young.id}_`) && s.kind === "person")?.name;
-  return { bust, cast, youngSprite };
+  return { bust, dramaticBust, cast, youngSprite };
 };
 const babyOf = async (job: BornasJob, video: BornasVideo, log: Log, signal?: AbortSignal): Promise<string | undefined> => {
   const assets = bornasVideoDir(job, video, BORNAS_DIR.ASSETS);
   const png = path.join(assets, "png", `${BORNAS_SEO.BABY}.png`);
   if (fs.existsSync(png)) return png;
+  const existingBaby = (video.sprites || []).find((s) => s.kind !== "bust" && /(?:cradle_baby|baby_cradle|swaddled|newborn|infant|(?:^|_)baby(?:_|$))/i.test(s.name));
+  if (existingBaby) {
+    const existingPath = path.join(assets, "png", `${existingBaby.name}.png`);
+    if (fs.existsSync(existingPath)) return existingPath;
+  }
   const { cast, youngSprite } = heroOf(video);
   const fallback = youngSprite ? path.join(assets, "png", `${youngSprite}.png`) : undefined;
   if (!cast) return fallback;
-  const ref = path.join(assets, BORNAS_DIR.RAW, `cast_${cast.id}.png`);
-  const file = await drawBornasSingle(job, BORNAS_PROMPT.BABY(bornasStyleLine(job.channel.topic), cast.desc), path.join(assets, BORNAS_DIR.RAW, `${BORNAS_SEO.BABY}.png`), BORNAS_SEO.BABY, cast.desc, log, signal, fs.existsSync(ref) ? [ref] : []).catch((error) => {
+  const ref = [path.join(assets, BORNAS_DIR.RAW, `cast_${cast.id}_0.png`), path.join(assets, BORNAS_DIR.RAW, `cast_${cast.id}.png`)].find((p) => fs.existsSync(p));
+  const file = await drawBornasSingle(job, BORNAS_PROMPT.BABY(bornasStyleLine(job.channel.topic), cast.desc), path.join(assets, BORNAS_DIR.RAW, `${BORNAS_SEO.BABY}.png`), BORNAS_SEO.BABY, cast.desc, log, signal, ref ? [ref] : []).catch((error) => {
     log(BORNAS_ERROR.TOOL("thumb_baby", String((error as Error)?.message || error)), "warn");
     return undefined;
   });
@@ -75,15 +82,17 @@ const drawThumbs = async (job: BornasJob, video: BornasVideo, words: { word: str
   const dir = bornasVideoDir(job, video, BORNAS_SEO.DIR);
   fs.mkdirSync(dir, { recursive: true });
   const plan = readJson<BornasPlan | undefined>(bornasVideoDir(job, video, "plan.json"), undefined);
-  const { bust } = heroOf(video);
-  const bustFile = bust ? path.join(bornasVideoDir(job, video, BORNAS_DIR.ASSETS), "png", `${bust}.png`) : undefined;
+  const { bust, dramaticBust } = heroOf(video);
+  const assetsPng = path.join(bornasVideoDir(job, video, BORNAS_DIR.ASSETS), "png");
+  const bustFile = bust ? path.join(assetsPng, `${bust}.png`) : undefined;
+  const splitBustFile = dramaticBust ? path.join(assetsPng, `${dramaticBust}.png`) : bustFile;
   const bg = climaxBg(plan, video);
-  const bgFile = bg && video.jobDir ? path.join(video.jobDir, `${bg}.png`) : undefined;
+  const bgFile = bg && video.jobDir ? [path.join(video.jobDir, `${bg}.jpg`), path.join(video.jobDir, `${bg}.png`)].find((p) => fs.existsSync(p)) : undefined;
   const baby = await babyOf(job, video, log, signal);
   const label = BORNAS_THUMB_TEXT[job.channel.language] || BORNAS_THUMB_TEXT.en;
   const stamp = Date.now();
   const items = [
-    { kind: "split" as const, out: path.join(dir, `thumb_1_${stamp}.jpg`), age: label.AGE, word: words.word, baby, bust: bustFile, bg: bgFile && fs.existsSync(bgFile) ? bgFile : undefined },
+    { kind: "split" as const, out: path.join(dir, `thumb_1_${stamp}.jpg`), age: label.AGE, word: words.word, baby, bust: splitBustFile && fs.existsSync(splitBustFile) ? splitBustFile : bustFile, bg: bgFile },
     { kind: "born" as const, out: path.join(dir, `thumb_2_${stamp}.jpg`), line: label.BORN, name: words.name, bust: bustFile },
   ];
   for (const f of fs.readdirSync(dir).filter((f) => /^thumb_\d_/.test(f))) fs.rmSync(path.join(dir, f), { force: true });
@@ -99,12 +108,22 @@ export const packageBornasVideo = async (job: BornasJob, video: BornasVideo, scr
     .filter((p) => p.channel.id === job.channel.id)
     .flatMap((p) => p.videos.flatMap((v) => (v === video ? [] : (v.seo?.options || []).map((o) => o.title))))
     .slice(0, 20);
-  const raw = (await runMotionAi(BORNAS_PROMPT.SEO({ title: script.title, hero: script.hero, lines: script.lines.map((l) => l.text), language: job.channel.language, genre: bornasGenre(job.channel.genre), seconds: video.seconds || job.channel.seconds, chapters: chapters.slice(1).map((c) => c.title), avoid }), BORNAS_ARTIFACT.SEO, reupExec(job.ai.writeAi), signal, (line) => line && log(line))) as
-    | Obj
-    | undefined;
+  const seoPrompt = BORNAS_PROMPT.SEO({ title: script.title, hero: script.hero, lines: script.lines.map((l) => l.text), language: job.channel.language, genre: bornasGenre(job.channel.genre), seconds: video.seconds || job.channel.seconds, chapters: chapters.slice(1).map((c) => c.title), avoid });
+  const raw = await bornasAiCached<Obj | undefined>({
+    dir: bornasVideoDir(job, video, BORNAS_SEO.DIR),
+    prefix: "seo_",
+    ai: job.ai.writeAi,
+    prompt: seoPrompt,
+    artifact: BORNAS_ARTIFACT.SEO,
+    log,
+    signal,
+    ok: (r) => Array.isArray(r?.options) && r!.options.length > 0,
+  });
   const options = _.compact((Array.isArray(raw?.options) ? (raw!.options as Obj[]) : []).map(cleanOption)).slice(0, BORNAS_SEO.OPTIONS);
   if (!options.length) throw new Error(BORNAS_ERROR.NO_SEO);
-  const name = text(raw?.name, BORNAS_SEO.NAME_MAX) || text(script.hero.split(/[,(:]/)[0], BORNAS_SEO.NAME_MAX);
+  const fullHero = bornasHeroName(script.hero || "");
+  const rawName = text(raw?.name, BORNAS_SEO.NAME_MAX);
+  const name = (!rawName.includes(" ") && fullHero.includes(" ") && fullHero.length <= BORNAS_SEO.NAME_MAX + 6 ? fullHero : rawName) || text(fullHero, BORNAS_SEO.NAME_MAX + 6);
   const word = text(raw?.word, BORNAS_SEO.WORD_MAX);
   const thumbs = await drawThumbs(job, video, { word, name }, log, signal).catch((error) => {
     log(BORNAS_ERROR.TOOL("born_thumb", String((error as Error)?.message || error)), "warn");

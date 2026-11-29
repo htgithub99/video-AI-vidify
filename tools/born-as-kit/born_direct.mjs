@@ -5,9 +5,9 @@ import { VERT, VERT_S } from "./vert.mjs";
 import { lookOf } from "./looks.mjs";
 const RULE = {
   shoreGap: 60,
-  skyW: 580,
-  skyX: { l: 300, cl: 560, c: 960, cr: 1360, r: 1620 },
-  skyY: { l: 150, cl: 260, c: 200, cr: 300, r: 170 },
+  skyW: 480,
+  skyX: { l: 340, cl: 620, c: 960, cr: 1380, r: 1620 },
+  skyY: { l: 80, cl: 110, c: 95, cr: 120, r: 85 },
   skyMove: 240,
   hookMax: 2.0,
   storyMax: 4.0,
@@ -109,11 +109,13 @@ const RULE = {
   leapRe: /jump|leap|falling|plunge/i,
   leapOut: 260,
   insertCY: 540,
-  lineup: { 1: [960], 2: [700, 1220], 3: [560, 960, 1360], 4: [480, 800, 1120, 1440] },
+  lineup: { 1: [960], 2: [720, 1200], 3: [620, 960, 1300], 4: [520, 810, 1110, 1400] },
   animalMax: 1.15,
   animalMin: 0.3,
   propMax: 0.6,
   propMin: 0.2,
+  propTableMin: 0.11,
+  propTableMax: 0.24,
   longAspect: 2,
   propLongMax: 0.75,
   adultM: 1.6,
@@ -146,7 +148,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const TURNS = new Set(["person", "animal", "vehicle"]);
 
-const POSE = { ride: /ride|riding|horse|mounted|gallop/i, low: /sit|kneel|crouch|squat/i, seat: /sit|seated|cross_?leg/i, seatK: 0.58, lowK: 0.72 };
+const POSE = { ride: /ride|riding|horse|mounted|gallop/i, low: /sit|kneel|crouch|squat/i, seat: /sit|seated|cross_?leg/i, seatK: 0.78, lowK: 0.75 };
 const poseOf = (n) => (n.includes("__") ? n.split("__").pop() : n.slice(charId(n).length));
 const poseHeight = (n, base) => {
   if (isRide(n) && !n.includes("__")) return base * 1.35;
@@ -196,7 +198,7 @@ const postureOf = (n) => {
 const isLow = (n) => !n.includes("__") && (postureOf(n) === "sit" || postureOf(n) === "kneel");
 const isRide = (n) => postureOf(n) === "ride";
 const nameWords = (n) => ` ${n.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
-const AGE_WORD = /^(?:\d+|baby|child|kid|boy|girl|teen|young|youth|adult|old|elder|aged)$/;
+const AGE_WORD = /^(?:\d+|baby|infant|child|kid|boy|girl|teen|teenager|young|youth|adult|prime|iconic|captive|prisoner|scarred|masked|veteran|late|early|old|elder|aged|middle)$/;
 const personOf = (n) => {
   if (SPR[n]?.person) return SPR[n].person;
   const id = charId(n);
@@ -223,15 +225,21 @@ const personHeight = (plan, refs, n, base, pxm) => {
   const cap = ride && id ? RULE.rideM * pxm : len * RULE.capFit;
   return Math.min(h, cap / Math.max(1, aspect));
 };
-const readableHeight = (kind, n, h, per) => {
+const readableHeight = (kind, n, h, per, place) => {
   const m = meta(n), aspect = m.w / m.h, lying = aspect > RULE.lieAspect && !RULE.groupRe.test(n);
+  const isTallFurn = /(?:flag_pole|flagpole|sacred_pole|banner|filing_cabinet|cabinet|wardrobe|bookshelf)/i.test(n);
+  const isDeskFurn = /(?:map_table|office_desk|writing_desk|study_desk|wooden_chair|armchair|throne)/i.test(n);
+  const largeFurn = (kind === "prop" || kind === "furniture") && (isTallFurn || isDeskFurn || (place !== "table" && (SPR[n]?.heightM ?? 0) >= 0.75));
+  const smallProp = kind === "prop" && !largeFurn && (place === "table" || (SPR[n]?.heightM ?? 1) <= 0.36);
   let out = h;
   if (kind === "person" && !lying) out = clamp(h, 1080 * RULE.personMin * (isLow(n) ? (postureOf(n) === "sit" ? POSE.seatK : POSE.lowK) : 1), 1080 * RULE.personMax);
   else if (kind === "vehicle" || kind === "ship" || kind === "aircraft") out = Math.min(h, per * RULE.vehicleMax, 1080 * RULE.vehicleFrame, (1920 * RULE.vehicleWidth) / aspect);
   else if (kind === "animal") out = clamp(h, per * RULE.animalMin, per * RULE.animalMax);
+  else if (smallProp) out = clamp(h, per * RULE.propTableMin, per * RULE.propTableMax);
+  else if (largeFurn) out = clamp(h, per * (isTallFurn ? 0.68 : 0.48), per * 1.45);
   else if ((kind === "prop" || kind === "weapon") && aspect > RULE.longAspect) out = clamp(h * aspect, per * RULE.propMin, per * RULE.propLongMax) / aspect; // long thin things: limits on the length
-  else if (kind === "prop") out = clamp(h, per * RULE.propMin, per * RULE.propMax);
-  return Math.min(out, m.h * RULE.nativeMax);
+  else if (kind === "prop" || kind === "furniture") out = clamp(h, per * RULE.propMin, per * RULE.propMax);
+  return Math.min(out, m.h * (largeFurn ? 1.85 : RULE.nativeMax));
 };
 const standing = (a) => {
   const m = meta(a.sprite);
@@ -403,14 +411,22 @@ const layout = (beat, plan, refs, report = [], id = "") => {
     return info(n).kind === "person" && n.includes("__") && f && m.w / m.h <= RULE.lieAspect && f.b - f.t > RULE.bustFace;
   };
   const bgWords = `${beat.bg || ""} ${plan.bgDesc?.[beat.bg] || ""}`.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !RULE.plainWords.has(w));
-  const inBg = (n, i) => (RULE.builtKinds.has(info(n).kind) || info(n).kind === "nature" || (RULE.bgDupKinds.has(info(n).kind) && i !== beat.subject)) && poseWords(n).some((v) => bgWords.some((w) => w === v || (w.length >= 4 && v.length >= 4 && (w.startsWith(v) || v.startsWith(w)))));
-  const held = new Set(beat.cast.map((c, i) => (half(c.sprite) || inBg(c.sprite, i) || (RULE.boatRe.test(c.sprite) && !A.boats) || (info(c.sprite).kind !== "person" && ((!isSeat(c.sprite) && people.some((p) => sameWord(poseWords(c.sprite), p))) || (isSeat(c.sprite) && bgHas(c.sprite)))) ? i : -1)).filter((i) => i >= 0));
-  const isBack = (k) => BACK.has(k.kind) || (k.kind === "vehicle" && k.heightM >= 3);
+  const isRef = (i) => beat.plate?.at === i || beat.label?.cast === i;
+  const inBg = (n, i) => !beat.keep && !isRef(i) && (RULE.builtKinds.has(info(n).kind) || info(n).kind === "nature" || (beat.cast.length > 2 && RULE.bgDupKinds.has(info(n).kind) && i !== beat.subject)) && poseWords(n).some((v) => bgWords.some((w) => w === v || (w.length >= 4 && v.length >= 4 && (w.startsWith(v) || v.startsWith(w)))));
+  const hasDeskWriter = beat.cast.some((c) => info(c.sprite).kind === "person" && /(?:desk|write|writing)/i.test(c.sprite));
+  const hasPersonWithFurniture = beat.cast.some((c) => info(c.sprite).kind === "person" && /(?:desk|write|chair|stool|bench|cot|bed|wheelchair|throne)/i.test(c.sprite));
+  const hasJarDigger = beat.cast.some((c) => info(c.sprite).kind === "person" && /(?:kneel_dig|dig_jar|bury_jar)/i.test(c.sprite));
+  const dupDeskProp = (n) => hasDeskWriter && /(?:paper|letter|envelope|pen|lamp|book|ledger)/i.test(n);
+  const dupFurnProp = (n) => (hasPersonWithFurniture || A.seats.length > 0 || !!A.table) && /(?:chair|stool|bench|desk|table|cot|bed)/i.test(n);
+  const dupJarProp = (n) => hasJarDigger && /jar/i.test(n);
+  const held = new Set(beat.cast.map((c, i) => (half(c.sprite) || inBg(c.sprite, i) || (RULE.boatRe.test(c.sprite) && !A.boats) || (info(c.sprite).kind !== "person" && (dupDeskProp(c.sprite) || dupFurnProp(c.sprite) || dupJarProp(c.sprite) || (!isSeat(c.sprite) && people.some((p) => sameWord(poseWords(c.sprite), p))) || (isSeat(c.sprite) && bgHas(c.sprite)))) ? i : -1)).filter((i) => i >= 0));
+  const lmTokenRe = /(?:^|_)(?:apple_tree|oak_tree|pine_tree|tree|campfire|grave|well|altar|monument)(?:_|$)/i;
+  const isBack = (k, n = "") => BACK.has(k.kind) || (k.kind === "vehicle" && k.heightM >= 3) || (k.kind !== "person" && lmTokenRe.test(n));
   const main = [];
   const crowds = [];
   const person = beat.cast.findIndex((c) => info(c.sprite).kind === "person" && !(c.crowd > 1));
-  const pick = beat.cast[beat.subject] && !isBack(info(beat.cast[beat.subject].sprite)) ? beat.subject : -1;
-  const subject = pick >= 0 ? pick : person >= 0 ? person : beat.cast.findIndex((c) => !isBack(info(c.sprite)));
+  const pick = beat.cast[beat.subject] && !isBack(info(beat.cast[beat.subject].sprite), beat.cast[beat.subject].sprite) ? beat.subject : -1;
+  const subject = pick >= 0 ? pick : person >= 0 ? person : beat.cast.findIndex((c) => !isBack(info(c.sprite), c.sprite));
   const freeSpots = [...A.spots];
   const tableProp = beat.cast.some((c) => (info(c.sprite).ann?.place === "table" || c.place === "table") && info(c.sprite).kind === "prop");
   const nearH = Math.max(0, ...freeSpots.map((s) => s.h)) * RULE.nearMin;
@@ -428,11 +444,11 @@ const layout = (beat, plan, refs, report = [], id = "") => {
     const c = beat.cast[i];
     const k = info(c.sprite);
     const ann = k.ann || {};
-    const back = isBack(k);
+    const back = isBack(k, c.sprite);
     if (!(c.crowd > 1) && seen.has(personOf(c.sprite))) continue;
     seen.add(personOf(c.sprite));
     const flatOnly = k.kind === "prop" || k.kind === "weapon";
-    const want = flatOnly && (ann.place === "wall" || ann.place === "table") ? ann.place : flatOnly || c.place === "near" || c.place === "ground" ? c.place : "ground";
+    const want = flatOnly && c.place === "near" ? "near" : flatOnly && (ann.place === "wall" || ann.place === "table") ? ann.place : flatOnly || c.place === "near" || c.place === "ground" ? c.place : "ground";
     const bad = (want === "wall" && !A.walls.length) || (want === "table" && !A.table);
     if (bad && (i !== subject || beat.cast.some((o) => info(o.sprite).kind === "person"))) {
       report.push([id, "place_unsupported", c.sprite, want]);
@@ -443,7 +459,7 @@ const layout = (beat, plan, refs, report = [], id = "") => {
     let x = RULE.slots[c.slot] ?? RULE.slots.c;
     if (c.place === "sky") {
       const m = meta(c.sprite), hs = RULE.skyW / (m.w / m.h);
-      main[i] = { sprite: c.sprite, x: RULE.skyX[c.slot] ?? x, y: (RULE.skyY[c.slot] ?? RULE.skyY.c) + hs, h: hs, hm: k.heightM, base: hs, pxm: hs / Math.max(1, k.heightM || 3), dir: c.move || c.dir, cast: i, kind: k.kind, back: false, place: "sky", anchorX: ann.foot ?? 0.5, pad: 0, swap: c.swap || [], move: c.move ? (c.move === "r" ? 1 : -1) * RULE.skyMove : 0, onGround: false, seated: true };
+      main[i] = { sprite: c.sprite, x: RULE.skyX[c.slot] ?? x, y: (RULE.skyY[c.slot] ?? RULE.skyY.c) + hs, h: hs, hm: k.heightM, base: hs, pxm: hs / Math.max(1, k.heightM || 3), dir: c.move || c.dir, cast: i, kind: k.kind, back: false, place: "sky", anchorX: ann.foot ?? 0.5, pad: 0, swap: c.swap || [], ...(c.enter ? { enter: { t: c.enter.t, kind: "slide", from: (RULE.skyX[c.slot] ?? x) >= 960 ? 1 : -1 } } : {}), ...(c.ghost ? { ghost: true } : {}), move: c.move ? (c.move === "r" ? 1 : -1) * RULE.skyMove : 0, onGround: false, seated: true };
       continue;
     }
     let y = A.groundAt(x);
@@ -470,7 +486,9 @@ const layout = (beat, plan, refs, report = [], id = "") => {
       x = clamp(x, w[0] + 60, w[1] - 60);
       y = w[2];
     } else if (!back && place === "table") {
-      x = clamp(x, A.table[0] + 40, A.table[1] - 40);
+      const tSpan = Math.max(1, A.table[1] - A.table[0]);
+      const tPad = Math.min(tSpan * 0.35, Math.max(45, tSpan * 0.16));
+      x = clamp(x, A.table[0] + tPad, A.table[1] - tPad);
       y = A.table[2];
     } else if (!back && !(c.crowd > 1) && place !== "near") {
       const s = takeSpot(x);
@@ -483,8 +501,10 @@ const layout = (beat, plan, refs, report = [], id = "") => {
       if (yb < y) [y, per] = [yb, A.depth.k * (yb - A.depth.hz)];
     }
     const h0 = back ? k.heightM * (per / 1.75) : clamp(k.kind === "person" ? personHeight(plan, refs, c.sprite, base, pxm) : base, 18, 980);
-    const h = back ? h0 : readableHeight(k.kind, c.sprite, h0, per);
-    const dir = c.move ? c.move : TURNS.has(k.kind) ? c.dir : undefined;
+    const h = back ? h0 : readableHeight(k.kind, c.sprite, h0, per, place);
+    const isStaticStand = k.kind === "person" && /(?:^|_)(?:stand|idle|sit|lie|bed|desk|write|wheelchair)(?:_|$)/i.test(c.sprite);
+    const canMove = c.move && !back && !isStaticStand;
+    const dir = canMove ? c.move : TURNS.has(k.kind) ? c.dir : undefined;
     const pad = ann.pad || 0, foot = ann.foot ?? 0.5;
     if (c.crowd > 1 && !back) {
       const pool = [c.sprite, ...Object.keys(plan.sprites).filter((n) => plan.sprites[n].pool === c.sprite && n !== c.sprite)].filter((n, j) => j === 0 || !seen.has(personOf(n)));
@@ -497,23 +517,54 @@ const layout = (beat, plan, refs, report = [], id = "") => {
       for (let j = 0; j < n; j++) {
         const sp = pool[j % pool.length], kj = info(sp), aj = kj.ann || {};
         const hj = readableHeight(kj.kind, sp, clamp(kj.kind === "person" ? personHeight(plan, refs, sp, kj.heightM * pxm, pxm) : kj.heightM * pxm, 18, 980), per) * (0.95 + ((j * 13) % 7) / 70);
-        const wj = (meta(sp).w / meta(sp).h) * hj, jit = ((j * 37) % 11) / 11 - 0.5, cx = x + (j % 2 ? -1 : 1) * Math.ceil(j / 2) * wj * RULE.crowdStep + jit * 20;
+        const wj = (meta(sp).w / meta(sp).h) * hj, jit = ((j * 37) % 11) / 11 - 0.5;
+        let cx = clamp(x + (j % 2 ? -1 : 1) * Math.ceil((j + 1) / 2) * wj * Math.max(RULE.crowdStep, 0.92) + jit * 20, 70 + wj * 0.55, 1850 - wj * 0.55);
+        for (const mAct of main) {
+          if (!mAct || mAct.kind !== "person") continue;
+          const mw = (meta(mAct.sprite).w / meta(mAct.sprite).h) * mAct.h;
+          const minDist = (mw + wj) * 0.55 + 24;
+          if (Math.abs(cx - mAct.x) < minDist) {
+            const pushDir = cx < mAct.x || mAct.x > 1100 ? -1 : 1;
+            cx = clamp(mAct.x + pushDir * minDist, 70 + wj * 0.55, 1850 - wj * 0.55);
+          }
+        }
         crowds.push({ sprite: sp, x: cx, y: A.groundAt(cx) - 18 + jit * 14 + (aj.pad || 0) * hj, h: hj, dir: j >= pool.length && dir ? (dir === "l" ? "r" : "l") : dir, crowd: true, cast: i, kind: kj.kind, anchorX: aj.foot ?? 0.5, pad: aj.pad || 0 });
       }
       continue;
     }
-    main[i] = { sprite: c.sprite, x, y: y + pad * h, h, hm: k.heightM, base, pxm, dir, cast: i, kind: k.kind, back, place, anchorX: foot, pad, swap: c.swap || [], move: c.move && !back ? (c.move === "r" ? 1 : -1) * pxm * 1.6 : 0, onGround: !back && !onRails && !onWater && place !== "wall" && place !== "table" };
+    main[i] = { sprite: c.sprite, x, y: y + pad * h, h, hm: k.heightM, base, pxm, dir, cast: i, kind: k.kind, back, place, anchorX: foot, pad, swap: c.swap || [], ...(c.enter ? { enter: { t: c.enter.t, kind: "slide", from: x >= 960 ? 1 : -1 } } : {}), ...(c.ghost ? { ghost: true } : {}), move: canMove ? (c.move === "r" ? 1 : -1) * pxm * 1.6 : 0, onGround: !back && !onRails && !onWater && place !== "wall" && place !== "table" };
   }
   matchPeople(plan, main);
   compose(plan, main, crowds, A);
   const width = (a) => (meta(a.sprite).w / meta(a.sprite).h) * a.h;
+  if (A.table) {
+    const onTable = main.filter((a) => a && a.place === "table").sort((u, v) => u.x - v.x);
+    if (onTable.length > 1) {
+      const tSpan = Math.max(1, A.table[1] - A.table[0]);
+      const tPad = Math.min(tSpan * 0.3, Math.max(45, tSpan * 0.15));
+      const tLo = A.table[0] + tPad, tHi = A.table[1] - tPad;
+      for (let i = 1; i < onTable.length; i++) {
+        const p = onTable[i - 1], q = onTable[i];
+        const minGap = (width(p) + width(q)) / 2 + 28;
+        if (q.x - p.x < minGap) q.x = clamp(p.x + minGap, tLo, tHi);
+      }
+    }
+  }
   const subj = main[subject];
+  const soloAct = main.filter((x) => x && x.kind === "person" && !x.crowd).length === 1;
+  const compLm = soloAct && subj && subj.kind === "person" ? main.find((x) => x && x.back && lmTokenRe.test(x.sprite)) : null;
+  if (compLm) {
+    subj.x = 1040;
+    subj.y = A.groundAt(1040) + (subj.pad || 0) * subj.h;
+    compLm.x = 875;
+    compLm.y = A.groundAt(875) - 18 + (compLm.pad || 0) * compLm.h;
+  }
   for (const a of main)
     if (a && a.place === "near" && subj && a !== subj) {
       a.x = subj.x + (subj.dir === "l" ? -1 : 1) * (width(subj) / 2 + width(a) / 2 + 20);
       a.y = A.groundAt(a.x) + a.pad * a.h;
     }
-  for (const a of main) if (a && a.back && subj && Math.abs(a.x - subj.x) < (width(a) + width(subj)) / 2) a.x = subj.x < 960 ? Math.min(1920 - width(a) * 0.35, subj.x + (width(a) + width(subj)) / 2) : Math.max(width(a) * 0.35, subj.x - (width(a) + width(subj)) / 2);
+  for (const a of main) if (a && a !== compLm && a.back && subj && Math.abs(a.x - subj.x) < (width(a) + width(subj)) / 2) a.x = subj.x < 960 ? Math.min(1920 - width(a) * 0.35, subj.x + (width(a) + width(subj)) / 2) : Math.max(width(a) * 0.35, subj.x - (width(a) + width(subj)) / 2);
   const toFar = A.rails ? Math.sign((A.rails[3] >= A.rails[1] ? A.rails[0] : A.rails[2]) - (A.rails[3] >= A.rails[1] ? A.rails[2] : A.rails[0])) || 1 : 1;
   const train = main.filter((a) => a && RULE.railRe.test(a.sprite) && A.rails).sort((a, b) => a.cast - b.cast);
   const railLo = A.rails ? Math.min(A.rails[0], A.rails[2]) : 0, railHi = A.rails ? Math.max(A.rails[0], A.rails[2]) : 0;
@@ -550,13 +601,23 @@ const layout = (beat, plan, refs, report = [], id = "") => {
   for (const a of main) {
     if (!a || a.kind !== "person") continue;
     const m = meta(a.sprite), aspect = m.w / m.h, is = String(plan.sprites[a.sprite]?.ann?.is || "");
+    const hasOwnBed = RULE.bedInSprite.test(is) || /bed|cot/i.test(a.sprite);
+    if (hasOwnBed && (aspect > RULE.lieAspect || RULE.lyingText.test(is) || postureOf(a.sprite) === "lie")) {
+      a.move = undefined;
+      continue;
+    }
     const bed = (aspect > RULE.lieAspect || RULE.lyingText.test(is)) && !isRide(a.sprite) ? A.seats.filter((x) => RULE.lieOn.test(x.k)).sort((u, v) => v.x1 - v.x0 - (u.x1 - u.x0))[0] : null;
     if (bed) {
       a.h = ((bed.x1 - bed.x0) * RULE.lieBedFill) / aspect;
       a.x = (bed.x0 + bed.x1) / 2;
-      a.y = bed.y + a.h * (RULE.bedInSprite.test(is) || /bed|cot/.test(a.sprite) ? RULE.ownBedDrop : RULE.lieDrop);
+      a.y = bed.y + a.h * (hasOwnBed ? RULE.ownBedDrop : RULE.lieDrop);
       a.onGround = false;
       a.seated = true;
+      a.move = undefined;
+      continue;
+    }
+    const hasOwnSeat = /chair|stool|desk|wheelchair|cot|bench/i.test(`${a.sprite} ${is}`);
+    if (hasOwnSeat) {
       a.move = undefined;
       continue;
     }
@@ -585,13 +646,34 @@ const layout = (beat, plan, refs, report = [], id = "") => {
   }
   const gated = gateLayout([...main.filter(Boolean), ...crowds], A, subject, plan, report, id);
   const list = [...main.filter((a) => a && !a.seated && gated.includes(a)), ...main.filter((a) => a && a.seated && gated.includes(a))];
+  const scenePeople = list.filter((a) => a.kind === "person" && !a.crowd && !a.back);
+  if (scenePeople.length >= 2 && scenePeople.length <= 4) {
+    const hasSneak = scenePeople.some((a) => /smuggl|sneak|hide|escape|carry_child|carrying_child/i.test(a.sprite));
+    const isAim = (a) => plan.sprites[a.sprite]?.ann?.aims === true || WEAPON.test(a.sprite);
+    const mover = scenePeople.find((a) => a.move);
+    if (!hasSneak && mover) {
+      for (const o of scenePeople) {
+        if (o === mover || o.move || isAim(o)) continue;
+        const approaching = (mover.move > 0 && o.x > mover.x) || (mover.move < 0 && o.x < mover.x);
+        if (approaching) o.dir = mover.x < o.x ? "l" : "r";
+      }
+    } else if (!hasSneak && scenePeople.length === 2 && !scenePeople[0].move && !scenePeople[1].move && !isAim(scenePeople[0]) && !isAim(scenePeople[1])) {
+      const [pL, pR] = [...scenePeople].sort((u, v) => u.x - v.x);
+      if (pR.x - pL.x > 60) {
+        pL.dir = "r";
+        pR.dir = "l";
+      }
+    }
+  }
   crowds.splice(0, crowds.length, ...crowds.filter((a) => gated.includes(a)));
   const wall = (a) => !a.back && a.place === "wall";
   return { actors: [...list.filter((a) => a.back), ...list.filter(wall), ...crowds, ...list.filter((a) => !a.back && !wall(a))], subject, A };
 };
 const cutTimes = (beat, t1, onsets, hook) => {
+  if ((beat.cast || []).some((c) => c.enter) || beat.ruler) return [beat.t0];
   const D = t1 - beat.t0, max = hook ? RULE.hookMax : RULE.storyMax;
-  if (D <= max) return [beat.t0];
+  const noMove = !(beat.cast || []).some((c) => c.move || (c.swap && c.swap.length));
+  if (D <= (noMove ? Math.max(max, 5.8) : max)) return [beat.t0];
   const n = Math.ceil(D / (hook ? RULE.hookStep : RULE.storyStep));
   const cuts = [beat.t0];
   for (let k = 1; k < n; k++) {
@@ -644,17 +726,17 @@ const cameraFor = (frame, d, hook, subj, subjEnd, actors, look) => {
 };
 
 const talkAlt = (plan, n) => {
-  const m = n.match(/^(.*_b)_(r|l|talk)$/);
+  const m = n.match(/^(.*_b)_(r|l|talk|fierce|shock|smile)(?:_[rl])?$/);
   if (!m) return null;
   const alt = m[2] === "talk" ? `${m[1]}_r` : `${m[1]}_talk`;
-  return plan.sprites[alt] ? alt : null;
+  return plan.sprites[alt] ? alt : plan.sprites[`${alt}_r`] ? `${alt}_r` : null;
 };
 const shapeEvents = (plan, shots) => {
   const out = [];
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i], next = shots[i + 1];
     const kindOf = (n) => plan.sprites[n]?.kind;
-    if (!VERT && sh.bust && sh.actors?.length === 1 && next && next.kind === "scene" && !next.bust && next.actors?.length >= 1 && next.actors.length <= RULE.insertMany && next.actors.every((a) => RULE.itemKinds.has(kindOf(a.sprite))) && i + 2 < shots.length) {
+    if (!VERT && sh.bust && sh.actors?.length === 1 && next && next.kind === "scene" && !next.bust && next.bg === sh.bg && !/tabletop|desk|parchment_map/i.test(next.bg || "") && next.actors?.length >= 1 && next.actors.length <= RULE.insertMany && next.actors.every((a) => RULE.itemKinds.has(kindOf(a.sprite))) && i + 2 < shots.length) {
       const prop = next.actors[0], b0 = sh.actors[0], face = faceBox(b0.sprite, b0.x, b0.y, b0.h, b0.dir, b0.anchorX ?? 0.5).fb, text = next.plates?.[0]?.[1] || next.tags?.[0]?.[1] || "";
       if (/^NO\b/i.test(text.trim())) {
         sh.icons = [...(sh.icons || []), [prop.sprite, r3(next.plates?.[0]?.[3] ?? next.tags?.[0]?.[3] ?? next.t0), (face.l + face.r) / 2 < 960 ? "r" : "l", text, true]];
@@ -662,7 +744,7 @@ const shapeEvents = (plan, shots) => {
         if (shown.length) sh.outs = [...(sh.outs || []), ...shown.map((x) => [x[0], r3(Math.max(x[3] + EVENTS.textMin, sh.icons.at(-1)[1] - EVENTS.textOut))])];
       } else {
         const at = r3(Math.max(sh.t0, next.t0 - EVENTS.shiftLead)), props = next.actors, n = props.length;
-        const bm = meta(b0.sprite), left = Math.max(face.r, b0.x + (b0.h * bm.w * (1 - (b0.anchorX ?? 0.5))) / bm.h) + EVENTS.shiftDx + EVENTS.insetGap, right = 1920 - EVENTS.insetEdge, room = Math.min(right - left, EVENTS.insetW);
+        const bm = meta(b0.sprite), left = Math.max(face.r, b0.x + (b0.h * bm.w * (1 - (b0.anchorX ?? 0.5))) / bm.h) + EVENTS.shiftDx + EVENTS.shiftGap, right = 1920 - EVENTS.insetEdge, room = Math.min(right - left, EVENTS.insetW);
         const asps = props.map((a) => meta(a.sprite).w / meta(a.sprite).h), h0 = props.map((a, j) => Math.min((EVENTS.insetH * (n > 1 ? EVENTS.insetTwo : 1)) / Math.max(1, n > 1 ? asps[j] : 0), a.h * 3));
         const k = Math.min(1, n > 1 ? EVENTS.stackH / (h0.reduce((u, h) => u + h, 0) + EVENTS.insetGap * (n - 1)) : room / (h0[0] * asps[0])), hs = h0.map((h) => h * k), ws = hs.map((h, j) => h * asps[j]);
         const colW = Math.max(...ws), x = r3(Math.min(Math.max(EVENTS.insetX, left + colW / 2), right - colW / 2)), stack = hs.reduce((u, h) => u + h, 0) + EVENTS.insetGap * (n - 1);
@@ -683,7 +765,8 @@ const shapeEvents = (plan, shots) => {
     }
     const lead = sh.actors?.[0]?.sprite;
     for (const a of sh.actors || []) {
-      if (sh.bust && !a.enter) {
+      const hasSwap = (sh.swaps || []).some((w) => w.from === a.sprite);
+      if (sh.bust && !a.enter && !hasSwap) {
         const alt = talkAlt(plan, a.sprite), b = (sh.bubbles || [])[0];
         if (alt && b && a.sprite === lead) a.talk = { alt, from: b[2], to: Math.min(b[2] + EVENTS.talkMax, (shots[i + 1]?.t0 ?? b[2] + EVENTS.talkMax) - 0.05) };
       }
@@ -694,7 +777,7 @@ const shapeEvents = (plan, shots) => {
   }
   return out;
 };
-const EVENTS = { insetX: 1380, insetY: 470, insetH: 380, insetW: 620, insetTwo: 0.75, insetStep: 0.25, stackH: 820, stackTop: 130, insetGap: 60, insetEdge: 60, shiftDx: -250, shiftDur: 0.6, shiftLead: 0.3, insetAfter: 0.75, textOut: 0.5, textMin: 0.6, talkMax: 2.4, lateLabel: 0.4, labelChars: VERT ? 13 : 15 };
+const EVENTS = { insetX: 1380, insetY: 470, insetH: 380, insetW: 620, insetTwo: 0.75, insetStep: 0.25, stackH: 820, stackTop: 130, insetGap: 60, shiftGap: 60, insetEdge: 60, shiftDx: -250, shiftDur: 0.6, shiftLead: 0.3, insetAfter: 0.75, textOut: 0.5, textMin: 0.6, talkMax: 2.4, lateLabel: 0.4, labelChars: VERT ? 13 : 15 };
 const shortName = (t) => { const w = String(t).trim().split(/\s+/), two = w.length > 2 ? `${w[0]} ${w[w.length - 1]}` : w.join(" "); return t.length <= EVENTS.labelChars ? t : two.length <= EVENTS.labelChars ? two : w[w.length - 1]; };
 const iconOf = (plan, text) => { const hit = RULE.icons.find(([w]) => w.test(text)); const sprite = hit && Object.keys(plan.sprites || {}).find((n) => hit[1].test(n)); return sprite ? { sprite, cross: /^NO\b/i.test(String(text).trim()) } : null; };
 export const direct = (plan) => {
@@ -738,17 +821,34 @@ export const direct = (plan) => {
   const report = [...pre];
   const heroId = Object.entries(plan.sprites).map(([n, s]) => (s.kind === "bust" ? personOf(n) : null)).find(Boolean) || null;
   const heroBust = Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "bust" && personOf(n) === heroId) || null;
+  const heroWalk = Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "person" && personOf(n) === heroId && !/with_child|carry|sick|bed|desk|wheelchair|kneel|baby|child/i.test(n)) || null;
   const inserts = {};
   const hookShots = [];
   const living = (b) => (b.cast || []).find((c) => ["person", "animal"].includes(plan.sprites[c.sprite]?.kind) && !(c.crowd > 1));
+  const neutralLiving = (b) => (b.cast || []).find((c) => ["person", "animal"].includes(plan.sprites[c.sprite]?.kind) && !(c.crowd > 1) && !/with_child|carry|sick|bed|desk|wheelchair|kneel_dig/i.test(c.sprite));
+  const isTableBg = (bg) => /tabletop|desk_top|wood_table|parchment_map|paper/i.test(bg || "");
+  const isEnvProp = (n, bg = "") => /barbed_wire|rubble|brick|crate|barrel|fence|tree|bush|rock|stone|puddle|debris|wall_ruin|chair|table|map_table|desk|office_desk|bed|cot|bunk|wheelchair|cradle|cabinet|filing_cabinet|wardrobe|bookshelf|shelf|flag_pole|flagpole|sacred_pole|banner|pillar|column|statue|cannon|artillery|cart|wagon/i.test(n || "") || (!isTableBg(bg) && (plan.sprites[n]?.heightM ?? 0.3) > 0.48);
+  const hasSmallProp = (b) => (b.cast || []).some((c) => ["prop", "weapon"].includes(plan.sprites[c.sprite]?.kind) && !isEnvProp(c.sprite, b.bg));
   beats.forEach((beat, bi) => {
-    if (beat.keep || beat.kind !== "scene" || !beat.bg || beat.cam === "pull" || living(beat)) return;
-    const near = [...beats.slice(0, bi).reverse(), ...beats.slice(bi + 1)].find((b) => b.kind === "scene" && living(b) && (beat.t0 < plan.turnT || b.bg === beat.bg));
-    if (!near) return;
-    const who = living(near);
-    beat.cast = [...(beat.cast || []), { sprite: who.sprite, slot: "cr", dir: who.dir || "l" }];
+    if (beat.endCard && beat.kind === "scene" && !living(beat) && !isTableBg(beat.bg) && heroWalk) {
+      beat.cast = [{ sprite: heroWalk, slot: "c", place: "ground", dir: "r" }, ...(beat.cast || [])];
+      report.push([`b${bi}`, "endcard_hero_added", heroWalk]);
+      return;
+    }
+    if (beat.keep || beat.kind !== "scene" || !beat.bg || isTableBg(beat.bg) || beat.cam === "pull" || living(beat) || hasSmallProp(beat)) return;
+    const near = [...beats.slice(0, bi).reverse(), ...beats.slice(bi + 1)].find((b) => b.kind === "scene" && neutralLiving(b) && (beat.t0 < plan.turnT || b.bg === beat.bg));
+    if (!near && !heroWalk) return;
+    const who = neutralLiving(near || {}) || { sprite: heroWalk, dir: "r" };
+    if (beat.cast?.length) beat.cast[0].slot = "cr";
+    beat.cast = [{ sprite: who.sprite, slot: beat.cast?.length ? "cl" : "cr", dir: beat.cast?.length ? "r" : who.dir || "l" }, ...(beat.cast || [])];
     report.push([`b${bi}`, "empty_filled", who.sprite]);
   });
+  let seriesShown = false;
+  const takeSeries = (t0) => {
+    if (VERT || seriesShown || t0 < plan.turnT - 0.05 || t0 >= plan.recapT) return false;
+    seriesShown = true;
+    return true;
+  };
   beats.forEach((beat, bi) => {
     const t1 = bi + 1 < beats.length ? beats[bi + 1].t0 : plan.total;
     const hook = beat.t0 < plan.turnT;
@@ -764,8 +864,8 @@ export const direct = (plan) => {
       shots.push({ ...base, id: sid(), t0: beat.t0, chapter: beat.chapter });
       return;
     }
-    if (beat.kind === "paper" || beat.kind === "montage" || beat.kind === "black") {
-      shots.push({ ...base, id: sid(), t0: beat.t0, paper: beat.paper, montage: beat.montage, plates: beat.plate ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [960, 470], null, 90]] : [] });
+    if (beat.kind === "paper" || beat.kind === "map" || beat.kind === "board" || beat.kind === "eyes" || beat.kind === "tv" || beat.kind === "comms" || beat.kind === "records" || beat.kind === "split" || beat.kind === "montage" || beat.kind === "black") {
+      shots.push({ ...base, id: sid(), t0: beat.t0, eyes: beat.eyes, paper: beat.paper, map: beat.map, board: beat.board, tv: beat.tv, comms: beat.comms, records: beat.records, split: beat.split, montage: beat.montage, counter: beat.counter, memory: beat.memory, poll: beat.poll, plates: beat.plate ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [960, 470], null, 90]] : [] });
       return;
     }
     if (beat.kind === "scene" && beat.cast?.length === 1 && RULE.babyRe.test(beat.cast[0].sprite || "")) beat.kind = "bust";
@@ -784,17 +884,36 @@ export const direct = (plan) => {
       const xs = VERT ? [960] : two ? RULE.twoXs.slice(0, list.length) : [960];
       const hOf = (n) => Math.min(RULE.babyRe.test(n) ? RULE.babyH * (VERT ? RULE.vertBust : 1) : RULE.bustH * (VERT ? RULE.vertBust : two ? RULE.twoScale : 1), meta(n).h * RULE.bustNativeMax);
       const hs = list.map((c) => hOf(c.sprite)), hm = Math.min(...hs);
-      const acts = list.map((c, i) => ({ sprite: c.sprite, x: xs[i], y: r3(1080 + (two ? hm : hs[i]) * (RULE.babyRe.test(c.sprite) ? RULE.babySink : RULE.bustSink)), h: two ? hm : hs[i], shadow: false, allow: true, ...(c.dir ? { dir: c.dir } : { dir: xs[i] < 960 ? "r" : xs[i] > 960 ? "l" : undefined }) }));
+      const acts = list.map((c, i) => ({
+        sprite: c.sprite,
+        x: xs[i],
+        y: r3(1080 + (two ? hm : hs[i]) * (RULE.babyRe.test(c.sprite) ? RULE.babySink : RULE.bustSink)),
+        h: two ? hm : hs[i],
+        shadow: false,
+        allow: true,
+        ...(c.enter && c.enter.t > beat.t0 + 0.05 && c.enter.t < t1 ? { enter: { t: r3(c.enter.t), kind: "slide", from: xs[i] >= 960 ? 1 : -1 } } : {}),
+        ...(c.ghost ? { ghost: true } : {}),
+        ...(c.dir ? { dir: c.dir } : { dir: xs[i] < 960 ? "r" : xs[i] > 960 ? "l" : undefined }),
+      }));
+      const bustSwaps = list.flatMap((c, i) =>
+        (c.swap || [])
+          .filter((sw) => sw.t >= beat.t0 && sw.t < t1 && plan.sprites[sw.sprite])
+          .map((sw) => {
+            const h2 = two ? hm : hOf(sw.sprite);
+            return {
+              from: c.sprite,
+              to: sw.sprite,
+              t: r3(sw.t),
+              x: acts[i].x,
+              y: r3(1080 + h2 * (RULE.babyRe.test(sw.sprite) ? RULE.babySink : RULE.bustSink)),
+              h: r3(h2),
+              dir: acts[i].dir,
+              anchorX: 0.5,
+            };
+          }),
+      );
       const bx = two ? 960 : xs[0], bSide = bx < 960 ? 1 : bx > 960 ? -1 : (bi % 2 ? 1 : -1);
-      const icon0 = beat.plate ? iconOf(plan, beat.plate.text) : null;
-      const textT = !two && !VERT && bx === 960 ? Math.min(beat.plate && !icon0 ? beat.plate.t : Infinity, beat.endCard ? beat.endCard.t : Infinity) : Infinity;
-      const aside = Number.isFinite(textT), sideDx = (bi % 2 ? 1 : -1) * RULE.bustTextDx;
-      if (aside) {
-        const st = Math.max(beat.t0, textT - RULE.bustTextLead);
-        if (st - beat.t0 < 0.5) acts[0].x = 960 + sideDx;
-        else acts[0].shift = { t: r3(st), dx: sideDx, dur: 0.6 };
-      }
-      const px = two ? 960 : aside ? (sideDx < 0 ? 1420 : 500) : bx < 960 ? 1420 : bx > 960 ? 500 : 960;
+      const px = two ? 960 : bx < 960 ? 1420 : bx > 960 ? 500 : (bi % 2 ? 360 : 1560);
       const d = t1 - beat.t0, rate = beat.cam === "pull" ? -RULE.pullRate : hook ? RULE.hookPush : RULE.push;
       const near = beat.frame === "close" && !two && !VERT && !beat.plate && !beat.tag && !beat.label && !beat.bubble && !beat.endCard && !RULE.babyRe.test(acts[0].sprite) ? Math.min(RULE.bustClose, (meta(acts[0].sprite).h * RULE.bustCloseNative) / acts[0].h) : 1;
       const zoom = near >= RULE.bustCloseMin ? near : 1, nfb = faceBox(acts[0].sprite, acts[0].x, acts[0].y, acts[0].h, acts[0].dir, 0.5).fb;
@@ -807,9 +926,105 @@ export const direct = (plan) => {
         const { fb } = faceBox(a.sprite, a.x, a.y, a.h, a.dir, 0.5);
         return [r3((fb.l + fb.r) / 2), r3(fb.t + (fb.b - fb.t) * 0.78)];
       };
-      shots.push({ ...base, ...(aside && beat.endCard ? { endCard: { ...beat.endCard, x: px } } : {}), kind: "scene", bust: true, soft: !beat.blur, id: sid(), t0: beat.t0, bg: beat.bg, blur: !!beat.blur, actors: acts, cam: [{ t: 0, s: r3(s0), x: cx, y: cy, sx: 960, sy: csy }, { t: r3(d), s: r3(s1), x: r3(cx + bSide * 1920 * RULE.pan * d), y: r3(cy - 1080 * RULE.panY * d), sx: 960, sy: csy }], glowAt: beat.blur ? { x: bx, y: 470, r: 440, color: beat.cool ? "140,170,240" : "255,170,90", t: beat.t0 } : undefined, tags: beat.tag ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [], labels: lab ? [["l", beat.label.text, beat.label.sub || "", beat.label.t, lab.sprite, "up"]] : [], plates: beat.plate && !icon ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, VERT ? [960, RULE.vertPlateY] : [px, RULE.bustPlateY], null]] : [], icons: icon ? [[icon.sprite, beat.plate.t, bStep % 2 ? "r" : "l", beat.plate.text, icon.cross]] : [], bubbles: bub ? [["b", beat.bubble.text, beat.bubble.t, null, mouth(bub)]] : [], dark: Math.min(RULE.darkMax, beat.dark || 0), flash: beat.flash, series: !VERT && beat.t0 >= plan.turnT && beat.t0 < plan.recapT, subject: acts[0]?.sprite || null });
+      shots.push({ ...base, kind: "scene", bust: true, soft: !beat.blur, fg: beat.fg, id: sid(), t0: beat.t0, bg: beat.bg, blur: !!beat.blur, actors: acts, swaps: bustSwaps, counter: beat.counter, memory: beat.memory, poll: beat.poll, ruler: beat.ruler, cam: [{ t: 0, s: r3(s0), x: cx, y: cy, sx: 960, sy: csy }, { t: r3(d), s: r3(s1), x: r3(cx + bSide * 1920 * RULE.pan * d), y: r3(cy - 1080 * RULE.panY * d), sx: 960, sy: csy }], glowAt: beat.blur ? { x: bx, y: 470, r: 440, color: beat.cool ? "140,170,240" : "255,170,90", t: beat.t0 } : undefined, tags: beat.tag ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [], labels: lab ? [["l", beat.label.text, beat.label.sub || "", beat.label.t, lab.sprite, "up"]] : [], plates: beat.plate && !icon ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, VERT ? [960, RULE.vertPlateY] : [px, RULE.bustPlateY], null]] : [], icons: icon ? [[icon.sprite, beat.plate.t, bStep % 2 ? "r" : "l", beat.plate.text, icon.cross]] : [], bubbles: bub ? [["b", beat.bubble.text, beat.bubble.t, bub.dir || "r", mouth(bub)]] : [], dark: Math.min(RULE.darkMax, beat.dark || 0), warm: beat.warm, cool: beat.cool, flash: beat.flash, series: takeSeries(beat.t0), subject: acts[0]?.sprite || null });
       if (hook) hookShots.push(shots[shots.length - 1]);
       return;
+    }
+    if (beat.kind === "scene" && beat.stage === "waist" && !beat.silhouette) {
+      const rawList = (beat.cast || []).filter((c) => ["person", "bust"].includes(plan.sprites[c.sprite]?.kind));
+      const refCast = beat.label ? beat.cast[beat.label.cast] : beat.bubble ? beat.cast[beat.bubble.cast] : null;
+      const list = VERT && rawList.length > 2 && refCast && rawList.includes(refCast) && !rawList.slice(0, 2).includes(refCast)
+        ? [rawList[0], refCast]
+        : VERT ? rawList.slice(0, 2) : rawList.slice(0, 3);
+      if (list.length >= 1) {
+        const hasSidePlate = !VERT && list.length === 1 && beat.plate && beat.plate.at === null;
+        const hasOts = !VERT && beat.fg === "ots";
+        const sideX = hasOts ? 1180 : bi % 2 ? 640 : 1280;
+        const xs = VERT
+          ? list.length === 1 ? [960] : [800, 1120]
+          : hasOts
+            ? list.length === 1 ? [1180] : list.length === 2 ? [940, 1430] : [820, 1180, 1520]
+            : list.length === 1 ? [hasSidePlate ? sideX : 960] : list.length === 2 ? [620, 1300] : [470, 960, 1450];
+        const baseTopY = beat.fg === "desk" ? 255 : 275;
+        const vScale = VERT ? (list.length > 1 ? 0.74 : 0.86) : list.length === 3 ? 0.9 : 1;
+        const acts = list.map((c, i) => {
+          const sk = plan.sprites[c.sprite];
+          const isBustSp = sk?.kind === "bust";
+          const ageK = sk?.heightM && sk.heightM < 1.55 ? clamp(sk.heightM / 1.75, 0.72, 1) : 1;
+          const h = isBustSp ? r3(800 * vScale) : r3(1300 * ageK * vScale);
+          const y = isBustSp ? r3(1080 + h * RULE.bustSink) : r3(baseTopY + 1300 * vScale);
+          const autoDir = hasOts ? "l" : list.length === 1 ? (c.dir || (xs[0] > 960 ? "l" : "r")) : xs[i] < 960 ? "r" : xs[i] > 960 ? "l" : c.dir || "r";
+          return {
+            sprite: c.sprite,
+            x: xs[i],
+            y,
+            h,
+            anchorX: sk?.ann?.foot ?? 0.5,
+            shadow: false,
+            allow: true,
+            dir: autoDir,
+            ...(c.enter && c.enter.t > beat.t0 + 0.05 && c.enter.t < t1 ? { enter: { t: r3(c.enter.t), kind: "slide", from: xs[i] >= 960 ? 1 : -1 } } : {}),
+            ...(c.ghost ? { ghost: true } : {}),
+          };
+        });
+        const waistSwaps = list.flatMap((c, i) =>
+          (c.swap || [])
+            .filter((sw) => sw.t >= beat.t0 && sw.t < t1 && plan.sprites[sw.sprite])
+            .map((sw) => {
+              const sk2 = plan.sprites[sw.sprite];
+              const isBust2 = sk2?.kind === "bust";
+              const ageK2 = sk2?.heightM && sk2.heightM < 1.55 ? clamp(sk2.heightM / 1.75, 0.72, 1) : 1;
+              const h2 = isBust2 ? r3(800 * vScale) : r3(1300 * ageK2 * vScale);
+              return { from: c.sprite, to: sw.sprite, t: r3(sw.t), x: acts[i].x, y: isBust2 ? r3(1080 + h2 * RULE.bustSink) : acts[i].y, h: h2, dir: acts[i].dir, anchorX: sk2?.ann?.foot ?? 0.5 };
+            }),
+        );
+        const d = t1 - beat.t0;
+        const rate = beat.cam === "pull" ? -RULE.pullRate : hook ? RULE.hookPush : RULE.push;
+        const s0 = rate < 0 ? 1.03 * (1 + Math.abs(rate) * d) : 1.02;
+        const s1 = rate < 0 ? 1.02 : 1.02 * (1 + rate * d);
+        const panDir = bi % 2 ? 1 : -1;
+        const plateX = hasSidePlate ? (sideX < 960 ? 1360 : 560) : 960;
+        const labIdx = beat.label ? list.findIndex((c) => c === beat.cast[beat.label.cast]) : -1;
+        const bubIdx = beat.bubble ? list.findIndex((c) => c === beat.cast[beat.bubble.cast]) : -1;
+        const mouth = (a) => {
+          const { fb } = faceBox(a.sprite, a.x, a.y, a.h, a.dir, a.anchorX ?? 0.5);
+          return [r3((fb.l + fb.r) / 2), r3(fb.t + (fb.b - fb.t) * 0.78)];
+        };
+        shots.push({
+          ...base,
+          kind: "scene",
+          waist: true,
+          soft: true,
+          fg: beat.fg,
+          id: sid(),
+          t0: beat.t0,
+          bg: beat.bg,
+          blur: false,
+          actors: acts,
+          swaps: waistSwaps,
+          counter: beat.counter,
+          memory: beat.memory,
+          poll: beat.poll,
+          ruler: beat.ruler,
+          cam: [
+            { t: 0, s: r3(s0), x: 960, y: 540, sx: 960, sy: 540 },
+            { t: r3(d), s: r3(s1), x: r3(960 + panDir * 1920 * RULE.pan * 0.65 * d), y: 534, sx: 960, sy: 540 },
+          ],
+          tags: beat.tag ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [],
+          labels: beat.label && acts[labIdx] ? [["l", beat.label.text, beat.label.sub || "", beat.label.t, acts[labIdx].sprite, "up"]] : [],
+          plates: beat.plate ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, VERT ? [960, RULE.vertPlateY] : [plateX, hasSidePlate ? 360 : 195], null]] : [],
+          bubbles: beat.bubble && acts[bubIdx] ? [["b", beat.bubble.text, beat.bubble.t, acts[bubIdx].dir || "r", mouth(acts[bubIdx])]] : [],
+          dark: Math.min(RULE.darkMax, beat.dark || 0),
+          warm: beat.warm,
+          cool: beat.cool,
+          smoke: beat.smoke,
+          flash: beat.flash,
+          series: takeSeries(beat.t0),
+          subject: acts[0]?.sprite || null,
+        });
+        if (hook) hookShots.push(shots[shots.length - 1]);
+        return;
+      }
     }
     const { actors, subject, A } = layout(beat, plan, refs, report, `b${bi}`);
     const lead = actors.find((a) => a.cast === subject && !a.crowd);
@@ -819,14 +1034,14 @@ export const direct = (plan) => {
       inserts[n] = { count: (u?.count || 0) + 1, t: beat.t0 };
       return true;
     };
-    if (!beat.keep && lead && lead.kind === "prop" && !actors.some((a) => !a.back && (a.kind === "person" || a.kind === "animal")) && !insertOk(lead.sprite) && heroBust) {
+    if (!beat.keep && lead && lead.kind === "prop" && !isEnvProp(lead.sprite, beat.bg) && !actors.some((a) => !a.back && (a.kind === "person" || a.kind === "animal")) && !insertOk(lead.sprite) && heroBust) {
       report.push([`b${bi}`, "insert_repeat_to_bust", lead.sprite]);
       const d = t1 - beat.t0;
-      const rAside = !VERT && (beat.plate || beat.endCard), rDx = (bi % 2 ? 1 : -1) * RULE.bustTextDx, rPx = rDx < 0 ? 1420 : 500;
-      shots.push({ ...base, ...(rAside && beat.endCard ? { endCard: { ...beat.endCard, x: rPx } } : {}), kind: "scene", bust: true, id: sid(), t0: beat.t0, bg: beat.bg, blur: true, actors: [{ sprite: heroBust, x: rAside ? 960 + rDx : 960, y: 1090, h: 1010, shadow: false, allow: true }], cam: [{ t: 0, s: 1.02, x: 960, y: 540 }, { t: r3(d), s: r3(1.02 * (1 + 0.03 * d)), x: 962, y: 480, sx: 960, sy: 480 }], tags: beat.tag ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [], plates: beat.plate ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [rAside ? rPx : 960, 220], null]] : [], dark: Math.min(RULE.darkMax, beat.dark || 0), series: beat.t0 >= plan.turnT && beat.t0 < plan.recapT });
+      const rAside = !VERT && !!beat.plate, rDx = (bi % 2 ? 1 : -1) * RULE.bustTextDx, rPx = rDx < 0 ? 1420 : 500;
+      shots.push({ ...base, kind: "scene", bust: true, id: sid(), t0: beat.t0, bg: beat.bg, blur: true, actors: [{ sprite: heroBust, x: rAside ? 960 + rDx : 960, y: 1090, h: 1010, shadow: false, allow: true }], cam: [{ t: 0, s: 1.02, x: 960, y: 540 }, { t: r3(d), s: r3(1.02 * (1 + 0.03 * d)), x: 962, y: 480, sx: 960, sy: 480 }], tags: beat.tag ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [], plates: beat.plate ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [rAside ? rPx : 960, 220], null]] : [], dark: Math.min(RULE.darkMax, beat.dark || 0), series: takeSeries(beat.t0) });
       return;
     }
-    if (lead && lead.kind === "prop" && !actors.some((a) => !a.back && (a.kind === "person" || a.kind === "animal"))) {
+    if (lead && lead.kind === "prop" && !isEnvProp(lead.sprite, beat.bg) && !actors.some((a) => !a.back && (a.kind === "person" || a.kind === "animal"))) {
       const items = [lead, ...actors.filter((a) => a !== lead && RULE.itemKinds.has(a.kind) && !a.crowd && !a.back)].slice(0, RULE.insertMany), d = t1 - beat.t0;
       const asps = items.map((a) => meta(a.sprite).w / meta(a.sprite).h);
       const hs0 = items.map((a, i) => Math.min(RULE.insertH * (items.length > 1 ? RULE.insertTwo : 1), RULE.insertW / asps[i], meta(a.sprite).h * RULE.insertUp));
@@ -835,14 +1050,15 @@ export const direct = (plan) => {
       const hs = hs0.map((h) => r3(h * fitK)), ws = hs.map((h, i) => h * asps[i]), iy = r3(RULE.insertCY + Math.max(...hs) / 2);
       let cx = 960 - (ws.reduce((u, w) => u + w, 0) + RULE.insertGap * (items.length - 1)) / 2;
       const shown = items.map((a, i) => {
-        const o = { sprite: a.sprite, x: r3(cx + ws[i] / 2), y: iy, h: hs[i], shadow: false };
+        const o = { sprite: a.sprite, x: r3(cx + ws[i] / 2), y: iy, h: hs[i], shadow: false, ...(a.ghost ? { ghost: true } : {}), ...(a.enter && a.enter.t > beat.t0 + 0.05 && a.enter.t < t1 ? { enter: a.enter } : {}) };
         cx += ws[i] + RULE.insertGap;
         return o;
       });
       const one = shown[0];
       const top = [one.x, iy - one.h - RULE.tailGap];
       const inBeat = (o) => o && o.t >= beat.t0 - 0.001 && o.t < t1;
-      shots.push({ ...base, kind: "scene", id: sid(), t0: beat.t0, bg: beat.bg, blur: true, actors: shown, swaps: [], bubbles: [], cam: [{ t: 0, s: 1.0, x: 960, y: 560 }, { t: r3(d), s: r3(1 + (hook ? 0.06 : 0.03) * d), x: 960, y: 600 }], glowAt: { x: 960, y: 640, r: 520, color: "255,190,110", t: beat.t0 }, tags: inBeat(beat.tag) ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [], labels: inBeat(beat.label) ? [["l", beat.label.text, beat.label.sub || "", beat.label.t, lead.sprite, "up"]] : [], plates: inBeat(beat.plate) ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [960, VERT ? RULE.vertPlateY : 200], beat.plate.at === lead.cast ? top : null]] : [], dark: beat.dark ? Math.min(RULE.darkMax, beat.dark) : 0, flash: beat.flash, endCard: beat.endCard, series: beat.t0 >= plan.turnT && beat.t0 < plan.recapT });
+      const sharpDesk = isTableBg(beat.bg);
+      shots.push({ ...base, kind: "scene", id: sid(), t0: beat.t0, bg: beat.bg, blur: !sharpDesk, actors: shown, swaps: [], bubbles: [], counter: beat.counter, memory: beat.memory, poll: beat.poll, cam: [{ t: 0, s: 1.0, x: 960, y: 560 }, { t: r3(d), s: r3(1 + (hook ? 0.06 : 0.03) * d), x: 960, y: 600 }], glowAt: { x: 960, y: 640, r: 520, color: "255,190,110", t: beat.t0 }, tags: inBeat(beat.tag) ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [], labels: inBeat(beat.label) ? [["l", beat.label.text, beat.label.sub || "", beat.label.t, lead.sprite, "up"]] : [], plates: inBeat(beat.plate) ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [960, VERT ? RULE.vertPlateY : 200], beat.plate.at === lead.cast ? top : null]] : [], dark: beat.dark ? Math.min(RULE.darkMax, beat.dark) : 0, flash: beat.flash, endCard: beat.endCard, series: takeSeries(beat.t0) });
       return;
     }
     const people = actors.filter((a) => !a.crowd && TURNS.has(a.kind));
@@ -866,7 +1082,17 @@ export const direct = (plan) => {
       const shot = { kind: "scene", id: sid(), t0: r3(c0), bg: beat.bg, actors: [], tags: [], labels: [], plates: [], bubbles: [], swaps: [] };
       for (const a of actors) {
         const off = a.move ? (a.move * (c0 - beat.t0)) / D : 0;
-        const one = { sprite: a.sprite, x: a.x + off, y: a.y, h: a.h, anchorX: a.anchorX, ...(a.dir ? { dir: a.dir } : {}), ...(a.crowd ? { crowd: true } : {}) };
+        const one = {
+          sprite: a.sprite,
+          x: a.x + off,
+          y: a.y,
+          h: a.h,
+          anchorX: a.anchorX,
+          ...(a.dir ? { dir: a.dir } : {}),
+          ...(a.crowd ? { crowd: true } : {}),
+          ...(a.ghost ? { ghost: true } : {}),
+          ...(a.enter && a.enter.t > c0 + 0.03 && a.enter.t < c1 ? { enter: a.enter } : {}),
+        };
         if (a.move) one.move = { dx: r3((a.move * d) / D), t: r3(c0 + 0.02), dur: r3(Math.max(0.3, d - 0.04)), bob: a.kind === "animal" ? 12 : 5 };
         for (const sw of a.swap || []) if (sw.t >= c0 && sw.t < c1) {
           const h2 = personHeight(plan, refs, sw.sprite, a.base ?? a.h, a.pxm ?? (a.base ?? a.h) / 1.75);
@@ -935,7 +1161,7 @@ export const direct = (plan) => {
         const ba = actors.find((a) => a.cast === beat.bubble.cast && !a.crowd);
         if (ba) {
           const p = subjectPoint(ba, ba.move ? (ba.move * (beat.bubble.t - beat.t0)) / D : 0);
-          shot.bubbles.push(["b", beat.bubble.text, beat.bubble.t, null, [r3(p.fx), r3(p.fb.t + (p.fb.b - p.fb.t) * 0.78)]]);
+          shot.bubbles.push(["b", beat.bubble.text, beat.bubble.t, ba.dir || "r", [r3(p.fx), r3(p.fb.t + (p.fb.b - p.fb.t) * 0.78)]]);
         }
       }
       const named = beat.focusT ?? beat.label?.t;
@@ -944,10 +1170,16 @@ export const direct = (plan) => {
       if (beat.warm) shot.warm = true;
       if (beat.cool) shot.cool = true;
       if (beat.smoke) shot.smoke = true;
+      if (beat.fg) shot.fg = beat.fg;
+      if (beat.silhouette) shot.silhouette = beat.silhouette;
       if (beat.flash !== undefined && inside(beat.flash)) shot.flash = beat.flash;
       if (beat.shake !== undefined && inside(beat.shake)) shot.roll = { t: beat.shake, deg: (shots.length % 2 ? -1 : 1) * RULE.softRoll, dur: Math.max(0.6, c1 - beat.shake) };
       else if ((beat.dark || 0) >= 0.25 || frames[ci] === "pull") shot.roll = { t: c0, deg: (shots.length % 2 ? -1 : 1) * 1.2, dur: d };
       if (beat.bar && inside(beat.bar.t)) shot.bar = beat.bar;
+      if (beat.counter && inside(beat.counter.t)) shot.counter = beat.counter;
+      if (beat.memory && inside(beat.memory.t)) shot.memory = beat.memory;
+      if (beat.poll && ci === 0) shot.poll = beat.poll;
+      if (beat.ruler && ci === 0) shot.ruler = beat.ruler;
       if (beat.endCard && ci === cuts.length - 1) shot.endCard = beat.endCard;
       if (!shot.actors.some((a) => !a.crowd)) {
         const back = subjA || heroA;
@@ -956,7 +1188,7 @@ export const direct = (plan) => {
           report.push([shot.id, "empty_restored", back.sprite]);
         }
       }
-      shot.series = !VERT && c0 >= plan.turnT && c0 < plan.recapT;
+      shot.series = takeSeries(c0);
       shot.subject = sp0 ? subjA.sprite : null;
       shots.push(shot);
       if (hook && shot.actors.length) hookShots.push(shot);

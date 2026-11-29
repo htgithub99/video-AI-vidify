@@ -118,6 +118,8 @@ const PERSON: MotionFigureVocabFn = {
     "kneelAmt",
     "crouch",
     "arms",
+    "ghost",
+    "horrorChild",
   ],
   values: { pose: POSES, expression: EXPRESSIONS, hold: HOLDS, head: HEADS, outfit: OUTFITS, region: REGIONS, view: ["side", "front", "back"], armor: ["mail", "plate", "lamellar"], beard: ["moustache", "full", "goatee"], shield: ["round", "kite", "scutum"], bandage: ["head", "arm", "hand"], build: ["slim", "stocky"] },
   keyAs: {

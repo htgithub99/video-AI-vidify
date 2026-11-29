@@ -1,4 +1,4 @@
-export type MotionSpecFn = "person" | "animal" | "vehicle" | "building" | "prop" | "tree" | "wall" | "bridge" | "sticker";
+export type MotionSpecFn = "person" | "animal" | "vehicle" | "building" | "prop" | "tree" | "wall" | "bridge" | "icon" | "sticker";
 export type MotionSpecLook = Record<string, unknown>;
 export interface MotionSpecKey extends MotionSpecLook {
   at: number;

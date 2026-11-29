@@ -8,7 +8,7 @@ export const MOTION_FIGURES = {
     cutout: { ink: "#2b2622", inkWidth: 0.8, tone: { col: [74, 74, 64], k: 0.08, sat: 0.92, light: 0 } },
     horror: { ink: "#1c1a18", inkWidth: 1.2, tone: { col: [60, 70, 80], k: 0.3, sat: 0.45, light: -0.06 }, finish: "vignette", darkCard: true },
   } as Record<string, { ink: string; inkWidth: number; tone: { col: number[]; k: number; sat: number; light: number; split?: { shadow: number[]; highlight: number[]; k: number } }; finish?: string; darkCard?: boolean }>,
-  RENDER_REVISION: 9,
+  RENDER_REVISION: 10,
   KIT_HOOK:
     "(function(){var v=window.motionScene;var wrap=function(x){if(x&&typeof x.renderAt==='function'&&!x.__motionKit){var f=x.renderAt;x.renderAt=function(i){var K=window.MotionKit,self=this,args=arguments;var go=function(){K.time(i&&typeof i.time==='number'?i.time:0);return f.apply(self,args)};return K.fontsLoaded()?go():K.fontsReady.then(go)};x.__motionKit=true}return x};Object.defineProperty(window,'motionScene',{configurable:true,get:function(){return v},set:function(x){v=wrap(x)}});wrap(v)})();",
   VIEW: `(function () {
@@ -122,7 +122,7 @@ export const MOTION_FIGURES = {
   var PAIRS = Array.isArray(cfg.pairs) ? cfg.pairs : [];
   var SAFE = 0.93, SMOOTH = 3;
   var PLAN = { SAMPLES: 24, MIN_SHOT: 1.8, LONG_SHOT: 7, PUSH: 0.08, PUSH_SECONDS: 1.2, DRIFT: 0.03, MIN_STEP: 1.18, TRAVEL: 0.15, QUIET_SECONDS: 8, QUIET_PUSH: 0.07, QUIET_TRAVEL: 0.03, REFRAME: 0.16, REFRAME_PUSH: 0.04 };
-  var ZMAX = { full: 10, cowboy: 10, medium: 10, mcu: 10 };
+  var ZMAX = { full: 2.2, cowboy: 2.6, medium: 3.0, mcu: 3.6 };
   var THING_FILL = { full: 0.8, cowboy: 0.86, medium: 0.92, mcu: 1.1 };
   var frameThing = function (b, size, group) {
     var fill = group ? THING_FILL.full : THING_FILL[size] || THING_FILL.full;
@@ -246,8 +246,9 @@ export const MOTION_FIGURES = {
     if (shot.z <= 1.001) {
       if (plan.reframe && plan.lead) { var zr = 1 + PLAN.REFRAME + PLAN.REFRAME_PUSH * ease(u), hr = 0.5 / zr; return { z: zr, x: clamp(plan.lead.x, hr, 1 - hr), y: clamp(plan.lead.y, hr, 1 - hr) }; }
       if (plan.quiet) { var zq = 1 + PLAN.QUIET_PUSH * ease(u), hq = 0.5 / zq, cq = plan.lead || { x: 0.5, y: 0.5 }; return { z: zq, x: clamp(0.5 + (cq.x - 0.5) * (zq - 1) * 6, hq, 1 - hq), y: clamp(0.5 + (cq.y - 0.5) * (zq - 1) * 6, hq, 1 - hq) }; }
-      if (CUTOUT || plan.layout !== 'wide' || !plan.lead) return { z: 1, x: 0.5, y: 0.5 };
-      var zd = 1 + PLAN.DRIFT * ease(u), hd = 0.5 / zd;
+      if (plan.layout === 'wide' && plan.lead && /close|insert/.test(String(INTENT.shot || '').toLowerCase())) { var zc = 1.2 + 0.06 * ease(u), hc = 0.5 / zc; return { z: zc, x: clamp(plan.lead.x, hc, 1 - hc), y: clamp(plan.lead.y, hc, 1 - hc) }; }
+      if (plan.layout !== 'wide' || !plan.lead) return { z: 1, x: 0.5, y: 0.5 };
+      var zd = 1 + (CUTOUT ? PLAN.DRIFT * 0.65 : PLAN.DRIFT) * ease(u), hd = 0.5 / zd;
       return { z: zd, x: clamp(0.5 + (plan.lead.x - 0.5) * (zd - 1) * 8, hd, 1 - hd), y: clamp(0.5 + (plan.lead.y - 0.5) * (zd - 1) * 8, hd, 1 - hd) };
     }
     var k = CUTOUT ? 1 + PLAN.PUSH * ease(local / PLAN.PUSH_SECONDS) : 1 + PLAN.PUSH * ease(u);
@@ -326,7 +327,7 @@ export const MOTION_FIGURES = {
   if (window.MotionFigures) return;
   var num = function (v, d) { return typeof v === 'number' && isFinite(v) ? v : d; };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
-  var LOOK = ['top', 'trim', 'pants', 'boots', 'belt', 'sleeve', 'robe', 'cape', 'armor', 'emblem', 'emblemColor', 'build', 'skin', 'hair', 'hairColor', 'beard', 'head', 'headColor', 'crest', 'hold', 'itemColor', 'shield', 'shieldColor', 'quiver', 'backpack', 'sword', 'barefoot', 'wounded', 'outfit', 'region', 'bandage', 'tied', 'wet', 'dirty'];
+  var LOOK = ['top', 'trim', 'pants', 'boots', 'belt', 'sleeve', 'robe', 'cape', 'armor', 'emblem', 'emblemColor', 'build', 'skin', 'hair', 'hairColor', 'beard', 'head', 'headColor', 'crest', 'hold', 'itemColor', 'shield', 'shieldColor', 'quiver', 'backpack', 'sword', 'barefoot', 'wounded', 'outfit', 'region', 'bandage', 'tied', 'wet', 'dirty', 'ghost', 'horrorChild'];
   var SPAN_WALLS = ['wall', 'gate', 'barbedWire'];
   var ROW_WALLS = ['fence', 'wagonFort', 'palisade', 'sandbags'];
   var STRETCH_MIN = 0.8, STRETCH_MAX = 1.25;
