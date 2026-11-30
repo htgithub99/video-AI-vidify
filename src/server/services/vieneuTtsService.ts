@@ -1,12 +1,12 @@
 import { parseJson, stringifyJson } from "../../lib/jsonStringify.js";
-import * as MR from "../../constants/motionRuntime.js";
+import * as MR from "../../constants/runtime/textValues.js";
 import fs from "fs";
 import path from "path";
 import { spawn, type ChildProcessWithoutNullStreams } from "child_process";
 import { randomUUID } from "crypto";
 import { createInterface } from "readline";
-import { MOTION_VOICE as C } from "../../constants/motionVoice.js";
-import type { MotionVoicePreset } from "../../types/motionVideo.js";
+import { MOTION_VOICE as C } from "../../constants/voiceLibrary.js";
+import type { MotionVoicePreset } from "../../types/studio.js";
 import { getDataDirectory, getPythonCommand, getStaticResourcePath } from "../utils/paths.js";
 let setup: Promise<string> | undefined;
 interface WorkerSlot {

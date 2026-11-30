@@ -1,4 +1,4 @@
-import { TEXT_PURPLE_400_2B8739 } from "../../../constants/motionRuntime.js";
+import { TEXT_PURPLE_400_2B8739 } from "../../../constants/runtime/textValues.js";
 import { SOURCE_TEXT_W_3_5_H_3_5_ANIMATE_3, SOURCE_TEXT_TEXT_SM_FONT_BOLD_TEXT_SLATE_100, SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_100, SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_400_LEADING_RELAXED } from "../../../constants/sourceText.js";
 export const RUNTIME_TEXT = {
   GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_4_SM: "glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4 shadow-xl border border-slate-800/80 bg-slate-900/60 backdrop-blur-xl relative overflow-hidden text-left w-full",

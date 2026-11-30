@@ -1,5 +1,5 @@
 import { SOURCE_TEXT_TEXT_SLATE_300, SOURCE_TEXT_W_3_5_H_3_5_TEXT_2, SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5_MIN_2, SOURCE_TEXT_SPACE_Y_5, SOURCE_TEXT_W_5_H_5_TEXT_ROSE_500, SOURCE_TEXT_RELATIVE, SOURCE_TEXT_BG_SLATE_900_TEXT_SLATE_100, SOURCE_TEXT_VOICE_ID, SOURCE_TEXT_SHRINK_0 } from "../sourceText.js";
-import { MOTION_TEXT_W_3_5_H_3_5_TEXT_AMBER_500 } from "../motionRuntime.js";
+import { MOTION_TEXT_W_3_5_H_3_5_TEXT_AMBER_500 } from "./textValues.js";
 export const RUNTIME_TEXT = {
   HEADER_CONTROL_ITEM_HIDDEN_LG_FLEX_ITEMS_CENTER_GAP_2: "header-control-item hidden lg:flex items-center gap-2 bg-slate-955/60 border border-slate-800/80 rounded-xl px-2.5 shadow-sm transition-all hover:border-slate-700 hover:bg-slate-900/60 cursor-default shrink-0",
   TEXT_11PX_FONT_BOLD_TEXT_SLATE_400_FONT_MONO_FLEX: "text-[11px] font-bold text-slate-400 font-mono flex items-center",

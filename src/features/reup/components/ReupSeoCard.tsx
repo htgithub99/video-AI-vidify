@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { Info } from "lucide-react";
-import type { MotionThumbnail } from "../../../types/motionVideo.js";
-import { MotionSeoCard } from "../../motion/components/MotionSeoCard.js";
+import type { MotionThumbnail } from "../../../types/studio.js";
+import { MotionSeoCard } from "../../../components/studio/StudioSeoCard.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";
 import { reupSeoPack } from "../lib/reupSeo.js";

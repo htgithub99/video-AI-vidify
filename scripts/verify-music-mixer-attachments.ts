@@ -45,7 +45,7 @@ import ts from "typescript";
 import _ from "lodash";
 import { chromium, type Page } from "playwright";
 import { CINEMATIC_CHAT_PLANNING_CONFIG } from "../src/constants/cinematicConstants.ts";
-import { MOTION_TEMPLATE_SYMBOL_12 } from "../src/constants/motionRuntime.ts";
+import { MOTION_TEMPLATE_SYMBOL_12 } from "../src/constants/runtime/textValues.js";
 import * as sourceTexts from "../src/constants/sourceText.ts";
 const source = await readFile(SOURCE_TEXT_SRC_SERVER_SERVICES_CHATUIPLANNINGSERVICE_TS, SOURCE_TEXT_UTF8);
 const start = source.indexOf(SOURCE_TEXT_CONST_SETLOCALFILEPATHSVIACDP);

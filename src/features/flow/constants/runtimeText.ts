@@ -1,4 +1,4 @@
-import { MOTION_TEXT_FLEX_FLEX_WRAP_GAP_2, W_4_H_4_TEXT_EMERALD_400_SHRINK_0_D3C71C, W_3_5_H_3_5_TEXT_EMERALD_400_SHRINK_0 } from "../../../constants/motionRuntime.js";
+import { MOTION_TEXT_FLEX_FLEX_WRAP_GAP_2, W_4_H_4_TEXT_EMERALD_400_SHRINK_0_D3C71C, W_3_5_H_3_5_TEXT_EMERALD_400_SHRINK_0 } from "../../../constants/runtime/textValues.js";
 import { SOURCE_TEXT_GLASS_CARD_ROUNDED_2XL_P_4_BG, SOURCE_TEXT_GRID_GRID_COLS_1_LG_GRID_COLS, SOURCE_TEXT_W_3_5_H_3_5_TEXT_ROSE } from "../../../constants/sourceText.js";
 export const RUNTIME_TEXT = {
   TEXT_10PX_TEXT_SLATE_500: "text-[10px] text-slate-500",

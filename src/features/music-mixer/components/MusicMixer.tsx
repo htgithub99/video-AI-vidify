@@ -200,7 +200,7 @@ import { Download, FolderOpen, FolderPlus, Music2, Shuffle, Trash2, Sparkles, Sl
 import { toast } from "sonner";
 import { Button } from "../../../components/ui/Button";
 import { Tooltip } from "../../../components/ui/Tooltip";
-import { MotionPickButton } from "../../motion/components/MotionControls.js";
+import { MotionPickButton } from "../../../components/studio/StudioControls.js";
 import { REUP_STYLES } from "../../reup/constants/reupStyles.js";
 import { Modal } from "../../../components/ui/Modal";
 import { Lang } from "../../../lib/lang.js";

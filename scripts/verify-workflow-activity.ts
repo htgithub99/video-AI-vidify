@@ -83,7 +83,7 @@ import fs from "node:fs";
 import ts from "typescript";
 import { build } from "esbuild";
 import { WORKFLOW_ACTIVITY_CONFIG, WORKFLOW_ACTIVITY_EVENT, WORKFLOW_ACTIVITY_TEXT } from "../src/constants/workflowActivity.ts";
-import { MotionJobStatus, MotionStoryJobKind } from "../src/types/motionVideo.ts";
+import { MotionJobStatus, MotionStoryJobKind } from "../src/types/studio.js";
 const require = createRequire(import.meta.url);
 const evaluate = (code: string, globals: Record<string, unknown>) => {
   const module = { exports: {} as any };

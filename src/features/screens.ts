@@ -8,8 +8,6 @@ export const MusicMixer = lazy(() => import("./music-mixer/components/MusicMixer
 export const FlowVideoCreator = lazy(() => import("./flow/components/FlowVideoCreator.js"));
 export const ShortsExtractor = lazy(() => import("./shorts/components/ShortsExtractor.js"));
 export const VideoExporter = lazy(() => import("./video-export/components/VideoExporter.js"));
-export const MotionVideoCreator = lazy(() => import("./motion/components/MotionVideoCreator.js"));
 export const ReupVideoCreator = lazy(() => import("./reup/components/ReupVideoCreator.js"));
-export const BornasVideoCreator = lazy(() => import("./bornas/components/BornasVideoCreator.js"));
 export const ProxyManager = lazy(() => import("./proxy/components/ProxyManager.js"));
 export const SettingsView = lazy(() => import("./settings/components/SettingsView.js"));

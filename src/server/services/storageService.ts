@@ -3,7 +3,7 @@ import { execFile } from "child_process";
 import fs from "fs";
 import _ from "lodash";
 import path from "path";
-import { STORAGE_CONFIG, STORAGE_JUNK_DATA, STORAGE_JUNK_MOTION, STORAGE_JUNK_ROOT, STORAGE_JUNK_ROOT_CHILDREN, STORAGE_MOVES, STORAGE_MOVES_LOCALAPPDATA, STORAGE_POWERSHELL_ARGS, STORAGE_RECYCLE_SCRIPT, STORAGE_TEXTS, StorageJunkGroup } from "../../constants/storage.js";
+import { STORAGE_CONFIG, STORAGE_JUNK_DATA, STORAGE_JUNK_DATA_CHILDREN, STORAGE_JUNK_ROOT, STORAGE_JUNK_ROOT_CHILDREN, STORAGE_MOVES, STORAGE_MOVES_LOCALAPPDATA, STORAGE_POWERSHELL_ARGS, STORAGE_RECYCLE_SCRIPT, STORAGE_TEXTS, StorageJunkGroup } from "../../constants/storage.js";
 import { logger } from "../../lib/logger.js";
 import type { StorageCleanResult, StorageJunkReport } from "../../types/storage.js";
 import { getDataDirectory, getTempDirectory, usesProjectStorage } from "../utils/paths.js";
@@ -114,7 +114,7 @@ const listCandidates = (): Candidate[] => {
       for (const name of fs.readdirSync(dir)) if (rule.match.test(name) && !(rule.keep && rule.keep.test(name))) out.push({ abs: path.join(dir, name), group: rule.group });
     }
   scanDir(data, STORAGE_JUNK_DATA);
-  for (const rule of STORAGE_JUNK_MOTION) {
+  for (const rule of STORAGE_JUNK_DATA_CHILDREN) {
     const dir = path.join(data, rule.path);
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) {

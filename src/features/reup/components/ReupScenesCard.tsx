@@ -5,10 +5,9 @@ import { Button } from "../../../components/ui/Button.js";
 import { saveBlobWithDialog } from "../../../lib/fileUtils.js";
 import { Pagination } from "../../../components/ui/Pagination.js";
 import { StudioCard } from "../../../components/ui/Studio.js";
-import { MOTION_VISUAL } from "../../../constants/motionVisual.js";
 import { STUDIO_PAGINATION, STUDIO_PAGINATION_TEXT } from "../../../constants/studioTheme.js";
 import { getPagination } from "../../../lib/pagination.js";
-import { StepHeader } from "../../motion/components/MotionControls.js";
+import { StepHeader } from "../../../components/studio/StudioControls.js";
 import { REUP_URL } from "../constants/reupConfig.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";
@@ -35,7 +34,7 @@ export const ReupScenesCard: FC<{ studio: ReupStudio; ui: "vi" | "en" }> = ({ st
     : job?.sheets.length
       ? job.sheets.map((sheet) => ({ key: sheet.file || String(sheet.index), image: sheet.url, name: `contact_sheet_${sheet.index + 1}.jpg`, title: text.SHEET(sheet.index + 1), time: `${reupClock(sheet.start)}–${reupClock(sheet.start + sheet.interval * sheet.count)}`, text: status }))
       : Array.from({ length: PLACEHOLDERS }, (_v, i) => ({ key: `p${i}`, title: text.SCENE(i + 1), text: status }));
-  const perPage = MOTION_VISUAL.SCENES_PER_PAGE;
+  const perPage = 9;
   const save = async (url: string, name: string) => {
     try {
       if (await saveBlobWithDialog(await fetch(url).then((r) => r.blob()), name)) toast.success(text.IMAGE_SAVED);

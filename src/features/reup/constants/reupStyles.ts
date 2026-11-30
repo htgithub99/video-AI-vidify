@@ -1,6 +1,6 @@
-import * as MR from "../../../constants/motionRuntime.js";
-import { MOTION_LOG_SECTIONS } from "../../motion/constants/motionLogSections.js";
-import { MOTION_REMOTION_STYLES as R, MOTION_STYLES as M } from "../../motion/constants/motionStyles.js";
+import * as MR from "../../../constants/runtime/textValues.js";
+import { MOTION_LOG_SECTIONS } from "../../../components/studio/studioLogSections.js";
+import { MOTION_REMOTION_STYLES as R, MOTION_STYLES as M } from "../../../components/studio/studioStyles.js";
 export const REUP_STYLES = {
   EXPORT_ACTIONS: "grid grid-cols-1 gap-2 pt-2",
   PAGE: MR.MOTION_TEXT_SPACE_Y_6_W_FULL,

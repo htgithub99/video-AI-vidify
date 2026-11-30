@@ -5,8 +5,8 @@ import { StudioResults } from "../../../components/common/StudioResults.js";
 import { StudioCard } from "../../../components/ui/Studio.js";
 import { STUDIO_RESULTS } from "../../../constants/studioResults.js";
 import { cn } from "../../../lib/utils.js";
-import { ActionBtn } from "../../motion/components/MotionControls.js";
-import { MotionExportedVideo, MotionMediaPlaceholder } from "../../motion/components/MotionMediaFrame.js";
+import { ActionBtn } from "../../../components/studio/StudioControls.js";
+import { MotionExportedVideo, MotionMediaPlaceholder } from "../../../components/studio/StudioMediaFrame.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";
 export const ReupResultsPanel: FC<{ studio: ReupStudio; ui: "vi" | "en"; onOpen: () => void }> = ({ studio, ui, onOpen }) => {

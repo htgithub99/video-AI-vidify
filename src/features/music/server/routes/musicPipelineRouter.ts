@@ -214,7 +214,7 @@ import { MUSIC_CREATOR_CONSTANTS, MUSIC_CREATOR_TEXTS, ROUTER_PATHS } from "../.
 import { CINEMATIC_CHAT_PLANNING_CONFIG, normalizeCinematicArtifactIdentity } from "../../../../constants/cinematicConstants.js";
 import { GEMINI_MEDIA_ERRORS } from "../../../../constants/config.js";
 import { HttpStatus } from "../../../../constants/enums.js";
-import { MOTION_TEMPLATE_SYMBOL_12, MOTION_TEMPLATE_SYMBOL_24 } from "../../../../constants/motionRuntime.js";
+import { MOTION_TEMPLATE_SYMBOL_12, MOTION_TEMPLATE_SYMBOL_24 } from "../../../../constants/runtime/textValues.js";
 import { MUSIC_CREATOR_REGEXES } from "../../../../constants/musicCreator.js";
 import { FeatureType, SecurityConstants } from "../../../../constants/security.js";
 import { SUNO_AUTOMATION_CONFIG, SUNO_AUTOMATION_PATTERNS, SUNO_AUTOMATION_TEXTS } from "../../../../constants/sunoAutomation.js";

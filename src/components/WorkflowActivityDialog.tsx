@@ -104,7 +104,7 @@ import {
 } from "../constants/sourceText.js";
 import _ from "lodash";
 import { useState, useSyncExternalStore } from "react";
-import { AlertCircle, Check, CheckCircle2, ClipboardList, Copy, Globe, Video, Film, Layers, Music2, Shuffle, Sparkles, Square, Trash2, XCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, ClipboardList, Copy, Globe, Film, Layers, Music2, Shuffle, Sparkles, Square, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "../lib/utils";
 import { WORKFLOW_ACTIVITY_CONFIG, WORKFLOW_ACTIVITY_TEXT } from "../constants/workflowActivity";
@@ -134,7 +134,7 @@ const getEventStatusMeta = (event: WorkflowEvent, t: (typeof WORKFLOW_ACTIVITY_T
   }
   return { statusType, label: t.statuses.info, cardClass: SOURCE_TEXT_BORDER_L_4_BORDER_L_PURPLE, avatarClass: SOURCE_TEXT_BG_PURPLE_500_25_TEXT_PURPLE, statusBadgeClass: SOURCE_TEXT_BG_PURPLE_500_20_TEXT_PURPLE, titleClass: SOURCE_TEXT_TEXT_PURPLE_200_FONT_BOLD_TEXT, icon: <Copy className={cn(SOURCE_TEXT_W_3_H_3_TEXT_PURPLE_300)} /> };
 };
-const WORKFLOW_AREA_ICONS = { [WORKFLOW_ACTIVITY_CONFIG.AREAS.music]: Music2, [WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer]: Shuffle, [WORKFLOW_ACTIVITY_CONFIG.AREAS.flow]: Film, [WORKFLOW_ACTIVITY_CONFIG.AREAS.proxy]: Globe, [WORKFLOW_ACTIVITY_CONFIG.AREAS.motion]: Video } as const;
+const WORKFLOW_AREA_ICONS = { [WORKFLOW_ACTIVITY_CONFIG.AREAS.music]: Music2, [WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer]: Shuffle, [WORKFLOW_ACTIVITY_CONFIG.AREAS.flow]: Film, [WORKFLOW_ACTIVITY_CONFIG.AREAS.proxy]: Globe } as const;
 export default function WorkflowActivityDialog({ isOpen, onClose, language }: WorkflowActivityDialogProps) {
   const entries = useSyncExternalStore(subscribeWorkflowActivity, getWorkflowActivities);
   const [filter, setFilter] = useState<WorkflowArea | typeof WORKFLOW_ACTIVITY_CONFIG.AREAS.all>(WORKFLOW_ACTIVITY_CONFIG.AREAS.all);
@@ -182,7 +182,6 @@ export default function WorkflowActivityDialog({ isOpen, onClose, language }: Wo
     { id: WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer, label: t.mixer, count: summary.areas[WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer], icon: WORKFLOW_AREA_ICONS[WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer] },
     { id: WORKFLOW_ACTIVITY_CONFIG.AREAS.flow, label: t.flow, count: summary.areas[WORKFLOW_ACTIVITY_CONFIG.AREAS.flow], icon: WORKFLOW_AREA_ICONS[WORKFLOW_ACTIVITY_CONFIG.AREAS.flow] },
     { id: WORKFLOW_ACTIVITY_CONFIG.AREAS.proxy, label: t.proxy, count: summary.areas[WORKFLOW_ACTIVITY_CONFIG.AREAS.proxy], icon: WORKFLOW_AREA_ICONS[WORKFLOW_ACTIVITY_CONFIG.AREAS.proxy] },
-    { id: WORKFLOW_ACTIVITY_CONFIG.AREAS.motion, label: t.motion, count: summary.areas[WORKFLOW_ACTIVITY_CONFIG.AREAS.motion], icon: WORKFLOW_AREA_ICONS[WORKFLOW_ACTIVITY_CONFIG.AREAS.motion] },
   ] as const;
   return (
     <Modal

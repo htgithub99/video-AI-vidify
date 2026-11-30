@@ -8,7 +8,7 @@ import type { AiPlanningChatModel } from "../../types.js";
 import { AiPlanningChatModel as Models } from "../../types.js";
 import { CHROME_BACKUP as BACKUP } from "../../constants/chromeBackup.js";
 import { AI_AVAILABILITY } from "../../constants/aiAvailability.js";
-import { MOTION_TEXT_ROOMPAGE } from "../../constants/motionRuntime.js";
+import { MOTION_TEXT_ROOMPAGE } from "../../constants/runtime/textValues.js";
 import { CHAT_SPEED } from "../../constants/chatSpeed.js";
 const selectedModels = new WeakMap<Page, { model: AiPlanningChatModel; at: number }>();
 export const markGeminiModel = (page: Page, model: AiPlanningChatModel): void => {

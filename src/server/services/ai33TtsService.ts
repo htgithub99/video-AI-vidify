@@ -15,7 +15,7 @@ import {
   MOTION_TEXT_FAILED_TO_DOWNLOAD_AI33_AUDIO,
   MOTION_TEXT_TRUE,
   MOTION_TEXT_TTS_TEXT_IS_EMPTY,
-} from "../../constants/motionRuntime.js";
+} from "../../constants/runtime/textValues.js";
 import { SecurityConstants, SecurityMessages } from "../../constants/security.js";
 import { appWarn, createAppError } from "../../lib/logger.js";
 import { resolveVoiceRouting } from "../../lib/voiceRouting.js";

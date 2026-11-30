@@ -6,7 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { CHAT_ROOM_LIFECYCLE_VERIFICATION as V } from "./chatRoomLifecycleVerificationTexts.js";
-import { MOTION_AI_RECOVERY as AIR } from "../src/constants/motionAiRecovery.js";
+import { MOTION_AI_RECOVERY as AIR } from "../src/constants/aiRecovery.js";
 import { CHAT_ROOM_RECOVERY } from "../src/constants/chromeBackup.js";
 import { AiPlanningFallbackProvider as P } from "../src/types.js";
 const interactive = process.argv.includes("--interactive");

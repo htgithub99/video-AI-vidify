@@ -2,7 +2,7 @@ import * as RT_MAINTENANCE from "../../constants/runtime/maintenance.js";
 import { RUNTIME_TEXT as RT_SERVER } from "../../constants/runtime/server.js";
 import { parseJson } from "../../lib/jsonStringify.js";
 import { CINEMATIC_CHAT_PLANNING_CONFIG as C } from "../../constants/cinematicConstants.js";
-import { MOTION_AI_RECOVERY as R } from "../../constants/motionAiRecovery.js";
+import { MOTION_AI_RECOVERY as R } from "../../constants/aiRecovery.js";
 import type { Page } from "playwright";
 export const parseChatContextReceipt = (text: string): unknown => {
   for (const candidate of [...text.matchAll(C.CONTEXT_RECEIPT_PATTERN)].reverse()) {

@@ -179,7 +179,7 @@ import {
   MOTION_TEXT_IMAGE_PNG,
   MOTION_TEXT_MAP,
   MOTION_TEXT_TIMELINE,
-} from "../motionRuntime.js";
+} from "./textValues.js";
 export const BACKSLASH = SOURCE_TEXT_SYMBOL_22;
 export const INVALID_FILE_NAME_PATTERN = '[<>:"/\\\\|?*\\x00-\\x1f]' as const;
 export const SINGLE_QUOTE = MOTION_TEXT_SYMBOL_42;

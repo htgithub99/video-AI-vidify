@@ -1,5 +1,5 @@
 import type { ThumbConcept } from "../../../constants/thumbConcepts.js";
-import type { MotionSeoOption } from "../../../types/motionVideo.js";
+import type { MotionSeoOption } from "../../../types/studio.js";
 export type ReupPresetId = "A" | "C" | "D" | "F" | "G" | "H";
 export type ReupLegacyPresetId = "B" | "E";
 export type ReupPresetStage = "ready" | "beta" | "later";

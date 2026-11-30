@@ -336,7 +336,7 @@ import {
   chromeName,
 } from "./chromeBackupService.js";
 import { AI_AVAILABILITY } from "../../constants/aiAvailability.js";
-import { MOTION_TEXT_ROOMPAGE } from "../../constants/motionRuntime.js";
+import { MOTION_TEXT_ROOMPAGE } from "../../constants/runtime/textValues.js";
 import { classifyAiError, classifyAiText, tagAiAvailability, aiAvailabilityOf, isAiExhausted, formatAiUntil, type AiAvailabilityClass } from "./aiAvailabilityService.js";
 import { sharedChromeTasks } from "./chromeTaskCoordinator.js";
 import { findNativeChrome } from "./nativeProxyBrowser.js";

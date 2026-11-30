@@ -27,7 +27,7 @@ import _ from "lodash";
 import path from "path";
 import { pipeline as streamPipeline } from "stream/promises";
 import { EXPORT_ZIP_CONFIG } from "../../../../constants";
-import { MOTION_TEXT_STRING } from "../../../../constants/motionRuntime.js";
+import { MOTION_TEXT_STRING } from "../../../../constants/runtime/textValues.js";
 import { MUSIC_MIXER_SERVER, buildMusicMixerAnalyzePrompt, buildMusicMixerSeoPrompt } from "../../../../constants/musicMixer.js";
 import { SUNO_AUTOMATION_CONFIG } from "../../../../constants/sunoAutomation.js";
 import { stringifyJson, parseJson } from "../../../../lib/jsonStringify.js";

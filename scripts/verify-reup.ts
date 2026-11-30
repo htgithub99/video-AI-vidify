@@ -26,7 +26,6 @@ import { reupHighlightAss, reupHighlightCount, reupPickHighlights, reupPopAss } 
 import { reupNextLook, reupThumbSlots, reupThumbSpots } from "../src/features/reup/lib/reupThumbPlan.js";
 import { reupWatermarkCorner, reupWatermarkCrop } from "../src/features/reup/lib/reupWatermark.js";
 import { THUMB_CONCEPTS, THUMB_CONCEPT_BRIEF, THUMB_CONCEPT_TEXT } from "../src/constants/thumbConcepts.js";
-import { MOTION_THUMBNAIL, motionThumbConcept, motionThumbHeadline } from "../src/constants/motionThumbnail.js";
 import { reupLift, reupLogoFilter, reupStingBeds, titleFit } from "../src/features/reup/server/services/reupBuildService.js";
 import { pickHighlightAnchor, highlightColumn } from "../src/lib/highlightAnchor.js";
 import _ from "lodash";
@@ -492,15 +491,6 @@ check("thumbnails: two classic frame thumbnails with text, one channel-signature
   assert.deepEqual(styled.thumbStyles, ["/assets/reup/style/" + "a".repeat(40) + ".jpg"], "only uploaded style references are kept");
   assert.ok(/MID-ACTION/.test(REUP_PROMPT.PACKAGE({ map: { summary: "", hook: [], ending: "", thumbnails: [], segments: [] }, script: "", settings: reupJobSettings("A", cleanReupSettings({}, "A")), frames: [1], options: 1, thumbs: concepts.map((c) => ({ ...c, frames: 1 })), pastTitles: [], shown: [] })), "the package prompt explains each concept");
   assert.ok(THUMB_CONCEPTS.every((c) => THUMB_CONCEPT_TEXT.vi[c] && THUMB_CONCEPT_TEXT.en[c] && THUMB_CONCEPT_BRIEF[c]));
-  assert.equal(motionThumbConcept("verdict"), "curiosity");
-  assert.equal(motionThumbConcept("verdict", ["curiosity"]), "split", "each SEO option gets a different concept");
-  assert.equal(motionThumbConcept("verdict", [], "curiosity"), "split", "a refresh moves to another concept");
-  const head = { lines: ["VÀNG", "CỦA AI?"], x: 0, y: 0, size: 300 };
-  assert.deepEqual(_.pick(motionThumbHeadline(head, "trophy", [1280, 720]), ["x", "y", "size", "align"]), { x: 51, y: 180, size: 144, align: "left" }, "motion trophy text top-left");
-  assert.deepEqual(_.pick(motionThumbHeadline(head, "action", [1280, 720]), ["x", "align"]), { x: 1229, align: "right" }, "motion action text top-right");
-  assert.equal(motionThumbHeadline({ ...head, size: 10 }, "mood", [1280, 720]).y, Math.round(720 * 0.95 - 86 * 1.08), "motion mood text at the bottom");
-  assert.ok(/INTERACTS with the story/.test(MOTION_THUMBNAIL.LAYOUT("trophy")) && /top-left area/.test(MOTION_THUMBNAIL.LAYOUT("trophy")) && /presenting the key prize/.test(MOTION_THUMBNAIL.LAYOUT("trophy")));
-  assert.ok(/CONCEPT \(chosen by the app/.test(MOTION_THUMBNAIL.LAYOUT("split")) && /2-4 punchy words/.test(MOTION_THUMBNAIL.LAYOUT("split")) && !/\(a\) CLOSE-UP/.test(MOTION_THUMBNAIL.LAYOUT("split")));
 });
 check("fixed corner text in the source is found and cropped off thumbnail frames", () => {
   const w = 160,

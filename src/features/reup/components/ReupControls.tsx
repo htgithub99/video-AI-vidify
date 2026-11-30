@@ -2,8 +2,8 @@ import type { FC, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
 import { cn } from "../../../lib/utils.js";
-import { MotionSelectField } from "../../motion/components/MotionControls.js";
-import { MotionToggle } from "../../motion/components/MotionToggle.js";
+import { MotionSelectField } from "../../../components/studio/StudioControls.js";
+import { MotionToggle } from "../../../components/studio/StudioToggle.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 export interface ReupOption<T extends string | number> {
   value: T;

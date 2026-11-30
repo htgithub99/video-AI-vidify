@@ -1,8 +1,6 @@
 import "./src/server/runtimeToolsBootstrap.js";
 import { installCrashLog } from "./src/server/crashLog.js";
 installCrashLog();
-import { recoverMotionProductions } from "./src/features/motion/server/services/motionProductionService.js";
-import { recoverMotionRenderPublications } from "./src/features/motion/server/services/motionRenderPublication.js";
 import { exec } from "child_process";
 import cors from "cors";
 import "dotenv/config";
@@ -58,7 +56,7 @@ import {
   MOTION_TEXT_X_CEREBRAS_API_KEY,
   MOTION_TEXT_X_GEMINI_API_KEY,
   MOTION_TEXT_X_GROQ_API_KEY,
-} from "./src/constants/motionRuntime.js";
+} from "./src/constants/runtime/textValues.js";
 import "./src/server/storageBootstrap.js";
 import { API_ROUTES } from "./src/constants/apiRoutes.js";
 import { MUSIC_MIXER_SERVER } from "./src/constants/musicMixer.js";
@@ -176,8 +174,6 @@ app.use(API_ROUTES.LICENSE, licenseRouter);
 app.use(API_ROUTES.BASE_API, requireLicense(), mainRouter);
 app.use(API_ROUTES.PIPELINE, requireLicense(), pipelineRouter);
 const startServer = async () => {
-  await recoverMotionRenderPublications();
-  recoverMotionProductions();
   await initPlaywright();
   httpServer = createServer(app);
   if (!_.isEqual(process.env.NODE_ENV, SERVER_CONFIG.PRODUCTION)) {

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { parseJson, stringifyJson } from "../../lib/jsonStringify.js";
 import { CHROME_BACKUP as C } from "../../constants/chromeBackup.js";
 import { AI_AVAILABILITY as A } from "../../constants/aiAvailability.js";
-import { MOTION_AI_FALLBACK } from "../../constants/motionAiFallback.js";
+import { MOTION_AI_FALLBACK } from "../../constants/aiFallback.js";
 import { getDataDirectory } from "../utils/paths.js";
 import { appWarn } from "../../lib/logger.js";
 import { sharedChromeTasks, waitChromeTask } from "./chromeTaskCoordinator.js";

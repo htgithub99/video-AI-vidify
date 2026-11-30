@@ -56,7 +56,7 @@ import { getErrorMessage } from "../../../utils/errorUtils";
 import { useEffect, useState } from "react";
 import { Film, FolderOpen, Sparkles, Check, Trash2, AlertTriangle, Video, Play, Flame, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { MotionLoadingIcon } from "../../motion/components/MotionControls.js";
+import { MotionLoadingIcon } from "../../../components/studio/StudioControls.js";
 import { recordWorkflowActivity } from "../../../services/workflowActivity";
 import { WORKFLOW_ACTIVITY_CONFIG, WORKFLOW_ACTIVITY_EVENT } from "../../../constants/workflowActivity";
 import { stringifyJson } from "../../../lib/jsonStringify";

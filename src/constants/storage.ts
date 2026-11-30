@@ -53,12 +53,8 @@ export const STORAGE_JUNK_DATA: { group: StorageJunkGroup; match: RegExp; dir?: 
   { group: StorageJunkGroup.TEMP, match: /^ultra_opts_.*\.json$/ },
 ];
 export const STORAGE_JUNK_ROOT_CHILDREN: { group: StorageJunkGroup; path: string; match: RegExp; keep?: RegExp }[] = [{ group: StorageJunkGroup.DEV_SCRATCH, path: "scratch", match: /.+/, keep: /^git-cleanup-/ }];
-export const STORAGE_JUNK_MOTION: { group: StorageJunkGroup; path: string; match: RegExp }[] = [
+export const STORAGE_JUNK_DATA_CHILDREN: { group: StorageJunkGroup; path: string; match: RegExp }[] = [
   { group: StorageJunkGroup.TEMP, path: "tmp", match: /.+/ },
-  { group: StorageJunkGroup.RENDER_WORK, path: "output/motion-video/work", match: /.+/ },
-  { group: StorageJunkGroup.RENDER_WORK, path: "output/motion-video/audio", match: /^sfx-.*\.wav$/ },
-  { group: StorageJunkGroup.DEBUG, path: "output/motion-video/ai-debug", match: /.+/ },
-  { group: StorageJunkGroup.DEBUG, path: "output/motion-video/storyboard-review", match: /.+/ },
 ];
 export const STORAGE_TEXTS = {
   MIGRATED: "Storage: moved",

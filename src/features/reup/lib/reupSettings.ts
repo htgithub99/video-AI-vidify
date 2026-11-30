@@ -1,4 +1,4 @@
-import { MOTION_LANGUAGE_CODES } from "../../../constants/motionLanguages/index.js";
+import { MOTION_LANGUAGE_CODES } from "../../../constants/languages/index.js";
 import { REUP_DIR, REUP_LIMITS, REUP_THUMBS } from "../constants/reupConfig.js";
 import { REUP_LENGTHS, reupPresetDefaults } from "../constants/reupPresets.js";
 import type { ReupAiChoice, ReupLanguage, ReupMusicChoice, ReupSettings } from "../types/reup.js";

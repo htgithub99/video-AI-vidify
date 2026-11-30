@@ -5,7 +5,7 @@ import _ from "lodash";
 import { Activity, Check, ChevronDown, Globe2, Heart, Mic, Play, Search, Square, User } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { APP_LOCALES, AUDIO_PLAYBACK_FAILED_ERR, COMMON_STRINGS, DEFAULT_PROVIDER, GENDER_OPTIONS, REFACTOR_CONSTANTS, SecurityConstants, STORAGE_KEYS, VOICE_AGE_OPTIONS, VOICE_GENDER, VOICE_LANGUAGE_OPTIONS, VOICE_PAGE_SIZE, VOICE_PROVIDER_OPTIONS } from "../constants";
-import { MOTION_TEXT_VALUE } from "../constants/motionRuntime.js";
+import { MOTION_TEXT_VALUE } from "../constants/runtime/textValues.js";
 import { SOURCE_TEXT_6XL, SOURCE_TEXT_AGE, SOURCE_TEXT_BUTTON, SOURCE_TEXT_CATEGORY, SOURCE_TEXT_GENDER, SOURCE_TEXT_LANGUAGE, SOURCE_TEXT_LOCALE, SOURCE_TEXT_NAME, SOURCE_TEXT_TAGS, SOURCE_TEXT_TARGET_VALUE, SOURCE_TEXT_UNSTYLED, SOURCE_TEXT_VALUE, SOURCE_TEXT_VOICE_ID } from "../constants/sourceText";
 import { VOICE_DIALOG_AGE_LABELS, VOICE_DIALOG_LANGUAGE_LABELS, VOICE_DIALOG_TEXTS } from "../constants/texts";
 import { useVoices } from "../hooks/useVoices";

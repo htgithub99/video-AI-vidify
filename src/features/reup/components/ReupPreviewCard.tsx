@@ -2,9 +2,9 @@ import type { FC } from "react";
 import { PlayCircle } from "lucide-react";
 import { StudioDownloadButton } from "../../../components/common/StudioDownloadButton.js";
 import { StudioCard } from "../../../components/ui/Studio.js";
-import type { MotionVideoTexts } from "../../../constants/motionVideoTexts.js";
-import { MotionLoadingIcon, StepHeader } from "../../motion/components/MotionControls.js";
-import { MotionExportedVideo } from "../../motion/components/MotionMediaFrame.js";
+import type { MotionVideoTexts } from "../../../constants/studioTexts.js";
+import { MotionLoadingIcon, StepHeader } from "../../../components/studio/StudioControls.js";
+import { MotionExportedVideo } from "../../../components/studio/StudioMediaFrame.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";
 export const ReupPreviewCard: FC<{ studio: ReupStudio; motionText: MotionVideoTexts }> = ({ studio, motionText }) => {

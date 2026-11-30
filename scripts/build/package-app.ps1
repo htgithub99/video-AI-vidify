@@ -50,12 +50,6 @@ if (Test-Path $WORKSPACE_SCRIPT_TEXT.DATABASE_DB) {
 if (Test-Path $WORKSPACE_SCRIPT_TEXT.PYTHON_SCRIPTS) {
     Copy-Item -Path $WORKSPACE_SCRIPT_TEXT.PYTHON_SCRIPTS -Destination "$ReleaseDir\resources\" -Recurse -Force
 }
-if (Test-Path $WORKSPACE_SCRIPT_TEXT.MOTION_ENGINE) {
-    Copy-Item -Path $WORKSPACE_SCRIPT_TEXT.MOTION_ENGINE -Destination "$ReleaseDir\resources\" -Recurse -Force
-}
-if (Test-Path $WORKSPACE_SCRIPT_TEXT.DIST_REMOTION) {
-    Copy-Item -Path $WORKSPACE_SCRIPT_TEXT.DIST_REMOTION -Destination "$ReleaseDir/resources/" -Recurse -Force
-}
 if (Test-Path $WORKSPACE_SCRIPT_TEXT.ASSETS) {
     Copy-Item -Path $WORKSPACE_SCRIPT_TEXT.ASSETS -Destination $AppResourceDir -Recurse -Force
     Copy-Item -Path $WORKSPACE_SCRIPT_TEXT.ASSETS -Destination "$ReleaseDir\resources\" -Recurse -Force

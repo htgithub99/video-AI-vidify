@@ -1,9 +1,9 @@
 import type { FC } from "react";
 import { Clapperboard, Smartphone, Tv } from "lucide-react";
 import { StudioCard } from "../../../components/ui/Studio.js";
-import { MOTION_TEXT_FPS } from "../../../constants/motionRuntime.js";
-import type { MotionVideoTexts } from "../../../constants/motionVideoTexts.js";
-import { ActionBtn, ChipButton, StepHeader, StopBtn } from "../../motion/components/MotionControls.js";
+import { MOTION_TEXT_FPS } from "../../../constants/runtime/textValues.js";
+import type { MotionVideoTexts } from "../../../constants/studioTexts.js";
+import { ActionBtn, ChipButton, StepHeader, StopBtn } from "../../../components/studio/StudioControls.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";
 import type { ReupAspect, ReupEncoder, ReupQuality } from "../types/reup.js";

@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent, type FC } from "react";
 import { toast } from "sonner";
 import { Upload, X } from "lucide-react";
 import { readBlobAsDataUrl } from "../../../lib/fileUtils.js";
-import { motionRequest } from "../../motion/components/motionApi.js";
+import { motionRequest } from "../../../components/studio/studioApi.js";
 import { REUP_THUMBS, REUP_URL } from "../constants/reupConfig.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";

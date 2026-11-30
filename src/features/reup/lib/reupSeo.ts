@@ -1,4 +1,4 @@
-import type { MotionSeoPack } from "../../../types/motionVideo.js";
+import type { MotionSeoPack } from "../../../types/studio.js";
 import type { ReupJob, ReupOutputResult } from "../types/reup.js";
 export const reupSeoChapters = (output?: ReupOutputResult): MotionSeoPack["chapters"] => (output?.chapters || []).map((c, i) => ({ id: `c${i + 1}`, t: c.t, title: c.title }));
 export const reupSeoPack = (job: ReupJob): MotionSeoPack | null => (job.package?.options?.length ? { options: job.package.options, chapters: reupSeoChapters(job.outputs[0]), timingFrom: "voice", scriptKey: job.id } : null);

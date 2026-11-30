@@ -1,4 +1,4 @@
-import { MOTION_TEXT_S } from "../../../constants/motionRuntime.js";
+import { MOTION_TEXT_S } from "../../../constants/runtime/textValues.js";
 import { SOURCE_TEXT_ABORTERROR } from "../../../constants/sourceText.js";
 export const RUNTIME_TEXT = {
   PREPARING_ALL_AUDIO: "Đang tải và chuẩn bị toàn bộ âm thanh trước khi mở Gemini",

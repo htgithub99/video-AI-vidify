@@ -11,12 +11,7 @@ import { RUNTIME_TEXT as RT_SERVER } from "../../constants/runtime/server.js";
 import { RUNTIME_TEXT as RT_SHARED } from "../../constants/runtime/shared.js";
 import { stringifyJson } from "../../lib/jsonStringify.js";
 import { BROWSER_DEAD_PAGE, BROWSER_LIFECYCLE_TEXTS, MOTION_BROWSER_HANDOFF } from "../../constants/browserLifecycle.js";
-import { MOTION_AI_RECOVERY as AIR } from "../../constants/motionAiRecovery.js";
-import { MOTION_VISUAL } from "../../constants/motionVisual.js";
-import { MOTION_SCENE_COMPOSITION } from "../../constants/motionSceneComposition.js";
-import { parseRemotionAssetReply } from "../../lib/motionVectorAsset.js";
-import { parseMotionChapterReply } from "../../lib/motionChapterJson.js";
-import { MOTION_WRITING as MOTION_WRITING_JSON } from "../../constants/motionWriting.js";
+import { MOTION_AI_RECOVERY as AIR } from "../../constants/aiRecovery.js";
 import { chatResponseIdentity } from "./chatResponseIdentity.js";
 import { isCompletedChatResponseError, isFinalChatResponseError, uncertainChatSubmission, type ChatPlanningSubmission, type ChatPendingSubmission } from "./chatSubmissionRecovery.js";
 import { observeGeminiGeneration } from "./geminiGenerationObserver.js";
@@ -25,10 +20,7 @@ import { CHAT_PLANNING_RUNTIME as C, CHAT_JSON_PATTERNS as JP } from "../../cons
 import * as ST from "../../constants/sourceText.js";
 import { clickPlanningControl, throwIfPlanningCancelled, readPlanningUi, planningPromptTransport } from "../../lib/chatPlanningUtils.js";
 import { promptReferenceChat, promptReferenceDocs } from "./promptReferenceDocs.js";
-import { motionPromptSingleMessage } from "../../lib/motionPrompt.js";
-import { MOTION_PROMPT } from "../../constants/motionPrompt.js";
-import { MOTION_RESPONSE_SCHEMAS } from "../../constants/motionResponseContract.js";
-import * as MR from "../../constants/motionRuntime.js";
+import * as MR from "../../constants/runtime/textValues.js";
 import {
   SOURCE_TEMPLATE_SYMBOL_683,
   SOURCE_TEMPLATE_SYMBOL_75,
@@ -122,14 +114,14 @@ import { createHash } from "crypto";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import _ from "lodash";
-import { MOTION_AI_FALLBACK } from "../../constants/motionAiFallback.js";
+import { MOTION_AI_FALLBACK } from "../../constants/aiFallback.js";
 import { CHAT_EXECUTION_POLICY } from "../../constants/chatExecutionPolicy.js";
 import { requestContext } from "../utils/requestContext.js";
 import type { BrowserContext, Locator, Page } from "playwright";
 import { waitForMusicMixerUploads } from "../../features/music-mixer/server/services/musicMixerUploadReadiness.js";
 import { CINEMATIC_CHAT_MODEL_LABELS, CINEMATIC_CHAT_PLANNING_CONFIG, EXTERNAL_URLS, GEMINI_CHAT_BASE_MODEL_LABELS, GEMINI_CHAT_THINKING_LEVEL_LABELS, normalizeCinematicArtifactIdentity } from "../../constants/index.js";
 import { CHAT_UI_AUTOMATION_MESSAGES } from "../../constants/messages.js";
-import { MOTION_TEMPLATE_SYMBOL_12, MOTION_TEMPLATE_SYMBOL_26, MOTION_TEXT_ALERT, MOTION_TEXT_RESPONSE, MOTION_TEXT_ROOMPAGE, MOTION_TEXT_SYMBOL_27, MOTION_TEXT_SYMBOL_35, MOTION_TEXT_SYMBOL_36, MOTION_TEXT_SYMBOL_37 } from "../../constants/motionRuntime.js";
+import { MOTION_TEMPLATE_SYMBOL_12, MOTION_TEMPLATE_SYMBOL_26, MOTION_TEXT_ALERT, MOTION_TEXT_RESPONSE, MOTION_TEXT_ROOMPAGE, MOTION_TEXT_SYMBOL_27, MOTION_TEXT_SYMBOL_35, MOTION_TEXT_SYMBOL_36, MOTION_TEXT_SYMBOL_37 } from "../../constants/runtime/textValues.js";
 import { jsonUtils } from "../../lib/json.js";
 import { appLog, appWarn } from "../../lib/logger.js";
 import { delayAsync } from "../../lib/shared-utils.js";
@@ -329,10 +321,6 @@ const parseStrictRoomJson = (text: string, artifactType?: string): unknown => {
     const receipt = parseChatContextReceipt(text);
     if (receipt !== undefined) return receipt;
   }
-  if (artifactType === MOTION_VISUAL.ARTIFACT_ASSET || artifactType === MOTION_SCENE_COMPOSITION.ARTIFACT) {
-    const vector = parseRemotionAssetReply(text);
-    if (vector !== undefined) return vector;
-  }
   const trimmed = _.trim(text);
   try {
     return parseAiJson(trimmed);
@@ -341,10 +329,6 @@ const parseStrictRoomJson = (text: string, artifactType?: string): unknown => {
     const end = trimmed.lastIndexOf(MOTION_TEXT_SYMBOL_36);
     if (start < 0 || end <= start) return undefined;
     const candidate = trimmed.slice(start, end + 1);
-    if (artifactType === MOTION_WRITING_JSON.JSON.ARTIFACT) {
-      const chapter = parseMotionChapterReply(candidate);
-      if (chapter !== undefined) return chapter;
-    }
     try {
       return parseAiJson(candidate);
     } catch {
@@ -633,7 +617,7 @@ const getLastVisibleLocator = async (page: Page, selector: string, timeoutMs: nu
   }
   throw Object.assign(new Error(CHAT_UI_AUTOMATION_MESSAGES.INPUT_AREA_NOT_FOUND), { [MR.MOTION_TEXT_ROOMPAGE]: page });
 };
-export const getChatResponseSnapshots = async (page: Page, responseSelector: string, artifactType?: string, known?: readonly ChatResponseSnapshot[]): Promise<ChatResponseSnapshot[]> => {
+export const getChatResponseSnapshots = async (page: Page, responseSelector: string, _artifactType?: string, known?: readonly ChatResponseSnapshot[]): Promise<ChatResponseSnapshot[]> => {
   const knownText = new Map((known || []).filter((snapshot) => snapshot.identity).map((snapshot) => [snapshot.identity, snapshot.text]));
   if (responseSelector === M.RESPONSE) {
     const clickedExpandOrRaw = await page
@@ -713,7 +697,7 @@ export const getChatResponseSnapshots = async (page: Page, responseSelector: str
         },
         {
           knownIds: [...knownText.keys()],
-          preferCodeBlocks: artifactType === RT_MAINTENANCE.MOTION_HTML_SCENE || AIR.VECTOR_ARTIFACT.test(artifactType || "") || responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_RESPONSE_SELECTOR || responseSelector === D.RESPONSE || responseSelector === M.RESPONSE,
+          preferCodeBlocks: responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_RESPONSE_SELECTOR || responseSelector === D.RESPONSE || responseSelector === M.RESPONSE,
           filterVisibleCodeBlocks: responseSelector === M.RESPONSE,
           contentSelector: responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_SELECTOR ? CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_CONTENT_SELECTOR : MR.MOTION_TEXT_EMPTY,
           currentMessageIdAttribute: responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_SELECTOR ? CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_ID_ATTRIBUTE : MR.MOTION_TEXT_EMPTY,
@@ -963,12 +947,7 @@ export const waitForStableResponse = async (page: Page, responseSelector: string
         if (isRefusal && !_.isEmpty(responseCandidates)) {
           throw _.assign(new Error(CINEMATIC_CHAT_PLANNING_CONFIG.REFUSAL_RESPONSE_ERROR), { diagnostics: { responseCount: count, initialCount, candidateChars: latestText.length, busy: false, identityMatch: false, elapsedMs: Date.now() - startedAt, lastCandidate: latestText } });
         }
-        const unmarkedSchemaKeys =
-          isCompleteJson && _.isPlainObject(parsedLatest) && count > initialCount && _.isEmpty(returnedArtifactType) && _.isEmpty(returnedRequestId) && artifactType
-            ? new Set<string>([...Object.keys(MOTION_RESPONSE_SCHEMAS[artifactType]?.properties || {}), ...(MOTION_RESPONSE_SCHEMAS[artifactType]?.anyOf?.flatMap((opt) => Object.keys(opt.properties || {})) || []), ...(artifactType === RT_MAINTENANCE.MOTION_HTML_PLAN ? [RT_MAINTENANCE.SCENES] : [])])
-            : undefined;
-        const isFreshSchemaMatch = !!unmarkedSchemaKeys && _.keys(parsedLatest).length >= 1 && _.keys(parsedLatest).every((k) => unmarkedSchemaKeys.has(k));
-        const mayUseUnmarkedJsonFallback = (_.isEmpty(expectedSceneIds) && _.isEmpty(completionMarker) && _.isEmpty(artifactType) && _.isEmpty(normalizedExpectedRequestId) && isCompleteJson) || isFreshSchemaMatch;
+        const mayUseUnmarkedJsonFallback = (_.isEmpty(expectedSceneIds) && _.isEmpty(completionMarker) && _.isEmpty(artifactType) && _.isEmpty(normalizedExpectedRequestId) && isCompleteJson);
         if (isCompleteJson && (belongsToCurrentRequest || mayUseUnmarkedJsonFallback)) {
           if (!belongsToCurrentRequest) {
             appWarn(CHAT_UI_AUTOMATION_MESSAGES.PLANNING_RAW_CONTRACT_FALLBACK(_.join(expectedSceneIds, SOURCE_TEXT_SYMBOL_4) || SOURCE_TEXT_NOT_REQUIRED, completionMarker || SOURCE_TEXT_NOT_REQUIRED));
@@ -1378,8 +1357,8 @@ const submitPrompt = async (
   }
   const isClaude = inputSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_INPUT_SELECTOR;
   const isDeepSeek = inputSelector === D.INPUT;
-  const singleMessage = motionPromptSingleMessage(artifactType);
-  const responseDirective = singleMessage ? MOTION_PROMPT.SCENE_RESPONSE_DIRECTIVE : isDeepSeek ? D.DIRECTIVE : isClaude ? CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_INLINE_RESPONSE_DIRECTIVE : CINEMATIC_CHAT_PLANNING_CONFIG.JSON_ONLY_DIRECTIVE;
+  const singleMessage = false;
+  const responseDirective = isDeepSeek ? D.DIRECTIVE : isClaude ? CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_INLINE_RESPONSE_DIRECTIVE : CINEMATIC_CHAT_PLANNING_CONFIG.JSON_ONLY_DIRECTIVE;
   const normalizedPrompt = normalizeRoomPrompt(prompt);
   const submittedPrompt = MOTION_TEMPLATE_SYMBOL_26(SOURCE_TEMPLATE_SYMBOL_86(String(normalizedPrompt)), SOURCE_TEMPLATE_SYMBOL_86(String(responseDirective)));
   const { limit, parts, final } = planningPromptTransport(prompt, submittedPrompt.length, promptMessageLimit, singleMessage, inputSelector === M.INPUT && artifactType !== CINEMATIC_CHAT_PLANNING_CONFIG.CONTEXT_ARTIFACT);
@@ -1436,7 +1415,7 @@ const submitPrompt = async (
       receipts.accept(index + 1);
     }
     if (final !== undefined) return submitPrompt(page, roomKey, final, inputSelector, sendSelector, responseSelector, busySelector, expectedSceneIds, attachments, completionMarker, artifactType, requestId, signal, submission, limit, onUploadProgress);
-    const executionPrompt = [CINEMATIC_CHAT_PLANNING_CONFIG.CONTEXT_EXECUTE(request, artifactType, parts.length), AIR.VECTOR_ARTIFACT.test(artifactType || MR.MOTION_TEXT_EMPTY) ? AIR.VECTOR_INSTRUCTION : MR.MOTION_TEXT_EMPTY].filter(Boolean).join(MR.MOTION_TEXT_SYMBOL_27);
+    const executionPrompt = [CINEMATIC_CHAT_PLANNING_CONFIG.CONTEXT_EXECUTE(request, artifactType, parts.length)].filter(Boolean).join(MR.MOTION_TEXT_SYMBOL_27);
     return submitPrompt(page, roomKey, executionPrompt, inputSelector, sendSelector, responseSelector, busySelector, expectedSceneIds, attachments, completionMarker, artifactType, requestId, signal, submission, limit, onUploadProgress);
   }
   const isChatGpt = inputSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_INPUT_SELECTOR;

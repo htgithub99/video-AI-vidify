@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import fs from "fs";
 import path from "path";
 import _ from "lodash";
-import { pickMotionSaveFile } from "../../../motion/server/controllers/motionVideoController.js";
+import { pickMotionSaveFile } from "../../../../server/utils/saveFileDialog.js";
 import { pickVideoExportFolder } from "../../../video-export/server/services/videoExportScanService.js";
 import { REUP_ERROR } from "../../constants/reupServerText.js";
 import type { ReupJob, ReupStepId } from "../../types/reup.js";

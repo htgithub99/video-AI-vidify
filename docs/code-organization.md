@@ -2,7 +2,7 @@
 
 ## Phạm vi
 
-Code do dự án quản lý được chuẩn hóa trên toàn repository: frontend, backend, Electron, admin dashboard, motion engine, script TypeScript/JavaScript, Python và PowerShell. Tài liệu, thư viện bên thứ ba, dữ liệu sinh tự động và các thư mục build không nằm trong phạm vi format source.
+Code do dự án quản lý được chuẩn hóa trên toàn repository: frontend, backend, Electron, admin dashboard, script TypeScript/JavaScript, Python và PowerShell. Tài liệu, thư viện bên thứ ba, dữ liệu sinh tự động và các thư mục build không nằm trong phạm vi format source.
 
 ## Chức năng menu
 
@@ -17,7 +17,8 @@ Code do dự án quản lý được chuẩn hóa trên toàn repository: fronte
 | Flow video | `src/features/flow` |
 | Shorts | `src/features/shorts` |
 | Xuất video | `src/features/video-export` |
-| Video Motion | `src/features/motion` |
+| Video Reup | `src/features/reup` |
+| Thư viện giọng đọc (dùng chung) | `src/features/voice` |
 | Proxy | `src/features/proxy` |
 | Cài đặt | `src/features/settings` |
 
@@ -62,8 +63,6 @@ Prettier và Black dùng chiều rộng 400. Formatter giảm dòng trống bên
 
 Đã loại bỏ 19 file được xác nhận không dùng, gồm component/helper cũ, HTML tạm, scaffold applet và hai file Python bytecode từng được Git theo dõi. Các export công khai và script migration có mục đích riêng được giữ lại.
 
-Một số script kiểm thử Motion cũ vẫn import module engine đã bị xóa từ trước; chúng chưa thể chạy trực tiếp. Không xóa các script migration/kiểm thử đó chỉ dựa trên kết quả unused import.
-
-`npm run test:motion-cancellation` có assertion `logHistory` thất bại trên cả bản trước và sau refactor. Fixture phản hồi sai loại job và kỳ vọng journal chưa khớp dữ liệu status/stage/error hiện tại. Đây là giới hạn của kiểm thử hiện hữu; đợt refactor không thay đổi logic nghiệp vụ để bỏ qua assertion này.
+Ngày 30/11/2026 đã gỡ hai màn Video Motion và Video HyperFrames cùng toàn bộ code, script kiểm thử và thư viện Remotion chỉ hai màn này dùng. Phần dùng chung được chuyển ra: phòng chat AI ở `src/server/ai`, thư viện giọng đọc ở `src/features/voice` (API `/api/voice-library`), các control giao diện ở `src/components/studio`.
 
 Backup source trước refactor và báo cáo so sánh AST nằm trong `scratch/`, được Git ignore. Không dùng HEAD để khôi phục các file này vì working tree đã có thay đổi trước đợt refactor.

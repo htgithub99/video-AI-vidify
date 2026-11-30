@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FC } from "react";
 import { CheckCheck, FileText } from "lucide-react";
 import { StudioCard, StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
 import { cn } from "../../../lib/utils.js";
-import { ActionBtn, StepHeader } from "../../motion/components/MotionControls.js";
+import { ActionBtn, StepHeader } from "../../../components/studio/StudioControls.js";
 import { REUP_URL } from "../constants/reupConfig.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import type { ReupStudio } from "../hooks/useReupStudio.js";

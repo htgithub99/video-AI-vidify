@@ -99,37 +99,8 @@ export const API_ROUTES = {
   VIDEO_EXPORT_AI_CLIPS_START: "/api/video-export/ai-clips/start",
   VIDEO_EXPORT_AI_CLIPS_STATUS: "/api/video-export/ai-clips/status/",
   VIDEO_EXPORT_AI_CLIPS_CANCEL: "/api/video-export/ai-clips/cancel",
-  MOTION_VIDEO_ENGINE: "/api/motion-video/engine",
-  MOTION_VIDEO_DEMO: "/api/motion-video/demo",
-  MOTION_VIDEO_ASSET: "/api/motion-video/asset/",
-  MOTION_GEN_PREVIEW: "/api/motion-video/gen-preview?path=",
-  MOTION_STYLE_PREVIEW: "/api/motion-video/style-preview/",
-  MOTION_VIDEO_AUDIO: "/api/motion-video/audio",
-  MOTION_VIDEO_CHECK: "/api/motion-video/check",
-  MOTION_VIDEO_RENDER: "/api/motion-video/render",
-  MOTION_VIDEO_STATUS: "/api/motion-video/status/",
-  MOTION_VIDEO_CANCEL: "/api/motion-video/cancel",
-  MOTION_VIDEO_RESULTS: "/api/motion-video/results",
-  MOTION_STORAGE_JUNK: "/api/motion-video/storage/junk",
-  MOTION_STORAGE_CLEAN: "/api/motion-video/storage/clean",
-  MOTION_VIDEO_SELECT_SAVE_DESTINATION: "/api/motion-video/select-save-destination",
-  MOTION_VIDEO_SAVE_VIDEO: "/api/motion-video/save-video",
-  MOTION_PRODUCTION: "/api/motion-video/production",
-  MOTION_PRODUCTION_RESUME: "/api/motion-video/production/resume",
-  MOTION_PRODUCTION_DELETE_SCENES: "/api/motion-video/production/delete-scenes",
-  MOTION_PRODUCTION_SCENE_ACTION: "/api/motion-video/production/scene-action",
-  MOTION_PRODUCTION_SYNC_SCENES: "/api/motion-video/production/sync-scenes",
-  MOTION_STORY_PARSE: "/api/motion-video/story/parse",
-  MOTION_STORY_ANALYZE: "/api/motion-video/story/analyze",
-  MOTION_STORY_SCRIPT: "/api/motion-video/story/script",
-  MOTION_STORY_SEO: "/api/motion-video/story/seo",
-  MOTION_STORY_THUMBNAIL: "/api/motion-video/story/thumbnail",
-  MOTION_STORY_VOICE: "/api/motion-video/story/voice",
-  MOTION_STORY_COMPILE: "/api/motion-video/story/compile",
-  MOTION_STORY_STATUS: "/api/motion-video/story/status/",
-  MOTION_STORY_LOGS: "/api/motion-video/story/logs/",
-  MOTION_STORY_CANCEL: "/api/motion-video/story/cancel",
-  MOTION_STORY_SCENES: "/api/motion-video/story/scenes",
+  VOICE_JOB_STATUS: "/api/voice-library/jobs/",
+  VOICE_JOB_CANCEL: "/api/voice-library/jobs/cancel",
 } as const;
 export const EXTERNAL_URLS = {
   GOOGLE_FONTS_MERIENDA: "https://fonts.googleapis.com/css2?family=Merienda:wght@300..900&display=swap",
@@ -203,7 +174,7 @@ export const VOICES_DIR_NAME = "voices";
 export const THUMBNAILS_DIR_NAME = "thumbnails";
 export const VIDEOS_DIR_NAME = "videos";
 export const API_HEADERS = { CONTENT_TYPE: "Content-Type", ACCESS_CONTROL_ALLOW_ORIGIN: "Access-Control-Allow-Origin", AI33_API_KEY: "x-ai33-api-key", GEMINI_API_KEY: "x-gemini-api-key", CEREBRAS_API_KEY: "x-cerebras-api-key", GROQ_API_KEY: "x-groq-api-key", LICENSE_KEY: "x-license-key" } as const;
-export const SERVER_ROUTES = { PROJECTS: "/projects", PROJECTS_ID: "/projects/:id", PRESETS: "/presets", PRESETS_ID: "/presets/:id", VOICES: "/voices", CAPTCHA_ALERT: "/captcha-alert", SETTINGS: "/settings", SHORTS: "/shorts", VIDEO_EXPORT: "/video-export", MOTION_VIDEO: "/motion-video", REUP: "/reup", BORNAS: "/bornas" } as const;
+export const SERVER_ROUTES = { PROJECTS: "/projects", PROJECTS_ID: "/projects/:id", PRESETS: "/presets", PRESETS_ID: "/presets/:id", VOICES: "/voices", CAPTCHA_ALERT: "/captcha-alert", SETTINGS: "/settings", SHORTS: "/shorts", VIDEO_EXPORT: "/video-export", VOICE_LIBRARY: "/voice-library", REUP: "/reup" } as const;
 export const SHORTS_API_PATHS = { BASE: "/shorts", METADATA: "/metadata", GENERATE: "/generate", EXPORT_ZIP: "/export-zip", CANCEL: "/cancel", SELECT_SAVE_DESTINATION: "/select-save-destination", SAVE_VIDEO: "/save-video", DELETE_CLIPS: "/delete-clips", BUILD_ZIP: "/build-zip", STREAM_SOURCE: "/stream-source" } as const;
 export const VIDEO_EXPORT_API_PATHS = {
   BASE: "/video-export",

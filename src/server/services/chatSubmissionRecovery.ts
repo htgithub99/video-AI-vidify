@@ -1,8 +1,8 @@
 import type { Page } from "playwright";
 import { CINEMATIC_CHAT_PLANNING_CONFIG as C } from "../../constants/cinematicConstants.js";
-import { MOTION_AI_RECOVERY as R } from "../../constants/motionAiRecovery.js";
+import { MOTION_AI_RECOVERY as R } from "../../constants/aiRecovery.js";
 import { DEEPSEEK_CHAT_CONFIG as D } from "../../constants/deepseekChat.js";
-import { MOTION_PRODUCTION as P } from "../../constants/motionProduction.js";
+import { MOTION_PRODUCTION as P } from "../../constants/jobPersistence.js";
 import { CHROME_BACKUP } from "../../constants/chromeBackup.js";
 export interface ChatPendingSubmission {
   page: Page;

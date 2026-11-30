@@ -82,7 +82,7 @@ import {
   MOTION_TEXT_CUT,
   MOTION_TEXT_JSON,
   MOTION_TEXT_WEBP,
-} from "../motionRuntime.js";
+} from "./textValues.js";
 export const RUNTIME_TEXT = {
   IMAGE_SVG_XML: "image/svg+xml",
   CLOSE: SOURCE_TEXT_CLOSE_2,

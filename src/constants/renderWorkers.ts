@@ -1,0 +1,7 @@
+
+
+export const MOTION_REMOTION_RENDER = {
+  MAX_WORKERS: 8,
+  RESERVED_CPUS: 1,
+  BYTES_PER_WORKER: 805306368,
+} as const;

@@ -1,4 +1,4 @@
-import { MOTION_CAPTCHA } from "../constants/motionCaptcha.js";
+import { MOTION_CAPTCHA } from "../constants/captcha.js";
 let alertContext: AudioContext | null = null;
 let nextBeepAt = 0;
 const getAlertContext = (): AudioContext | null => {

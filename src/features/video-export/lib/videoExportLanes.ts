@@ -1,5 +1,5 @@
 import _ from "lodash";
-import { MOTION_REMOTION_RENDER as R } from "../../../constants/motionRemotionRender.js";
+import { MOTION_REMOTION_RENDER as R } from "../../../constants/renderWorkers.js";
 import { VIDEO_EXPORT_SPEED } from "../constants/videoExportSpeed.js";
 type VideoExportLanePlan = { lanes: number; threads: number };
 export const videoExportRenderLanes = (cpus: number, freeBytes: number, jobs: number, pixels: number): VideoExportLanePlan => {

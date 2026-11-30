@@ -4,12 +4,12 @@ import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSe
 import { Button } from "../../../components/ui/Button.js";
 import { StudioCanvas, StudioDisclosureButton, StudioFieldset, StudioHeader, StudioPage } from "../../../components/ui/Studio.js";
 import { Tooltip } from "../../../components/ui/Tooltip.js";
-import { MOTION_VIDEO_TEXTS } from "../../../constants/motionVideoTexts.js";
-import { MOTION_VOICE_CHANNEL_TEXT } from "../../../constants/motionVoice.js";
+import { MOTION_VIDEO_TEXTS } from "../../../constants/studioTexts.js";
+import { MOTION_VOICE_CHANNEL_TEXT } from "../../../constants/voiceLibrary.js";
 import type { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
 import type { AiPlanningChatModel, AiPlanningExecutionMode, AiPlanningFallbackProvider } from "../../../types.js";
-import { MotionVoicePanel } from "../../motion/components/MotionVoicePanel.js";
+import { MotionVoicePanel } from "../../../components/voice/VoicePanel.js";
 import { REUP_STYLES as S } from "../constants/reupStyles.js";
 import { useReupStudio, type ReupStudio } from "../hooks/useReupStudio.js";
 import type { ReupAiChoice, ReupStepId } from "../types/reup.js";

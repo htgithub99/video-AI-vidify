@@ -29,7 +29,7 @@ import { FC, useEffect, useRef, useState } from "react";
 import _ from "lodash";
 import { ArrowDown, ArrowUp, Bot, CheckSquare, Clock, FolderOpen, HardDrive, ImageIcon, Music, Pause, Play, Sparkles, Square, Trophy, Upload, X } from "lucide-react";
 import { Button } from "../../../components/ui/Button.js";
-import { MotionLoadingIcon, MotionPickButton } from "../../motion/components/MotionControls.js";
+import { MotionLoadingIcon, MotionPickButton } from "../../../components/studio/StudioControls.js";
 import { cn } from "../../../lib/utils.js";
 import { formatCleanTime } from "../../../lib/timeUtils.js";
 import { VideoExporterState } from "../hooks/useVideoExporter.js";
