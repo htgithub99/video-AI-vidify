@@ -50,7 +50,7 @@ export const requireBatchVisualLicense = async (req: Request, res: Response, nex
   validateFeature(SecurityConstants.ZERO);
 };
 export const activeMusicPlanCleanup = new Map<string, Promise<void>>();
-export const musicPlanCheckpoints = new Map<string, { signature: string; updatedAt: number; styleAnalysis: any; batches: Map<number, any[]> }>();
+export const musicPlanCheckpoints = new Map<string, { signature: string; updatedAt: number; styleAnalysis: any; batches: Map<number, any[]>; fullPlan?: { batches: { startIndex: number; batchCount: number }[]; order: string[]; sunoSettings: any } }>();
 export const readMediaDurationSeconds = async (filePath: string): Promise<number> =>
   new Promise((resolve) => {
     let settled = false;

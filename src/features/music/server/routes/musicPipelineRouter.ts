@@ -667,8 +667,9 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
     report.progress(currentStage);
     await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STAGE_STARTED, { runId: requestId, stage: currentStage });
     await closeChatPlanningRoomsForProject({ provider, projectId }).catch(() => undefined);
-    let fullPlanOrder: string[] | null = null;
-    let fullPlanSunoSettings: any = null;
+    let fullPlanOrder: string[] | null = checkpoint.fullPlan?.order || null;
+    let fullPlanSunoSettings: any = checkpoint.fullPlan?.sunoSettings || null;
+    let fullPlanBatches: { startIndex: number; batchCount: number }[] | null = checkpoint.fullPlan?.batches || null;
     if (!existingCheckpoint) {
       const fullPlanRequestId = `${requestId}${SUNO_AUTOMATION_CONFIG.FULL_PLAN_REQUEST_SUFFIX}`;
       await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STAGE_STARTED, { runId: requestId, stage: SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, songCount: requestedSongCount });
@@ -681,26 +682,43 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
         const fullPlanSongs = _.filter(_.castArray(fullPlan?.songs || []), _.isPlainObject);
         const songsById = _.keyBy(fullPlanSongs, (song) => _.trim(_.toString(song?.songId)));
         const acceptedTitles = new Set<string>();
+        const rejectedSongIssues: string[] = [];
         const acceptedSongs = _.map(_.range(1, requestedSongCount + 1), (index) => {
-          const song = songsById[`song_${String(index).padStart(3, "0")}`];
-          if (!song || !validateMusicPlanSongContract({ songs: [song] }, 1, index) || musicLyricQualityIssues([song], referenceSource).length) return null;
-          const title = _.toLower(_.deburr(_.trim(_.toString(song.title))));
-          if (acceptedTitles.has(title)) return null;
+          const songId = `song_${String(index).padStart(3, "0")}`;
+          const song = songsById[songId];
+          const contractIssues = song ? getMusicPlanSongContractIssues({ songs: [song] }, 1, index) : [SUNO_AUTOMATION_TEXTS.formatSongCountIssue(1)];
+          const qualityIssues = song && _.isEmpty(contractIssues) ? musicLyricQualityIssues([song], referenceSource) : [];
+          const title = _.toLower(_.deburr(_.trim(_.toString(song?.title))));
+          const duplicateIssues = song && _.isEmpty(contractIssues) && _.isEmpty(qualityIssues) && acceptedTitles.has(title) ? [SUNO_AUTOMATION_TEXTS.CONTRACT_DUPLICATE_SONG_TITLE_ISSUE] : [];
+          const issues = [...contractIssues, ...qualityIssues, ...duplicateIssues];
+          if (!_.isEmpty(issues)) {
+            rejectedSongIssues.push(`${songId}: ${issues.join(SOURCE_TEXT_SYMBOL_34)}`);
+            return null;
+          }
           acceptedTitles.add(title);
           return song;
         });
-        const fullPlanBatchSize = chatRoomLanes(currentChatPolicy()) > 1 ? MUSIC_CREATOR_CONSTANTS.PARALLEL_BATCH_SIZE : _.first(MUSIC_CREATOR_CONSTANTS.OUTPUT_BATCH_SIZES)!;
+        if (rejectedSongIssues.length) await writeMusicDiagnostic(SOURCE_TEXT_PLAN_CONTRACT_FAILED, { runId: requestId, stage: SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, issueCount: rejectedSongIssues.length, issues: rejectedSongIssues });
         if (styleValid) {
-          for (let startIndex = 1; startIndex <= requestedSongCount; startIndex += fullPlanBatchSize) {
-            const batchSongs = _.slice(acceptedSongs, startIndex - 1, Math.min(startIndex - 1 + fullPlanBatchSize, requestedSongCount));
-            if (_.every(batchSongs)) checkpoint.batches.set(startIndex, batchSongs);
-          }
-        }
-        const acceptedCount = _.size(_.compact(acceptedSongs));
-        if (styleValid && acceptedCount === requestedSongCount) {
+          const repairBatchSize = chatRoomLanes(currentChatPolicy()) > 1 ? MUSIC_CREATOR_CONSTANTS.PARALLEL_BATCH_SIZE : _.first(MUSIC_CREATOR_CONSTANTS.OUTPUT_BATCH_SIZES)!;
+          const batches: { startIndex: number; batchCount: number }[] = [];
+          _.forEach(acceptedSongs, (song, offset) => {
+            const startIndex = offset + 1;
+            if (song) {
+              checkpoint.batches.set(startIndex, [song]);
+              batches.push({ startIndex, batchCount: 1 });
+              return;
+            }
+            const previous = _.last(batches);
+            if (previous && !checkpoint.batches.has(previous.startIndex) && previous.startIndex + previous.batchCount === startIndex && previous.batchCount < repairBatchSize) previous.batchCount += 1;
+            else batches.push({ startIndex, batchCount: 1 });
+          });
+          fullPlanBatches = batches;
           fullPlanOrder = _.map(_.castArray(fullPlan?.orderedSongIds || []), (songId) => _.trim(_.toString(songId)));
           fullPlanSunoSettings = _.isPlainObject(fullPlan?.sunoSettings) ? fullPlan.sunoSettings : null;
+          checkpoint.fullPlan = { batches, order: fullPlanOrder, sunoSettings: fullPlanSunoSettings };
         }
+        const acceptedCount = _.size(_.compact(acceptedSongs));
         checkpoint.updatedAt = Date.now();
         await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STYLE_RESPONSE, { runId: requestId, stage: SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, status: styleValid ? SOURCE_TEXT_PARSED : SOURCE_TEXT_INVALID_JSON, responseChars: response.text.length, songCount: acceptedCount });
       } catch (error) {
@@ -811,7 +829,7 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
       return fallbackSongs;
     };
     const initialBatchSize = chatRoomLanes(currentChatPolicy()) > 1 ? MUSIC_CREATOR_CONSTANTS.PARALLEL_BATCH_SIZE : _.first(MUSIC_CREATOR_CONSTANTS.OUTPUT_BATCH_SIZES)!;
-    const compositionBatches = _.map(_.range(1, requestedSongCount + 1, initialBatchSize), (startIndex) => ({ startIndex, batchCount: Math.min(initialBatchSize, requestedSongCount - startIndex + 1) }));
+    const compositionBatches = fullPlanBatches || _.map(_.range(1, requestedSongCount + 1, initialBatchSize), (startIndex) => ({ startIndex, batchCount: Math.min(initialBatchSize, requestedSongCount - startIndex + 1) }));
     for (const batch of compositionBatches) {
       const savedSongs = checkpoint.batches.get(batch.startIndex);
       if (!savedSongs || !validateMusicPlanSongContract({ songs: savedSongs }, batch.batchCount, batch.startIndex)) {
@@ -820,7 +838,7 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
       }
       _.forEach(savedSongs, (song) => completedSongTitles.add(_.toLower(_.deburr(_.trim(_.toString(song.title))))));
     }
-    const pendingCompositionBatches = _.filter(compositionBatches, (batch) => !checkpoint.batches.has(batch.startIndex) || checkpoint.batches.get(batch.startIndex)!.some((song) => !validMusicEditorialReview(song.editorialReview)));
+    const pendingCompositionBatches = _.filter(compositionBatches, (batch) => !checkpoint.batches.has(batch.startIndex) || (!fullPlanBatches && checkpoint.batches.get(batch.startIndex)!.some((song) => !validMusicEditorialReview(song.editorialReview))));
     const composedBatchResults: any[][] = _.map(compositionBatches, (batch) => checkpoint.batches.get(batch.startIndex) || []);
     let nextBatchIndex = 0;
     let compositionFailure: unknown;
