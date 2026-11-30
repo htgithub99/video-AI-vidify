@@ -166,6 +166,12 @@ const resolveAvailableFilePath = (folderPath: string, fileName: string): string 
   const extension = path.extname(fileName);
   const baseName = path.basename(fileName, extension);
   let candidate = path.join(folderPath, fileName);
+  const variationWords = SUNO_AUTOMATION_PATTERNS.VIETNAMESE_TITLE.test(baseName.normalize("NFD")) ? SUNO_AUTOMATION_CONFIG.DUPLICATE_TITLE_WORDS_VI : SUNO_AUTOMATION_CONFIG.DUPLICATE_TITLE_WORDS_EN;
+  for (const word of variationWords) {
+    if (!fs.existsSync(candidate)) break;
+    if (!_.isEmpty(_.intersection(_.split(_.toLower(baseName), " "), _.split(_.toLower(word), " ")))) continue;
+    candidate = path.join(folderPath, `${baseName} ${word}${extension}`);
+  }
   for (let suffix = 2; fs.existsSync(candidate); suffix += 1) candidate = path.join(folderPath, SOURCE_TEMPLATE_SYMBOL_66(`${baseName}`, `${suffix}`, `${extension}`));
   return candidate;
 };
