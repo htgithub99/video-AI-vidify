@@ -669,7 +669,7 @@ export const configureAdvancedOnce = async (page: Page, style: string, aiSetting
     }
   });
   await applySunoSetting(page, SOURCE_TEXT_DURATION_2, () => selectOptionBySection(page, SUNO_AUTOMATION_PATTERNS.SECTION_DURATION, SUNO_AUTOMATION_CONFIG.OPTION_AUTO));
-  await applySunoSetting(page, SOURCE_TEXT_MAX_MODE, () => selectOptionBySection(page, SUNO_AUTOMATION_PATTERNS.SECTION_MAX_MODE, aiSettings.maxMode ? SUNO_AUTOMATION_CONFIG.OPTION_ON : SUNO_AUTOMATION_CONFIG.OPTION_OFF));
+  await applySunoSetting(page, SOURCE_TEXT_MAX_MODE, () => selectOptionBySection(page, SUNO_AUTOMATION_PATTERNS.SECTION_MAX_MODE, SUNO_AUTOMATION_CONFIG.OPTION_OFF));
   await applySunoSetting(page, SOURCE_TEXT_PERSONALIZE_2, () => selectOptionBySection(page, SUNO_AUTOMATION_PATTERNS.SECTION_PERSONALIZE, aiSettings.personalize ? SUNO_AUTOMATION_CONFIG.OPTION_ON : SUNO_AUTOMATION_CONFIG.OPTION_OFF));
   await applySunoSetting(page, SOURCE_TEXT_VOCAL_GENDER, async () => {
     const male = visibleFirst(page.getByRole(RT_SHARED.BUTTON, { name: RT_SERVER.MALE, exact: true }).or(page.getByRole(RT_SERVER.RADIO, { name: RT_SERVER.MALE, exact: true })));
