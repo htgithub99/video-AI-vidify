@@ -154,7 +154,7 @@ const convertSunoAudioToMp3 = (sourcePath: string, destinationPath: string): Pro
   });
 const createSafeAudioFileName = (title: string, index: number, format: SunoDownloadFormat): string => {
   const safeTitle =
-    _.filter(_.trim(title).split(""), (character) => character.charCodeAt(0) >= 32)
+    _.filter(_.trim(title).replace(SUNO_AUTOMATION_PATTERNS.LEADING_INDEX, "").split(""), (character) => character.charCodeAt(0) >= 32)
       .join("")
       .replace(SUNO_AUTOMATION_PATTERNS.INVALID_FILE_CHARS, RT_SHARED.SYMBOL_36A9E7)
       .replace(SUNO_AUTOMATION_PATTERNS.WHITESPACES, RT_SHARED.SYMBOL_36A9E7)
