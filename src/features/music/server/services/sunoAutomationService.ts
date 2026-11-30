@@ -729,7 +729,8 @@ export const selectInspoPlaylist = async (page: Page, inspo: string): Promise<vo
   await fillEditable(searchInput, targetName);
   const inspoDialog = searchInput.locator(SOURCE_TEXT_XPATH_ANCESTOR_ROLE_DIALOG_1);
   const exactResult = inspoDialog.getByText(targetName, { exact: true }).first();
-  await exactResult.waitFor({ state: SOURCE_TEXT_VISIBLE, timeout: SUNO_AUTOMATION_CONFIG.INSPO_RESULT_TIMEOUT_MS }).catch(() => {
+  await exactResult.waitFor({ state: SOURCE_TEXT_VISIBLE, timeout: SUNO_AUTOMATION_CONFIG.INSPO_RESULT_TIMEOUT_MS }).catch(async () => {
+    await dumpSunoPageControls(page, SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_INSPO_RESULT);
     throw new Error(SUNO_AUTOMATION_TEXTS.INSPO_NOT_APPLIED_ERR(targetName));
   });
   const playlistRow = exactResult.locator(SUNO_AUTOMATION_CONFIG.XPATH_CURSOR_POINTER_DIV);
@@ -744,7 +745,8 @@ export const selectInspoPlaylist = async (page: Page, inspo: string): Promise<vo
       { conditionSelector: SUNO_AUTOMATION_SELECTORS.INSPO_APPLIED_CONDITION, trackSelector: SUNO_AUTOMATION_SELECTORS.INSPO_APPLIED_TRACK },
       { timeout: SUNO_AUTOMATION_CONFIG.INSPO_RESULT_TIMEOUT_MS },
     )
-    .catch(() => {
+    .catch(async () => {
+      await dumpSunoPageControls(page, SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_INSPO_APPLIED);
       throw new Error(SUNO_AUTOMATION_TEXTS.INSPO_NOT_APPLIED_ERR(targetName));
     });
 };
