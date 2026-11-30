@@ -1487,7 +1487,7 @@ router.post(ROUTER_PATHS.MUSIC_SUNO_DOWNLOAD, async (req: Request, res: Response
     const format = _.toLower(_.trim(_.toString(req.body?.format))) as typeof SUNO_AUTOMATION_CONFIG.FORMAT_MP3 | typeof SUNO_AUTOMATION_CONFIG.FORMAT_WAV;
     let sourceWavPaths: Record<string, string> | undefined;
     if (req.body?.maxTracks !== 1) {
-      await downloadSunoEvaluationAudio(candidateIds, audioCacheKey, downloadAbortController.signal, false);
+      await downloadSunoEvaluationAudio(_.map(tracks, (track) => track.songId), audioCacheKey, downloadAbortController.signal, false);
       sourceWavPaths = {};
       for (const track of tracks) {
         const wavPath = await readMusicEvaluationWav(audioCacheKey, track.songId);
