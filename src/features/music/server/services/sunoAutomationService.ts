@@ -762,7 +762,10 @@ const createOneSong = async (page: Page, song: SunoSongInput, beginSubmission: (
   await fillEditable(titleInput, song.title);
   const beforeIds = await collectSongIds(page);
   const createButton = await firstVisible(page, SUNO_AUTOMATION_SELECTORS.CREATE_BUTTON);
-  if (!createButton || (await createButton.isDisabled().catch(() => true))) throw new Error(SUNO_AUTOMATION_TEXTS.formatCreateButtonNotReadyErr(song.title));
+  if (!createButton || (await createButton.isDisabled().catch(() => true))) {
+    await dumpSunoPageControls(page, SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_CREATE_BUTTON);
+    throw new Error(SUNO_AUTOMATION_TEXTS.formatCreateButtonNotReadyErr(song.title));
+  }
   await beginSubmission();
   const generationResponse = page.waitForResponse((response) => response.request().method() === SUNO_AUTOMATION_CONFIG.HTTP_METHOD_POST && SUNO_AUTOMATION_PATTERNS.GENERATE_API.test(response.url()), { timeout: SUNO_AUTOMATION_CONFIG.GENERATE_RESPONSE_TIMEOUT_MS }).catch(() => null);
   await createButton.click();
