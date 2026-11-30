@@ -308,7 +308,7 @@ export const SUNO_AUTOMATION_SELECTORS = {
   STYLE_INPUT: ['textarea[placeholder*="catchy riffs" i]', 'textarea[placeholder*="rap old school" i]', 'textarea[placeholder*="style" i]:not([placeholder*="exclude" i])', '[contenteditable="true"][aria-label*="style" i]:not([aria-label*="exclude" i])', 'textarea[aria-label*="style" i]:not([aria-label*="exclude" i])'] as const,
   EXCLUDE_STYLES_INPUT: ['input[placeholder*="Exclude styles" i]', 'textarea[placeholder*="Exclude styles" i]'] as const,
   OPTIONS_BUTTON: ['[role="button"]:has-text("More Options")', 'button:has-text("More Options")', 'button:has-text("Advanced Options")', 'button:has-text("Options")'] as const,
-  INSPO_BUTTON: ['button[aria-label="Add inspiration from a playlist"]'] as const,
+  INSPO_BUTTON: ['button[aria-label="Add inspiration from a playlist"]', 'button[aria-label$="Add inspiration from a playlist"]', 'button[aria-label*="inspiration" i]'] as const,
   INSPO_SEARCH_INPUT: ['[role="dialog"] input[placeholder="Search"]'] as const,
   INSPO_APPLIED_CONDITION: 'button[aria-label="Change condition type from Inspo"]',
   INSPO_APPLIED_TRACK: 'button[aria-label^="Remove "]',
