@@ -1,5 +1,5 @@
 import { AudioLines, Trash2, Mic2, Square, Info, FileAudio, GraduationCap } from "lucide-react";
-import { VOICE_WORKSPACE_CONFIG as C, voiceWorkspaceItemLabel, VOICE_WORKSPACE_STYLES as W } from "./voiceWorkspace.js";
+import { VOICE_WORKSPACE_CONFIG as C, voiceWorkspaceItemLabel, VOICE_WORKSPACE_STYLES as W } from "./voiceWorkspaceStyles.js";
 import { ActionBtn } from "../studio/StudioControls";
 import * as MR from "../../constants/runtime/textValues.js";
 import { formatBytes, motionJobStatusUrl, pollMotionJob, readFileBase64, motionRequest } from "../studio/studioApi";

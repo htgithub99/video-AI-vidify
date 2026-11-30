@@ -1,6 +1,6 @@
 import * as MR from "../../constants/runtime/textValues.js";
 import { Button } from "../ui/Button.js";
-import { VOICE_WORKSPACE_STYLES as W, VOICE_WORKSPACE_CONFIG as C } from "./voiceWorkspace.js";
+import { VOICE_WORKSPACE_STYLES as W, VOICE_WORKSPACE_CONFIG as C } from "./voiceWorkspaceStyles.js";
 import { type ReactNode, useId, useRef } from "react";
 import { type LucideIcon, X, Upload } from "lucide-react";
 import { StudioIcon } from "../ui/Studio.js";

@@ -2,7 +2,7 @@ import { Check, Radio, AudioLines, Link2, Gauge } from "lucide-react";
 import { MotionVoiceAudioUpload, MotionVoiceField, MotionVoiceToolCard } from "./VoiceWorkspace.js";
 import { ActionBtn } from "../studio/StudioControls.js";
 import { StudioInput, StudioSegmentButton, StudioSegmentedControl } from "../ui/Studio.js";
-import { VOICE_WORKSPACE_STYLES as W, VOICE_WORKSPACE_CONFIG as C, VOICE_SPEED_WORKSPACE_TEXT } from "./voiceWorkspace.js";
+import { VOICE_WORKSPACE_STYLES as W, VOICE_WORKSPACE_CONFIG as C, VOICE_SPEED_WORKSPACE_TEXT } from "./voiceWorkspaceStyles.js";
 import { useState } from "react";
 import { MOTION_VOICE_SPEED as SP } from "../../constants/voiceLibrary.js";
 import { motionWorkspaceLanguage } from "./lib/voiceWorkspace.js";
