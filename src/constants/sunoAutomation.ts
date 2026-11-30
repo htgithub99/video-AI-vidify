@@ -317,7 +317,7 @@ export const SUNO_AUTOMATION_SELECTORS = {
   INSPO_APPLIED_TRACK: 'button[aria-label^="Remove "]',
   LYRICS_INPUT: ['[contenteditable="true"][role="textbox"][aria-label="Lyrics editor"]', 'textarea[placeholder*="lyrics" i]', '[contenteditable="true"][aria-label*="lyrics" i]'] as const,
   TITLE_INPUT: ['input[placeholder*="Song Title" i]', 'input[aria-label*="Song Title" i]'] as const,
-  CREATE_BUTTON: ['button[aria-label="Create song"]', 'button:text-is("Create")'] as const,
+  CREATE_BUTTON: ['button[aria-label="Create song"]', 'button:text-is("Create")', 'button[aria-label="Inspo"]'] as const,
   MORE_MENU_BUTTON: ['button[aria-label="More actions"]', 'button[aria-label="More options"]', 'button[aria-label="More menu contents"]', 'button[aria-label*="More" i]'] as const,
   SONG_ADD_TO_PLAYLIST_BUTTON: ['button[title="Add to Playlist"]', 'button[aria-label="Add to Playlist"]', 'button[title="Add to playlist"]', 'button[aria-label="Add to playlist"]'] as const,
   CREATE_NAVIGATION: ['a[href="/create"]', 'a[aria-label="Create"]', '[role="link"]:has-text("Create")'] as const,
