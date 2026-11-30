@@ -667,6 +667,48 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
     report.progress(currentStage);
     await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STAGE_STARTED, { runId: requestId, stage: currentStage });
     await closeChatPlanningRoomsForProject({ provider, projectId }).catch(() => undefined);
+    let fullPlanOrder: string[] | null = null;
+    let fullPlanSunoSettings: any = null;
+    if (!existingCheckpoint) {
+      const fullPlanRequestId = `${requestId}${SUNO_AUTOMATION_CONFIG.FULL_PLAN_REQUEST_SUFFIX}`;
+      await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STAGE_STARTED, { runId: requestId, stage: SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, songCount: requestedSongCount });
+      try {
+        const response = await generateRoomResponse(SUNO_AUTOMATION_TEXTS.buildMusicFullPlanPrompt(requestedSongCount, creativeStyle, referenceSource, fullPlanRequestId, sunoInspo), SUNO_AUTOMATION_CONFIG.ARTIFACT_TYPE_FULL_PLAN, fullPlanRequestId);
+        const fullPlan: any = jsonUtils.safeParse(response.text, null);
+        const fullPlanStyle = _.isPlainObject(fullPlan?.styleAnalysis) ? { ...fullPlan.styleAnalysis, artifactType: SUNO_AUTOMATION_CONFIG.ARTIFACT_TYPE_STYLE_ANALYSIS, requestId: analysisRequestId } : null;
+        const styleValid = validateMusicStyleAnalysisContract(fullPlanStyle, analysisRequestId);
+        if (styleValid) checkpoint.styleAnalysis = fullPlanStyle;
+        const fullPlanSongs = _.filter(_.castArray(fullPlan?.songs || []), _.isPlainObject);
+        const songsById = _.keyBy(fullPlanSongs, (song) => _.trim(_.toString(song?.songId)));
+        const acceptedTitles = new Set<string>();
+        const acceptedSongs = _.map(_.range(1, requestedSongCount + 1), (index) => {
+          const song = songsById[`song_${String(index).padStart(3, "0")}`];
+          if (!song || !validateMusicPlanSongContract({ songs: [song] }, 1, index) || musicLyricQualityIssues([song], referenceSource).length) return null;
+          const title = _.toLower(_.deburr(_.trim(_.toString(song.title))));
+          if (acceptedTitles.has(title)) return null;
+          acceptedTitles.add(title);
+          return song;
+        });
+        const fullPlanBatchSize = chatRoomLanes(currentChatPolicy()) > 1 ? MUSIC_CREATOR_CONSTANTS.PARALLEL_BATCH_SIZE : _.first(MUSIC_CREATOR_CONSTANTS.OUTPUT_BATCH_SIZES)!;
+        if (styleValid) {
+          for (let startIndex = 1; startIndex <= requestedSongCount; startIndex += fullPlanBatchSize) {
+            const batchSongs = _.slice(acceptedSongs, startIndex - 1, Math.min(startIndex - 1 + fullPlanBatchSize, requestedSongCount));
+            if (_.every(batchSongs)) checkpoint.batches.set(startIndex, batchSongs);
+          }
+        }
+        const acceptedCount = _.size(_.compact(acceptedSongs));
+        if (styleValid && acceptedCount === requestedSongCount) {
+          fullPlanOrder = _.map(_.castArray(fullPlan?.orderedSongIds || []), (songId) => _.trim(_.toString(songId)));
+          fullPlanSunoSettings = _.isPlainObject(fullPlan?.sunoSettings) ? fullPlan.sunoSettings : null;
+        }
+        checkpoint.updatedAt = Date.now();
+        await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STYLE_RESPONSE, { runId: requestId, stage: SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, status: styleValid ? SOURCE_TEXT_PARSED : SOURCE_TEXT_INVALID_JSON, responseChars: response.text.length, songCount: acceptedCount });
+      } catch (error) {
+        planningRun.signal.throwIfAborted();
+        await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STYLE_ATTEMPT_FAILED, { runId: requestId, stage: SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, ...musicErrorDetails(error) });
+        logger.warn(SUNO_AUTOMATION_TEXTS.formatMusicRoomRetryLog(SUNO_AUTOMATION_CONFIG.STAGE_FULL_PLAN, 1, _.toString(_.get(error, SOURCE_TEXT_MESSAGE, error))));
+      }
+    }
     let styleAnalysisParsed: any = checkpoint.styleAnalysis;
     let styleAnalysisIssues: string[] = [];
     let analysisRoomWasReloaded = false;
@@ -818,7 +860,11 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
     report.progress(currentStage);
     await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STAGE_STARTED, { runId: requestId, stage: currentStage });
     let rankingParsed: any = null;
-    for (let attempt = 0; attempt < MUSIC_PLAN.RANKING_ATTEMPTS; attempt += 1) {
+    if (fullPlanOrder) {
+      const fullPlanRanking = { artifactType: SUNO_AUTOMATION_CONFIG.ARTIFACT_TYPE_RANKING, requestId: rankingRequestId, orderedSongIds: fullPlanOrder };
+      if (validateMusicSongRankingContract(fullPlanRanking, songs, rankingRequestId)) rankingParsed = fullPlanRanking;
+    }
+    for (let attempt = 0; !validateMusicSongRankingContract(rankingParsed, songs, rankingRequestId) && attempt < MUSIC_PLAN.RANKING_ATTEMPTS; attempt += 1) {
       report.progress(currentStage, undefined, { attempt: attempt + 1 });
       const prompt = attempt === 0 ? SUNO_AUTOMATION_TEXTS.buildMusicRankingPrompt(requestedSongCount, rankingRequestId, songs, styleAnalysisParsed) : SUNO_AUTOMATION_TEXTS.buildMusicRankingCorrectionPrompt(requestedSongCount, rankingRequestId, songs, styleAnalysisParsed);
       try {
@@ -845,7 +891,11 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
     await writeMusicDiagnostic(SOURCE_TEXT_PLAN_STAGE_STARTED, { runId: requestId, stage: currentStage });
     let sunoSettingsParsed: any = null;
     let usableSunoSettingsParsed: any = null;
-    for (let attempt = 0; attempt < SUNO_AUTOMATION_CONFIG.MUSIC_ROOM_RESPONSE_ATTEMPTS; attempt += 1) {
+    if (fullPlanSunoSettings) {
+      const fullPlanSettings = { ...fullPlanSunoSettings, artifactType: SUNO_AUTOMATION_CONFIG.ARTIFACT_TYPE_SETTINGS, requestId: sunoSettingsRequestId };
+      if (validateSunoSettingsContract(fullPlanSettings, sunoSettingsRequestId)) sunoSettingsParsed = fullPlanSettings;
+    }
+    for (let attempt = 0; !validateSunoSettingsContract(sunoSettingsParsed, sunoSettingsRequestId) && attempt < SUNO_AUTOMATION_CONFIG.MUSIC_ROOM_RESPONSE_ATTEMPTS; attempt += 1) {
       const prompt = attempt === 0 ? SUNO_AUTOMATION_TEXTS.buildSunoSettingsPrompt(creativeStyle, styleAnalysisParsed, rankedSongs, sunoSettingsRequestId, sunoInspo) : SUNO_AUTOMATION_TEXTS.buildSunoSettingsCorrectionPrompt(creativeStyle, styleAnalysisParsed, rankedSongs, sunoSettingsRequestId, sunoInspo);
       try {
         const response = await generateRoomResponse(prompt, SUNO_AUTOMATION_CONFIG.ARTIFACT_TYPE_SETTINGS, sunoSettingsRequestId);
