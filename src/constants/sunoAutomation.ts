@@ -213,6 +213,7 @@ export const SUNO_AUTOMATION_CONFIG = {
   DOM_SNAPSHOT_INSPO_BUTTON: "inspo-button",
   DOM_SNAPSHOT_INSPO_SEARCH: "inspo-search",
   DOM_SNAPSHOT_SONG_INPUTS: "song-inputs",
+  DOM_SNAPSHOT_SCRIPT: `({ url: location.href, controls: Array.from(document.querySelectorAll("button, [role=button], input, textarea, [contenteditable=true], [role=dialog], [role=tab], [role=menuitem]")).map((element) => ({ tag: element.tagName.toLowerCase(), ariaLabel: element.getAttribute("aria-label"), title: element.getAttribute("title"), role: element.getAttribute("role"), placeholder: element.getAttribute("placeholder"), testId: element.getAttribute("data-testid"), text: (element.textContent || "").trim().slice(0, 80), visible: element.getClientRects().length > 0 })) })`,
   DUPLICATE_TITLE_WORDS_EN: ["Tonight", "Again", "Slowly", "Forever", "Softly", "Lately", "Alone", "Still"],
   DUPLICATE_TITLE_WORDS_VI: ["Đêm Nay", "Lần Nữa", "Mãi Mãi", "Khẽ Thôi", "Một Mình", "Vẫn Thế"],
   STAGE_SEO_AND_THUMBNAIL: "seo-and-thumbnail",

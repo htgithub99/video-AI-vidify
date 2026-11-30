@@ -702,18 +702,14 @@ export const configureAdvancedOnce = async (page: Page, style: string, aiSetting
 };
 const dumpSunoPageControls = async (page: Page, reason: string): Promise<void> => {
   try {
-    const snapshot = await page.evaluate(() => {
-      const visible = (element: Element) => element.getClientRects().length > 0;
-      const describe = (element: Element) => ({ tag: element.tagName.toLowerCase(), ariaLabel: element.getAttribute("aria-label"), title: element.getAttribute("title"), role: element.getAttribute("role"), placeholder: element.getAttribute("placeholder"), testId: element.getAttribute("data-testid"), text: (element.textContent || "").trim().slice(0, 80), visible: visible(element) });
-      return { url: location.href, controls: Array.from(document.querySelectorAll("button, [role=button], input, textarea, [contenteditable=true], [role=dialog], [role=tab], [role=menuitem]")).map(describe) };
-    });
+    const snapshot = await page.evaluate(SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_SCRIPT);
     const folder = path.join(getLogsDirectory(), SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_FOLDER);
     await fs.promises.mkdir(folder, { recursive: true });
     const stamp = `${Date.now()}-${reason}`;
     await fs.promises.writeFile(path.join(folder, `${stamp}.json`), JSON.stringify(snapshot, null, 2));
     await fs.promises.writeFile(path.join(folder, `${stamp}.html`), await page.content());
-  } catch {
-    return;
+  } catch (error) {
+    logger.warn(_.toString(_.get(error, SOURCE_TEXT_MESSAGE, error)));
   }
 };
 export const selectInspoPlaylist = async (page: Page, inspo: string): Promise<void> => {
