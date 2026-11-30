@@ -103,7 +103,6 @@ import { resolvePlaylistLoops } from "../lib/videoExportConfig.js";
 type VideoExportConfigCardProps = { exporter: Pick<VideoExporterState, "text" | "config" | "title" | "slidePlan" | "totalAudioSeconds" | "selectedAudios" | "job" | "isExporting" | "canRender" | "isRanking" | "isScanning" | "aiClips" | "updateConfig" | "setTitle" | "startExport" | "stopExport"> };
 export const VideoExportConfigCard: FC<VideoExportConfigCardProps & { part: "settings" | "export" }> = ({ exporter, part }) => {
   const { text, config, title, slidePlan, totalAudioSeconds, selectedAudios, job, isExporting, canRender, isRanking, isScanning } = exporter;
-  const selectedAudioCount = selectedAudios.length;
   const isDisabled = isExporting;
   const canStart = canRender && !isExporting && !isRanking && !isScanning;
   const aspectOptions = useMemo<VideoExportOptionItem<VideoExportAspectRatio>[]>(
@@ -441,7 +440,6 @@ export const VideoExportConfigCard: FC<VideoExportConfigCardProps & { part: "set
         {config.transition !== VideoExportTransition.NONE && <VideoExportOptionGrid label={text.TRANSITION_DURATION_LABEL} options={toSecondOptions(VIDEO_EXPORT_CONSTANTS.TRANSITION_SECONDS_OPTIONS)} value={config.transitionSeconds} columns={4} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_TRANSITIONSECONDS, value)} />}
         <VideoExportOptionGrid label={text.PLAYLIST_LOOPS_LABEL} hint={`${config.playlistLoops}${text.PLAYLIST_LOOPS_UNIT}`} options={toLoopOptions(VIDEO_EXPORT_CONSTANTS.PLAYLIST_LOOP_OPTIONS)} value={config.playlistLoops} columns={3} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_PLAYLISTLOOPS, value)} />
         <div className={cn(RT_VIDEO_EXPORT.LOOPS_INPUT_ROW)}>
-          <span className={cn(RT_VIDEO_EXPORT.LOOPS_INPUT_LABEL)}>{text.PLAYLIST_LOOPS_CUSTOM}</span>
           <StudioInput
             type={VIDEO_EXPORT_TEXT_NUMBER}
             min={1}
@@ -457,7 +455,6 @@ export const VideoExportConfigCard: FC<VideoExportConfigCardProps & { part: "set
         {config.playlistLoops > 1 && (
           <>
             <VideoExportOptionGrid label={text.LOOP_ORDER_LABEL} options={loopOrderOptions} value={config.loopOrder} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_LOOPORDER, value)} />
-            <p className={cn(RT_VIDEO_EXPORT.TEXT_9PX_TEXT_SLATE_400_FONT_MONO_UPPERCASE_TRUNCATE)}>{config.loopOrder === VideoExportLoopOrder.SHUFFLE ? text.LOOP_ORDER_SHUFFLE_HINT(selectedAudioCount, config.playlistLoops) : text.PLAYLIST_LOOPS_HINT(selectedAudioCount, config.playlistLoops)}</p>
           </>
         )}
         </div>

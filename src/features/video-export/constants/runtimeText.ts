@@ -188,7 +188,6 @@ export const RUNTIME_TEXT = {
   SETTINGS_COLUMN: "space-y-3 min-w-0",
   LOOPS_INPUT: "w-full h-8 px-3 rounded-xl text-xs font-mono font-bold",
   LOOPS_INPUT_ROW: "flex items-center gap-2",
-  LOOPS_INPUT_LABEL: "text-[10px] font-mono text-slate-400 shrink-0",
   PREVIEW_CARD_FILL: "flex flex-col",
   LG_COL_SPAN_2_FLEX_FLEX_COL_GAP_5_MIN: "lg:col-span-2 flex flex-col gap-5 min-w-0",
   LG_COL_SPAN_1_FLEX_FLEX_COL_GAP_5_MIN: "lg:col-span-1 flex flex-col gap-5 min-w-0 lg:sticky lg:top-0 lg:self-start",
