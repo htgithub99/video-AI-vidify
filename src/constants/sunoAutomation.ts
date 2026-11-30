@@ -10,6 +10,7 @@ const musicMarketContext = (styleAnalysis: unknown): string => {
   return `Approved listener market: ${jsonUtils.safeStringify(market)}. Use its language, region and audience consistently. Honor explicit user market guidance; language alone does not establish a country. If geography is uncertain, address the broader language audience without inventing a country.`;
 };
 export const SUNO_AUTOMATION_CONFIG = {
+  MAX_MODE_REQUEST_RE: /max\s*mode/i,
   SUNO_BASE_URL: "https://suno.com",
   SUNO_STUDIO_API_URL: "https://studio-api-prod.suno.com",
   SUNO_DOWNLOAD_ORIGIN: "https://download.sunoupload.site",
@@ -328,6 +329,7 @@ export const SUNO_AUTOMATION_SELECTORS = {
   STATE_VISIBLE: "visible" as const,
 } as const;
 export const SUNO_AUTOMATION_TEXTS = {
+  MAX_MODE_DEFAULT_OFF_REASON: "Max Mode tắt theo mặc định để mỗi lần tạo tốn ít credit nhất.",
   formatCaptureTooSmallError: (bytes: number): string => `suno_capture_too_small_${bytes}`,
   formatCaptureShortError: (actual: number, expected: number): string => `suno_capture_short_${Math.round(actual)}_of_${Math.round(expected)}`,
   CHROME_OPENED: "Chrome Suno đang mở.",
@@ -547,7 +549,7 @@ Use Suno's documented control meanings, not invented genre presets:
 - styleInfluence runs from Loose to Strong and controls adherence to the supplied Styles. Judge the clarity, consistency and possible conflicts in the existing Styles, but never rewrite them.
 - variety introduces diversity by adjusting/updating style prompts. Use 0 when exact control of style tags is essential; raise it only when useful variation outweighs the risk of genre drift. Do not describe it merely as distance between songs.
 - audioInfluence controls adherence to an actually selected audio, Voice or inspiration source. Judge the source's purpose and compatibility with Styles. When no applicable source/control exists, explain that it is inactive and choose a neutral stored value; runtime may skip the hidden control.
-- maxMode spends more generation resources/credits and is most useful for songs longer than two minutes, close Covers, style transfer, or consistent vocals/style through a full track. Standard mode suits quick or short ideas. Do not infer it mainly from arrangement density.
+- maxMode spends more generation resources/credits. The app keeps Max Mode OFF by default so each run uses the fewest credits: return false unless USER GLOBAL GUIDANCE explicitly asks for Max Mode, and say so in its rationale.
 - vocalGender guides Male or Female vocal output; choose from narrator, lyrical viewpoint, intended range and timbre. Use auto when the complete list does not support one shared choice.
 - excludeStyles may contain specific conflicting genres, instruments or vocal styles. Prefer precise harmful traits, verify every exclusion against the primary genre and never exclude a core Music DNA element.
 - personalize uses account-specific My Taste/listening and creation habits. Keep it off unless intentional use of that real profile is explicitly established; genre alone is never evidence.

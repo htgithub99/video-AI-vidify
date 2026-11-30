@@ -863,6 +863,12 @@ router.post(ROUTER_PATHS.MUSIC_PLAN, async (req: Request, res: Response) => {
       sunoSettingsParsed = { ...usableSunoSettingsParsed, artifactType: SUNO_AUTOMATION_CONFIG.ARTIFACT_TYPE_SETTINGS, requestId: sunoSettingsRequestId, productionAssessment: { risks: [], ...usableSunoSettingsParsed.productionAssessment }, parameterRationale: usableSunoSettingsParsed.parameterRationale || {}, parameterAnalysis: usableSunoSettingsParsed.parameterAnalysis || {} };
     }
     if (!hasUsableSunoSettingsResult(sunoSettingsParsed)) throw createAppError(MUSIC_CREATOR_TEXTS.vi.SERVER_CONTRACT_ERROR);
+    // Max Mode stays off unless the user's own guidance asks for it, so a run spends the fewest Suno credits.
+    if (sunoSettingsParsed.settings.maxMode && !SUNO_AUTOMATION_CONFIG.MAX_MODE_REQUEST_RE.test(creativeStyle)) {
+      sunoSettingsParsed.settings.maxMode = false;
+      if (sunoSettingsParsed.parameterRationale) sunoSettingsParsed.parameterRationale.maxMode = SUNO_AUTOMATION_TEXTS.MAX_MODE_DEFAULT_OFF_REASON;
+      if (sunoSettingsParsed.parameterAnalysis?.maxMode) sunoSettingsParsed.parameterAnalysis.maxMode = { ...sunoSettingsParsed.parameterAnalysis.maxMode, expectedEffect: SUNO_AUTOMATION_TEXTS.MAX_MODE_DEFAULT_OFF_REASON };
+    }
     report.progress(currentStage, { sunoSettings: sunoSettingsParsed.settings, sunoSettingsAnalysis: { productionAssessment: sunoSettingsParsed.productionAssessment, parameterRationale: sunoSettingsParsed.parameterRationale, parameterAnalysis: sunoSettingsParsed.parameterAnalysis } });
     const seoRequestId = SOURCE_TEMPLATE_PLAYLIST_SEO(SOURCE_TEMPLATE_SYMBOL_86(`${requestId}`));
     const generatePlaylistSeo = async (): Promise<any> => {
