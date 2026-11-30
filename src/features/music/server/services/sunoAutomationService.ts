@@ -700,14 +700,36 @@ export const configureAdvancedOnce = async (page: Page, style: string, aiSetting
     }
   });
 };
+const dumpSunoPageControls = async (page: Page, reason: string): Promise<void> => {
+  try {
+    const snapshot = await page.evaluate(() => {
+      const visible = (element: Element) => element.getClientRects().length > 0;
+      const describe = (element: Element) => ({ tag: element.tagName.toLowerCase(), ariaLabel: element.getAttribute("aria-label"), title: element.getAttribute("title"), role: element.getAttribute("role"), placeholder: element.getAttribute("placeholder"), testId: element.getAttribute("data-testid"), text: (element.textContent || "").trim().slice(0, 80), visible: visible(element) });
+      return { url: location.href, controls: Array.from(document.querySelectorAll("button, [role=button], input, textarea, [contenteditable=true], [role=dialog], [role=tab], [role=menuitem]")).map(describe) };
+    });
+    const folder = path.join(getLogsDirectory(), SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_FOLDER);
+    await fs.promises.mkdir(folder, { recursive: true });
+    const stamp = `${Date.now()}-${reason}`;
+    await fs.promises.writeFile(path.join(folder, `${stamp}.json`), JSON.stringify(snapshot, null, 2));
+    await fs.promises.writeFile(path.join(folder, `${stamp}.html`), await page.content());
+  } catch {
+    return;
+  }
+};
 export const selectInspoPlaylist = async (page: Page, inspo: string): Promise<void> => {
   const targetName = _.trim(inspo);
   if (_.isEmpty(targetName)) return;
   const inspoButton = await firstVisible(page, SUNO_AUTOMATION_SELECTORS.INSPO_BUTTON, SUNO_AUTOMATION_CONFIG.CREATE_FORM_TIMEOUT_MS);
-  if (!inspoButton) throw new Error(SUNO_AUTOMATION_TEXTS.INSPO_BUTTON_NOT_FOUND_ERR);
+  if (!inspoButton) {
+    await dumpSunoPageControls(page, SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_INSPO_BUTTON);
+    throw new Error(SUNO_AUTOMATION_TEXTS.INSPO_BUTTON_NOT_FOUND_ERR);
+  }
   await inspoButton.click();
   const searchInput = await firstVisible(page, SUNO_AUTOMATION_SELECTORS.INSPO_SEARCH_INPUT, SUNO_AUTOMATION_CONFIG.CREATE_FORM_TIMEOUT_MS);
-  if (!searchInput) throw new Error(SUNO_AUTOMATION_TEXTS.INSPO_SEARCH_NOT_FOUND_ERR);
+  if (!searchInput) {
+    await dumpSunoPageControls(page, SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_INSPO_SEARCH);
+    throw new Error(SUNO_AUTOMATION_TEXTS.INSPO_SEARCH_NOT_FOUND_ERR);
+  }
   await fillEditable(searchInput, targetName);
   const inspoDialog = searchInput.locator(SOURCE_TEXT_XPATH_ANCESTOR_ROLE_DIALOG_1);
   const exactResult = inspoDialog.getByText(targetName, { exact: true }).first();
@@ -734,7 +756,10 @@ const createOneSong = async (page: Page, song: SunoSongInput, beginSubmission: (
   ensureSunoNotCancelled();
   const lyricsInput = await firstVisible(page, SUNO_AUTOMATION_SELECTORS.LYRICS_INPUT);
   const titleInput = await firstVisible(page, SUNO_AUTOMATION_SELECTORS.TITLE_INPUT);
-  if (!lyricsInput || !titleInput) throw new Error(SUNO_AUTOMATION_TEXTS.formatInputsNotFoundErr(song.title));
+  if (!lyricsInput || !titleInput) {
+    await dumpSunoPageControls(page, SUNO_AUTOMATION_CONFIG.DOM_SNAPSHOT_SONG_INPUTS);
+    throw new Error(SUNO_AUTOMATION_TEXTS.formatInputsNotFoundErr(song.title));
+  }
   await fillEditable(lyricsInput, song.lyrics);
   await fillEditable(titleInput, song.title);
   const beforeIds = await collectSongIds(page);
