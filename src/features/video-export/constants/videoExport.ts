@@ -39,6 +39,7 @@ export const VIDEO_EXPORT_CONSTANTS = {
   SLIDE_SECONDS_OPTIONS: [5, 8, 10, 15, 20, 30],
   TRANSITION_SECONDS_OPTIONS: [0.5, 1, 1.5, 2],
   PLAYLIST_LOOP_OPTIONS: [1, 2, 3, 4, 5, 10],
+  PLAYLIST_LOOPS_MAX: 100,
   DEFAULT_PLAYLIST_LOOPS: 1,
   DEFAULT_LOOP_ORDER: VideoExportLoopOrder.KEEP,
   DEFAULT_ASPECT_RATIO: VideoExportAspectRatio.HORIZONTAL_16_9,
@@ -196,4 +197,4 @@ export const VIDEO_EXPORT_LOG_MESSAGES = {
   CLEANUP_WARN: (target: string, message: string) => `[VIDEO_EXPORT] Cleanup warning ${target}: ${message}`,
   SAVE_ERROR: (message: string) => `[VIDEO_EXPORT] Save video failed: ${message}`,
 } as const;
-export const VIDEO_EXPORT_FRAME_CLASSNAMES = { [VideoExportAspectRatio.HORIZONTAL_16_9]: "aspect-video w-full max-w-[640px] mx-auto", [VideoExportAspectRatio.VERTICAL_9_16]: "aspect-[9/16] w-[220px] sm:w-[240px] max-w-full mx-auto", [VideoExportAspectRatio.SQUARE_1_1]: "aspect-square w-[300px] sm:w-[340px] max-w-full mx-auto" } as const;
+export const VIDEO_EXPORT_FRAME_CLASSNAMES = { [VideoExportAspectRatio.HORIZONTAL_16_9]: "aspect-video w-full mx-auto", [VideoExportAspectRatio.VERTICAL_9_16]: "aspect-[9/16] w-full max-w-[min(100%,calc(62vh*9/16))] mx-auto", [VideoExportAspectRatio.SQUARE_1_1]: "aspect-square w-full max-w-[min(100%,62vh)] mx-auto" } as const;

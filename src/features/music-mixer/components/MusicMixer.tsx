@@ -251,6 +251,50 @@ const selectZipDestination = async (name: string): Promise<string | null> => {
   if (!destinationResponse.ok || !destination.success) throw new Error(destination.error || MUSIC_MIXER_SERVER.ZIP_SAVE_ERROR);
   return destination.cancelled ? null : destination.token;
 };
+type SourceFolder = { folderPath: string; files: Array<{ name: string; relativePath: string; sourcePath: string; url: string; size: number; type: string }> };
+const tracksFromSourceFolder = (source: SourceFolder): Track[] => {
+  const folder = _.compact(source.folderPath.split(/[\\/]/)).pop() || MUSIC_MIXER_SERVER.DEFAULT_FOLDER_NAME;
+  return _.map(source.files, (item) => ({ file: new File([], item.name, { type: item.type }), path: SOURCE_TEMPLATE_SYMBOL(SOURCE_TEMPLATE_SYMBOL_86(`${folder}`), SOURCE_TEMPLATE_SYMBOL_86(`${item.relativePath.replaceAll(SOURCE_TEXT_SYMBOL_22, SOURCE_TEXT_SYMBOL)}`)), folder, folderPath: source.folderPath, sourcePath: item.sourcePath, sourceUrl: item.url, size: item.size }));
+};
+const persistTracks = (next: Track[]) => {
+  const request = indexedDB.open(MIXER_DB, MUSIC_MIXER_SERVER.DATABASE_VERSION);
+  request.onupgradeneeded = () => {
+    if (!request.result.objectStoreNames.contains(SOURCE_TEXT_TRACKS)) request.result.createObjectStore(SOURCE_TEXT_TRACKS, { keyPath: SOURCE_TEXT_ID });
+    if (!request.result.objectStoreNames.contains(SOURCE_TEXT_RESULTS)) request.result.createObjectStore(SOURCE_TEXT_RESULTS, { keyPath: SOURCE_TEXT_ID });
+  };
+  request.onsuccess = () => {
+    const store = request.result.transaction(SOURCE_TEXT_TRACKS, SOURCE_TEXT_READWRITE).objectStore(SOURCE_TEXT_TRACKS);
+    store.clear();
+    next.forEach((track) => store.put({ id: getMusicMixerTrackKey(track), blob: track.file, name: track.file.name, type: track.file.type, lastModified: track.file.lastModified, path: track.path, folder: track.folder, folderPath: track.folderPath, sourcePath: track.sourcePath, sourceUrl: track.sourceUrl, size: track.size, durationSeconds: track.durationSeconds }));
+  };
+};
+// Re-reads every folder picked from disk so the list matches the files that are there now. Dropped/uploaded tracks are kept as they are.
+const rescanSourceFolders = async (current: Track[]): Promise<{ tracks: Track[]; added: number; removed: number }> => {
+  const folderPaths = _.uniq(_.compact(_.map(_.filter(current, (track) => !!track.sourcePath), (track) => track.folderPath)));
+  if (!folderPaths.length) return { tracks: current, added: 0, removed: 0 };
+  const response = await fetch(API_ROUTES.PIPELINE_MUSIC_MIXER_RESCAN, { method: SOURCE_TEXT_POST, headers: { "Content-Type": SOURCE_TEXT_APPLICATION_JSON }, body: stringifyJson({ folderPaths }) });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.success) throw new Error(payload.error || MUSIC_MIXER_SERVER.SOURCE_READ_ERROR);
+  const rescanned = deduplicateMusicMixerTracks(_.flatMap(payload.folders || [], (folder: SourceFolder) => tracksFromSourceFolder(folder)));
+  const durations = new Map(_.map(current, (track) => [getMusicMixerTrackKey(track), track.durationSeconds] as const));
+  const scannedPaths = new Set(folderPaths);
+  const kept = _.filter(current, (track) => !track.sourcePath || !track.folderPath || !scannedPaths.has(track.folderPath));
+  const fresh = _.map(rescanned, (track) => ({ ...track, durationSeconds: durations.get(getMusicMixerTrackKey(track)) ?? track.durationSeconds }));
+  const before = new Set(_.map(_.filter(current, (track) => !!track.sourcePath && !!track.folderPath && scannedPaths.has(track.folderPath)), getMusicMixerTrackKey));
+  const after = new Set(_.map(fresh, getMusicMixerTrackKey));
+  const added = _.filter([...after], (key) => !before.has(key)).length;
+  const removed = _.filter([...before], (key) => !after.has(key)).length;
+  return { tracks: added || removed ? [...kept, ...fresh] : current, added, removed };
+};
+const checkSourceFiles = async (folders: ResultFolder[]): Promise<void> => {
+  const paths = _.uniq(_.compact(_.flatMap(folders, (folder) => _.map(folder.tracks, (track) => track.sourcePath))));
+  if (!paths.length) return;
+  const response = await fetch(API_ROUTES.PIPELINE_MUSIC_MIXER_CHECK_FILES, { method: SOURCE_TEXT_POST, headers: { "Content-Type": SOURCE_TEXT_APPLICATION_JSON }, body: stringifyJson({ paths }) });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.success) throw new Error(payload.error || MUSIC_MIXER_SERVER.SOURCE_READ_ERROR);
+  const missing: string[] = payload.missing || [];
+  if (missing.length) throw new Error(MUSIC_MIXER_SERVER.ERROR_FILES_MISSING(missing.length, _.map(missing, (filePath) => _.compact(filePath.split(/[\\/]/)).pop() || filePath)));
+};
 const trackTimeline = (folder: ResultFolder): string[] => {
   let elapsed = 0;
   return _.map(folder.tracks, (track) => {
@@ -284,6 +328,7 @@ const ensureTrackFile = async (track: Track, sourceTracks: Track[] = []): Promis
   const response = track.sourcePath ? await fetch(API_ROUTES.PIPELINE_MUSIC_MIXER_SOURCE_FILE, { method: SOURCE_TEXT_POST, headers: { "Content-Type": SOURCE_TEXT_APPLICATION_JSON }, body: stringifyJson({ sourcePath: track.sourcePath }) }) : await fetch(track.sourceUrl!);
   if (!response.ok) throw new Error(MUSIC_MIXER_SERVER.SOURCE_READ_ERROR);
   const blob = await response.blob();
+  if (!blob.size) throw new Error(MUSIC_MIXER_SERVER.ERROR_EMPTY_TRACK(fileName));
   return new File([blob], fileName, { type: blob.type || track.file?.type || "" });
 };
 const formatList = (val: unknown, sep: string = SOURCE_TEXT_SYMBOL_10): string => {
@@ -302,6 +347,7 @@ const formatSeoText = (folder: ResultFolder) => {
 };
 const stageTrackForZipBuild = async (token: string, track: Track, sourceTracks: Track[]): Promise<string> => {
   const file = await ensureTrackFile(track, sourceTracks);
+  if (!file?.size) throw new Error(MUSIC_MIXER_SERVER.ERROR_EMPTY_TRACK(getTrackFileName(track)));
   const response = await fetch(API_ROUTES.PIPELINE_MUSIC_MIXER_STAGE_ZIP_FILE, { method: SOURCE_TEXT_POST, headers: { "Content-Type": MUSIC_MIXER_SERVER.HEADER_CONTENT_TYPE_OCTET_STREAM, [MUSIC_MIXER_SERVER.HEADER_ZIP_TOKEN]: token, [MUSIC_MIXER_SERVER.HEADER_FILE_NAME]: encodeURIComponent(getTrackFileName(track)) }, body: file });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload.success || !payload.sourcePath) {
@@ -444,7 +490,18 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
     request.onsuccess = () => {
       const db = request.result;
       const get = db.transaction(SOURCE_TEXT_TRACKS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_TRACKS).getAll();
-      get.onsuccess = () => setTracks(deduplicateMusicMixerTracks(_.map(get.result, (item: any) => ({ file: new File([item.blob], item.name, { type: item.type, lastModified: item.lastModified }), name: item.name, path: item.path, folder: item.folder, folderPath: item.folderPath, sourcePath: item.sourcePath, sourceUrl: item.sourceUrl, size: item.size, durationSeconds: item.durationSeconds }))));
+      get.onsuccess = () => {
+        const restored: Track[] = deduplicateMusicMixerTracks(_.map(get.result, (item: any) => ({ file: new File([item.blob], item.name, { type: item.type, lastModified: item.lastModified }), name: item.name, path: item.path, folder: item.folder, folderPath: item.folderPath, sourcePath: item.sourcePath, sourceUrl: item.sourceUrl, size: item.size, durationSeconds: item.durationSeconds })));
+        setTracks(restored);
+        void rescanSourceFolders(restored)
+          .then((rescan) => {
+            if (!rescan.added && !rescan.removed) return;
+            setTracks(rescan.tracks);
+            persistTracks(rescan.tracks);
+            toast.info(MUSIC_MIXER_SERVER.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
+          })
+          .catch(() => undefined);
+      };
       const savedResults = db.transaction(SOURCE_TEXT_RESULTS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_RESULTS).get(MUSIC_MIXER_SERVER.RESULTS_STORE_KEY);
       savedResults.onsuccess = () => {
         if (Array.isArray(savedResults.result?.value)) {
@@ -556,10 +613,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
   const confirmPendingFolders = () => {
     const collected: Track[] = _.flatMap(
       _.filter(pendingFolders, (source) => _.includes(selectedPendingFolders, source.folderPath)),
-      (source) => {
-        const folder = _.compact(source.folderPath.split(/[\\/]/)).pop() || MUSIC_MIXER_SERVER.DEFAULT_FOLDER_NAME;
-        return _.map(source.files, (item) => ({ file: new File([], item.name, { type: item.type }), path: SOURCE_TEMPLATE_SYMBOL(SOURCE_TEMPLATE_SYMBOL_86(`${folder}`), SOURCE_TEMPLATE_SYMBOL_86(`${item.relativePath.replaceAll(SOURCE_TEXT_SYMBOL_22, SOURCE_TEXT_SYMBOL)}`)), folder, folderPath: source.folderPath, sourcePath: item.sourcePath, sourceUrl: item.url, size: item.size }));
-      },
+      tracksFromSourceFolder,
     );
     addTracks(collected);
     setPendingFolders([]);
@@ -632,7 +686,21 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
     }
   };
   const generate = async () => {
-    const uniqueTracks = deduplicateMusicMixerTracks(tracks);
+    if (abortRef.current) return;
+    let currentTracks = tracks;
+    try {
+      const rescan = await rescanSourceFolders(tracks);
+      if (rescan.added || rescan.removed) {
+        currentTracks = rescan.tracks;
+        setTracks(rescan.tracks);
+        persistTracks(rescan.tracks);
+        toast.info(MUSIC_MIXER_SERVER.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
+      }
+    } catch (rescanError: any) {
+      setError(rescanError?.message || text.DROP_ERROR);
+      return;
+    }
+    const uniqueTracks = deduplicateMusicMixerTracks(currentTracks);
     if (abortRef.current || !uniqueTracks.length || songsPerResult < 1 || resultCount < 1) {
       return;
     }
@@ -727,6 +795,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
     try {
       const destinationToken = await selectZipDestination(SOURCE_TEMPLATE_SYMBOL_170(`${MUSIC_MIXER_SERVER.DEFAULT_ZIP_NAME_PREFIX}`, `${Date.now()}`, `${MUSIC_MIXER_SERVER.ZIP_EXTENSION}`));
       if (!destinationToken) return;
+      await checkSourceFiles(results);
       const resolvedFolders = await resolveFoldersWithSourcePaths(destinationToken, results, tracks);
       await buildZipDirectly(destinationToken, resolvedFolders);
       recordWorkflowActivity(WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer, WORKFLOW_ACTIVITY_EVENT.musicMixerDownloadDone, results.length);
@@ -747,6 +816,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
     try {
       const destinationToken = await selectZipDestination(SOURCE_TEMPLATE_SYMBOL_75(`${folder.name}`, `${MUSIC_MIXER_SERVER.ZIP_EXTENSION}`));
       if (!destinationToken) return;
+      await checkSourceFiles([folder]);
       const [resolvedFolder] = await resolveFoldersWithSourcePaths(destinationToken, [folder], tracks);
       await buildSingleFolderZipDirectly(destinationToken, resolvedFolder);
       recordWorkflowActivity(WORKFLOW_ACTIVITY_CONFIG.AREAS.mixer, WORKFLOW_ACTIVITY_EVENT.musicMixerDownloadDone, 1, folder.name);

@@ -44,24 +44,65 @@ const router = express.Router();
 const musicMixerSources = new Map<string, string[]>();
 const musicMixerAllowedSources = new Set<string>();
 const MUSIC_MIXER_SOURCE_TTL_MS = 30 * 60 * 1000;
+const MUSIC_MIXER_AUDIO_PATTERN = /\.(mp3|wav|m4a|aac|flac|ogg|opus|webm)$/i;
+const scanMusicMixerDirectory = async (directory: string, files: string[], recursive = true): Promise<void> => {
+  try {
+    for (const entry of await fs.promises.readdir(directory, { withFileTypes: true })) {
+      const fullPath = path.join(directory, entry.name);
+      if (entry.isDirectory() && recursive) await scanMusicMixerDirectory(fullPath, files);
+      else if (entry.isFile() && MUSIC_MIXER_AUDIO_PATTERN.test(entry.name)) files.push(fullPath);
+    }
+  } catch (err: any) {
+    logger.error(MUSIC_MIXER_SERVER.LOG_SCAN_DIR_ERROR(directory, err?.message || C.EMPTY));
+  }
+};
+// Lists the audio files of each folder as they are on disk right now and registers them for streaming.
+const listMusicMixerFolders = async (folderPaths: string[], directOnlyFolderPaths: Set<string>) =>
+  _.filter(
+    await Promise.all(
+      _.map(
+        _.uniqBy(folderPaths, (folderPath) => path.resolve(folderPath).toLowerCase()),
+        async (folderPath: string) => {
+          const files: string[] = [];
+          await scanMusicMixerDirectory(folderPath, files, !directOnlyFolderPaths.has(path.resolve(folderPath)));
+          const token = randomUUID();
+          musicMixerSources.set(token, files);
+          files.forEach((filePath) => musicMixerAllowedSources.add(path.resolve(filePath)));
+          setTimeout(() => {
+            musicMixerSources.delete(token);
+            files.forEach((filePath) => musicMixerAllowedSources.delete(path.resolve(filePath)));
+          }, MUSIC_MIXER_SOURCE_TTL_MS).unref();
+          return {
+            folderPath,
+            files: _.compact(
+              await Promise.all(
+                _.map(files, async (filePath, index) => {
+                  const stat = await fs.promises.stat(filePath).catch(() => null);
+                  if (!stat?.isFile() || stat.size <= 0) return null;
+                  return {
+                    name: path.basename(filePath),
+                    relativePath: path.relative(folderPath, filePath),
+                    sourcePath: filePath,
+                    size: stat.size,
+                    type: path.extname(filePath).toLowerCase() === SOURCE_TEXT_WAV_2 ? SOURCE_TEXT_AUDIO_WAV : SOURCE_TEXT_AUDIO_MPEG,
+                    index,
+                    url: SOURCE_TEMPLATE_SYMBOL_33(SOURCE_TEMPLATE_SYMBOL_86(`${MUSIC_MIXER_SERVER.SOURCE_URL_PREFIX}`), SOURCE_TEMPLATE_SYMBOL_86(`${token}`), SOURCE_TEMPLATE_SYMBOL_86(`${index}`)),
+                  };
+                }),
+              ),
+            ),
+          };
+        },
+      ),
+    ),
+    (folder) => folder.files.length > 0,
+  );
 router.post(MUSIC_MIXER_SERVER.ROUTE_SELECT_SOURCE, (_req: Request, res: Response) => {
   execFile(getPythonCommand(), [getStaticResourcePath(MUSIC_MIXER_SERVER.PICKER_SCRIPT)], { windowsHide: true }, async (error, stdout, stderr) => {
     if (error || !stdout.trim()) {
       if (error) logger.error(MUSIC_MIXER_SERVER.LOG_SELECT_SOURCE_ERROR(error.message, stderr || C.EMPTY));
       return res.json({ success: false });
     }
-    const audioPattern = /\.(mp3|wav|m4a|aac|flac|ogg|opus|webm)$/i;
-    const scan = async (directory: string, files: string[], recursive = true): Promise<void> => {
-      try {
-        for (const entry of await fs.promises.readdir(directory, { withFileTypes: true })) {
-          const fullPath = path.join(directory, entry.name);
-          if (entry.isDirectory() && recursive) await scan(fullPath, files);
-          else if (entry.isFile() && audioPattern.test(entry.name)) files.push(fullPath);
-        }
-      } catch (err: any) {
-        logger.error(MUSIC_MIXER_SERVER.LOG_SCAN_DIR_ERROR(directory, err?.message || C.EMPTY));
-      }
-    };
     try {
       const selectedPaths = parseJson(stdout.trim());
       if (!Array.isArray(selectedPaths) || !_.every(selectedPaths, (folderPath) => typeof folderPath === MOTION_TEXT_STRING)) throw new Error(MUSIC_MIXER_SERVER.ERROR_SOURCE_MISSING);
@@ -69,7 +110,7 @@ router.post(MUSIC_MIXER_SERVER.ROUTE_SELECT_SOURCE, (_req: Request, res: Respons
       const directOnlyFolderPaths = new Set<string>();
       for (const folderPath of selectedPaths) {
         const entries = await fs.promises.readdir(folderPath, { withFileTypes: true });
-        const hasDirectAudio = _.some(entries, (e) => e.isFile() && audioPattern.test(e.name));
+        const hasDirectAudio = _.some(entries, (e) => e.isFile() && MUSIC_MIXER_AUDIO_PATTERN.test(e.name));
         const subDirs = _.map(
           _.filter(entries, (e) => e.isDirectory()),
           (e) => path.join(folderPath, e.name),
@@ -85,45 +126,43 @@ router.post(MUSIC_MIXER_SERVER.ROUTE_SELECT_SOURCE, (_req: Request, res: Respons
           folderPaths.push(...subDirs);
         }
       }
-      const folders = _.filter(
-        await Promise.all(
-          _.map(
-            _.uniqBy(folderPaths, (folderPath) => path.resolve(folderPath).toLowerCase()),
-            async (folderPath: string) => {
-              const files: string[] = [];
-              await scan(folderPath, files, !directOnlyFolderPaths.has(path.resolve(folderPath)));
-              const token = randomUUID();
-              musicMixerSources.set(token, files);
-              files.forEach((filePath) => musicMixerAllowedSources.add(path.resolve(filePath)));
-              setTimeout(() => {
-                musicMixerSources.delete(token);
-                files.forEach((filePath) => musicMixerAllowedSources.delete(path.resolve(filePath)));
-              }, MUSIC_MIXER_SOURCE_TTL_MS).unref();
-              return {
-                folderPath,
-                files: await Promise.all(
-                  _.map(files, async (filePath, index) => ({
-                    name: path.basename(filePath),
-                    relativePath: path.relative(folderPath, filePath),
-                    sourcePath: filePath,
-                    size: (await fs.promises.stat(filePath)).size,
-                    type: path.extname(filePath).toLowerCase() === SOURCE_TEXT_WAV_2 ? SOURCE_TEXT_AUDIO_WAV : SOURCE_TEXT_AUDIO_MPEG,
-                    index,
-                    url: SOURCE_TEMPLATE_SYMBOL_33(SOURCE_TEMPLATE_SYMBOL_86(`${MUSIC_MIXER_SERVER.SOURCE_URL_PREFIX}`), SOURCE_TEMPLATE_SYMBOL_86(`${token}`), SOURCE_TEMPLATE_SYMBOL_86(`${index}`)),
-                  })),
-                ),
-              };
-            },
-          ),
-        ),
-        (folder) => folder.files.length > 0,
-      );
-      return res.json({ success: true, folders });
+      return res.json({ success: true, folders: await listMusicMixerFolders(folderPaths, directOnlyFolderPaths) });
     } catch (err: any) {
       logger.error(MUSIC_MIXER_SERVER.LOG_PROCESS_FOLDERS_ERROR(err?.message || C.EMPTY));
       return res.status(500).json({ success: false });
     }
   });
+});
+// Re-reads folders the user picked earlier, so the list always matches what is on disk (files moved, renamed or deleted since).
+router.post(MUSIC_MIXER_SERVER.ROUTE_RESCAN, async (req: Request, res: Response) => {
+  const requested = Array.isArray(req.body?.folderPaths) ? _.uniq(_.filter(req.body.folderPaths, (value) => typeof value === MOTION_TEXT_STRING && !!value)) : [];
+  const existing: string[] = [];
+  const gone: string[] = [];
+  for (const folderPath of requested as string[]) {
+    const stat = await fs.promises.stat(folderPath).catch(() => null);
+    (stat?.isDirectory() ? existing : gone).push(folderPath);
+  }
+  const resolved = _.map(existing, (folderPath) => path.resolve(folderPath).toLowerCase());
+  const directOnly = new Set(_.filter(existing, (_folderPath, index) => _.some(resolved, (other, otherIndex) => otherIndex !== index && other.startsWith(resolved[index] + path.sep))).map((folderPath) => path.resolve(folderPath)));
+  try {
+    const folders = await listMusicMixerFolders(existing, directOnly);
+    return res.json({ success: true, folders, gone: [...gone, ..._.difference(existing, _.map(folders, (folder) => folder.folderPath))] });
+  } catch (err: any) {
+    logger.error(MUSIC_MIXER_SERVER.LOG_PROCESS_FOLDERS_ERROR(err?.message || C.EMPTY));
+    return res.status(500).json({ success: false, error: getErrorMessage(err, MUSIC_MIXER_SERVER.SOURCE_READ_ERROR) });
+  }
+});
+const missingMusicMixerFiles = async (paths: string[]): Promise<string[]> => {
+  const missing: string[] = [];
+  for (const sourcePath of _.uniq(paths)) {
+    const stat = await fs.promises.stat(sourcePath).catch(() => null);
+    if (!stat?.isFile() || stat.size <= 0) missing.push(sourcePath);
+  }
+  return missing;
+};
+router.post(MUSIC_MIXER_SERVER.ROUTE_CHECK_FILES, async (req: Request, res: Response) => {
+  const paths = Array.isArray(req.body?.paths) ? _.filter(req.body.paths, (value) => typeof value === MOTION_TEXT_STRING && !!value) : [];
+  return res.json({ success: true, missing: await missingMusicMixerFiles(paths as string[]) });
 });
 router.get(MUSIC_MIXER_SERVER.ROUTE_SOURCE, (req: Request, res: Response) => {
   const files = musicMixerSources.get(req.params.token);
@@ -298,6 +337,12 @@ router.post(MUSIC_MIXER_SERVER.ROUTE_BUILD_ZIP, async (req: Request, res: Respon
   if (!folders.length) {
     await cleanupMusicMixerStagedDir(token);
     return res.status(400).json({ success: false, error: MUSIC_MIXER_SERVER.ERROR_NO_FOLDERS_ZIP });
+  }
+  const requestedFiles = _.flatMap(folders, (folder: any) => (Array.isArray(folder.files) ? folder.files : []));
+  const missing = await missingMusicMixerFiles(_.map(requestedFiles, (file: any) => String(file?.sourcePath || C.EMPTY)));
+  if (!requestedFiles.length || missing.length) {
+    await cleanupMusicMixerStagedDir(token);
+    return res.status(400).json({ success: false, error: MUSIC_MIXER_SERVER.ERROR_FILES_MISSING(missing.length, _.map(missing, (filePath) => path.basename(filePath))), missing });
   }
   const tempManifestDir = await fs.promises.mkdtemp(path.join(getTempDirectory(), SOURCE_TEXT_MUSIC_MIXER_MANIFEST));
   const tempManifestPath = path.join(tempManifestDir, SOURCE_TEXT_MANIFEST_JSON);

@@ -26,6 +26,7 @@ import {
   VIDEO_EXPORT_TEXT_TRANSITION,
   VIDEO_EXPORT_TEXT_TRANSITIONSECONDS,
   VIDEO_EXPORT_TEXT_PLAYLISTLOOPS,
+  VIDEO_EXPORT_TEXT_NUMBER,
   VIDEO_EXPORT_TEXT_LOOPORDER,
   VIDEO_EXPORT_TEXT_UNSTYLED,
   VIDEO_EXPORT_TEXT_VIDEO_EXPORT_START,
@@ -98,8 +99,9 @@ import { VideoExportOptionGrid, VideoExportOptionItem, VideoExportOptionSection,
 import { VideoExportVisualSelector } from "./VideoExportVisualSelector.js";
 import { VideoExportAiClipPanel } from "./VideoExportAiClipPanel.js";
 import { hevcHidden } from "./videoExportUtils.js";
+import { resolvePlaylistLoops } from "../lib/videoExportConfig.js";
 type VideoExportConfigCardProps = { exporter: Pick<VideoExporterState, "text" | "config" | "title" | "slidePlan" | "totalAudioSeconds" | "selectedAudios" | "job" | "isExporting" | "canRender" | "isRanking" | "isScanning" | "aiClips" | "updateConfig" | "setTitle" | "startExport" | "stopExport"> };
-export const VideoExportConfigCard: FC<VideoExportConfigCardProps> = ({ exporter }) => {
+export const VideoExportConfigCard: FC<VideoExportConfigCardProps & { part: "settings" | "export" }> = ({ exporter, part }) => {
   const { text, config, title, slidePlan, totalAudioSeconds, selectedAudios, job, isExporting, canRender, isRanking, isScanning } = exporter;
   const selectedAudioCount = selectedAudios.length;
   const isDisabled = isExporting;
@@ -280,98 +282,18 @@ export const VideoExportConfigCard: FC<VideoExportConfigCardProps> = ({ exporter
   const toSecondOptions = (values: readonly number[]): VideoExportOptionItem<number>[] => _.map(values, (value) => ({ value, label: `${value}${text.SECONDS_UNIT}` }));
   const progressPercent = _.clamp(_.toNumber(job?.percent) || 0, 0, 100);
   const showProgress = Boolean(job) && job?.status !== VideoExportJobStatus.IDLE;
-  return (
-    <StudioCard className={cn(RT_VIDEO_EXPORT.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_4_SM)}>
+  if (part === "export")
+    return (
+      <StudioCard className={cn(RT_VIDEO_EXPORT.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_4_SM)}>
       <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_BORDER_B_BORDER_SLATE_800)}>
         <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_5_MIN_W_0)}>
-          <span className={cn(RT_SHARED.W_6_H_6_ROUNDED_XL_BG_PURPLE_500_15)}>{text.STEP_02}</span>
           <h2 className={cn(RT_SHARED.TEXT_XS_FONT_BOLD_UPPERCASE_TRACKING_WIDER_TEXT_SLATE_100)}>
-            <SlidersHorizontal className={cn(RT_SHARED.W_3_5_H_3_5_TEXT_PURPLE_400)} />
-            <span>{text.CONFIG_TITLE}</span>
+            <Clapperboard className={cn(RT_SHARED.W_3_5_H_3_5_TEXT_PURPLE_400)} />
+            <span>{text.EXPORT_CARD_TITLE}</span>
           </h2>
         </div>
       </div>
       <fieldset disabled={isDisabled} className={cn(RT_VIDEO_EXPORT.SPACE_Y_3_MIN_W_0)}>
-        <div className={cn(RT_VIDEO_EXPORT.SPACE_Y_1_5_PT_0_5)}>
-          <label className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_300_FLEX_ITEMS_CENTER_GAP)}>
-            <span>{text.ASPECT_RATIO_LABEL}</span>
-          </label>
-          <div className={cn(RT_VIDEO_EXPORT.GRID_GRID_COLS_3_GAP_2)}>
-            {_.map(aspectOptions, (item) => {
-              const isSelected = config.aspectRatio === item.value;
-              const Icon = item.icon || Tv;
-              return (
-                <Button
-                  key={item.value}
-                  variant={VIDEO_EXPORT_TEXT_UNSTYLED}
-                  type={VIDEO_EXPORT_TEXT_BUTTON}
-                  disabled={isDisabled}
-                  onClick={() => exporter.updateConfig(VIDEO_EXPORT_TEXT_ASPECTRATIO, item.value)}
-                  className={cn(RT_VIDEO_EXPORT.FLEX_FLEX_COL_ITEMS_CENTER_JUSTIFY_CENTER_PY_2_5, { "bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-600/25": isSelected, "bg-slate-950/60 border-slate-800 text-slate-200 hover:border-slate-700 hover:text-white hover:bg-slate-900/60": !isSelected })}
-                >
-                  <Icon className={cn(RT_VIDEO_EXPORT.W_4_H_4_MB_1_TRANSITION_TRANSFORM_GROUP_HOVER, isSelected ? RT_VIDEO_EXPORT.TEXT_WHITE : RT_VIDEO_EXPORT.TEXT_PURPLE_400_2B8739)} />
-                  <span className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_BOLD_FONT_MONO, isSelected ? RT_VIDEO_EXPORT.TEXT_WHITE : RT_VIDEO_EXPORT.TEXT_SLATE_200)}>{item.label}</span>
-                </Button>
-              );
-            })}
-          </div>
-        </div>
-        {config.aspectRatio === VideoExportAspectRatio.VERTICAL_9_16 && (
-          <div className={cn(RT_VIDEO_EXPORT.SPACE_Y_1_5_PT_0_5_ANIMATE_IN_FADE)}>
-            <label className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_300_FLEX_ITEMS_CENTER_JUS)}>
-              <span>{text.REFRAME_LABEL}</span>
-            </label>
-            <div className={cn(RT_SHARED.GRID_GRID_COLS_3_GAP_1_5)}>
-              {_.map(
-                [
-                  { mode: ShortsReframeMode.BLUR_BACKGROUND, label: text.REFRAME_BLUR_TAG, icon: Layers },
-                  { mode: ShortsReframeMode.CENTER_CROP, label: text.REFRAME_CROP_TAG, icon: Crop },
-                  { mode: ShortsReframeMode.SMART_TRACKING, label: text.REFRAME_TRACKING_TAG, icon: Crosshair },
-                ],
-                (item) => {
-                  const isSelected = (config.reframeMode ?? ShortsReframeMode.BLUR_BACKGROUND) === item.mode;
-                  const Icon = item.icon;
-                  return (
-                    <Button
-                      variant={VIDEO_EXPORT_TEXT_UNSTYLED}
-                      key={item.mode}
-                      type={VIDEO_EXPORT_TEXT_BUTTON}
-                      disabled={isDisabled}
-                      onClick={() => exporter.updateConfig(VIDEO_EXPORT_TEXT_REFRAMEMODE, item.mode)}
-                      className={cn(RT_VIDEO_EXPORT.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT, { "bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-600/25": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-900/60": !isSelected })}
-                    >
-                      <Icon className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />
-                      <span className={RT_SHARED.TRUNCATE}>{item.label}</span>
-                    </Button>
-                  );
-                },
-              )}
-            </div>
-          </div>
-        )}
-        <VideoExportVisualSelector text={text} label={text.EFFECT_LABEL} badge={VIDEO_EXPORT_CONSTANTS.FFMPEG_BADGE_MOTION} sections={effectSections} value={config.effect} accentColor={VIDEO_EXPORT_CONSTANTS.COLOR_PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_EFFECT, value)} />
-        <VideoExportVisualSelector text={text} label={text.TRANSITION_LABEL} badge={VIDEO_EXPORT_CONSTANTS.FFMPEG_BADGE_TRANSITION} sections={transitionSections} value={config.transition} accentColor={VIDEO_EXPORT_CONSTANTS.COLOR_PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_TRANSITION, value)} />
-        {config.transition !== VideoExportTransition.NONE && <VideoExportOptionGrid label={text.TRANSITION_DURATION_LABEL} options={toSecondOptions(VIDEO_EXPORT_CONSTANTS.TRANSITION_SECONDS_OPTIONS)} value={config.transitionSeconds} columns={4} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_TRANSITIONSECONDS, value)} />}
-        <VideoExportOptionGrid label={text.PLAYLIST_LOOPS_LABEL} options={toLoopOptions(VIDEO_EXPORT_CONSTANTS.PLAYLIST_LOOP_OPTIONS)} value={config.playlistLoops} columns={3} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_PLAYLISTLOOPS, value)} />
-        {config.playlistLoops > 1 && (
-          <>
-            <VideoExportOptionGrid label={text.LOOP_ORDER_LABEL} options={loopOrderOptions} value={config.loopOrder} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_LOOPORDER, value)} />
-            <p className={cn(RT_VIDEO_EXPORT.TEXT_9PX_TEXT_SLATE_400_FONT_MONO_UPPERCASE_TRUNCATE)}>{config.loopOrder === VideoExportLoopOrder.SHUFFLE ? text.LOOP_ORDER_SHUFFLE_HINT(selectedAudioCount, config.playlistLoops) : text.PLAYLIST_LOOPS_HINT(selectedAudioCount, config.playlistLoops)}</p>
-          </>
-        )}
-        <VideoExportAiClipPanel text={text} aiClips={exporter.aiClips} disabled={isDisabled} />
-        <div className={cn(RT_VIDEO_EXPORT.P_3_5_ROUNDED_2XL_BG_SLATE_950_50_BORDER_BORDER_SLATE_80)}>
-          <div className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_BOLD_FONT_MONO_UPPERCASE_TRACKING_WIDER_TEXT)}>
-            <span>{text.EXPORT_SETTINGS_LABEL}</span>
-          </div>
-          <VideoExportOptionGrid label={text.RESOLUTION_LABEL} options={resolutionOptions} value={config.resolution} columns={4} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_RESOLUTION, value)} />
-          <div className={cn(RT_VIDEO_EXPORT.GRID_GRID_COLS_1_SM_GRID_COLS_2_GAP_2)}>
-            <VideoExportOptionGrid label={text.FPS_LABEL} options={fpsOptions} value={config.fps} columns={3} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_FPS, value)} />
-            <VideoExportOptionGrid label={text.BITRATE_LABEL} options={bitrateOptions} value={config.bitrate} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_BITRATE, value)} />
-          </div>
-          <VideoExportOptionGrid label={text.CODEC_LABEL} options={codecOptions} value={config.codec} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_CODEC, value)} />
-          {hevcHidden(config.codec) && <p className={RT_VIDEO_EXPORT.CODEC_NOTE}>{text.CODEC_HEVC_HINT}</p>}
-        </div>
         <div className={cn(RT_VIDEO_EXPORT.SPACE_Y_1_5_PT_0_5)}>
           <label htmlFor={VIDEO_EXPORT_TEXT_VIDEO_EXPORT_TITLE} className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_300_FLEX_ITEMS_CENTER_JUS)}>
             <span>{text.TITLE_LABEL}</span>
@@ -442,6 +364,119 @@ export const VideoExportConfigCard: FC<VideoExportConfigCardProps> = ({ exporter
           </Button>
         )}
       </div>
+      </StudioCard>
+    );
+  return (
+    <StudioCard className={cn(RT_VIDEO_EXPORT.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_4_SM)}>
+      <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_BORDER_B_BORDER_SLATE_800)}>
+        <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_5_MIN_W_0)}>
+          <span className={cn(RT_SHARED.W_6_H_6_ROUNDED_XL_BG_PURPLE_500_15)}>{text.STEP_02}</span>
+          <h2 className={cn(RT_SHARED.TEXT_XS_FONT_BOLD_UPPERCASE_TRACKING_WIDER_TEXT_SLATE_100)}>
+            <SlidersHorizontal className={cn(RT_SHARED.W_3_5_H_3_5_TEXT_PURPLE_400)} />
+            <span>{text.CONFIG_TITLE}</span>
+          </h2>
+        </div>
+      </div>
+      <fieldset disabled={isDisabled} className={cn(RT_VIDEO_EXPORT.SETTINGS_COLUMNS)}>
+        <div className={cn(RT_VIDEO_EXPORT.SETTINGS_COLUMN)}>
+        <div className={cn(RT_VIDEO_EXPORT.SPACE_Y_1_5_PT_0_5)}>
+          <label className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_300_FLEX_ITEMS_CENTER_GAP)}>
+            <span>{text.ASPECT_RATIO_LABEL}</span>
+          </label>
+          <div className={cn(RT_VIDEO_EXPORT.GRID_GRID_COLS_3_GAP_2)}>
+            {_.map(aspectOptions, (item) => {
+              const isSelected = config.aspectRatio === item.value;
+              const Icon = item.icon || Tv;
+              return (
+                <Button
+                  key={item.value}
+                  variant={VIDEO_EXPORT_TEXT_UNSTYLED}
+                  type={VIDEO_EXPORT_TEXT_BUTTON}
+                  disabled={isDisabled}
+                  onClick={() => exporter.updateConfig(VIDEO_EXPORT_TEXT_ASPECTRATIO, item.value)}
+                  className={cn(RT_VIDEO_EXPORT.FLEX_FLEX_COL_ITEMS_CENTER_JUSTIFY_CENTER_PY_2_5, { "bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-600/25": isSelected, "bg-slate-950/60 border-slate-800 text-slate-200 hover:border-slate-700 hover:text-white hover:bg-slate-900/60": !isSelected })}
+                >
+                  <Icon className={cn(RT_VIDEO_EXPORT.W_4_H_4_MB_1_TRANSITION_TRANSFORM_GROUP_HOVER, isSelected ? RT_VIDEO_EXPORT.TEXT_WHITE : RT_VIDEO_EXPORT.TEXT_PURPLE_400_2B8739)} />
+                  <span className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_BOLD_FONT_MONO, isSelected ? RT_VIDEO_EXPORT.TEXT_WHITE : RT_VIDEO_EXPORT.TEXT_SLATE_200)}>{item.label}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+        {config.aspectRatio === VideoExportAspectRatio.VERTICAL_9_16 && (
+          <div className={cn(RT_VIDEO_EXPORT.SPACE_Y_1_5_PT_0_5_ANIMATE_IN_FADE)}>
+            <label className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_300_FLEX_ITEMS_CENTER_JUS)}>
+              <span>{text.REFRAME_LABEL}</span>
+            </label>
+            <div className={cn(RT_SHARED.GRID_GRID_COLS_3_GAP_1_5)}>
+              {_.map(
+                [
+                  { mode: ShortsReframeMode.BLUR_BACKGROUND, label: text.REFRAME_BLUR_TAG, icon: Layers },
+                  { mode: ShortsReframeMode.CENTER_CROP, label: text.REFRAME_CROP_TAG, icon: Crop },
+                  { mode: ShortsReframeMode.SMART_TRACKING, label: text.REFRAME_TRACKING_TAG, icon: Crosshair },
+                ],
+                (item) => {
+                  const isSelected = (config.reframeMode ?? ShortsReframeMode.BLUR_BACKGROUND) === item.mode;
+                  const Icon = item.icon;
+                  return (
+                    <Button
+                      variant={VIDEO_EXPORT_TEXT_UNSTYLED}
+                      key={item.mode}
+                      type={VIDEO_EXPORT_TEXT_BUTTON}
+                      disabled={isDisabled}
+                      onClick={() => exporter.updateConfig(VIDEO_EXPORT_TEXT_REFRAMEMODE, item.mode)}
+                      className={cn(RT_VIDEO_EXPORT.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT, { "bg-purple-600 text-white border-purple-500 shadow-md shadow-purple-600/25": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700 hover:bg-slate-900/60": !isSelected })}
+                    >
+                      <Icon className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />
+                      <span className={RT_SHARED.TRUNCATE}>{item.label}</span>
+                    </Button>
+                  );
+                },
+              )}
+            </div>
+          </div>
+        )}
+        <VideoExportVisualSelector text={text} label={text.EFFECT_LABEL} badge={VIDEO_EXPORT_CONSTANTS.FFMPEG_BADGE_MOTION} sections={effectSections} value={config.effect} accentColor={VIDEO_EXPORT_CONSTANTS.COLOR_PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_EFFECT, value)} />
+        <VideoExportVisualSelector text={text} label={text.TRANSITION_LABEL} badge={VIDEO_EXPORT_CONSTANTS.FFMPEG_BADGE_TRANSITION} sections={transitionSections} value={config.transition} accentColor={VIDEO_EXPORT_CONSTANTS.COLOR_PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_TRANSITION, value)} />
+        {config.transition !== VideoExportTransition.NONE && <VideoExportOptionGrid label={text.TRANSITION_DURATION_LABEL} options={toSecondOptions(VIDEO_EXPORT_CONSTANTS.TRANSITION_SECONDS_OPTIONS)} value={config.transitionSeconds} columns={4} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_TRANSITIONSECONDS, value)} />}
+        <VideoExportOptionGrid label={text.PLAYLIST_LOOPS_LABEL} hint={`${config.playlistLoops}${text.PLAYLIST_LOOPS_UNIT}`} options={toLoopOptions(VIDEO_EXPORT_CONSTANTS.PLAYLIST_LOOP_OPTIONS)} value={config.playlistLoops} columns={3} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_PLAYLISTLOOPS, value)} />
+        <div className={cn(RT_VIDEO_EXPORT.LOOPS_INPUT_ROW)}>
+          <span className={cn(RT_VIDEO_EXPORT.LOOPS_INPUT_LABEL)}>{text.PLAYLIST_LOOPS_CUSTOM}</span>
+          <StudioInput
+            type={VIDEO_EXPORT_TEXT_NUMBER}
+            min={1}
+            max={VIDEO_EXPORT_CONSTANTS.PLAYLIST_LOOPS_MAX}
+            step={1}
+            value={config.playlistLoops}
+            disabled={isDisabled}
+            aria-label={text.PLAYLIST_LOOPS_LABEL}
+            onChange={(event) => exporter.updateConfig(VIDEO_EXPORT_TEXT_PLAYLISTLOOPS, resolvePlaylistLoops(Math.round(Number(event.target.value))))}
+            className={cn(RT_VIDEO_EXPORT.LOOPS_INPUT)}
+          />
+        </div>
+        {config.playlistLoops > 1 && (
+          <>
+            <VideoExportOptionGrid label={text.LOOP_ORDER_LABEL} options={loopOrderOptions} value={config.loopOrder} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_LOOPORDER, value)} />
+            <p className={cn(RT_VIDEO_EXPORT.TEXT_9PX_TEXT_SLATE_400_FONT_MONO_UPPERCASE_TRUNCATE)}>{config.loopOrder === VideoExportLoopOrder.SHUFFLE ? text.LOOP_ORDER_SHUFFLE_HINT(selectedAudioCount, config.playlistLoops) : text.PLAYLIST_LOOPS_HINT(selectedAudioCount, config.playlistLoops)}</p>
+          </>
+        )}
+        </div>
+        <div className={cn(RT_VIDEO_EXPORT.SETTINGS_COLUMN)}>
+        <VideoExportAiClipPanel text={text} aiClips={exporter.aiClips} disabled={isDisabled} />
+        <div className={cn(RT_VIDEO_EXPORT.P_3_5_ROUNDED_2XL_BG_SLATE_950_50_BORDER_BORDER_SLATE_80)}>
+          <div className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_BOLD_FONT_MONO_UPPERCASE_TRACKING_WIDER_TEXT)}>
+            <span>{text.EXPORT_SETTINGS_LABEL}</span>
+          </div>
+          <VideoExportOptionGrid label={text.RESOLUTION_LABEL} options={resolutionOptions} value={config.resolution} columns={4} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_RESOLUTION, value)} />
+          <div className={cn(RT_VIDEO_EXPORT.GRID_GRID_COLS_1_SM_GRID_COLS_2_GAP_2)}>
+            <VideoExportOptionGrid label={text.FPS_LABEL} options={fpsOptions} value={config.fps} columns={3} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_FPS, value)} />
+            <VideoExportOptionGrid label={text.BITRATE_LABEL} options={bitrateOptions} value={config.bitrate} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_BITRATE, value)} />
+          </div>
+          <VideoExportOptionGrid label={text.CODEC_LABEL} options={codecOptions} value={config.codec} columns={2} tone={VideoExportOptionTone.PURPLE} disabled={isDisabled} onChange={(value) => exporter.updateConfig(VIDEO_EXPORT_TEXT_CODEC, value)} />
+          {hevcHidden(config.codec) && <p className={RT_VIDEO_EXPORT.CODEC_NOTE}>{text.CODEC_HEVC_HINT}</p>}
+        </div>
+        </div>
+      </fieldset>
     </StudioCard>
   );
 };

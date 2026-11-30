@@ -3,6 +3,11 @@ import { VIDEO_EXPORT_CONSTANTS } from "../constants/videoExport";
 import { ShortsReframeMode } from "../../../types/shorts";
 import { VideoExportAspectRatio, VideoExportBitrate, VideoExportCodec, VideoExportConfig, VideoExportEffect, VideoExportFps, VideoExportLoopOrder, VideoExportResolution, VideoExportSlideMode, VideoExportTransition } from "../types/videoExport";
 export const pickVideoExportEnum = <T extends string | number>(values: Record<string, T>, value: unknown, fallback: T): T => (_.includes(_.values(values), value) ? (value as T) : fallback);
+// Any whole number of repeats from 1 to PLAYLIST_LOOPS_MAX; anything else falls back to the default.
+export const resolvePlaylistLoops = (requested: unknown): number => {
+  const loops = _.toNumber(requested);
+  return Number.isInteger(loops) && loops >= 1 ? Math.min(loops, VIDEO_EXPORT_CONSTANTS.PLAYLIST_LOOPS_MAX) : VIDEO_EXPORT_CONSTANTS.DEFAULT_PLAYLIST_LOOPS;
+};
 export const resolveVideoExportConfig = (raw: Partial<Record<keyof VideoExportConfig, unknown>> | null | undefined, options: { coerceNumbers?: boolean; forceEvenSlides?: boolean } = {}): VideoExportConfig => {
   const value = raw ?? {};
   const pickNumber = (choices: readonly number[], requested: unknown, fallback: number): number => {
@@ -17,7 +22,7 @@ export const resolveVideoExportConfig = (raw: Partial<Record<keyof VideoExportCo
     slideMode: options.forceEvenSlides ? VideoExportSlideMode.EVEN : pickVideoExportEnum(VideoExportSlideMode, value.slideMode, VIDEO_EXPORT_CONSTANTS.DEFAULT_SLIDE_MODE),
     slideSeconds: pickNumber(VIDEO_EXPORT_CONSTANTS.SLIDE_SECONDS_OPTIONS, value.slideSeconds, VIDEO_EXPORT_CONSTANTS.DEFAULT_SLIDE_SECONDS),
     transitionSeconds: pickNumber(VIDEO_EXPORT_CONSTANTS.TRANSITION_SECONDS_OPTIONS, value.transitionSeconds, VIDEO_EXPORT_CONSTANTS.DEFAULT_TRANSITION_SECONDS),
-    playlistLoops: pickNumber(VIDEO_EXPORT_CONSTANTS.PLAYLIST_LOOP_OPTIONS, value.playlistLoops, VIDEO_EXPORT_CONSTANTS.DEFAULT_PLAYLIST_LOOPS),
+    playlistLoops: resolvePlaylistLoops(value.playlistLoops),
     loopOrder: pickVideoExportEnum(VideoExportLoopOrder, value.loopOrder, VIDEO_EXPORT_CONSTANTS.DEFAULT_LOOP_ORDER),
     resolution: pickVideoExportEnum(VideoExportResolution, value.resolution, VIDEO_EXPORT_CONSTANTS.DEFAULT_RESOLUTION),
     fps: pickNumber([VideoExportFps.FPS_24, VideoExportFps.FPS_30, VideoExportFps.FPS_60], value.fps, VIDEO_EXPORT_CONSTANTS.DEFAULT_FPS),

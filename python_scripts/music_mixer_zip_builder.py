@@ -75,9 +75,10 @@ def main():
                 for file_item in files:
                     src = _resolve_fs_path(file_item.get(_CODE_TEXT.SOURCEPATH))
                     zip_path = _sanitize_zip_entry_path(file_item.get(_CODE_TEXT.ZIPPATH), seen_zip_paths)
-                    if src and zip_path and os.path.isfile(src):
-                        zf.write(src, zip_path, compress_type=zipfile.ZIP_STORED)
-                        written_files += 1
+                    if not src or not zip_path or not os.path.isfile(src) or os.path.getsize(src) <= 0:
+                        raise RuntimeError(f"Missing or empty source file: {file_item.get(_CODE_TEXT.SOURCEPATH)}")
+                    zf.write(src, zip_path, compress_type=zipfile.ZIP_STORED)
+                    written_files += 1
                 for text_item in texts:
                     content = text_item.get(_CODE_TEXT.CONTENT, "")
                     zip_path = _sanitize_zip_entry_path(text_item.get(_CODE_TEXT.ZIPPATH), seen_zip_paths)

@@ -46,6 +46,8 @@ export const API_ROUTES = {
   PIPELINE_MUSIC_MIXER_STAGE_ZIP_FILE: "/api/pipeline/music-mixer/stage-zip-file",
   PIPELINE_MUSIC_MIXER_WRITE_ZIP: "/api/pipeline/music-mixer/write-zip",
   PIPELINE_MUSIC_MIXER_BUILD_ZIP: "/api/pipeline/music-mixer/build-zip",
+  PIPELINE_MUSIC_MIXER_RESCAN: "/api/pipeline/music-mixer/rescan",
+  PIPELINE_MUSIC_MIXER_CHECK_FILES: "/api/pipeline/music-mixer/check-files",
   PIPELINE_MUSIC_THUMBNAIL: "/api/pipeline/music-thumbnail",
   PIPELINE_MUSIC_IMAGE_NOTE_NORMALIZE: "/api/pipeline/music-image-note-normalize",
   PIPELINE_MUSIC_SUNO_CREATE: "/api/pipeline/music-suno-create",

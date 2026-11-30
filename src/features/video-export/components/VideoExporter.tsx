@@ -38,10 +38,11 @@ const VideoExporter: FC<{ currentLang?: Lang }> = ({ currentLang = VIDEO_EXPORT_
         <div className={cn(RT_VIDEO_EXPORT.GRID_GRID_COLS_1_LG_GRID_COLS_3_GAP_6)}>
           <div className={cn(RT_VIDEO_EXPORT.LG_COL_SPAN_2_FLEX_FLEX_COL_GAP_5_MIN)}>
             <VideoExportSourceCard exporter={exporter} />
-            <VideoExportPreviewCard exporter={exporter} />
+            <VideoExportConfigCard exporter={exporter} part="settings" />
           </div>
           <div className={cn(RT_VIDEO_EXPORT.LG_COL_SPAN_1_FLEX_FLEX_COL_GAP_5_MIN)}>
-            <VideoExportConfigCard exporter={exporter} />
+            <VideoExportPreviewCard exporter={exporter} />
+            <VideoExportConfigCard exporter={exporter} part="export" />
           </div>
         </div>
         <VideoExportResultList exporter={exporter} lang={currentLang} />
