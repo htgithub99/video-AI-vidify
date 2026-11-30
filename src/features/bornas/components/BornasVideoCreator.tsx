@@ -119,7 +119,7 @@ const BornasVideoCreator: FC<{ currentLang?: Lang }> = ({ currentLang = "vi" as 
             <div className={S.HEADER_ACTIONS}>
               <div className={S.TABS}>
                 {tabs.map(({ id, label, icon: Icon }) => (
-                  <Button key={id} variant="unstyled" onClick={() => setTab(id)} className={cn(S.TAB, tab === id ? S.TAB_ON : S.TAB_OFF)}>
+                  <Button key={id} variant={tab === id ? "primary" : "ghost"} onClick={() => setTab(id)} className={cn(S.TAB, tab === id ? S.TAB_ON : S.TAB_OFF)}>
                     <Icon className={S.ICON} />
                     <span>{label}</span>
                   </Button>

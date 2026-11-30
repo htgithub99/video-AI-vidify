@@ -168,10 +168,65 @@ export const writeBornasScripts = async (job: BornasJob, log: Log, signal?: Abor
   }
   const fit = async (script: BornasScript): Promise<BornasScript> => {
     const secs = spokenSeconds(script, model);
-    if (secs <= job.channel.seconds * BORNAS_LIMITS.LENGTH_SLACK) return script;
+    if (secs < job.channel.seconds * 0.78 && job.channel.seconds >= 180) {
+      const have = _.sumBy(script.lines, (l) => words(l.text));
+      const targetWords = Math.max(BORNAS_LIMITS.MIN_WORDS, Math.round(((job.channel.seconds - model.perLine * (job.channel.seconds / BORNAS_LIMITS.LINE_TARGET_SECONDS)) / model.perWord) * 0.92));
+      const targetLines = Math.max(script.lines.length + 18, Math.round(job.channel.seconds / BORNAS_LIMITS.LINE_TARGET_SECONDS));
+      log(BORNAS_LOG.SCRIPT_EXPAND(Math.round(secs), job.channel.seconds, have, targetWords), "warn");
+      if (job.channel.seconds >= 420 && script.lines.length >= 24) {
+        const mid = Math.floor(script.lines.length / 2);
+        const halfWords = Math.round(targetWords / 2);
+        const halfLines = Math.round(targetLines / 2);
+        const partA: BornasScript = { ...script, lines: script.lines.slice(0, mid) };
+        const partB: BornasScript = { ...script, lines: script.lines.slice(mid) };
+        const expA = await bornasAiCached<unknown>({
+          dir: cacheDir,
+          prefix: "expandA_",
+          ai: job.ai.writeAi,
+          prompt: BORNAS_PROMPT.EXPAND(partA, _.sumBy(partA.lines, (l) => words(l.text)), halfWords, halfLines, job.channel.language, rhythm, "FIRST HALF (opening hook through mid-career chapters; do NOT add an ending or closing question at the end of this half)"),
+          artifact: BORNAS_ARTIFACT.EXPAND,
+          log,
+          signal,
+          ok: (r) => !!parseScript(r),
+        }).catch(() => undefined);
+        const expB = await bornasAiCached<unknown>({
+          dir: cacheDir,
+          prefix: "expandB_",
+          ai: job.ai.writeAi,
+          prompt: BORNAS_PROMPT.EXPAND(partB, _.sumBy(partB.lines, (l) => words(l.text)), halfWords, halfLines, job.channel.language, rhythm, "SECOND HALF (peak conflicts, climax, aftermath, verdict, and closing debate question)"),
+          artifact: BORNAS_ARTIFACT.EXPAND,
+          log,
+          signal,
+          ok: (r) => !!parseScript(r),
+        }).catch(() => undefined);
+        const parsedA = parseScript(expA);
+        const parsedB = parseScript(expB);
+        if (parsedA || parsedB) {
+          const mergedLines = [...(parsedA ? parsedA.lines : partA.lines), ...(parsedB ? parsedB.lines : partB.lines)];
+          if (mergedLines.length > script.lines.length) {
+            script = { ...script, lines: mergedLines };
+          }
+        }
+      } else {
+        const expanded = await bornasAiCached<unknown>({
+          dir: cacheDir,
+          prefix: "expand_",
+          ai: job.ai.writeAi,
+          prompt: BORNAS_PROMPT.EXPAND(script, have, targetWords, targetLines, job.channel.language, rhythm, "FULL SCRIPT"),
+          artifact: BORNAS_ARTIFACT.EXPAND,
+          log,
+          signal,
+          ok: (r) => !!parseScript(r),
+        }).catch(() => undefined);
+        const parsed = parseScript(expanded);
+        if (parsed && parsed.lines.length > script.lines.length) script = parsed;
+      }
+    }
+    const afterSecs = spokenSeconds(script, model);
+    if (afterSecs <= job.channel.seconds * BORNAS_LIMITS.LENGTH_SLACK) return script;
     const have = _.sumBy(script.lines, (l) => words(l.text));
     const target = Math.max(BORNAS_LIMITS.MIN_WORDS, Math.round(((job.channel.seconds - model.perLine * script.lines.length) / model.perWord) * 0.95));
-    log(BORNAS_LOG.SCRIPT_TRIM(Math.round(secs), job.channel.seconds, have, target), "warn");
+    log(BORNAS_LOG.SCRIPT_TRIM(Math.round(afterSecs), job.channel.seconds, have, target), "warn");
     const trimmed = await bornasAiCached<unknown>({
       dir: cacheDir,
       prefix: "trim_",

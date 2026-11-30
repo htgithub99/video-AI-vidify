@@ -17,12 +17,19 @@ import { BORNAS_STYLES as B } from "../constants/bornasStyles.js";
 import type { BornasStudio } from "../hooks/useBornasStudio.js";
 import type { BornasAspect, BornasGenre, BornasLanguage, BornasMusicChoice, BornasQuality, BornasTopic } from "../types/bornas.js";
 export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({ studio, ui }) => {
-  const { text, channel, channels, patchChannel, sample, job, running } = studio;
+  const { text, channel, channels, patchChannel, sample, job, running, queue } = studio;
   const voiceText = MOTION_VOICE_CHANNEL_TEXT[ui];
   const locked = running || studio.busy;
   const confirmDel = useStudioDeleteConfirm();
   const runningStep = job && BORNAS_STEPS.find((id) => job.steps[id].status === "running");
   if (!channel) return null;
+  const doneChannelIds = useMemoIds(channels, studio.results, queue?.doneIds);
+  const remainingCount = channels.filter((c) => !doneChannelIds.includes(c.id)).length;
+  const queueCurName = channels.find((c) => c.id === (queue?.currentChannelId || job?.channel.id))?.name || channel.name;
+  const queueNextNames = channels
+    .filter((c) => c.id !== (queue?.currentChannelId || job?.channel.id) && !(queue?.doneIds || []).includes(c.id))
+    .map((c) => c.name)
+    .join(", ");
   const notices = [
     { id: "saved", tone: MOTION_NOTICE_IDS.INFO, text: text.CHANNEL_SAVED, show: true },
     { id: "source", tone: MOTION_NOTICE_IDS.INFO, text: text.SOURCE_HINT(channel.name, channel.count), show: true },
@@ -46,17 +53,30 @@ export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({
       />
       <div className={S.BODY}>
         <div className={B.CHANNEL_BAR}>
-          {channels.map((c) => (
-            <Button key={c.id} variant={c.id === channel.id ? B.CHANNEL_ON_VARIANT : "unstyled"} disabled={locked} title={c.name} className={cn(B.CHANNEL_BUTTON, c.id === channel.id ? B.CHANNEL_ON : B.CHANNEL_OFF)} onClick={() => studio.selectChannel(c.id)}>
-              <Radio className={S.ICON} />
-              <span>{c.name}</span>
-            </Button>
-          ))}
+          {channels.map((c) => {
+            const isDone = doneChannelIds.includes(c.id);
+            const isRunningThis = running && job?.channel.id === c.id;
+            return (
+              <Button key={c.id} variant={c.id === channel.id ? B.CHANNEL_ON_VARIANT : "ghost"} disabled={locked} title={c.name} className={cn(B.CHANNEL_BUTTON, c.id === channel.id ? B.CHANNEL_ON : B.CHANNEL_OFF)} onClick={() => studio.selectChannel(c.id)}>
+                <Radio className={S.ICON} />
+                <span>{c.name}</span>
+                {isRunningThis ? <span className={B.QUEUE_DOT} /> : isDone ? <span className={B.CHANNEL_DONE_DOT} /> : queue?.active ? <span className={B.CHANNEL_WAIT_DOT} /> : null}
+              </Button>
+            );
+          })}
           <Button variant="unstyled" disabled={locked} className={cn(B.CHANNEL_BUTTON, B.CHANNEL_ADD)} onClick={studio.addChannel}>
             <Plus className={S.ICON} />
             <span>{text.CHANNEL_ADD}</span>
           </Button>
         </div>
+        {queue?.active && (
+          <div className={B.QUEUE_BAR}>
+            <span className="inline-flex items-center gap-2">
+              <span className={B.QUEUE_DOT} />
+              <span>{text.QUEUE_BANNER((queue.doneIds || []).length, channels.length, queueCurName, queueNextNames)}</span>
+            </span>
+          </div>
+        )}
         <StudioInput className={S.INPUT} value={studio.sourcePath} placeholder={text.PATH_PLACEHOLDER} disabled={locked} onChange={(e) => studio.setSourcePath(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void studio.loadSource(e.currentTarget.value)} onBlur={(e) => e.target.value.trim() !== sample?.path && void studio.loadSource(e.target.value)} />
         <div className={S.STATS}>
           <MotionStatCard icon={Clock} iconClassName={S.STAT_ICON_A} label={text.STAT_LENGTH}>
@@ -75,6 +95,7 @@ export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({
             <ReupSelect<BornasAspect> label={text.ASPECT} value={channel.aspect || "16:9"} options={BORNAS_ASPECTS.map((value) => ({ value, label: text.ASPECTS[value] }))} onChange={(aspect) => patchChannel({ aspect })} />
             <ReupSelect<BornasQuality> label={text.QUALITY} value={channel.quality || "draft"} options={BORNAS_QUALITIES.map((value) => ({ value, label: text.QUALITIES[value] }))} onChange={(quality) => patchChannel({ quality })} />
             <ReupToggle label={text.REVIEW} icon={PauseCircle} checked={channel.review} on={text.REVIEW_ON} off={text.REVIEW_OFF} onChange={(review) => patchChannel({ review })} />
+            <ReupToggle label={text.AUTO_RENDER} icon={Film} checked={channel.autoRender !== false} on={text.AUTO_RENDER_ON} off={text.AUTO_RENDER_OFF} onChange={(autoRender) => patchChannel({ autoRender })} />
             <ReupToggle label={text.SHORT_MAKE} icon={Smartphone} checked={channel.short !== false} on={text.SHORT_ON} off={text.SHORT_OFF} onChange={(short) => patchChannel({ short })} />
             <ReupToggle label={text.SUBTITLES_MODE} icon={Captions} checked={channel.subtitles !== false} on={text.SUBTITLES_ON} off={text.SUBTITLES_OFF} onChange={(subtitles) => patchChannel({ subtitles })} />
           </MotionSettingsGroup>
@@ -110,7 +131,17 @@ export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({
                   {text.RESUME}
                 </ActionBtn>
               )}
-              <ActionBtn icon={Rocket} onClick={studio.start} disabled={!sample || studio.busy} className={S.ACTION_WIDE} variant={studio.resumeStep ? "secondary" : "primary"}>
+              {channels.length > 1 && remainingCount > 0 && remainingCount < channels.length && (
+                <ActionBtn icon={Rocket} onClick={() => studio.startRemaining(doneChannelIds)} disabled={!sample || studio.busy} variant="primary">
+                  {text.START_REMAINING(remainingCount)}
+                </ActionBtn>
+              )}
+              {channels.length > 1 && (
+                <ActionBtn icon={Rocket} onClick={studio.startAll} disabled={!sample || studio.busy} variant={remainingCount > 0 && remainingCount < channels.length ? "secondary" : "primary"}>
+                  {text.START_ALL(channels.length)}
+                </ActionBtn>
+              )}
+              <ActionBtn icon={Rocket} onClick={studio.start} disabled={!sample || studio.busy} className={S.ACTION_WIDE} variant={channels.length > 1 || studio.resumeStep ? "secondary" : "primary"}>
                 {text.START}
               </ActionBtn>
             </>
@@ -120,4 +151,9 @@ export const BornasSetupCard: FC<{ studio: BornasStudio; ui: "vi" | "en" }> = ({
       <StudioDeleteConfirm request={confirmDel.request} onClose={confirmDel.close} lang={ui} />
     </StudioCard>
   );
+};
+const useMemoIds = (channels: { id: string }[], results: { channelId: string; status: string }[], queueDone?: string[]): string[] => {
+  const fromQueue = Array.isArray(queueDone) && queueDone.length ? queueDone : [];
+  const fromResults = results.filter((r) => r.status === "done" || r.status === "waiting").map((r) => r.channelId);
+  return channels.map((c) => c.id).filter((id) => fromQueue.includes(id) || fromResults.includes(id));
 };

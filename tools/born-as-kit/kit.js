@@ -5,9 +5,12 @@ const BORN = {
   LABEL_ORIGIN: 0.4,
   LEAN_SHARE: 0.85,
   H: 1080,
+  CAM_BOUNDS: { imgL: 0, imgR: 1920, viewL: 0, viewR: 1920 },
   cam(S, tx, ty, sx = 960, sy = 540) {
+    const B = BORN.CAM_BOUNDS || { imgL: 0, imgR: 1920, viewL: 0, viewR: 1920 };
+    const minX = B.viewR - S * B.imgR, maxX = B.viewL - S * B.imgL;
     let x = sx - S * tx, y = sy - S * ty;
-    x = Math.min(0, Math.max(1920 - 1920 * S, x));
+    x = Math.min(maxX, Math.max(minX, x));
     y = Math.min(0, Math.max(1080 - 1080 * S, y));
     return { scale: S, x, y };
   },
@@ -115,6 +118,14 @@ const BORN = {
   series(root, { id, text }) {
     const el = document.createElement("div");
     el.className = "bsr";
+    el.id = id;
+    el.innerHTML = text;
+    root.appendChild(el);
+    return el;
+  },
+  pill(root, { id, text }) {
+    const el = document.createElement("div");
+    el.className = "bpill";
     el.id = id;
     el.innerHTML = text;
     root.appendChild(el);

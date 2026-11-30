@@ -76,10 +76,10 @@ export const BornasStoryCard: FC<{ studio: BornasStudio; lang: string }> = ({ st
       <div className={B.STORY}>
         <nav className={B.STORY_LIST} aria-label={text.SCRIPTS}>
           {draft.map((sc, k) => (
-            <Button key={k} variant="unstyled" className={cn(B.STORY_ITEM, k === i ? B.STORY_ITEM_ON : B.STORY_ITEM_OFF)} onClick={() => setActive(k)}>
-              <span className={B.SCRIPT_NUM}>{k + 1}</span>
+            <Button key={k} variant={k === i ? "primary" : "ghost"} className={cn(B.STORY_ITEM, k === i ? B.STORY_ITEM_ON : B.STORY_ITEM_OFF)} onClick={() => setActive(k)}>
+              <span className={cn(B.SCRIPT_NUM, k === i && "bg-white/20 from-transparent to-transparent shadow-none")}>{k + 1}</span>
               <span className={B.STORY_ITEM_TEXT}>
-                <span className={B.SCRIPT_TITLE} title={sc.title}>
+                <span className="truncate text-sm font-black" title={sc.title}>
                   {sc.title}
                 </span>
                 <span className={B.STORY_ITEM_META}>
@@ -112,9 +112,9 @@ export const BornasStoryCard: FC<{ studio: BornasStudio; lang: string }> = ({ st
           </div>
           <div className={B.STORY_TABS} role="tablist">
             {(["script", "seo"] as const).map((id) => (
-              <Button key={id} variant="unstyled" role="tab" aria-selected={pane === id} className={cn(B.STORY_TAB, pane === id ? B.STORY_TAB_ON : B.STORY_TAB_OFF)} onClick={() => setPane(id)}>
-                {id === "script" ? <ScrollText className={B.CHIP_ICON} /> : <Sparkles className={B.CHIP_ICON} />}
-                {id === "script" ? text.GROUP_SCRIPT : text.GROUP_SEO}
+              <Button key={id} variant={pane === id ? "primary" : "ghost"} role="tab" aria-selected={pane === id} className={cn(B.STORY_TAB, pane === id ? B.STORY_TAB_ON : B.STORY_TAB_OFF)} onClick={() => setPane(id)}>
+                {id === "script" ? <ScrollText className={S.ICON} /> : <Sparkles className={S.ICON} />}
+                <span>{id === "script" ? text.GROUP_SCRIPT : text.GROUP_SEO}</span>
                 {id === "seo" && video?.seo && <span className={B.STORY_TAB_DOT} />}
               </Button>
             ))}

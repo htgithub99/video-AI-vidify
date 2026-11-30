@@ -9,7 +9,7 @@ import { generateImageWithGeminiChat, generateImageWithPlaywright } from "../../
 import { GenerateType, ImageGenerationMode } from "../../../../types.js";
 import { REFACTOR_CONSTANTS } from "../../../../constants/refactor.js";
 import { BORNAS_DIR, BORNAS_DRAW_PROVIDERS, BORNAS_PY } from "../../constants/bornasConfig.js";
-import type { BornasDrawChoice, BornasDrawProvider } from "../../types/bornas.js";
+import type { BornasAspect, BornasDrawChoice, BornasDrawProvider } from "../../types/bornas.js";
 import { BORNAS_ERROR, BORNAS_LOG } from "../../constants/bornasServerText.js";
 export const BORNAS_ABORTED = "BORNAS_ABORTED";
 export const isBornasAbort = (error: unknown): boolean => (error as Error)?.message === BORNAS_ABORTED;
@@ -76,8 +76,8 @@ export const playwrightEnv = (): NodeJS.ProcessEnv => {
   const pw = path.join(process.cwd(), "node_modules", "playwright", "index.mjs");
   return { ...(fs.existsSync(pw) ? { PLAYWRIGHT: pw } : {}), ...(process.platform === "win32" && fs.existsSync(REFACTOR_CONSTANTS.WINDOWS_CHROME_PATH) ? { CHROME: REFACTOR_CONSTANTS.WINDOWS_CHROME_PATH } : {}) };
 };
-const drawWith = async (provider: BornasDrawProvider, prompt: string, headless: boolean, referenceImages: string[], roomKey?: string): Promise<Buffer> => {
-  const visualConfig = { generateType: GenerateType.Image, aspectRatio: "16:9", chromeHeadless: headless, ...(referenceImages.length ? { referenceImages } : {}) };
+const drawWith = async (provider: BornasDrawProvider, prompt: string, headless: boolean, referenceImages: string[], roomKey?: string, aspectRatio: BornasAspect = "16:9"): Promise<Buffer> => {
+  const visualConfig = { generateType: GenerateType.Image, aspectRatio, chromeHeadless: headless, ...(referenceImages.length ? { referenceImages } : {}) };
   const result =
     provider === "labs-flow"
       ? await generateImageWithPlaywright({ prompt, retainBrowserSession: true, visualConfig: { ...visualConfig, generationMode: ImageGenerationMode.LabsFlow }, sandboxConfig: {} } as Parameters<typeof generateImageWithPlaywright>[0])
@@ -91,13 +91,13 @@ const drawWith = async (provider: BornasDrawProvider, prompt: string, headless: 
   }
   throw new Error(BORNAS_ERROR.DRAW(r.warning || ""));
 };
-export const bornasDraw = async (prompt: string, file: string, draw: BornasDrawChoice, refs: string[] = [], roomKey?: string): Promise<BornasDrawProvider> => {
+export const bornasDraw = async (prompt: string, file: string, draw: BornasDrawChoice, refs: string[] = [], roomKey?: string, aspectRatio: BornasAspect = "16:9"): Promise<BornasDrawProvider> => {
   const referenceImages = refs.filter((f) => fs.existsSync(f)).map((f) => `data:image/${path.extname(f).slice(1) === "jpg" ? "jpeg" : path.extname(f).slice(1)};base64,${fs.readFileSync(f).toString("base64")}`);
   const order = draw.allowFallback ? [draw.provider, ...BORNAS_DRAW_PROVIDERS.filter((p) => p !== draw.provider)] : [draw.provider];
   let last: unknown;
   for (const provider of order) {
     try {
-      const buf = await drawWith(provider, prompt, draw.chromeHeadless, referenceImages, roomKey);
+      const buf = await drawWith(provider, prompt, draw.chromeHeadless, referenceImages, roomKey, aspectRatio);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, buf);
       return provider;

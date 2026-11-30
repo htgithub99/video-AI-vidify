@@ -24,8 +24,11 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
     );
   const bust = (id: string, v: string): string | undefined => bustMap.get(`${id}:${v}`);
   const ROOM_FURN_RE = /(?:map_table|office_desk|writing_desk|wooden_table|wooden_chair|filing_cabinet|flag_pole|prison_cell_cot|hospital_bed|iron_bed)/i;
+  const stemOf = (id: string): string => id.replace(/_(?:baby|infant|child|kid|boy|girl|teen|teenager|young|youth|prime|adult|iconic|old|elder|late)$/i, "");
   const counts = _.countBy(beats.flatMap((b) => b.cast.map((c) => idOf(c.sprite)).filter(Boolean)));
-  const hero = _.maxBy(Object.keys(counts), (id) => counts[id]);
+  const topHeroId = _.maxBy(Object.keys(counts), (id) => counts[id]);
+  const heroStem = topHeroId ? stemOf(topHeroId) : "";
+  const heroIds = new Set(ids.filter((id) => heroStem && stemOf(id) === heroStem));
   const end = (i: number): number => beats[i + 1]?.t0 ?? total;
   const used = new Map<string, number>();
   const view = (id: string, t: number, preferMood?: string): string | undefined => {
@@ -70,7 +73,7 @@ export const rotateBornasBeats = (beats: BornasBeat[], kinds: Map<string, string
     recent.push(b.bg);
     const hasAnyLiving = b.cast.some((c) => ["person", "animal"].includes(kinds.get(c.sprite) || ""));
     const people = b.cast.map((c, n) => ({ id: idOf(c.sprite), n, crowd: !!c.crowd })).filter((p): p is { id: string; n: number; crowd: boolean } => !!p.id && !p.crowd);
-    const lead = people.find((p) => p.id === hero) || people[0];
+    const lead = people.find((p) => heroIds.has(p.id)) || people[0];
     const others = people.filter((p) => p.id !== lead?.id);
     const otherBust = others.length ? bust(others[0].id, "l") : undefined;
     const prop = b.cast.find((c) => !c.crowd && (BORNAS_ROTATION.PROP_KINDS as readonly string[]).includes(kinds.get(c.sprite) || "") && !ROOM_FURN_RE.test(c.sprite))?.sprite;

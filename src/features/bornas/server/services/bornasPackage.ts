@@ -38,16 +38,24 @@ const chaptersOf = (job: BornasJob, video: BornasVideo, script: BornasScript): B
 };
 const climaxBg = (plan: BornasPlan | undefined, video: BornasVideo): string | undefined => {
   const beats = plan?.beats || [];
-  const story = beats.filter((b) => b.bg && b.t0 >= plan!.turnT && b.t0 < plan!.recapT);
-  const loud = story.filter((b) => b.shake !== undefined || b.flash !== undefined || (b.dark || 0) > 0);
-  const pick = _.maxBy(Object.entries(_.countBy(loud.length ? loud : story, "bg")), ([, n]) => n)?.[0];
-  return pick || video.backgrounds?.[0]?.name;
+  const story = beats.filter((b) => (b.panel || b.bg) && b.t0 >= (plan?.turnT ?? 0) && b.t0 < (plan?.recapT ?? Infinity));
+  const loud = story.filter((b) => b.shake !== undefined || b.flash !== undefined || Boolean(b.panelB) || (b.dark || 0) > 0);
+  const keys = (loud.length ? loud : story).map((b) => b.panelB || b.panel || b.bg).filter(Boolean) as string[];
+  const pick = keys.length ? keys[Math.floor(keys.length * 0.72)] : undefined;
+  return pick || video.panels?.[Math.floor((video.panels.length || 1) * 0.7)]?.id || video.backgrounds?.[0]?.name;
 };
 const heroOf = (video: BornasVideo) => {
   const busts = (video.sprites || []).filter((s) => s.kind === "bust").map((s) => s.name);
-  const dramaticBust = busts.find((n) => /_b_(?:shock|fierce)(?:_[rl])?$/i.test(n)) || busts[0];
-  const calmBust = busts.find((n) => /_b_(?:r|fierce)(?:_[rl])?$/i.test(n)) || busts[0];
-  const bust = calmBust;
+  const dramaticBust =
+    busts.find((n) => n === "hero_iconic") ||
+    busts.find((n) => /_b_(?:shock|fierce)(?:_[rl])?$/i.test(n)) ||
+    busts[0];
+  const calmBust =
+    busts.find((n) => n === "hero_prime") ||
+    busts.find((n) => n === "hero_iconic") ||
+    busts.find((n) => /_b_(?:r|fierce)(?:_[rl])?$/i.test(n)) ||
+    busts[0];
+  const bust = dramaticBust || calmBust;
   const cast = video.plan?.cast.find((c) => bust?.startsWith(`${c.id}_`)) || video.plan?.cast[0];
   const person = cast?.id.split("_")[0];
   const young = _.minBy(

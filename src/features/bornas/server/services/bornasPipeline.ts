@@ -16,7 +16,7 @@ import { buildBornasShort, buildBornasVideo, checkBornasVideo, renderBornasVideo
 import { analyzeBornasSample, dropBornasAnalysis, inspectBornasSample } from "./bornasSample.js";
 import { cleanBornasScript, writeBornasScripts } from "./bornasScript.js";
 import { planBornasShots, type BornasPlan } from "./bornasShots.js";
-import { addBornasDone, bornasController, bornasRoot, bornasEmptySteps, cleanBornasChannel, bornasLog, bornasStep, getBornasJob, saveBornasJob, setBornasController } from "./bornasStore.js";
+import { addBornasDone, bornasController, bornasRoot, bornasEmptySteps, cleanBornasChannel, bornasLog, bornasStep, getBornasJob, readBornasState, saveBornasJob, saveBornasState, setBornasController } from "./bornasStore.js";
 import { BORNAS_ABORTED, isBornasAbort, readJson } from "./bornasTools.js";
 import { bornasVideoDir, voiceBornasVideo } from "./bornasVoice.js";
 const errText = (error: unknown): string => String((error as Error)?.message || error);
@@ -25,10 +25,10 @@ const heavy = <T>(job: BornasJob, kind: string, step: string, signal: AbortSigna
   runHeavyJob(kind, HEAVY_JOB_TEXT.LABEL(HEAVY_JOB_TEXT.SCREEN.BORNAS, `${job.channel.name} · ${step}`), run, { signal, onWait: (holder) => bornasLog(job, HEAVY_JOB_TEXT.WAIT(kind, holder)), onStart: (waited) => waited >= 1 && bornasLog(job, HEAVY_JOB_TEXT.START(step, waited)) }).catch((error) => {
     throw signal.aborted ? new Error(BORNAS_ABORTED) : error;
   });
-const stepProgress = (job: BornasJob, step: BornasStepId): void => {
+const stepProgress = (job: BornasJob, step: BornasStepId, finishedVideoIndex?: number): void => {
   const n = Math.max(1, job.videos.length);
   const order = BORNAS_VIDEO_STEPS.indexOf(step);
-  const done = job.videos.filter((v) => v.status === "done" || (v.stage && BORNAS_VIDEO_STEPS.indexOf(v.stage) > order)).length;
+  const done = job.videos.filter((v) => v.status === "done" || v.status === "waiting" || v.index === finishedVideoIndex || (v.stage && BORNAS_VIDEO_STEPS.indexOf(v.stage) > order)).length;
   job.steps[step].progress = done / n;
 };
 const runVideo = async (job: BornasJob, video: BornasVideo, script: BornasScript, from: BornasStepId, signal: AbortSignal): Promise<void> => {
@@ -53,20 +53,23 @@ const runVideo = async (job: BornasJob, video: BornasVideo, script: BornasScript
     if (step === "package") {
       await packageBornasVideo(job, video, script, log, signal);
       if (from === "package" && video.outputUrl) {
-        stepProgress(job, step);
+        stepProgress(job, step, video.index);
         bornasStep(job, step, { status: "done", message: "" });
         break;
       }
     }
-    if (step === "render" && job.channel.review && from !== "render") {
+    if (step === "render" && (job.channel.review || job.channel.autoRender === false) && from !== "render") {
+      const hero = job.scripts?.[video.index]?.hero;
+      if (hero) addBornasDone(job.channel.id, hero, job.channel.name);
       video.status = "waiting";
-      bornasStep(job, "render", { status: "waiting", message: BORNAS_LOG.WAIT_RENDER });
-      log(BORNAS_LOG.WAIT_RENDER);
+      const waitMsg = job.channel.autoRender === false ? BORNAS_LOG.WAIT_AUTO_RENDER : BORNAS_LOG.WAIT_RENDER;
+      bornasStep(job, "render", { status: "waiting", progress: 1, message: waitMsg });
+      log(waitMsg);
       saveBornasJob(job);
       return;
     }
     if (step === "render") await heavy(job, HEAVY_RENDER, step, signal, () => renderBornasVideo(video, log, signal, job.channel));
-    stepProgress(job, step);
+    stepProgress(job, step, video.index);
     bornasStep(job, step, { status: job.steps[step].progress >= 1 ? "done" : "idle", message: "" });
     saveBornasJob(job);
   }
@@ -80,7 +83,12 @@ const finishSteps = (job: BornasJob): void => {
   for (const step of BORNAS_VIDEO_STEPS) {
     stepProgress(job, step);
     const anyError = job.videos.some((v) => v.status === "error" && v.stage === step);
-    job.steps[step] = { ...job.steps[step], status: anyError ? "error" : job.steps[step].progress >= 1 ? "done" : job.steps[step].status === "running" ? "idle" : job.steps[step].status, message: "" };
+    const isWaitRender = step === "render" && job.videos.some((v) => v.status === "waiting");
+    job.steps[step] = {
+      ...job.steps[step],
+      status: anyError ? "error" : isWaitRender ? "waiting" : job.steps[step].progress >= 1 ? "done" : job.steps[step].status === "running" ? "idle" : job.steps[step].status,
+      message: isWaitRender ? job.steps[step].message : "",
+    };
   }
 };
 const runVideos = async (job: BornasJob, from: BornasStepId, signal: AbortSignal, only?: number[]): Promise<void> => {
@@ -97,6 +105,49 @@ const runVideos = async (job: BornasJob, from: BornasStepId, signal: AbortSignal
       if (video.stage) bornasStep(job, video.stage, { status: "error", message: video.error });
     }
     saveBornasJob(job);
+  }
+};
+const updateQueueState = (patch: { channelId?: string; jobId?: string; queue?: BornasJob["channel"] extends never ? never : { active: boolean; doneIds: string[]; currentChannelId?: string; startedAt?: number } }): void => {
+  const cur = readBornasState();
+  if (!cur) return;
+  saveBornasState(
+    {
+      ...cur,
+      ...(patch.channelId ? { channelId: patch.channelId } : {}),
+      ...(patch.jobId ? { jobId: patch.jobId } : {}),
+      ...(patch.queue !== undefined ? { queue: patch.queue } : {}),
+    },
+    false,
+  );
+};
+const launchNextQueuedRun = async (finishedJob: BornasJob): Promise<void> => {
+  const state = readBornasState();
+  if (!state?.queue?.active) return;
+  const doneIds = _.uniq([...(state.queue.doneIds || []), finishedJob.channel.id]);
+  const nextChannel = state.channels.find((c) => !doneIds.includes(c.id));
+  if (!nextChannel) {
+    updateQueueState({ queue: { active: false, doneIds } });
+    return;
+  }
+  try {
+    bornasLog(finishedJob, BORNAS_LOG.QUEUE_NEXT(doneIds.length, state.channels.length, nextChannel.name));
+    const samplePath = String(nextChannel.sample || finishedJob.sample.path || "");
+    const sample = await inspectBornasSample(samplePath);
+    const now = Date.now();
+    const ai = state.ai || finishedJob.ai;
+    const nextJob: BornasJob = { id: randomUUID(), createdAt: now, updatedAt: now, status: "running", channel: nextChannel, ai, sample, videos: [], steps: bornasEmptySteps(), logs: [], warnings: [] };
+    saveBornasJob(nextJob, true);
+    updateQueueState({
+      channelId: nextChannel.id,
+      jobId: nextJob.id,
+      queue: { active: true, doneIds, currentChannelId: nextChannel.id, startedAt: state.queue.startedAt || now },
+    });
+    void execute(nextJob, "sample");
+  } catch (error) {
+    logger.warn(errText(error));
+    // Mark the failed channel as visited so the queue can still proceed to subsequent channels
+    updateQueueState({ queue: { active: true, doneIds: _.uniq([...doneIds, nextChannel.id]), startedAt: state.queue.startedAt } });
+    void launchNextQueuedRun({ ...finishedJob, channel: nextChannel });
   }
 };
 const execute = async (job: BornasJob, from: BornasStepId, only?: number[]): Promise<void> => {
@@ -158,16 +209,47 @@ const execute = async (job: BornasJob, from: BornasStepId, only?: number[]): Pro
     setBornasController(job.id);
     saveBornasJob(job, true);
     await closeMotionStandaloneBrowser().catch(_.noop);
+    const finalStatus = job.status as BornasJob["status"];
+    const pausedForScriptReview = finalStatus === "waiting" && job.steps.script?.status === "waiting";
+    if (finalStatus !== "cancelled" && !pausedForScriptReview) {
+      void launchNextQueuedRun(job);
+    }
   }
 };
 export const inspectBornasSource = inspectBornasSample;
-export const startBornas = async (body: { path?: string; channel?: Partial<BornasChannel>; ai?: Partial<BornasAiSettings> }): Promise<BornasJob> => {
-  const channel = cleanBornasChannel(body.channel);
+export const startBornas = async (body: { path?: string; channel?: Partial<BornasChannel>; channels?: Partial<BornasChannel>[]; queueAll?: boolean; doneChannelIds?: string[]; ai?: Partial<BornasAiSettings> }): Promise<BornasJob> => {
+  const ai = cleanAi(body.ai);
+  const state = readBornasState();
+  const rawList = Array.isArray(body.channels) && body.channels.length ? body.channels.map((c) => cleanBornasChannel(c)) : state?.channels || [];
+  const isQueue = body.queueAll === true || (Array.isArray(body.channels) && body.channels.length > 1);
+  const preDone = Array.isArray(body.doneChannelIds) ? body.doneChannelIds.map(String) : [];
+  const firstFromQueue = isQueue ? rawList.find((c) => !preDone.includes(c.id)) || rawList[0] : undefined;
+  const channel = firstFromQueue || cleanBornasChannel(body.channel);
   if (channel.voiceEnabled !== false && !channel.voiceChannel) throw new Error(BORNAS_ERROR.NO_VOICE);
-  const sample = await inspectBornasSample(String(body.path || ""));
+  if (isQueue) {
+    for (const ch of rawList) {
+      if (ch.voiceEnabled !== false && !ch.voiceChannel) throw new Error(BORNAS_ERROR.NO_VOICE);
+    }
+  }
+  const fallbackPath = String(channel.sample || body.path || "");
+  const sample = await inspectBornasSample(fallbackPath);
   const now = Date.now();
-  const job: BornasJob = { id: randomUUID(), createdAt: now, updatedAt: now, status: "running", channel, ai: cleanAi(body.ai), sample, videos: [], steps: bornasEmptySteps(), logs: [], warnings: [] };
+  const job: BornasJob = { id: randomUUID(), createdAt: now, updatedAt: now, status: "running", channel, ai, sample, videos: [], steps: bornasEmptySteps(), logs: [], warnings: [] };
   saveBornasJob(job, true);
+  if (state) {
+    const mergedChannels = rawList.length >= state.channels.length ? rawList : state.channels.map((c) => (c.id === channel.id ? channel : c));
+    saveBornasState(
+      {
+        ...state,
+        channels: mergedChannels,
+        channelId: channel.id,
+        ai,
+        jobId: job.id,
+        queue: isQueue ? { active: true, doneIds: preDone, currentChannelId: channel.id, startedAt: now } : { active: false, doneIds: [] },
+      },
+      false,
+    );
+  }
   void execute(job, "sample");
   return job;
 };
@@ -210,6 +292,7 @@ export const rerunBornas = (jobId: string, step: BornasStepId, video?: number, a
   return job;
 };
 export const cancelBornas = (jobId: string): BornasJob | undefined => {
+  updateQueueState({ queue: { active: false, doneIds: [] } });
   const job = getBornasJob(jobId);
   bornasController(jobId)?.abort();
   return job;

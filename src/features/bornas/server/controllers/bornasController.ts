@@ -18,7 +18,7 @@ export const bornasSourceController = async (req: Request, res: Response): Promi
 };
 export const bornasStartController = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, job: view(await startBornas({ path: req.body?.path, channel: req.body?.channel, ai: req.body?.ai })) });
+    res.json({ success: true, job: view(await startBornas({ path: req.body?.path, channel: req.body?.channel, channels: req.body?.channels, queueAll: req.body?.queueAll, doneChannelIds: req.body?.doneChannelIds, ai: req.body?.ai })) });
   } catch (error) {
     fail(res, 400, error);
   }
@@ -104,7 +104,7 @@ export const bornasAnnotateController = (req: Request, res: Response): void => {
 };
 export const bornasStateController = (req: Request, res: Response): void => {
   try {
-    res.json({ success: true, state: req.method === "POST" ? saveBornasState(req.body?.state) : readBornasState() });
+    res.json({ success: true, state: req.method === "POST" ? saveBornasState(req.body?.state, true) : readBornasState() });
   } catch (error) {
     fail(res, 400, error);
   }

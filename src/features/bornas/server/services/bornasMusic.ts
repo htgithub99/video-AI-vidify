@@ -49,6 +49,12 @@ const collectBornasSfxCues = (plan: BornasPlan | undefined, totalDur: number): S
     if (b.kind === "rew") push(b.t0 + 0.02, "rew", Math.min(1.35, bDur * 0.85));
     if (b.kind === "comms") push(b.t0 + 0.04, "comms");
     if (b.kind === "tv") push(b.t0 + 0.16, "tick");
+    if (b.flipT !== undefined) push(b.flipT, "tick");
+    if (b.comic) {
+      push(b.t0 + 0.08, "tick");
+      push(b.t0 + 0.36, "tick");
+      push(b.t0 + 0.7, "stamp");
+    }
     if (b.flash !== undefined) push(b.flash, "flash");
     if (b.paper?.stamp) push(b.paper.stamp.t, "stamp");
     if (b.map?.stamp) push(b.t0 + 0.8, "stamp");

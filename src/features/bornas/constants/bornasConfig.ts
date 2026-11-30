@@ -64,7 +64,7 @@ export const BORNAS_SIZES: { re: RegExp; min: number; max: number; std: number }
 ];
 export const BORNAS_KIND_SIZES: Record<string, { min: number; max: number; std: number }> = { person: { min: 1, max: 2.1, std: 1.75 }, animal: { min: 0.2, max: 3, std: 1 }, vehicle: { min: 1, max: 6, std: 2.4 }, aircraft: { min: 2, max: 16, std: 4.2 }, ship: { min: 6, max: 45, std: 14 }, weapon: { min: 0.08, max: 1.5, std: 0.3 }, prop: { min: 0.03, max: 3, std: 0.5 }, structure: { min: 0.8, max: 30, std: 3 }, nature: { min: 0.3, max: 30, std: 2 } };
 export const BORNAS_CTA: Record<string, { TITLE: string; SUB: string }> = { vi: { TITLE: "BÌNH LUẬN NGAY", SUB: "NHÂN VẬT TIẾP THEO LÀ AI?" }, en: { TITLE: "COMMENT BELOW", SUB: "WHO SHOULD BE NEXT?" }, ja: { TITLE: "コメントで教えて", SUB: "次は誰がいい？" }, ko: { TITLE: "댓글을 남겨주세요", SUB: "다음 인물은 누구?" } };
-export const BORNAS_SHORT = { CUT: 46.5, CUT_PAD: 0.25, BEAT_GAP: 0.3, END_HOLD: 3.6, END_LEAD: 0.2, FADE: 0.25, TALK: "talk", SERIES_SPLIT: /[·|:]/, HERO_SPLIT: /[|(/,]/, BG_FILE: /^bg_.*\.(png|jpg)$/ } as const;
+export const BORNAS_SHORT = { CUT: 46.5, CUT_PAD: 0.25, BEAT_GAP: 0.3, END_HOLD: 3.6, END_LEAD: 0.2, FADE: 0.25, TALK: "talk", SERIES_SPLIT: /[·|:]/, HERO_SPLIT: /[|(/,]/, BG_FILE: /^(?:bg|sc)_.*\.(png|jpg)$/ } as const;
 export const BORNAS_SHORT_TEXT: Record<string, { LINE: string; CTA: string; END: string; END_SUB: string }> = {
   vi: { LINE: "NẾU BẠN SINH RA LÀ", CTA: "XEM ĐẦY ĐỦ TRÊN KÊNH", END: "XEM TRỌN CÂU CHUYỆN", END_SUB: "Video đầy đủ trên kênh" },
   en: { LINE: "WHAT IF YOU WERE BORN AS", CTA: "FULL STORY ON THE CHANNEL", END: "WATCH THE FULL STORY", END_SUB: "Full video on the channel" },
@@ -117,7 +117,7 @@ export const BORNAS_LENGTHS = [60, 120, 180, 300, 480, 600, 780, 900] as const;
 export const BORNAS_COUNTS = [1, 2, 3, 4, 5, 6, 8, 10] as const;
 export const BORNAS_RESUME = { DELAY_MS: 20000, MAX_AGE_MS: 12 * 3600 * 1000, SKIP: [] as readonly BornasStepId[] } as const;
 export const BORNAS_LIMITS = {
-  END_HOLD: 2.5,
+  END_HOLD: 4.2,
   POOL_KINDS: ["person", "animal"] as string[],
   POOL_PER_ITEM: 3,
   POOL_MAX: 16,
@@ -177,7 +177,12 @@ export const BORNAS_RENDER = {
 export const BORNAS_PY = { PACKAGES: ["pillow", "numpy", "scipy", "rembg", "onnxruntime", "opencv-python-headless"], READY: "ready.json", VERSION: 2 } as const;
 export const BORNAS_SAME_PERSON = " This is the same person as in the attached reference image: keep the same face shape, nose, eyes, eyebrows, hair colour and skin tone; only the age, clothes and pose change as described.";
 export const BORNAS_REVIEW_CONTEXT = "These are original drawings for a family-friendly educational cartoon about history: no real people, no photos, any fight shown only as cartoon falls. Your job is only a layout check of positions, sizes, text and picture edges; describe problems in neutral words.";
-const BORNAS_STYLE_LINES = { cartoon: "Bold cartoon illustration, thick black outlines, flat cel shading, warm muted colours, consistent with a history explainer cartoon", anime: "Anime illustration in the style of a hand-drawn 1990s Japanese TV anime, clean bold black outlines, flat cel shading, soft muted colours, expressive but realistic adult proportions" };
+const BORNAS_STYLE_LINES = {
+  cartoon:
+    "2D Western adult graphic-novel animation style matching gritty dark documentary storytelling: realistic mature adult 6.5-to-7-head human proportions with broad shoulders, defined jawline and neck, clean dark ink outlines, rich 2-to-3 tone cel shading, moody cinematic atmospheric lighting (dramatic rim light, warm lamp/fire glow, deep shadows), strictly NO chibi, NO bobblehead, NO oversized heads, NO cute mascot style",
+  anime:
+    "1990s hand-drawn Japanese historical cinema anime style: realistic 7-head adult human anatomy, sharp expressive eyes, clean bold ink linework, layered cel shading, atmospheric painted backgrounds and dramatic lighting, strictly NO chibi or super-deformed proportions",
+};
 const AI_DEFAULT: ReupAiChoice = { provider: AiPlanningFallbackProvider.GeminiChat, model: AiPlanningChatModel.GeminiFlash, mode: AiPlanningExecutionMode.RoomOnly, chromeHeadless: true, allowFallback: true, multiRoom: true };
 const CLAUDE: ReupAiChoice = { ...AI_DEFAULT, provider: AiPlanningFallbackProvider.ClaudeChat, model: encodeClaudeChatModel(AiPlanningChatModel.ClaudeSonnet55, "medium") };
 const CHATGPT: ReupAiChoice = { ...AI_DEFAULT, provider: AiPlanningFallbackProvider.ChatGptUi, model: AiPlanningChatModel.ChatGptAuto };
@@ -211,7 +216,7 @@ export const BORNAS_POLL_TEXT: Record<string, { QUESTION: string; PLACEHOLDER: s
   ja: { QUESTION: "次に生まれ変わるべき人物は？", PLACEHOLDER: "コメントを追加…", SUPPORT: "物語を応援しよう", ITEMS: ["次の人物をコメント", "高評価を押す", "チャンネル登録"] },
   ko: { QUESTION: "다음에 태어날 인물은 누구일까요?", PLACEHOLDER: "댓글 추가…", SUPPORT: "이야기를 응원해주세요", ITEMS: ["다음 인물 댓글 달기", "좋아요 누르기", "구독하기"] },
 };
-export const bornasNewChannel = (id: string, name: string): BornasChannel => ({ id, name, topic: "world", voiceChannel: "", language: "vi", genre: "bornas", music: "library", aspect: "16:9", quality: "draft", count: 3, seconds: 120, review: false, short: true, subtitles: true, voiceEnabled: true, sfxEnabled: true, done: [] });
+export const bornasNewChannel = (id: string, name: string): BornasChannel => ({ id, name, topic: "world", voiceChannel: "", language: "vi", genre: "bornas", music: "library", aspect: "16:9", quality: "draft", count: 3, seconds: 120, review: false, short: true, subtitles: true, voiceEnabled: true, sfxEnabled: true, autoRender: true, done: [] });
 export const BORNAS_GENRES: BornasGenre[] = ["bornas", "survive", "worst", "day", "whatif"];
 export const BORNAS_MUSIC_CHOICES: BornasMusicChoice[] = ["off", "library"];
 export const BORNAS_ASPECTS: BornasAspect[] = ["16:9", "9:16", "1:1", "4:5"];

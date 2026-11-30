@@ -1,5 +1,5 @@
 import fs from "fs";
-import { SAFE, TAG_AT, VERT } from "./vert.mjs";
+import { CAM_BOUNDS, SAFE, TAG_AT, VERT } from "./vert.mjs";
 const GW = JSON.parse(fs.readFileSync(new URL("./glyph_widths.json", import.meta.url), "utf8"));
 const WIDE = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]/;
 export const textW = (s, px, w = 900) => [...s].reduce((a, c) => a + (GW[w][c] ?? (WIDE.test(c) ? 1.02 : 0.56)), 0) * px;
@@ -14,7 +14,12 @@ export const camState = (keys, t0, t) => {
   let i = 0;
   while (i + 1 < keys.length && keys[i + 1].t <= rel) i++;
   const A = keys[i], B = keys[Math.min(i + 1, keys.length - 1)], lin = B.t > A.t ? Math.min(1, Math.max(0, (rel - A.t) / (B.t - A.t))) : 0, u = B.ease === "power2.inOut" ? (lin < 0.5 ? 2 * lin * lin : 1 - 2 * (1 - lin) * (1 - lin)) : B.ease === "power2.out" ? 1 - (1 - lin) * (1 - lin) : lin;
-  const v = (c) => { const x = c.sx - c.s * c.tx, y = c.sy - c.s * c.ty; return { s: c.s, x: Math.min(0, Math.max(1920 - 1920 * c.s, x)), y: Math.min(0, Math.max(1080 - 1080 * c.s, y)) }; };
+  const v = (c) => {
+    const minX = CAM_BOUNDS.viewR - c.s * CAM_BOUNDS.imgR;
+    const maxX = CAM_BOUNDS.viewL - c.s * CAM_BOUNDS.imgL;
+    const x = c.sx - c.s * c.tx, y = c.sy - c.s * c.ty;
+    return { s: c.s, x: Math.min(maxX, Math.max(minX, x)), y: Math.min(0, Math.max(1080 - 1080 * c.s, y)) };
+  };
   const a = v(A), b = v(B);
   return { s: a.s + (b.s - a.s) * u, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
 };
@@ -31,7 +36,7 @@ const BUBBLE_MAX = 460;
 const TAG_SIZE = VERT ? 36 : 40;
 const WIDTH_SLACK = 1.06;
 const ROT_PAD = Math.sin((3 * Math.PI) / 180);
-const LABEL_POS = { AIM_OUT: 30, AIM_DOWN: 12, DX: VERT ? [-10, 10] : [90, -90, 120, -120, 150, -150, 190, -190, 240, -240], DY: [-70, -95, -120, -150, 70, 110], ARROW_MIN: 110, ARROW_MAX: 240, PER_PX: 6, PATH_N: 6, START: 0.8, SHIFT: 90, VERT_IN: 0.25, VERT_UP: 24, BEND: 0.1 };
+const LABEL_POS = { AIM_OUT: 30, AIM_DOWN: 12, DX: VERT ? [-24, 24, -60, 60] : [135, -135, 175, -175, 215, -215, 255, -255], DY: [-95, -125, -155, -185, 70], ARROW_MIN: 125, ARROW_MAX: 260, PER_PX: 6, PATH_N: 6, START: 0.8, SHIFT: 90, VERT_IN: 0.25, VERT_UP: 24, BEND: 0.12 };
 export const scoreRect = (r, sprites, extra = [], bodyW = 4) => {
   let sc = offscreen(r) * 400;
   for (const p of sprites) {
@@ -82,14 +87,14 @@ export const textJs = (s, { camAt, MV, MOVES, hud }) => {
   if (!VERT) {
     for (const g of s.tags || []) {
       const [k, text, sub, t, pref] = g, sz = plateSize(text, sub, TAG_SIZE);
-      const cands = [pref, pref === "tl" ? "tr" : "tl"].filter((c) => !(c === "tr" && s.series));
+      const cands = [pref, pref === "tl" ? "tr" : "tl"].filter((c) => !(c === "tr" && (s.series || s.contextPill)));
       const best = cands.map((c, i) => ({ c, sc: [0.3, (s.t1 - t) / 2, s.t1 - t - 0.05].reduce((n, u) => n + scoreRect(tagRect(c, sz.w, sz.h), rectsAt(t + u)), 0) + i * 500 })).sort((a, b) => a.sc - b.sc)[0];
       const rr = tagRect(best.c, sz.w, sz.h);
       placed.push({ l: rr.l - TEXT_GAP, r: rr.r + TEXT_GAP, t: rr.t - TEXT_GAP, b: rr.b + TEXT_GAP });
       js += `{const e=BORN.tag(${hud},{id:'${s.id}${k}',text:'${text}',sub:'${sub}',corner:'${best.c}',size:${TAG_SIZE}});BORN.plateIn(tl,e,${t});}`;
     }
   }
-  if (s.series) reserved.push(RESERVED.tr);
+  if (s.series || s.contextPill) reserved.push(RESERVED.tr);
   const camEl = `document.getElementById('${s.id}t')`;
   const root = (P, k, follow) => {
     const base = follow ? `(()=>{const f=document.createElement('div');f.className='ba';${camEl}.appendChild(f);${MOVES[follow]}return f;})()` : camEl;
@@ -106,7 +111,7 @@ export const textJs = (s, { camAt, MV, MOVES, hud }) => {
   };
   const faceNear = (P) => (s.boxes || []).filter((b) => b.fb && !b.grp?.startsWith?.("x")).map((b) => ({ b, d: Math.hypot(Math.max(b.fb.l - P[0], 0, P[0] - b.fb.r), Math.max(b.fb.t - P[1], 0, P[1] - b.fb.b)) })).filter((q) => q.d < 90).sort((a, c) => a.d - c.d)[0]?.b.fb;
   const GAP = 30;
-  const aim = (to, fb, dx, dy) => (!fb ? to : dx > 20 ? [fb.r + LABEL_POS.AIM_OUT, dy > 0 ? fb.b : (fb.top ?? fb.t) + LABEL_POS.AIM_DOWN] : dx < -20 ? [fb.l - LABEL_POS.AIM_OUT, dy > 0 ? fb.b : (fb.top ?? fb.t) + LABEL_POS.AIM_DOWN] : dy < 0 ? (VERT ? [(fb.l + fb.r) / 2, (fb.top ?? fb.t) - LABEL_POS.VERT_UP] : [(fb.l + fb.r) / 2, Math.min(fb.t, fb.top ?? fb.t) - GAP]) : [(fb.l + fb.r) / 2, fb.b + GAP]);
+  const aim = (to, fb, dx, dy) => (!fb ? to : dx > 20 ? [fb.r + LABEL_POS.AIM_OUT, dy > 0 ? fb.t + (fb.b - fb.t) * 0.45 : (fb.top ?? fb.t) + LABEL_POS.AIM_DOWN] : dx < -20 ? [fb.l - LABEL_POS.AIM_OUT, dy > 0 ? fb.t + (fb.b - fb.t) * 0.45 : (fb.top ?? fb.t) + LABEL_POS.AIM_DOWN] : dy < 0 ? (VERT ? [(fb.l + fb.r) / 2, (fb.top ?? fb.t) - LABEL_POS.VERT_UP] : [(fb.l + fb.r) / 2, Math.min(fb.t, fb.top ?? fb.t) - GAP]) : [(fb.l + fb.r) / 2, fb.b + GAP]);
   const startAt = (bx, ex, ey) => { const w = bx.r - bx.l, cx = (bx.l + bx.r) / 2, vert = ey > bx.b || ey < bx.t; return [vert ? (ex > bx.r ? bx.l + w * 0.78 : ex < bx.l ? bx.r - w * 0.78 : Math.min(bx.r - 16, Math.max(bx.l + 16, cx + (ex - cx) * 0.35))) : ex > cx ? bx.r + 8 : bx.l - 8, ey > bx.b ? bx.b + 12 : ey < bx.t ? bx.t - 12 : (bx.t + bx.b) / 2]; };
   for (const [k, text, sub, t, to0, side, follow] of s.labels || []) {
     const hit = typeof to0 === "string" ? (s.boxes || []).find((b) => b.n === to0) : null, ref = hit ? hit.fb || { l: hit.l, r: hit.r, t: hit.t, b: hit.b } : null;
@@ -182,7 +187,7 @@ export const textJs = (s, { camAt, MV, MOVES, hud }) => {
     const mk = (dx, dy) => (ax, ay, z) => ({ l: ax + (dx - w / 2) * z, r: ax + (dx + w / 2) * z, t: ay + (dy - h / 2) * z, b: ay + (dy + h / 2) * z });
     const cands = [];
     const bDx = VERT ? [-140, -90, -45, 0, 45, 90, 140] : [-(hw + 260), -(hw + 200), -(hw + 155), -(hw + 118), hw + 118, hw + 155, hw + 200, hw + 260];
-    const bDy = VERT ? [-145, -190, -235, -280, -325] : [-55, -105, -155, -215, -275];
+    const bDy = VERT ? [-145, -190, -235, -280, -325] : [-95, -135, -175, -225, -275];
     for (const dx of bDx) for (const dy of bDy) cands.push({ dx, dy });
     const tailCost = (q) => { const ax = c0.x + c0.s * T[0], ay = c0.y + c0.s * T[1], rs = rectsAt(t + 0.35); let c = 0; for (let k = 2; k <= 5; k++) { const u = k / 10, px = ax + q.dx * c0.s * (1 - u), py = ay + q.dy * c0.s * (1 - u); c += scoreRect({ l: px - 9, r: px + 9, t: py - 9, b: py + 9 }, rs) * 2; } return c; };
     const sideCost = (q) => ((dir === "r" && q.dx < -20) || (dir === "l" && q.dx > 20) ? 950 : 0);

@@ -22,9 +22,11 @@ const WHOLE_EXEMPT = /bust|sit|kneel|crouch|lying|lie|fallen|dead|ride|riding|mo
 const INTENTIONAL_FURNITURE = /sit|write|desk|wheelchair|armchair|chair|bench|lying|lie|sick|bed|cot|cradle/i;
 const GHOST_ARTIFACT_RE = /\b(?:disembodied|floating|ghostly|translucent)\s+(?:hand|arm|head|spirit)\b/i;
 const TABLETOP_NAME_RE = /(?:tabletop|desk_top|wood_table|parchment_map|map_table|altar_top)/i;
+const PHYSICAL_KEEPSAKE_RE = /(?:^|_)(?:medal|badge|cross|coin|ring|seal|stamp|emblem|crest|dog_tag|watch|compass|vial|capsule|key|pass|card|order|ribbon|crown|baton|locket|pendant|brooch)(?:_|$)/i;
 export const bornasBadAnn = (a: BornasSpriteAnn, name = "", kind = ""): boolean => {
   const isBust = kind === "bust" || /_b_(?:r|l|talk|fierce|shock|smile)(?:_[rl])?$/i.test(name);
-  return a.place === "icon" || a.double || (!isBust && a.cut) || a.mismatch === true || (!isBust && a.partial === true) || GHOST_ARTIFACT_RE.test(a.is || "") || (a.furniture === true && !INTENTIONAL_FURNITURE.test(name));
+  const badIcon = a.place === "icon" && !PHYSICAL_KEEPSAKE_RE.test(name);
+  return badIcon || a.double || (!isBust && a.cut) || a.mismatch === true || (!isBust && a.partial === true) || GHOST_ARTIFACT_RE.test(a.is || "") || (a.furniture === true && !INTENTIONAL_FURNITURE.test(name));
 };
 export interface AnnBg {
   name: string;
@@ -106,13 +108,15 @@ export const annotateSprites = async (list: AnnSprite[], ai: BornasAiSettings, l
       const pyFaceValid = !!m.face && (!m.suspect || !m.suspect.length);
       const face = people ? ((a.face_ok === true || pyFaceValid) && m.face ? m.face : head ? headFace(head, m.aspect, isBust, m.face) : m.face) : undefined;
       const hasIntentionalFurniture = INTENTIONAL_FURNITURE.test(s.name);
-      out[s.name] = {
-        v: BORNAS_ANN.VERSION,
-        foot: m.foot,
-        pad: m.pad,
-        aspect: m.aspect,
-        ...(face ? { face, mouth: [_.round((face.l + face.r) / 2, 4), _.round(face.t + (face.b - face.t) * 0.78, 4)] as [number, number] } : {}),
-        place: (PLACES.includes(String(a.place)) ? String(a.place) : "ground") as BornasSpriteAnn["place"],
+        const rawPlace = PLACES.includes(String(a.place)) ? String(a.place) : "ground";
+        const resolvedPlace = rawPlace === "icon" && PHYSICAL_KEEPSAKE_RE.test(s.name) ? "table" : rawPlace;
+        out[s.name] = {
+          v: BORNAS_ANN.VERSION,
+          foot: m.foot,
+          pad: m.pad,
+          aspect: m.aspect,
+          ...(face ? { face, mouth: [_.round((face.l + face.r) / 2, 4), _.round(face.t + (face.b - face.t) * 0.78, 4)] as [number, number] } : {}),
+          place: resolvedPlace as BornasSpriteAnn["place"],
         facing: a.facing === "l" ? "l" : "r",
         text: a.text === true,
         double: a.double === true,

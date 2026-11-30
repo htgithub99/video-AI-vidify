@@ -27,14 +27,22 @@ export interface BornasChannel {
   subtitles?: boolean;
   voiceEnabled?: boolean;
   sfxEnabled?: boolean;
+  autoRender?: boolean;
   sample?: string;
   done: string[];
+}
+export interface BornasQueueState {
+  active: boolean;
+  doneIds: string[];
+  currentChannelId?: string;
+  startedAt?: number;
 }
 export interface BornasState {
   channels: BornasChannel[];
   channelId: string;
   ai: BornasAiSettings;
   jobId?: string;
+  queue?: BornasQueueState;
 }
 export type BornasDrawProvider = "gemini-chat" | "labs-flow";
 export interface BornasDrawChoice {
@@ -183,6 +191,43 @@ export interface BornasBackground {
   desc: string;
   ann?: BornasBgAnn;
 }
+export interface BornasCharacterStage {
+  id: "hero_baby" | "hero_child" | "hero_prime" | "hero_iconic";
+  ageRange: string;
+  desc: string;
+}
+export interface BornasSupportingChar {
+  id: string;
+  name: string;
+  role: string;
+  desc: string;
+}
+export interface BornasCharacterBible {
+  heroName: string;
+  visualLocks: string;
+  stages: BornasCharacterStage[];
+  supporting: BornasSupportingChar[];
+  sheetFile?: string;
+  portraits?: Record<string, string>;
+}
+export interface BornasPanelAnchor {
+  focusX: number;
+  focusY: number;
+  targetX?: number;
+  targetY?: number;
+  boxX?: number;
+  boxY?: number;
+}
+export interface BornasScenePanelSpec {
+  id: string;
+  prompt: string;
+  pairWithPrev?: boolean;
+  heroStage?: "hero_baby" | "hero_child" | "hero_prime" | "hero_iconic" | "none";
+  supportingIds?: string[];
+  wantTarget?: string;
+  file?: string;
+  anchor?: BornasPanelAnchor;
+}
 export interface BornasVideo {
   index: number;
   title: string;
@@ -192,12 +237,15 @@ export interface BornasVideo {
   seconds?: number;
   lineStarts?: number[];
   words?: [number, number][][];
+  bible?: BornasCharacterBible;
+  panels?: BornasScenePanelSpec[];
   plan?: BornasAssetPlan;
   sprites?: BornasSprite[];
   backgrounds?: BornasBackground[];
   shotCount?: number;
   checkIssues?: number;
   sheetUrl?: string;
+  snapUrls?: string[];
   outputUrl?: string;
   previewUrl?: string;
   outputFile?: string;

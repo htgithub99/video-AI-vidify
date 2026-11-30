@@ -1,7 +1,7 @@
 import { faceBox, meta } from "./sprites.mjs";
 import { camState } from "./layout.mjs";
 
-import { VERT, VERT_S } from "./vert.mjs";
+import { NATIVE_VERT, VERT, VERT_S, VIEW } from "./vert.mjs";
 import { lookOf } from "./looks.mjs";
 const RULE = {
   shoreGap: 60,
@@ -239,7 +239,8 @@ const readableHeight = (kind, n, h, per, place) => {
   else if (largeFurn) out = clamp(h, per * (isTallFurn ? 0.68 : 0.48), per * 1.45);
   else if ((kind === "prop" || kind === "weapon") && aspect > RULE.longAspect) out = clamp(h * aspect, per * RULE.propMin, per * RULE.propLongMax) / aspect; // long thin things: limits on the length
   else if (kind === "prop" || kind === "furniture") out = clamp(h, per * RULE.propMin, per * RULE.propMax);
-  return Math.min(out, m.h * (largeFurn ? 1.85 : RULE.nativeMax));
+  const nativeCap = largeFurn ? 1.85 : kind === "person" ? 1.55 : RULE.nativeMax;
+  return Math.min(out, m.h * nativeCap);
 };
 const standing = (a) => {
   const m = meta(a.sprite);
@@ -777,23 +778,47 @@ const shapeEvents = (plan, shots) => {
   }
   return out;
 };
-const EVENTS = { insetX: 1380, insetY: 470, insetH: 380, insetW: 620, insetTwo: 0.75, insetStep: 0.25, stackH: 820, stackTop: 130, insetGap: 60, shiftGap: 60, insetEdge: 60, shiftDx: -250, shiftDur: 0.6, shiftLead: 0.3, insetAfter: 0.75, textOut: 0.5, textMin: 0.6, talkMax: 2.4, lateLabel: 0.4, labelChars: VERT ? 13 : 15 };
+const EVENTS = { insetX: 1380, insetY: 470, insetH: 380, insetW: 620, insetTwo: 0.75, insetStep: 0.25, stackH: 820, stackTop: 130, insetGap: 60, shiftGap: 60, insetEdge: 60, shiftDx: -250, shiftDur: 0.6, shiftLead: 0.3, insetAfter: 0.75, textOut: 0.5, textMin: 0.6, talkMax: 2.4, lateLabel: 0.4, labelChars: VERT ? 15 : 22 };
+const normToks = (s) => String(s || "").toLowerCase().replace(/\bsr\.?\b/g, "senior").replace(/\bjr\.?\b/g, "junior").split(/[^a-z0-9à-ỹ]+/i).filter(Boolean);
+const cleanLabelPair = (rawText, rawSub) => {
+  let text = String(rawText || "").trim(), sub = String(rawSub || "").trim();
+  if (text && sub) {
+    const tToks = normToks(text), sToks = normToks(sub);
+    if (tToks.length && tToks.every((w) => sToks.includes(w))) {
+      const compactSub = sub.replace(/\bSENIOR\b/gi, "SR.").replace(/\bJUNIOR\b/gi, "JR.");
+      text = compactSub.length <= EVENTS.labelChars ? compactSub : text;
+      sub = "";
+    } else if (sToks.length && sToks.every((w) => tToks.includes(w))) {
+      sub = "";
+    }
+  }
+  return { text, sub };
+};
 const shortName = (t) => { const w = String(t).trim().split(/\s+/), two = w.length > 2 ? `${w[0]} ${w[w.length - 1]}` : w.join(" "); return t.length <= EVENTS.labelChars ? t : two.length <= EVENTS.labelChars ? two : w[w.length - 1]; };
 const iconOf = (plan, text) => { const hit = RULE.icons.find(([w]) => w.test(text)); const sprite = hit && Object.keys(plan.sprites || {}).find((n) => hit[1].test(n)); return sprite ? { sprite, cross: /^NO\b/i.test(String(text).trim()) } : null; };
 export const direct = (plan) => {
   SPR = plan.sprites || {};
   const kindOf = (c) => plan.sprites[c?.sprite]?.kind, pre = [], isWho = (c) => ["person", "bust"].includes(kindOf(c));
   plan = { ...plan, beats: plan.beats.map((b0, bi) => {
+    if (b0.kind === "panel" || b0.kind === "comic") {
+      const next = { ...b0, cast: b0.cast || [] };
+      if (b0.label) {
+        const pair = cleanLabelPair(b0.label.text, b0.label.sub);
+        next.label = { ...b0.label, text: shortName(pair.text), sub: pair.sub };
+      }
+      return next;
+    }
     const all = b0.cast || [], keep = all.map((c, i) => (RULE.builtKinds.has(kindOf(c)) ? -1 : i)).filter((i) => i >= 0);
     const at = (i) => (typeof i === "number" ? keep.indexOf(i) : i), cast = keep.map((i) => all[i]);
     const b = { ...b0, cast, ...(typeof b0.subject === "number" ? { subject: at(b0.subject) } : {}) };
     if (b0.plate && typeof b0.plate.at === "number") b.plate = { ...b0.plate, at: at(b0.plate.at) < 0 ? null : at(b0.plate.at) };
     if (b0.label) {
       const li = at(b0.label.cast || 0), lk = kindOf(cast[li]);
-      if (isWho(cast[li])) b.label = { ...b0.label, cast: li, text: shortName(b0.label.text) };
+      const pair = cleanLabelPair(b0.label.text, b0.label.sub);
+      if (isWho(cast[li])) b.label = { ...b0.label, cast: li, text: shortName(pair.text), sub: pair.sub };
       else {
         delete b.label;
-        if (!b.plate) b.plate = { text: shortName(b0.label.text), sub: b0.label.sub || "", t: b0.label.t, at: li >= 0 && lk ? li : null };
+        if (!b.plate) b.plate = { text: shortName(pair.text), sub: pair.sub, t: b0.label.t, at: li >= 0 && lk ? li : null };
         pre.push([`b${bi}`, lk ? "label_to_plate" : "label_drop", b0.label.text]);
       }
     }
@@ -820,8 +845,14 @@ export const direct = (plan) => {
   let lastBust = { sprite: "", t1: -1 };
   const report = [...pre];
   const heroId = Object.entries(plan.sprites).map(([n, s]) => (s.kind === "bust" ? personOf(n) : null)).find(Boolean) || null;
-  const heroBust = Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "bust" && personOf(n) === heroId) || null;
-  const heroWalk = Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "person" && personOf(n) === heroId && !/with_child|carry|sick|bed|desk|wheelchair|kneel|baby|child/i.test(n)) || null;
+  const heroBust =
+    Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "bust" && personOf(n) === heroId && !/(?:child|kid|boy|girl|baby|infant)/i.test(n)) ||
+    Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "bust" && personOf(n) === heroId) ||
+    null;
+  const heroWalk =
+    Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "person" && personOf(n) === heroId && !/with_child|carry|sick|bed|desk|wheelchair|kneel|baby|child|kid|boy|girl|binocular|slump|crawl/i.test(n)) ||
+    Object.keys(plan.sprites).find((n) => plan.sprites[n].kind === "person" && personOf(n) === heroId && !/with_child|carry|sick|bed|desk|wheelchair|kneel|baby|child/i.test(n)) ||
+    null;
   const inserts = {};
   const hookShots = [];
   const living = (b) => (b.cast || []).find((c) => ["person", "animal"].includes(plan.sprites[c.sprite]?.kind) && !(c.crowd > 1));
@@ -852,7 +883,8 @@ export const direct = (plan) => {
   beats.forEach((beat, bi) => {
     const t1 = bi + 1 < beats.length ? beats[bi + 1].t0 : plan.total;
     const hook = beat.t0 < plan.turnT;
-    if (hook && beat.bg && !hookBgs.includes(beat.bg)) hookBgs.push(beat.bg);
+    const panelKey = beat.panel || beat.bg;
+    if (hook && panelKey && !hookBgs.includes(panelKey)) hookBgs.push(panelKey);
     if (beat.endCard) beat.endCard = { ...beat.endCard, t: Math.min(beat.endCard.t, beat.t0 + RULE.endLead) };
     const base = { kind: beat.kind, endCard: beat.endCard };
     if (beat.kind === "rew") {
@@ -862,6 +894,180 @@ export const direct = (plan) => {
     }
     if (beat.kind === "chapter") {
       shots.push({ ...base, id: sid(), t0: beat.t0, chapter: beat.chapter });
+      return;
+    }
+    if (beat.kind === "comic" && beat.comic) {
+      shots.push({
+        ...base,
+        kind: "comic",
+        id: sid(),
+        t0: beat.t0,
+        comic: beat.comic,
+        counter: beat.counter,
+        poll: beat.poll,
+        plates: beat.plate ? [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [960, VERT ? RULE.vertPlateY : 132], null, 52]] : [],
+      });
+      return;
+    }
+    if (beat.kind === "polaroids" && beat.polaroids) {
+      shots.push({
+        ...base,
+        kind: "polaroids",
+        id: sid(),
+        t0: beat.t0,
+        polaroids: beat.polaroids,
+        counter: beat.counter,
+        poll: beat.poll,
+      });
+      return;
+    }
+    if (beat.kind === "panel") {
+      const d = Math.max(0.4, t1 - beat.t0);
+      const anc = beat.anchor || {};
+      const stageX = (pct) => (NATIVE_VERT ? VIEW.l + (pct / 100) * (VIEW.r - VIEW.l) : (pct / 100) * 1920);
+      const stageY = (pct) => (pct / 100) * 1080;
+      const fx = r3(stageX(clamp(anc.focusX ?? 50, 14, 86)));
+      const fy = r3(stageY(clamp(anc.focusY ?? 48, 18, 82)));
+      const txRaw = anc.targetX !== undefined ? r3(stageX(clamp(anc.targetX, 16, 84))) : fx;
+      const tyRaw = anc.targetY !== undefined ? r3(stageY(clamp(anc.targetY, 20, 78))) : fy;
+      let cam;
+      if (VERT && !NATIVE_VERT) {
+        const s0 = 1.03;
+        const s1 = r3(Math.min(1.18, 1.03 + (hook ? 0.032 : 0.022) * d));
+        const panDx = (bi % 2 ? 1 : -1) * Math.min(48, 12 * d);
+        cam = [
+          { t: 0, s: s0, x: fx, y: r3(clamp(fy, 420, 650)), sx: 960, sy: 540 },
+          { t: r3(d), s: s1, x: r3(clamp(fx + panDx, 280, 1640)), y: r3(clamp(fy - 14, 410, 650)), sx: 960, sy: 540, ease: "sine.inOut" },
+        ];
+      } else if (beat.endCard) {
+        cam = [
+          { t: 0, s: 1.04, x: 960, y: 540, sx: 960, sy: 540 },
+          { t: r3(d), s: 1.0, x: 960, y: 540, sx: 960, sy: 540 },
+        ];
+      } else if (beat.cam === "pull") {
+        cam = [
+          { t: 0, s: 1.22, x: fx, y: fy, sx: 960, sy: 540 },
+          { t: r3(Math.min(d * 0.72, 2.2)), s: 1.03, x: 960, y: 540, sx: 960, sy: 540, ease: "power2.out" },
+          { t: r3(d), s: 1.0, x: 960, y: 540, sx: 960, sy: 540 },
+        ];
+      } else if (beat.cam === "pan-r" || (!beat.label && !beat.bubble && bi % 5 === 2 && d >= 2.6)) {
+        const span = NATIVE_VERT ? 32 : 96;
+        cam = [
+          { t: 0, s: 1.14, x: r3(clamp(fx - span, 260, 1660)), y: fy, sx: 960, sy: 540 },
+          { t: r3(d), s: 1.18, x: r3(clamp(fx + span, 260, 1660)), y: r3(clamp(fy - 12, 220, 840)), sx: 960, sy: 540, ease: "sine.inOut" },
+        ];
+      } else if (beat.cam === "pan-l" || (!beat.label && !beat.bubble && bi % 5 === 4 && d >= 2.6)) {
+        const span = NATIVE_VERT ? 32 : 96;
+        cam = [
+          { t: 0, s: 1.14, x: r3(clamp(fx + span, 260, 1660)), y: fy, sx: 960, sy: 540 },
+          { t: r3(d), s: 1.18, x: r3(clamp(fx - span, 260, 1660)), y: r3(clamp(fy - 12, 220, 840)), sx: 960, sy: 540, ease: "sine.inOut" },
+        ];
+      } else if (d >= 1.9 && !beat.label) {
+        // Ghost signature 2-step camera punch: brief wide hold -> brisk smooth punch-in onto focal subject -> subtle drift
+        const cueRel = clamp((beat.mark?.t ?? beat.bubble?.t ?? beat.plate?.t ?? beat.t0 + 0.42) - beat.t0 - 0.12, 0.22, Math.max(0.28, d - 0.95));
+        const punchDur = Math.min(0.68, Math.max(0.38, d - cueRel - 0.25));
+        const sPeak = hook ? 1.24 : beat.mark ? 1.26 : 1.19;
+        const aimX = beat.mark || beat.bubble ? txRaw : fx;
+        const aimY = beat.mark || beat.bubble ? tyRaw : fy;
+        cam = [
+          { t: 0, s: 1.01, x: 960, y: 540, sx: 960, sy: 540 },
+          { t: r3(cueRel), s: 1.025, x: r3((960 + aimX) / 2), y: r3((540 + aimY) / 2), sx: 960, sy: 540 },
+          { t: r3(cueRel + punchDur), s: sPeak, x: aimX, y: aimY, sx: 960, sy: 540, ease: "power2.inOut" },
+          { t: r3(d), s: r3(sPeak + 0.03), x: aimX, y: aimY, sx: 960, sy: 540 },
+        ];
+      } else {
+        const sEnd = r3(Math.min(1.18, 1.02 + (hook ? 0.038 : 0.025) * d));
+        cam = [
+          { t: 0, s: 1.01, x: 960, y: 540, sx: 960, sy: 540 },
+          { t: r3(d), s: sEnd, x: fx, y: fy, sx: 960, sy: 540, ease: "power1.inOut" },
+        ];
+      }
+      const bw = NATIVE_VERT ? 105 : 165;
+      const panelBoxes = [
+        {
+          n: "__subj",
+          l: r3(fx - bw),
+          r: r3(fx + bw),
+          t: r3(Math.max(90, fy - 170)),
+          b: r3(Math.min(1020, fy + 220)),
+          fb: {
+            l: r3(fx - bw * 0.55),
+            r: r3(fx + bw * 0.55),
+            t: r3(Math.max(100, fy - 155)),
+            b: r3(Math.max(180, fy - 25)),
+          },
+        },
+      ];
+      const inBeat = (o) => o && o.t >= beat.t0 - 0.001 && o.t < t1;
+      const tags = inBeat(beat.tag) ? [["g", beat.tag.text, beat.tag.sub || "", beat.tag.t, beat.tag.corner || "tl"]] : [];
+      let labels = [];
+      if (inBeat(beat.label)) {
+        const tx = r3(stageX(clamp(anc.targetX ?? anc.focusX ?? 52, 16, 84)));
+        const ty = r3(stageY(clamp(anc.targetY ?? 44, 20, 78)));
+        const side = anc.boxX !== undefined ? (anc.boxX < (anc.targetX ?? 50) ? "right" : "left") : tx > 960 ? "right" : "left";
+        labels = [["l", beat.label.text, beat.label.sub || "", beat.label.t, [tx, ty], side]];
+      }
+      let plates = [];
+      if (inBeat(beat.plate)) {
+        const px = VERT ? 960 : anc.boxX !== undefined ? r3(stageX(clamp(anc.boxX, 22, 78))) : fx < 960 ? 1320 : 600;
+        const py = VERT ? RULE.vertPlateY : anc.boxY !== undefined ? r3(stageY(clamp(anc.boxY, 15, 34))) : 185;
+        plates = [["p", beat.plate.text, beat.plate.sub || "", beat.plate.t, [px, py], null]];
+      }
+      let bubbles = [];
+      if (inBeat(beat.bubble)) {
+        const mx = r3(stageX(clamp(anc.targetX ?? anc.focusX ?? 50, 18, 82)));
+        const my = r3(stageY(clamp(anc.targetY ?? Math.max(24, (anc.focusY ?? 46) - 6), 20, 72)));
+        bubbles = [["b", beat.bubble.text, beat.bubble.t, mx <= 960 ? "r" : "l", [mx, my]]];
+      }
+      const hasExactMarkTarget = beat.mark?.x !== undefined || anc.targetX !== undefined;
+      const markObj =
+        inBeat(beat.mark) && hasExactMarkTarget
+          ? {
+              x: r3(stageX(clamp(beat.mark.x ?? anc.targetX ?? 50, 18, 82))),
+              y: r3(stageY(clamp(beat.mark.y ?? anc.targetY ?? 48, 20, 80))),
+              r: beat.mark.r || 84,
+              t: beat.mark.t,
+            }
+          : undefined;
+      const autoFocusSpot =
+        inBeat(beat.mark) && !hasExactMarkTarget
+          ? [Math.round(fx), Math.round(fy), r3(beat.mark.t)]
+          : undefined;
+      shots.push({
+        ...base,
+        kind: "panel",
+        id: sid(),
+        t0: beat.t0,
+        bg: panelKey,
+        panelB: beat.panelB,
+        flipT: beat.flipT,
+        foreshadow: beat.foreshadow,
+        weather: beat.weather,
+        note: inBeat(beat.note) ? { ...beat.note, side: beat.note.side || (fx < 960 ? "r" : "l") } : undefined,
+        mark: markObj,
+        focus: autoFocusSpot,
+        subToast: inBeat(beat.subToast) ? beat.subToast : undefined,
+        contextPill: !VERT ? beat.contextPill : undefined,
+        panelBoxes,
+        actors: [],
+        swaps: [],
+        cam,
+        tags,
+        labels,
+        plates,
+        bubbles,
+        counter: inBeat(beat.counter) ? beat.counter : undefined,
+        memory: inBeat(beat.memory) ? beat.memory : undefined,
+        poll: beat.poll,
+        bar: inBeat(beat.bar) ? beat.bar : undefined,
+        dark: Math.min(RULE.darkMax, beat.dark || 0),
+        warm: beat.warm,
+        cool: beat.cool,
+        smoke: beat.smoke,
+        flash: beat.flash !== undefined && beat.flash >= beat.t0 && beat.flash < t1 ? beat.flash : undefined,
+        roll: beat.shake !== undefined && beat.shake >= beat.t0 && beat.shake < t1 ? { t: beat.shake, deg: (shots.length % 2 ? -1 : 1) * RULE.softRoll, dur: Math.max(0.6, t1 - beat.shake) } : undefined,
+        series: !beat.contextPill ? takeSeries(beat.t0) : false,
+      });
       return;
     }
     if (beat.kind === "paper" || beat.kind === "map" || beat.kind === "board" || beat.kind === "eyes" || beat.kind === "tv" || beat.kind === "comms" || beat.kind === "records" || beat.kind === "split" || beat.kind === "montage" || beat.kind === "black") {

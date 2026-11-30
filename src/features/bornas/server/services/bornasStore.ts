@@ -54,6 +54,21 @@ export const getBornasJob = (id: string): BornasJob | undefined => {
   if (!job?.id) return undefined;
   job.ai = bornasAiSettings(job.ai);
   job.steps = { ...bornasEmptySteps(), ...job.steps };
+  for (const v of job.videos || []) {
+    if (v.outputUrl && v.previewUrl?.includes(BORNAS_DIR.PREVIEW) && job.channel?.quality !== "draft") {
+      v.previewUrl = v.outputUrl;
+    }
+    if (!v.snapUrls?.length) {
+      const snapsDir = path.join(bornasRoot(), job.id, BORNAS_DIR.VIDEO, String(v.index + 1).padStart(2, "0"), "snaps");
+      if (fs.existsSync(snapsDir)) {
+        const snapFiles = fs
+          .readdirSync(snapsDir)
+          .filter((f) => f.endsWith(".jpg"))
+          .sort((a, b) => parseFloat(a.slice(1)) - parseFloat(b.slice(1)));
+        if (snapFiles.length) v.snapUrls = snapFiles.map((f) => bornasUrl(path.join(snapsDir, f)));
+      }
+    }
+  }
   if (job.status === "running") {
     job.resumeStep = BORNAS_STEPS.find((step) => job.steps[step]?.status === "running");
     for (const step of BORNAS_STEPS) if (job.steps[step]?.status === "running") job.steps[step] = { ...job.steps[step], status: "error", message: BORNAS_LOG.INTERRUPTED };
@@ -156,14 +171,39 @@ export const cleanBornasChannel = (raw: Partial<BornasChannel> | undefined): Bor
     subtitles: raw.subtitles !== false,
     voiceEnabled: raw.voiceEnabled !== false,
     sfxEnabled: raw.sfxEnabled !== false,
+    autoRender: raw.autoRender !== false,
     done: bornasDoneList(raw.done),
     ...(raw.sample ? { sample: String(raw.sample) } : {}),
   };
 };
 const stateFile = (): string => path.join(getDataDirectory(), BORNAS_STATE.FILE);
-const writeState = (raw: Partial<BornasState>, save = true): BornasState => {
+const readRawState = (): Partial<BornasState> | null => {
+  const file = stateFile();
+  if (!fs.existsSync(file)) return null;
+  return parseJson(fs.readFileSync(file, "utf8")) as Partial<BornasState> | null;
+};
+const writeState = (raw: Partial<BornasState>, save = true, fromClient = false): BornasState => {
+  const prev = fromClient && save ? readRawState() : null;
   const channels = (Array.isArray(raw.channels) ? raw.channels : []).filter((c) => c?.id).slice(0, BORNAS_STATE.CHANNELS_MAX).map(cleanBornasChannel);
-  const state: BornasState = { channels, channelId: channels.some((c) => c.id === raw.channelId) ? String(raw.channelId) : channels[0]?.id || "", ai: bornasAiSettings(raw.ai), ...(raw.jobId ? { jobId: String(raw.jobId) } : {}) };
+  const rawQueue = raw.queue !== undefined ? raw.queue : prev?.queue;
+  const queue =
+    rawQueue && typeof rawQueue === "object"
+      ? {
+          active: rawQueue.active === true,
+          doneIds: Array.isArray(rawQueue.doneIds) ? _.uniq(rawQueue.doneIds.map(String)) : [],
+          ...(rawQueue.currentChannelId ? { currentChannelId: String(rawQueue.currentChannelId) } : {}),
+          ...(rawQueue.startedAt ? { startedAt: Number(rawQueue.startedAt) } : {}),
+        }
+      : undefined;
+  const prevRunningJobId = prev?.jobId && entries.get(String(prev.jobId))?.job.status === "running" ? String(prev.jobId) : undefined;
+  const effectiveJobId = prevRunningJobId || (raw.jobId ? String(raw.jobId) : undefined);
+  const state: BornasState = {
+    channels,
+    channelId: channels.some((c) => c.id === raw.channelId) ? String(raw.channelId) : channels[0]?.id || "",
+    ai: bornasAiSettings(raw.ai),
+    ...(effectiveJobId ? { jobId: effectiveJobId } : {}),
+    ...(queue ? { queue } : {}),
+  };
   if (save) {
     const file = stateFile();
     fs.writeFileSync(file + ".tmp", stringifyJson(state));
@@ -172,12 +212,10 @@ const writeState = (raw: Partial<BornasState>, save = true): BornasState => {
   return state;
 };
 export const readBornasState = (): BornasState | null => {
-  const file = stateFile();
-  if (!fs.existsSync(file)) return null;
-  const raw = parseJson(fs.readFileSync(file, "utf8")) as Partial<BornasState> | null;
-  return raw ? writeState(raw, false) : null;
+  const raw = readRawState();
+  return raw ? writeState(raw, false, false) : null;
 };
-export const saveBornasState = (raw: unknown): BornasState => writeState((raw || {}) as Partial<BornasState>);
+export const saveBornasState = (raw: unknown, fromClient = false): BornasState => writeState((raw || {}) as Partial<BornasState>, true, fromClient);
 export const addBornasDone = (channelId: string, hero: string, channelName = ""): void => {
   try {
     const state = readBornasState();

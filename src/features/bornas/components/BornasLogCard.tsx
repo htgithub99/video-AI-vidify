@@ -46,9 +46,9 @@ const Section: FC<{ studio: BornasStudio; id: BornasStepId; index: number; step:
             </div>
           ))}
           {canRerun && (
-            <button type="button" className={S.LOG_RERUN} onClick={() => void studio.rerun(id)}>
+            <Button variant="unstyled" type="button" className={S.LOG_RERUN} onClick={() => void studio.rerun(id)}>
               {text.RERUN}
-            </button>
+            </Button>
           )}
         </div>
       </div>
