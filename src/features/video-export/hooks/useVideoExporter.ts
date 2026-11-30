@@ -102,18 +102,24 @@ export function useVideoExporter(lang: Lang) {
   const slidePlan = useMemo(() => computeVideoExportSlidePlan(totalAudioSeconds * config.playlistLoops, selectedImages.length, config), [totalAudioSeconds, selectedImages.length, config]);
   const isExporting = job?.status === VideoExportJobStatus.RENDERING;
   const isBusy = isScanning || isRanking || isExporting;
-  const hasVisuals = !_.isEmpty(aiClips.activeClipIds) || !_.isEmpty(selectedImages);
+  const uploadedImagePayload = useMemo(() => (_.isEmpty(aiClips.activeClipIds) ? _.map(aiClips.uploadedImages, (image) => ({ name: image.name, dataUrl: image.dataUrl })) : []), [aiClips.activeClipIds, aiClips.uploadedImages]);
+  const uploadedImageIds = useMemo(() => (_.isEmpty(aiClips.activeClipIds) ? _.map(aiClips.uploadedImages, (image) => image.id) : []), [aiClips.activeClipIds, aiClips.uploadedImages]);
+  const previewAudios = useMemo(() => _.take(selectedAudios, VIDEO_EXPORT_CONSTANTS.PREVIEW_TRACK_COUNT), [selectedAudios]);
+  const previewAudioSeconds = useMemo(() => _.sumBy(previewAudios, (item) => item.durationSeconds || 0), [previewAudios]);
+  const hasVisuals = !_.isEmpty(aiClips.activeClipIds) || !_.isEmpty(selectedImages) || !_.isEmpty(uploadedImagePayload);
   const canRender = Boolean(source) && !_.isEmpty(selectedAudios) && hasVisuals && !aiClips.isGenerating;
   const preview = useMemo(() => previews[config.aspectRatio] ?? null, [previews, config.aspectRatio]);
-  const renderPayload = useMemo(() => ({ token: source?.token ?? "", audioIndexes: _.map(selectedAudios, (item) => item.index), imageIndexes: _.map(selectedImages, (item) => item.index), aiClipIds: aiClips.activeClipIds, aiClipAudioIds: aiClips.activeClipAudioIds, ...config }), [source?.token, selectedAudios, selectedImages, aiClips.activeClipIds, aiClips.activeClipAudioIds, config]);
+  const renderPayload = useMemo(() => ({ token: source?.token ?? "", audioIndexes: _.map(selectedAudios, (item) => item.index), imageIndexes: _.map(selectedImages, (item) => item.index), aiClipIds: aiClips.activeClipIds, aiClipAudioIds: aiClips.activeClipAudioIds, uploadedImages: uploadedImagePayload, ...config }), [uploadedImagePayload, source?.token, selectedAudios, selectedImages, aiClips.activeClipIds, aiClips.activeClipAudioIds, config]);
+  const previewPayload = useMemo(() => ({ ...renderPayload, audioIndexes: _.map(previewAudios, (item) => item.index), playlistLoops: 1 }), [renderPayload, previewAudios]);
   const currentPreviewSignature = useMemo(
     () =>
       stringifyJson({
         token: source?.token ?? "",
         aspectRatio: config.aspectRatio,
-        totalAudioSeconds: Math.round(totalAudioSeconds),
-        audioIndexes: _.map(selectedAudios, (item) => item.index),
+        totalAudioSeconds: Math.round(previewAudioSeconds),
+        audioIndexes: _.map(previewAudios, (item) => item.index),
         imageIndexes: _.map(selectedImages, (item) => item.index),
+        uploadedImageIds,
         aiClipIds: aiClips.activeClipIds,
         aiClipAudioIds: aiClips.activeClipAudioIds,
         reframeMode: config.reframeMode ?? ShortsReframeMode.BLUR_BACKGROUND,
@@ -121,11 +127,11 @@ export function useVideoExporter(lang: Lang) {
         transition: config.transition,
         transitionSeconds: config.transition === VideoExportTransition.NONE ? 0 : config.transitionSeconds,
       }),
-    [source?.token, config.aspectRatio, totalAudioSeconds, selectedAudios, selectedImages, aiClips.activeClipIds, aiClips.activeClipAudioIds, config.reframeMode, config.effect, config.transition, config.transitionSeconds],
+    [source?.token, config.aspectRatio, previewAudioSeconds, previewAudios, selectedImages, uploadedImageIds, aiClips.activeClipIds, aiClips.activeClipAudioIds, config.reframeMode, config.effect, config.transition, config.transitionSeconds],
   );
   const isPreviewOutdated = useMemo(() => {
     if (!preview) return false;
-    if (totalAudioSeconds > 0 && Math.abs((preview.durationSeconds || 0) - totalAudioSeconds) > 2) return true;
+    if (previewAudioSeconds > 0 && Math.abs((preview.durationSeconds || 0) - previewAudioSeconds) > 2) return true;
     if (!previewSignature) return true;
     try {
       const normalize = (raw: any) => {
@@ -138,6 +144,7 @@ export function useVideoExporter(lang: Lang) {
           totalAudioSeconds: Number(raw.totalAudioSeconds ?? 0),
           audioIndexes: audios,
           imageIndexes: imgs,
+          uploadedImageIds: Array.isArray(raw.uploadedImageIds) ? raw.uploadedImageIds : [],
           aiClipIds: Array.isArray(raw.aiClipIds) ? raw.aiClipIds : [],
           aiClipAudioIds: Array.isArray(raw.aiClipAudioIds) ? raw.aiClipAudioIds : [],
           reframeMode: raw.reframeMode ?? ShortsReframeMode.BLUR_BACKGROUND,
@@ -152,7 +159,7 @@ export function useVideoExporter(lang: Lang) {
     } catch {
       return previewSignature !== currentPreviewSignature;
     }
-  }, [preview, totalAudioSeconds, previewSignature, currentPreviewSignature]);
+  }, [preview, previewAudioSeconds, previewSignature, currentPreviewSignature]);
   useEffect(() => {
     isMountedRef.current = true;
     loadStoredResults().then(async (items) => {
@@ -395,7 +402,7 @@ export function useVideoExporter(lang: Lang) {
     setIsPreviewing(true);
     setPreviewError("");
     try {
-      const data = await requestJson<{ preview?: VideoExportPreviewResult; previews?: VideoExportMultiPreviews }>(API_ROUTES.VIDEO_EXPORT_PREVIEW, renderPayload, abortController.signal);
+      const data = await requestJson<{ preview?: VideoExportPreviewResult; previews?: VideoExportMultiPreviews }>(API_ROUTES.VIDEO_EXPORT_PREVIEW, previewPayload, abortController.signal);
       const nextPreviews = data.previews || (data.preview ? { [config.aspectRatio]: data.preview } : {});
       if (_.isEmpty(nextPreviews)) throw new Error(text.PREVIEW_ERROR);
       setPreviews(nextPreviews);
@@ -412,10 +419,9 @@ export function useVideoExporter(lang: Lang) {
         if (isMountedRef.current) setIsPreviewing(false);
       }
     }
-  }, [isPreviewing, ensureRenderable, currentPreviewSignature, renderPayload, config.aspectRatio, text]);
+  }, [isPreviewing, ensureRenderable, currentPreviewSignature, previewPayload, config.aspectRatio, text]);
   useEffect(() => {
-    const hasAnyPreview = !_.isEmpty(previews);
-    const shouldAutoPreview = sourceLoaded && canRender && !isPreviewing && !isExporting && (isPreviewOutdated || (!preview && (hasAnyPreview || (aiClips.enabled && !_.isEmpty(aiClips.activeClipIds)))));
+    const shouldAutoPreview = sourceLoaded && canRender && !isPreviewing && !isExporting && (isPreviewOutdated || !preview);
     if (!shouldAutoPreview) return;
     if (lastAutoPreviewSignatureRef.current === currentPreviewSignature) return;
     const timer = setTimeout(() => {
@@ -423,7 +429,7 @@ export function useVideoExporter(lang: Lang) {
       void generatePreview();
     }, VIDEO_EXPORT_AI_CLIP_CONSTANTS.AUTO_PREVIEW_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [sourceLoaded, canRender, isPreviewing, isExporting, isPreviewOutdated, preview, previews, aiClips.enabled, aiClips.activeClipIds, currentPreviewSignature, generatePreview]);
+  }, [sourceLoaded, canRender, isPreviewing, isExporting, isPreviewOutdated, preview, currentPreviewSignature, generatePreview]);
   const cancelPreview = useCallback(() => {
     previewAbortRef.current?.abort();
     previewAbortRef.current = null;

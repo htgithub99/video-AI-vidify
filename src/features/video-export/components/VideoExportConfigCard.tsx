@@ -102,7 +102,7 @@ import { hevcHidden } from "./videoExportUtils.js";
 import { resolvePlaylistLoops } from "../lib/videoExportConfig.js";
 type VideoExportConfigCardProps = { exporter: Pick<VideoExporterState, "text" | "config" | "title" | "slidePlan" | "totalAudioSeconds" | "selectedAudios" | "job" | "isExporting" | "canRender" | "isRanking" | "isScanning" | "aiClips" | "updateConfig" | "setTitle" | "startExport" | "stopExport"> };
 export const VideoExportConfigCard: FC<VideoExportConfigCardProps & { part: "settings" | "export" }> = ({ exporter, part }) => {
-  const { text, config, title, slidePlan, totalAudioSeconds, selectedAudios, job, isExporting, canRender, isRanking, isScanning } = exporter;
+  const { text, config, title, slidePlan, totalAudioSeconds, job, isExporting, canRender, isRanking, isScanning } = exporter;
   const isDisabled = isExporting;
   const canStart = canRender && !isExporting && !isRanking && !isScanning;
   const aspectOptions = useMemo<VideoExportOptionItem<VideoExportAspectRatio>[]>(

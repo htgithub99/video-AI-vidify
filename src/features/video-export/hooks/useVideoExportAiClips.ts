@@ -76,6 +76,7 @@ export function useVideoExportAiClips(text: VideoExportTexts, aspectRatio: Video
   const prevSourceIdsSignatureRef = useRef<string>("");
   const isGenerating = job?.status === VideoExportAiClipJobStatus.RUNNING;
   const activeClipIds = useMemo(() => _.map(clips, (clip) => clip.id), [clips]);
+  const uploadedImages = useMemo(() => _.reject(images, (image) => isSourceSyncedImageId(image.id)), [images]);
   const activeClipAudioIds = useMemo(
     () =>
       _.map(
@@ -324,6 +325,6 @@ export function useVideoExportAiClips(text: VideoExportTexts, aspectRatio: Video
     if (data?.job) setJob(data.job);
     toast.info(data?.job?.message || text.AI_CLIP_CANCELLED);
   }, [jobId, job?.jobId, text]);
-  return { enabled, setEnabled, note, setNote, images, addFiles, removeImage, clips, removeClip, toggleClipAudio, clearClips, job, isGenerating, generate, retryFailed, retryImage, canRedoClip, redoClip, stop, activeClipIds, activeClipAudioIds, completedImageIds, missingImages, failedErrorByImageId, hasRecoverableError };
+  return { enabled, setEnabled, note, setNote, images, uploadedImages, addFiles, removeImage, clips, removeClip, toggleClipAudio, clearClips, job, isGenerating, generate, retryFailed, retryImage, canRedoClip, redoClip, stop, activeClipIds, activeClipAudioIds, completedImageIds, missingImages, failedErrorByImageId, hasRecoverableError };
 }
 export type VideoExportAiClipsState = ReturnType<typeof useVideoExportAiClips>;

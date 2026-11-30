@@ -14,7 +14,7 @@ import { getDataDirectory, getPythonCommand, getStaticResourcePath } from "../..
 import { deleteOutputEntries } from "../../../../server/utils/outputFiles.js";
 import { getCapcutResourceCatalog } from "../services/capcutResourceService.js";
 import { cancelAiClipJob, getAiClipJobState, resolveAiClipAudioFlags, resolveAiClipPaths, sanitizeAiClipInputs, startAiClipJob } from "../services/videoExportAiClipService.js";
-import { VIDEO_EXPORT_AI_CLIP_SERVER_TEXTS } from "../../constants/videoExportAiClip.js";
+import { VIDEO_EXPORT_AI_CLIP_REGEX, VIDEO_EXPORT_AI_CLIP_SERVER_TEXTS } from "../../constants/videoExportAiClip.js";
 import { exportCapcutProject } from "../services/videoExportCapcutService.js";
 import { isPlanningChatModel } from "../../../../lib/chatPlanningUtils.js";
 import { logger } from "../../../../lib/logger.js";
@@ -23,7 +23,21 @@ import { AiPlanningChatModel, AiPlanningExecutionMode, AiPlanningFallbackProvide
 import { VIDEO_EXPORT_CONSTANTS, VIDEO_EXPORT_LOG_MESSAGES, VIDEO_EXPORT_POSTER, VIDEO_EXPORT_REGEX, VIDEO_EXPORT_TIMING_STAGES, VIDEO_EXPORT_SERVER_TEXTS } from "../../constants/videoExport.js";
 import { VideoExportAspectRatio, VideoExportCancelTarget, VideoExportCodec, VideoExportConfig, VideoExportJobStage, VideoExportJobState, VideoExportJobStatus, VideoExportResultInfo, VideoExportResultItem } from "../../types/videoExport.js";
 type RenderJob = VideoExportJobState & { abortController: AbortController };
-type SelectionResult = { audioPaths: string[]; imagePaths: string[]; aiClipPaths: string[]; aiClipKeepAudio: boolean[] };
+type SelectionResult = { audioPaths: string[]; imagePaths: string[]; aiClipPaths: string[]; aiClipKeepAudio: boolean[]; uploadDir?: string };
+const writeUploadedImages = async (raw: unknown, dir: string): Promise<string[]> => {
+  const inputs = sanitizeAiClipInputs(raw);
+  if (_.isEmpty(inputs)) return [];
+  await fs.promises.mkdir(dir, { recursive: true });
+  return Promise.all(
+    _.map(inputs, async (input, index) => {
+      const extension = _.toLower(_.get(VIDEO_EXPORT_AI_CLIP_REGEX.IMAGE_DATA_URL.exec(input.dataUrl), 1, VIDEO_EXPORT_CONSTANTS.UPLOAD_DEFAULT_EXT));
+      const filePath = path.join(dir, `${VIDEO_EXPORT_CONSTANTS.UPLOAD_IMAGE_PREFIX}${index + 1}.${extension}`);
+      await fs.promises.writeFile(filePath, Buffer.from(_.replace(input.dataUrl, VIDEO_EXPORT_AI_CLIP_REGEX.DATA_URL_PREFIX, ""), VIDEO_EXPORT_CONSTANTS.UPLOAD_ENCODING));
+      return filePath;
+    }),
+  );
+};
+const removeUploadDir = (dir?: string): Promise<void> => (dir ? fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined) : Promise.resolve());
 const renderJobs = new Map<string, RenderJob>();
 const saveDestinations = new Map<string, string>();
 let activeRenderJobId: string | null = null;
@@ -32,14 +46,16 @@ const getExportDirectory = (): string => path.join(getDataDirectory(), VIDEO_EXP
 const getPreviewDirectory = (): string => path.join(getExportDirectory(), VIDEO_EXPORT_CONSTANTS.PREVIEW_FOLDER);
 const getTempDirectory = (id: string): string => path.join(getExportDirectory(), VIDEO_EXPORT_CONSTANTS.TEMP_FOLDER, id);
 const parseConfig = (body: any): VideoExportConfig => resolveVideoExportConfig(body, { coerceNumbers: true });
-const resolveSelection = async (body: any, allowAiClips: boolean = true): Promise<SelectionResult> => {
+const resolveSelection = async (body: any, allowAiClips: boolean = true, uploadDir?: string): Promise<SelectionResult> => {
   const source = getVideoExportSource(_.toString(body?.token));
   if (!source) throw new Error(VIDEO_EXPORT_SERVER_TEXTS.ERR_SOURCE_MISSING);
   const audioIndexes = _.isArray(body?.audioIndexes) ? body.audioIndexes : [];
   const imageIndexes = _.isArray(body?.imageIndexes) ? body.imageIndexes : [];
   const audioPaths = _.map(audioIndexes, (index: unknown) => source.audios[_.toNumber(index)]?.sourcePath);
-  const imagePaths = _.map(imageIndexes, (index: unknown) => source.images[_.toNumber(index)]?.sourcePath);
+  const folderImagePaths = _.map(imageIndexes, (index: unknown) => source.images[_.toNumber(index)]?.sourcePath);
   const aiClipPaths = allowAiClips ? await resolveAiClipPaths(body?.aiClipIds) : [];
+  const uploadedImagePaths = uploadDir && _.isEmpty(aiClipPaths) ? await writeUploadedImages(body?.uploadedImages, uploadDir) : [];
+  const imagePaths = _.isEmpty(uploadedImagePaths) ? folderImagePaths : uploadedImagePaths;
   const aiClipKeepAudio = allowAiClips ? resolveAiClipAudioFlags(body?.aiClipIds, body?.aiClipAudioIds) : [];
   if (_.isEmpty(audioPaths) || (_.isEmpty(imagePaths) && _.isEmpty(aiClipPaths)) || _.some([...audioPaths, ...imagePaths], (filePath) => !filePath)) throw new Error(VIDEO_EXPORT_SERVER_TEXTS.ERR_INVALID_SELECTION);
   const exists = await Promise.all(
@@ -51,7 +67,7 @@ const resolveSelection = async (body: any, allowAiClips: boolean = true): Promis
     ),
   );
   if (!_.every(exists)) throw new Error(VIDEO_EXPORT_SERVER_TEXTS.ERR_SOURCE_MISSING);
-  return { audioPaths: audioPaths as string[], imagePaths: imagePaths as string[], aiClipPaths, aiClipKeepAudio };
+  return { audioPaths: audioPaths as string[], imagePaths: imagePaths as string[], aiClipPaths, aiClipKeepAudio, ...(_.isEmpty(uploadedImagePaths) ? {} : { uploadDir }) };
 };
 const buildSafeFileStem = (title: unknown): string => {
   const cleaned = _.replace(_.replace(_.deburr(_.toString(title)), VIDEO_EXPORT_REGEX.UNSAFE_FILENAME, VIDEO_EXPORT_TEXT_SYMBOL_11), VIDEO_EXPORT_REGEX.TRIM_UNDERSCORE, "");
@@ -99,8 +115,9 @@ export const createVideoExportPreview = async (req: Request, res: Response): Pro
   const abortController = new AbortController();
   activePreviewController = abortController;
   const previewId = randomUUID();
+  const previewUploadDir = getTempDirectory(`${previewId}${VIDEO_EXPORT_CONSTANTS.UPLOAD_FOLDER_SUFFIX}`);
   try {
-    const { audioPaths, imagePaths, aiClipPaths, aiClipKeepAudio } = await resolveSelection(req.body);
+    const { audioPaths, imagePaths, aiClipPaths, aiClipKeepAudio } = await resolveSelection(req.body, true, previewUploadDir);
     await clearOldPreviews();
     const parsedConfig = parseConfig(req.body);
     const aspectRatios = [parsedConfig.aspectRatio];
@@ -126,6 +143,7 @@ export const createVideoExportPreview = async (req: Request, res: Response): Pro
     logger.error(VIDEO_EXPORT_LOG_MESSAGES.PREVIEW_ERROR(error?.message || ""));
     sendError(res, 500, error, VIDEO_EXPORT_SERVER_TEXTS.ERR_PREVIEW_FAILED);
   } finally {
+    await removeUploadDir(previewUploadDir);
     if (activePreviewController === abortController) activePreviewController = null;
   }
 };
@@ -219,6 +237,7 @@ const runRenderJob = async (job: RenderJob, selection: SelectionResult, config: 
     logger.error(VIDEO_EXPORT_LOG_MESSAGES.RENDER_ERROR(job.jobId, error?.message || ""));
     _.assign(job, { status: VideoExportJobStatus.ERROR, message: VIDEO_EXPORT_SERVER_TEXTS.ERR_RENDER_FAILED, error: error?.message || VIDEO_EXPORT_SERVER_TEXTS.ERR_RENDER_FAILED });
   } finally {
+    await removeUploadDir(selection.uploadDir);
     if (activeRenderJobId === job.jobId) activeRenderJobId = null;
     scheduleJobCleanup(job.jobId);
   }
@@ -229,8 +248,9 @@ export const startVideoExportRender = async (req: Request, res: Response): Promi
     return;
   }
   try {
-    const selection = await resolveSelection(req.body);
+    const selection = await resolveSelection(req.body, true, getTempDirectory(`${randomUUID()}${VIDEO_EXPORT_CONSTANTS.UPLOAD_FOLDER_SUFFIX}`));
     if (activeRenderJobId) {
+      await removeUploadDir(selection.uploadDir);
       res.status(409).json({ success: false, error: VIDEO_EXPORT_SERVER_TEXTS.ERR_RENDER_BUSY });
       return;
     }
