@@ -37,6 +37,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState("");
   const [pending, setPending] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<FacebookViaProfile | null>(null);
@@ -178,16 +179,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       setDetailLoading(false);
       if (editor !== null && form.via.includes(FB_VIA_PARSER.PIPE)) {
         const parsed = parseFacebookAccountVia(form.via);
-        setCredentials({
-          uid: parsed.uid,
-          password: parsed.password,
-          twoFactor: parsed.twoFactor,
-          email: parsed.email,
-          emailPassword: parsed.emailPassword,
-          secondaryMail: parsed.secondaryMail,
-          cookie: parsed.cookie,
-          userAgent: parsed.userAgent,
-        });
+        setCredentials({ uid: parsed.uid, password: parsed.password, twoFactor: parsed.twoFactor, email: parsed.email, emailPassword: parsed.emailPassword, secondaryMail: parsed.secondaryMail, cookie: parsed.cookie, userAgent: parsed.userAgent });
       }
       return;
     }
@@ -197,26 +189,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       try {
         const detail = await requestFacebookViaApi<FacebookViaDetail>(FB_VIA_ROUTES.item(editingViaId));
         if (!mounted.current || seq !== detailSequence.current) return;
-        setCredentials({
-          uid: detail.uid,
-          password: detail.password,
-          twoFactor: detail.twoFactor,
-          email: detail.email,
-          emailPassword: detail.emailPassword,
-          secondaryMail: detail.secondaryMail,
-          cookie: detail.cookie,
-          userAgent: detail.userAgent,
-        });
-        setForm((current) => ({
-          ...current,
-          label: current.label || detail.label,
-          proxy: detail.proxy,
-          parentFolder: current.parentFolder || detail.parentFolder,
-          notes: current.notes || detail.notes,
-          via: "",
-          clearAccount: false,
-          clearProxy: false,
-        }));
+        setCredentials({ uid: detail.uid, password: detail.password, twoFactor: detail.twoFactor, email: detail.email, emailPassword: detail.emailPassword, secondaryMail: detail.secondaryMail, cookie: detail.cookie, userAgent: detail.userAgent });
+        setForm((current) => ({ ...current, label: current.label || detail.label, proxy: detail.proxy, parentFolder: current.parentFolder || detail.parentFolder, notes: current.notes || detail.notes, via: "", clearAccount: false, clearProxy: false }));
       } catch (error) {
         if (mounted.current && seq === detailSequence.current) setFormError(getErrorMessage(error, t.loadError));
       } finally {
@@ -261,6 +235,32 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       setPickingFolder(false);
     }
   };
+  const syncViasAndActivePages = useCallback(
+    async (preferredViaId: string | null) => {
+      const sequence = ++refreshSequence.current;
+      const nextVias = await requestFacebookViaApi<FacebookViaProfile[]>();
+      const resolvedVia = (preferredViaId ? nextVias.find((via) => via.id === preferredViaId) : null) || nextVias[0] || null;
+      const nextPagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaChipCopyKey(resolvedVia.id, resolvedVia.parentFolder) : "";
+      let nextPages: FacebookPage[] = [];
+      let nextPagesError = "";
+      if (resolvedVia && resolvedVia.parentFolder) {
+        try {
+          nextPages = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(resolvedVia.id));
+        } catch (error) {
+          nextPagesError = getErrorMessage(error, t.loadError);
+        }
+      }
+      if (!mounted.current || sequence !== refreshSequence.current) return;
+      setVias(nextVias);
+      setSelectedViaId(resolvedVia?.id || null);
+      setPages(nextPages);
+      setPagesError(nextPagesError);
+      setLoadedPagesKey(nextPagesKey);
+      setPagesLoading(false);
+      setLoadError("");
+    },
+    [setSelectedViaId, t.loadError],
+  );
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (saving || detailLoading) return;
@@ -269,33 +269,20 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       setFormError(t.required);
       return;
     }
-    const payload: FacebookViaInput = {
-      ...form,
-      uid: credentials.uid,
-      password: credentials.password,
-      twoFactor: credentials.twoFactor,
-      email: credentials.email,
-      emailPassword: credentials.emailPassword,
-      secondaryMail: credentials.secondaryMail,
-      cookie: credentials.cookie,
-      userAgent: credentials.userAgent,
-      clearAccount: false,
-      clearProxy: false,
-    };
+    const payload: FacebookViaInput = { ...form, uid: credentials.uid, password: credentials.password, twoFactor: credentials.twoFactor, email: credentials.email, emailPassword: credentials.emailPassword, secondaryMail: credentials.secondaryMail, cookie: credentials.cookie, userAgent: credentials.userAgent, clearAccount: false, clearProxy: false };
     setSaving(true);
     try {
       const saved = editor?.id ? await requestFacebookViaApi<FacebookViaProfile>(FB_VIA_ROUTES.item(editor.id), FB_VIA_ROUTES.METHOD_PUT, payload) : await requestFacebookViaApi<FacebookViaProfile>(FB_VIA_ROUTES.ROOT, FB_VIA_ROUTES.METHOD_POST, payload);
-      toast.success(t.saved);
+      await syncViasAndActivePages(saved.id);
       detailSequence.current++;
       setEditor(null);
       setCredentials(emptyFacebookViaCredentials());
       setForm(emptyFacebookViaForm());
-      setSelectedViaId(saved.id);
-      await refresh();
+      toast.success(t.saved);
     } catch (error) {
       setFormError(getErrorMessage(error, t.loadError));
     } finally {
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
   const run = async (id: string, operation: string, task: () => Promise<void>) => {
@@ -331,15 +318,44 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       await requestFacebookViaApi(FB_VIA_ROUTES.close(via.id), FB_VIA_ROUTES.METHOD_POST);
       toast.success(t.sessionClosed);
     });
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    const id = deleteTarget.id;
+  const closeDeleteModal = () => {
+    if (deleting) return;
     setDeleteTarget(null);
-    await run(id, FB_VIA_UI.OP_DELETE, async () => {
+  };
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    const id = deleteTarget.id;
+    const lockKey = FB_VIA_UI.viaChipCopyKey(id, FB_VIA_UI.OP_DELETE);
+    if (locks.current.has(lockKey)) return;
+    locks.current.add(lockKey);
+    setDeleting(true);
+    setPending((state) => ({ ...state, [id]: FB_VIA_UI.OP_DELETE }));
+    try {
       await requestFacebookViaApi(FB_VIA_ROUTES.item(id), FB_VIA_ROUTES.METHOD_DELETE);
-      toast.success(t.deleted);
-      if (selectedViaId === id) setSelectedViaId(null);
-    });
+      const preferredNextId = selectedViaId && selectedViaId !== id ? selectedViaId : null;
+      if (selectedViaId === id) {
+        setActiveView(FB_VIA_UI.VIEW_PAGES);
+        setSelectedPageFolder(null);
+      }
+      await syncViasAndActivePages(preferredNextId);
+      if (mounted.current) {
+        setDeleteTarget(null);
+        toast.success(t.deleted);
+      }
+    } catch (error) {
+      if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      locks.current.delete(lockKey);
+      if (mounted.current) {
+        setDeleting(false);
+        setPending((state) => {
+          if (state[id] !== FB_VIA_UI.OP_DELETE) return state;
+          const next = { ...state };
+          delete next[id];
+          return next;
+        });
+      }
+    }
   };
   const copy = (text: string, key: string) => void copyText(text, key, t.copied);
   const copyPageInfo = (page: FacebookPage) => {
@@ -643,34 +659,19 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     <div className={S.VIA_CHIPS_ROW}>
                       <div className={S.VIA_CHIPS_LIST}>
                         {selectedVia.uid && (
-                          <Button
-                            variant={FB_VIA_UI.UNSTYLED}
-                            type={FB_VIA_UI.TYPE_BUTTON}
-                            title={t.copy}
-                            onClick={() => copy(selectedVia.uid, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid))}
-                            className={S.VIA_CHIP_COPYABLE}>
+                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copy} onClick={() => copy(selectedVia.uid, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid))} className={S.VIA_CHIP_COPYABLE}>
                             {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
                             <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)}</span>
                           </Button>
                         )}
                         {selectedVia.email && (
-                          <Button
-                            variant={FB_VIA_UI.UNSTYLED}
-                            type={FB_VIA_UI.TYPE_BUTTON}
-                            title={selectedVia.email}
-                            onClick={() => copy(selectedVia.email, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email))}
-                            className={S.VIA_CHIP_COPYABLE}>
+                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.email} onClick={() => copy(selectedVia.email, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email))} className={S.VIA_CHIP_COPYABLE}>
                             {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
                             <span className={S.VIA_CHIP_MONO}>{selectedVia.email}</span>
                           </Button>
                         )}
                         {selectedVia.secondaryMailLabel && (
-                          <Button
-                            variant={FB_VIA_UI.UNSTYLED}
-                            type={FB_VIA_UI.TYPE_BUTTON}
-                            title={selectedVia.secondaryMailLabel}
-                            onClick={() => copy(selectedVia.secondaryMailLabel, FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG))}
-                            className={S.VIA_CHIP_COPYABLE}>
+                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.secondaryMailLabel} onClick={() => copy(selectedVia.secondaryMailLabel, FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG))} className={S.VIA_CHIP_COPYABLE}>
                             {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Mail className={S.ICON_3_5_FILE} />}
                             <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(FB_VIA_UI.SUB_MAIL_TAG, selectedVia.secondaryMailLabel)}</span>
                           </Button>
@@ -817,7 +818,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         onClose={closeForm}
         onSubmit={submit}
       />
-      <Modal isOpen={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title={t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+      <Modal isOpen={Boolean(deleteTarget)} onClose={closeDeleteModal} title={t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_INFO_BOX}>
             <p className={S.DELETE_NAME}>{deleteTarget?.label}</p>
@@ -825,12 +826,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           </div>
           <p className={S.DELETE_HINT}>{t.deleteHint}</p>
           <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => setDeleteTarget(null)}>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={deleting} onClick={closeDeleteModal}>
               {t.cancel}
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} onClick={() => void confirmDelete()}>
-              <Trash2 className={S.ICON_3_5} />
-              <span>{t.remove}</span>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deleting} onClick={() => void confirmDelete()}>
+              {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+              <span>{deleting ? t.working : t.remove}</span>
             </Button>
           </div>
         </div>
