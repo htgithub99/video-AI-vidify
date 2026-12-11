@@ -1,6 +1,6 @@
 import { FeatureWorkspace } from "./components/common/FeatureWorkspace.js";
 import { loadLowSpec } from "./lib/lowSpecClient.js";
-import { AutoVideoGenerator, CinematicFilmStudio, DashboardView, FlowVideoCreator, ReupVideoCreator, MusicCreator, MusicMixer, ProjectList, SettingsView, ShortsExtractor, VideoExporter, ProxyManager } from "./features/screens.js";
+import { AutoVideoGenerator, CinematicFilmStudio, DashboardView, FlowVideoCreator, ReupVideoCreator, MusicCreator, MusicMixer, ProjectList, SettingsView, ShortsExtractor, VideoExporter, ProxyManager, FacebookPageManager } from "./features/screens.js";
 import {
   SOURCE_TEMPLATE_SYMBOL_86,
   SOURCE_TEMPLATE_SYMBOL_75,
@@ -408,7 +408,7 @@ export default function App() {
       const targetWorkspaceProject = findProjectForWorkspaceTab(projectsRef.current, selectedProjectId, tab);
       if (_.includes([AppTab.PROJECTS, AppTab.DASHBOARD, AppTab.SETTINGS], tab as AppTab)) {
         setSelectedProjectId(null);
-      } else if (_.isEqual(tab, AppTab.PROXY)) {
+      } else if (_.isEqual(tab, AppTab.PROXY) || _.isEqual(tab, AppTab.FB_PAGES)) {
       } else if (targetWorkspaceProject) {
         setSelectedProjectId(targetWorkspaceProject.id);
       } else if (_.isEmpty(selectedProjectId) && !_.isEmpty(projectsRef.current)) {
@@ -478,6 +478,9 @@ export default function App() {
           </FeatureWorkspace>
           <FeatureWorkspace feature={AppTab.PROXY} active={activeTab === AppTab.PROXY} language={currentLang}>
             <ProxyManager currentLang={currentLang} />
+          </FeatureWorkspace>
+          <FeatureWorkspace feature={AppTab.FB_PAGES} active={activeTab === AppTab.FB_PAGES} language={currentLang}>
+            <FacebookPageManager currentLang={currentLang} />
           </FeatureWorkspace>
           <FeatureWorkspace feature={AppTab.MUSIC_MIXER} active={activeTab === AppTab.MUSIC_MIXER} language={currentLang}>
             <MusicMixer currentLang={currentLang} />

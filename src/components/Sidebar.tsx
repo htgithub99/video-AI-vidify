@@ -29,7 +29,7 @@ import {
   SOURCE_TEXT_UNSTYLED,
 } from "../constants/sourceText.js";
 import _ from "lodash";
-import { ChevronLeft, ChevronRight, Clapperboard, Film, FolderKanban, Globe, LayoutDashboard, LucideIcon, Music2, Repeat, Scissors, Settings, Shuffle, Video, X, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clapperboard, Film, FolderKanban, Globe, LayoutDashboard, LucideIcon, Music2, Repeat, Scissors, Settings, Shuffle, Users, Video, X, Zap } from "lucide-react";
 import { FC, useState } from "react";
 import { AppTab } from "../constants/enums";
 import { PlanType } from "../constants/security";
@@ -92,8 +92,8 @@ export default function Sidebar({ currentLang, activeTab, setActiveTab, selected
   const { licenseInfo } = useLicense();
   const texts = _.get(SIDEBAR_TEXTS, currentLang, SIDEBAR_TEXTS.vi);
   const hasSelectedProject = Boolean(selectedProjectId);
-  const isGlobalTab = _.includes([AppTab.DASHBOARD, AppTab.PROJECTS, AppTab.SETTINGS, AppTab.PROXY], activeTab as AppTab);
-  const shouldHideProjectTabs = !hasSelectedProject || isGlobalTab || _.includes([AppTab.MUSIC_CREATOR, AppTab.MUSIC_MIXER, AppTab.VIDEO_CREATOR, AppTab.SHORTS_EXTRACTOR, AppTab.VIDEO_EXPORT, AppTab.REUP_VIDEO], activeTab as AppTab);
+  const isGlobalTab = _.includes([AppTab.DASHBOARD, AppTab.PROJECTS, AppTab.SETTINGS, AppTab.PROXY, AppTab.FB_PAGES], activeTab as AppTab);
+  const shouldHideProjectTabs = !hasSelectedProject || isGlobalTab || _.includes([AppTab.MUSIC_CREATOR, AppTab.MUSIC_MIXER, AppTab.VIDEO_CREATOR, AppTab.SHORTS_EXTRACTOR, AppTab.VIDEO_EXPORT, AppTab.REUP_VIDEO, AppTab.FB_PAGES], activeTab as AppTab);
   const menuItems: MenuItemConfig[] = [
     { id: AppTab.DASHBOARD, label: texts.DASHBOARD, icon: LayoutDashboard, requiresProject: false },
     { id: AppTab.PROJECTS, label: texts.CONTENT, icon: FolderKanban, requiresProject: false },
@@ -101,6 +101,7 @@ export default function Sidebar({ currentLang, activeTab, setActiveTab, selected
     { id: AppTab.CINEMATIC_FILM, label: texts.CINEMATIC_FILM, icon: Clapperboard, requiresProject: true, hide: shouldHideProjectTabs },
     { id: AppTab.MUSIC_CREATOR, label: texts.MUSIC_CREATOR, icon: Music2, requiresProject: false },
     { id: AppTab.PROXY, label: SOURCE_TEXT_PROXY, icon: Globe, requiresProject: false },
+    { id: AppTab.FB_PAGES, label: texts.FB_PAGES, icon: Users, requiresProject: false },
     { id: AppTab.MUSIC_MIXER, label: texts.MUSIC_MIXER, icon: Shuffle, requiresProject: false },
     { id: AppTab.VIDEO_CREATOR, label: texts.VIDEO_CREATOR, icon: Video, requiresProject: false },
     { id: AppTab.SHORTS_EXTRACTOR, label: texts.SHORTS_EXTRACTOR, icon: Scissors, requiresProject: false },

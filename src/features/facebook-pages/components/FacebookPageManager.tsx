@@ -1,0 +1,841 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { ArrowUpRight, CheckCircle2, Chrome, Copy, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
+import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
+import { Button } from "../../../components/ui/Button.js";
+import { Modal } from "../../../components/ui/Modal.js";
+import { StudioCanvas, StudioHeader, StudioInput, StudioPage, StudioSelect } from "../../../components/ui/Studio.js";
+import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
+import { emptyFacebookViaCredentials, emptyFacebookViaForm, FB_VIA_PARSER, FB_VIA_REFRESH_MS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
+import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
+import type { Lang } from "../../../lib/lang.js";
+import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
+import { cn } from "../../../lib/utils.js";
+import type { FacebookPage, FacebookPost, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaProfile } from "../../../types/facebookVia";
+import { getErrorMessage } from "../../../utils/errorUtils.js";
+import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
+import { parseFacebookAccountVia } from "../lib/facebookViaParser";
+import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import { FacebookPostPanel } from "./FacebookPostPanel.js";
+import { FacebookViaFormModal } from "./FacebookViaFormModal.js";
+const SessionPill = ({ session, t }: { session: FacebookViaProfile["session"]; t: FbViaTextSet }) => {
+  if (session === FB_VIA_UI.SESSION_CLOSED) return <span className={S.SESSION_CLOSED_TEXT}>{t.closed}</span>;
+  const label = session === FB_VIA_UI.SESSION_OPEN ? t.openSession : session === FB_VIA_UI.SESSION_OPENING ? t.opening : t.closing;
+  const tone = session === FB_VIA_UI.SESSION_OPEN ? S.SESSION_OPEN_TONE : S.SESSION_BUSY_TONE;
+  return (
+    <span className={cn(S.SESSION_PILL_BASE, tone)}>
+      <span className={cn(S.SESSION_DOT_BASE, session === FB_VIA_UI.SESSION_OPEN ? S.SESSION_DOT_OPEN : S.SESSION_DOT_BUSY)} />
+      {label}
+    </span>
+  );
+};
+export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }: { currentLang?: Lang }) {
+  const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
+  const [vias, setVias] = useState<FacebookViaProfile[]>([]);
+  const [bootstrapped, setBootstrapped] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [pending, setPending] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<FacebookViaProfile | null>(null);
+  const [pickingFolder, setPickingFolder] = useState(false);
+  const [pages, setPages] = useState<FacebookPage[]>([]);
+  const [loadedPagesKey, setLoadedPagesKey] = useState("");
+  const [pagesLoading, setPagesLoading] = useState(false);
+  const [pagesError, setPagesError] = useState("");
+  const [prefetchedPosts, setPrefetchedPosts] = useState<{ key: string; posts: FacebookPost[] } | null>(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [credentials, setCredentials] = useState<FacebookViaAccountFields>(emptyFacebookViaCredentials);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const locks = useRef(new Set<string>());
+  const mounted = useRef(false);
+  const bootstrapStarted = useRef(false);
+  const refreshSequence = useRef(0);
+  const detailSequence = useRef(0);
+  const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
+  const { workspace, update, ready: workspaceReady, status: draftStatus, recoveryError, recover, retrySave } = useFacebookViaWorkspace();
+  const { selectedViaId, query, form, editor, activeView, selectedPageFolder } = workspace;
+  const setSelectedViaId = useCallback((value: string | null | ((id: string | null) => string | null)) => update(FB_VIA_UI.KEY_SELECTED_VIA, value), [update]);
+  const setQuery = (value: string) => update(FB_VIA_UI.KEY_QUERY, value);
+  const setForm = useCallback((value: FacebookViaInput | ((current: FacebookViaInput) => FacebookViaInput)) => update(FB_VIA_UI.KEY_FORM, value), [update]);
+  const setEditor = (value: typeof editor) => update(FB_VIA_UI.KEY_EDITOR, value);
+  const setActiveView = useCallback((value: "pages" | "posts") => update(FB_VIA_UI.KEY_ACTIVE_VIEW, value), [update]);
+  const setSelectedPageFolder = useCallback((value: string | null) => update(FB_VIA_UI.KEY_SELECTED_PAGE, value), [update]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
+    const data = await requestFacebookViaApi<FacebookViaProfile[]>();
+    if (!mounted.current || sequence !== refreshSequence.current) return;
+    setVias(data);
+    if (workspaceReady) setSelectedViaId((id) => (data.some((via) => via.id === id) ? id : data[0]?.id || null));
+    setLoadError("");
+  }, [workspaceReady, setSelectedViaId]);
+  useEffect(() => {
+    if (!workspaceReady || bootstrapStarted.current) return;
+    bootstrapStarted.current = true;
+    void (async () => {
+      try {
+        const viasData = await requestFacebookViaApi<FacebookViaProfile[]>();
+        if (!mounted.current) return;
+        const resolvedVia = viasData.find((via) => via.id === selectedViaId) || viasData[0] || null;
+        const pagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaChipCopyKey(resolvedVia.id, resolvedVia.parentFolder) : "";
+        let initialPages: FacebookPage[] = [];
+        let initialPagesError = "";
+        if (resolvedVia && resolvedVia.parentFolder) {
+          try {
+            initialPages = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(resolvedVia.id));
+          } catch (error) {
+            initialPagesError = getErrorMessage(error, t.loadError);
+          }
+        }
+        if (!mounted.current) return;
+        const canRestorePosts = Boolean(resolvedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder && initialPages.some((page) => page.folderName === selectedPageFolder));
+        let initialPostsBundle: { key: string; posts: FacebookPost[] } | null = null;
+        if (canRestorePosts && resolvedVia && selectedPageFolder) {
+          const fetchedPosts = await requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(resolvedVia.id, selectedPageFolder)).catch(() => null);
+          if (fetchedPosts) {
+            initialPostsBundle = { key: FB_VIA_UI.viaChipCopyKey(resolvedVia.id, selectedPageFolder), posts: fetchedPosts };
+          }
+        } else if (activeView === FB_VIA_UI.VIEW_POSTS) {
+          setActiveView(FB_VIA_UI.VIEW_PAGES);
+          setSelectedPageFolder(null);
+        }
+        if (!mounted.current) return;
+        setVias(viasData);
+        if ((resolvedVia?.id || null) !== selectedViaId) {
+          setSelectedViaId(resolvedVia?.id || null);
+        }
+        setPages(initialPages);
+        setPagesError(initialPagesError);
+        setLoadedPagesKey(pagesKey);
+        setPrefetchedPosts(initialPostsBundle);
+        setLoadError("");
+      } catch {
+        if (mounted.current) setLoadError(t.loadError);
+      } finally {
+        if (mounted.current) setBootstrapped(true);
+      }
+    })();
+  }, [workspaceReady, selectedViaId, activeView, selectedPageFolder, setSelectedViaId, setActiveView, setSelectedPageFolder, t.loadError]);
+  useEffect(() => {
+    if (!bootstrapped) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === FB_VIA_UI.VISIBLE) {
+        refresh().catch(() => {
+          if (mounted.current) setLoadError(t.loadError);
+        });
+      }
+    }, lowSpecPollMs(FB_VIA_REFRESH_MS));
+    return () => clearInterval(timer);
+  }, [bootstrapped, refresh, t.loadError]);
+  const selectedVia = vias.find((via) => via.id === selectedViaId) || vias[0] || null;
+  const selectedViaKey = selectedVia?.id || "";
+  const selectedViaFolder = selectedVia?.parentFolder || "";
+  const activePagesKey = selectedViaKey && selectedViaFolder ? FB_VIA_UI.viaChipCopyKey(selectedViaKey, selectedViaFolder) : "";
+  const loadPages = useCallback(
+    async (viaId: string, folder?: string) => {
+      const targetKey = folder ? FB_VIA_UI.viaChipCopyKey(viaId, folder) : viaId;
+      setPagesLoading(true);
+      setPagesError("");
+      try {
+        const data = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(viaId));
+        if (mounted.current) {
+          setPages(data);
+          setLoadedPagesKey(targetKey);
+        }
+      } catch (error) {
+        if (mounted.current) {
+          setPagesError(getErrorMessage(error, t.loadError));
+          setLoadedPagesKey(targetKey);
+        }
+      } finally {
+        if (mounted.current) setPagesLoading(false);
+      }
+    },
+    [t.loadError],
+  );
+  useEffect(() => {
+    if (!bootstrapped) return;
+    if (!selectedViaKey || !selectedViaFolder) {
+      setPages([]);
+      setLoadedPagesKey("");
+      return;
+    }
+    if (loadedPagesKey === activePagesKey) return;
+    void loadPages(selectedViaKey, selectedViaFolder);
+  }, [bootstrapped, selectedViaKey, selectedViaFolder, activePagesKey, loadedPagesKey, loadPages]);
+  const editingViaId = editor?.id || null;
+  useEffect(() => {
+    if (!workspaceReady) return;
+    if (!editingViaId) {
+      setDetailLoading(false);
+      if (editor !== null && form.via.includes(FB_VIA_PARSER.PIPE)) {
+        const parsed = parseFacebookAccountVia(form.via);
+        setCredentials({
+          uid: parsed.uid,
+          password: parsed.password,
+          twoFactor: parsed.twoFactor,
+          email: parsed.email,
+          emailPassword: parsed.emailPassword,
+          secondaryMail: parsed.secondaryMail,
+          cookie: parsed.cookie,
+          userAgent: parsed.userAgent,
+        });
+      }
+      return;
+    }
+    const seq = ++detailSequence.current;
+    setDetailLoading(true);
+    void (async () => {
+      try {
+        const detail = await requestFacebookViaApi<FacebookViaDetail>(FB_VIA_ROUTES.item(editingViaId));
+        if (!mounted.current || seq !== detailSequence.current) return;
+        setCredentials({
+          uid: detail.uid,
+          password: detail.password,
+          twoFactor: detail.twoFactor,
+          email: detail.email,
+          emailPassword: detail.emailPassword,
+          secondaryMail: detail.secondaryMail,
+          cookie: detail.cookie,
+          userAgent: detail.userAgent,
+        });
+        setForm((current) => ({
+          ...current,
+          label: current.label || detail.label,
+          proxy: detail.proxy,
+          parentFolder: current.parentFolder || detail.parentFolder,
+          notes: current.notes || detail.notes,
+          via: "",
+          clearAccount: false,
+          clearProxy: false,
+        }));
+      } catch (error) {
+        if (mounted.current && seq === detailSequence.current) setFormError(getErrorMessage(error, t.loadError));
+      } finally {
+        if (mounted.current && seq === detailSequence.current) setDetailLoading(false);
+      }
+    })();
+  }, [workspaceReady, editingViaId, t.loadError, setForm]);
+  const openCreate = () => {
+    detailSequence.current++;
+    setDetailLoading(false);
+    setCredentials(emptyFacebookViaCredentials());
+    setForm(emptyFacebookViaForm());
+    setFormError("");
+    setEditor({});
+  };
+  const openEdit = (via: FacebookViaProfile) => {
+    setCredentials({ ...emptyFacebookViaCredentials(), uid: via.uid, email: via.email, secondaryMail: via.secondaryMailLabel });
+    setForm({ label: via.label, via: "", proxy: via.proxyLabel, parentFolder: via.parentFolder, notes: via.notes });
+    setFormError("");
+    setDetailLoading(true);
+    setEditor({ id: via.id, hasAccount: via.hasAccount, hasProxy: via.hasProxy });
+  };
+  const closeForm = () => {
+    if (saving) return;
+    detailSequence.current++;
+    setDetailLoading(false);
+    setEditor(null);
+    setCredentials(emptyFacebookViaCredentials());
+    setForm(emptyFacebookViaForm());
+    setFormError("");
+  };
+  const patchForm = useCallback((patch: Partial<FacebookViaInput>) => setForm((current) => ({ ...current, ...patch })), [setForm]);
+  const patchCredentials = useCallback((patch: Partial<FacebookViaAccountFields>) => setCredentials((current) => ({ ...current, ...patch })), []);
+  const pickFolder = async () => {
+    setPickingFolder(true);
+    try {
+      const folderPath = await requestFacebookViaApi<string>(FB_VIA_ROUTES.PICK_FOLDER, FB_VIA_ROUTES.METHOD_POST, {});
+      if (folderPath) patchForm({ parentFolder: folderPath });
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setPickingFolder(false);
+    }
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (saving || detailLoading) return;
+    setFormError("");
+    if (!form.label.trim()) {
+      setFormError(t.required);
+      return;
+    }
+    const payload: FacebookViaInput = {
+      ...form,
+      uid: credentials.uid,
+      password: credentials.password,
+      twoFactor: credentials.twoFactor,
+      email: credentials.email,
+      emailPassword: credentials.emailPassword,
+      secondaryMail: credentials.secondaryMail,
+      cookie: credentials.cookie,
+      userAgent: credentials.userAgent,
+      clearAccount: false,
+      clearProxy: false,
+    };
+    setSaving(true);
+    try {
+      const saved = editor?.id ? await requestFacebookViaApi<FacebookViaProfile>(FB_VIA_ROUTES.item(editor.id), FB_VIA_ROUTES.METHOD_PUT, payload) : await requestFacebookViaApi<FacebookViaProfile>(FB_VIA_ROUTES.ROOT, FB_VIA_ROUTES.METHOD_POST, payload);
+      toast.success(t.saved);
+      detailSequence.current++;
+      setEditor(null);
+      setCredentials(emptyFacebookViaCredentials());
+      setForm(emptyFacebookViaForm());
+      setSelectedViaId(saved.id);
+      await refresh();
+    } catch (error) {
+      setFormError(getErrorMessage(error, t.loadError));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const run = async (id: string, operation: string, task: () => Promise<void>) => {
+    const lockKey = FB_VIA_UI.viaChipCopyKey(id, operation);
+    if (locks.current.has(lockKey)) return;
+    locks.current.add(lockKey);
+    setPending((state) => ({ ...state, [id]: operation }));
+    try {
+      await task();
+    } catch (error) {
+      if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      await refresh().catch(() => undefined);
+      locks.current.delete(lockKey);
+      if (mounted.current) {
+        setPending((state) => {
+          if (state[id] !== operation) return state;
+          const next = { ...state };
+          delete next[id];
+          return next;
+        });
+      }
+    }
+  };
+  const openSession = (via: FacebookViaProfile) =>
+    run(via.id, FB_VIA_UI.OP_OPEN, async () => {
+      const result = await requestFacebookViaApi<{ warning?: string }>(FB_VIA_ROUTES.open(via.id), FB_VIA_ROUTES.METHOD_POST);
+      toast.success(t.opened);
+      if (result.warning) toast.warning(result.warning);
+    });
+  const closeSession = (via: FacebookViaProfile) =>
+    run(via.id, FB_VIA_UI.OP_CLOSE, async () => {
+      await requestFacebookViaApi(FB_VIA_ROUTES.close(via.id), FB_VIA_ROUTES.METHOD_POST);
+      toast.success(t.sessionClosed);
+    });
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setDeleteTarget(null);
+    await run(id, FB_VIA_UI.OP_DELETE, async () => {
+      await requestFacebookViaApi(FB_VIA_ROUTES.item(id), FB_VIA_ROUTES.METHOD_DELETE);
+      toast.success(t.deleted);
+      if (selectedViaId === id) setSelectedViaId(null);
+    });
+  };
+  const copy = (text: string, key: string) => void copyText(text, key, t.copied);
+  const copyPageInfo = (page: FacebookPage) => {
+    const lines = [page.name, page.username && FB_VIA_UI.atUsername(page.username), page.category, page.bio, page.websiteUrl, page.niche].filter(Boolean);
+    copy(lines.join("\n"), FB_VIA_UI.pageInfoCopyKey(page.folderName));
+  };
+  const filteredVias = vias.filter((via) => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return true;
+    return [via.label, via.email, via.parentFolder].some((value) => value.toLowerCase().includes(needle));
+  });
+  const openPosts = (page: FacebookPage) => {
+    setSelectedPageFolder(page.folderName);
+    setActiveView(FB_VIA_UI.VIEW_POSTS);
+  };
+  const backToPages = () => {
+    setActiveView(FB_VIA_UI.VIEW_PAGES);
+    setSelectedPageFolder(null);
+  };
+  const selectedPage = pages.find((page) => page.folderName === selectedPageFolder) || null;
+  const isDeletingVia = selectedVia ? pending[selectedVia.id] === FB_VIA_UI.OP_DELETE : false;
+  const isPostsView = Boolean(selectedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder);
+  const isPagesFetching = pagesLoading || Boolean(activePagesKey && loadedPagesKey !== activePagesKey);
+  const handleManualRefresh = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    refresh()
+      .catch(() => {
+        if (mounted.current) setLoadError(t.loadError);
+      })
+      .finally(() => {
+        if (mounted.current) setRefreshing(false);
+      });
+  };
+  if (!workspaceReady || !bootstrapped) {
+    return (
+      <StudioPage className={S.RECOVERING_PAGE}>
+        {recoveryError ? (
+          <>
+            <p role={FB_VIA_UI.ROLE_ALERT} className={S.RECOVERING_ERROR}>
+              {t.recoveryError}
+            </p>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => void recover()}>
+              {t.retry}
+            </Button>
+          </>
+        ) : (
+          <>
+            <LoadingIcon className={S.RECOVERING_SPINNER} />
+            <p role={FB_VIA_UI.ROLE_STATUS} className={S.RECOVERING_LABEL}>
+              {t.working}
+            </p>
+          </>
+        )}
+      </StudioPage>
+    );
+  }
+  const renderChromeButton = (via: FacebookViaProfile) => {
+    const chromeBusy = Boolean(pending[via.id]) || via.session === FB_VIA_UI.SESSION_OPENING || via.session === FB_VIA_UI.SESSION_CLOSING;
+    return via.session === FB_VIA_UI.SESSION_OPEN ? (
+      <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void closeSession(via)}>
+        {pending[via.id] === FB_VIA_UI.OP_CLOSE ? <LoadingIcon className={S.ICON_4_SPIN} /> : <Chrome className={S.ICON_4} />}
+        <span>{pending[via.id] === FB_VIA_UI.OP_CLOSE ? t.working : t.close}</span>
+      </Button>
+    ) : (
+      <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via)}>
+        {pending[via.id] === FB_VIA_UI.OP_OPEN ? <LoadingIcon className={S.ICON_4_SPIN_WHITE} /> : <Chrome className={S.ICON_4} />}
+        <span>{pending[via.id] === FB_VIA_UI.OP_OPEN ? t.working : t.open}</span>
+        {pending[via.id] !== FB_VIA_UI.OP_OPEN && <ArrowUpRight className={S.ICON_3_5_ML} />}
+      </Button>
+    );
+  };
+  const stats = [
+    { label: t.totalVia, value: vias.length, icon: Users, color: S.STAT_PURPLE_TEXT, bg: S.STAT_PURPLE_BG },
+    { label: t.totalPage, value: vias.reduce((sum, via) => sum + via.pageCount, 0), icon: Globe2, color: S.STAT_PINK_TEXT, bg: S.STAT_PINK_BG },
+    { label: t.sessions, value: vias.filter((via) => via.session === FB_VIA_UI.SESSION_OPEN).length, icon: Chrome, color: S.STAT_CYAN_TEXT, bg: S.STAT_CYAN_BG, pulse: true },
+    { label: t.withProxy, value: vias.filter((via) => via.hasProxy).length, icon: Shield, color: S.STAT_EMERALD_TEXT, bg: S.STAT_EMERALD_BG },
+  ];
+  const selectedAvatarUrl = selectedVia && selectedPageFolder && selectedPage?.avatarFile ? facebookBrandingUrl(selectedVia.id, selectedPageFolder, selectedPage.avatarFile) : "";
+  return (
+    <StudioPage className={S.PAGE_ROOT}>
+      <StudioCanvas className={S.CANVAS_ROOT}>
+        <StudioHeader
+          icon={Users}
+          title={t.title}
+          description={t.subtitle}
+          badge={t.badge}
+          className={S.HEADER_COMPACT}
+          actions={
+            <div className={S.HEADER_ACTIONS}>
+              <div className={S.HEADER_METRICS_BAR}>
+                {stats.map((item) => (
+                  <span key={item.label} className={cn(S.HEADER_METRIC_PILL, item.bg, item.color)}>
+                    <item.icon className={S.ICON_3_5} />
+                    <span>{FB_VIA_UI.withColon(item.label)}</span>
+                    <span className={S.HEADER_METRIC_VALUE}>{item.value}</span>
+                    {item.pulse && item.value > 0 && <span className={S.HEADER_METRIC_PULSE} />}
+                  </span>
+                ))}
+              </div>
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_ADD_HEADER)} onClick={openCreate}>
+                <Plus className={S.ICON_4} />
+                <span>{t.add}</span>
+              </Button>
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON)} aria-label={t.refresh} disabled={refreshing} onClick={handleManualRefresh}>
+                {refreshing ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
+              </Button>
+            </div>
+          }
+        />
+        {loadError && (
+          <div role={FB_VIA_UI.ROLE_ALERT} className={S.ALERT_BOX}>
+            <span>{loadError}</span>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => refresh().catch(() => setLoadError(t.loadError))}>
+              {t.retry}
+            </Button>
+          </div>
+        )}
+        {draftStatus === FB_VIA_UI.DRAFT_ERROR && (
+          <div role={FB_VIA_UI.ROLE_ALERT} className={S.ALERT_BOX}>
+            <span>{t.draftError}</span>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => void retrySave()}>
+              {t.retry}
+            </Button>
+          </div>
+        )}
+        {isPostsView && selectedVia && selectedPageFolder ? (
+          <section className={cn(S.PANEL, S.POSTS_FULL_SECTION)}>
+            <div className={S.POSTS_VIEW_WRAP}>
+              <div className={S.POSTS_TOP_BAR}>
+                <div className={S.POSTS_TOP_LEFT}>
+                  <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={backToPages}>
+                    {t.backToPages}
+                  </Button>
+                  <div className={cn(S.POSTS_PAGE_AVATAR, selectedAvatarUrl && S.ZOOMABLE)} title={selectedAvatarUrl ? t.zoomImage : undefined} onClick={selectedAvatarUrl ? () => setPreviewImageUrl(selectedAvatarUrl) : undefined}>
+                    {selectedAvatarUrl ? (
+                      <img src={selectedAvatarUrl} alt="" className={cn(S.AVATAR_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
+                    ) : (
+                      <div className={S.AVATAR_FALLBACK}>
+                        <Newspaper className={S.ICON_4_PINK_SHRINK} />
+                      </div>
+                    )}
+                  </div>
+                  {pages.length > 1 ? (
+                    <StudioSelect aria-label={t.switchPageAria} value={selectedPageFolder} onChange={(event) => setSelectedPageFolder(event.target.value)} className={S.POSTS_PAGE_SELECT}>
+                      {pages.map((page) => (
+                        <option key={page.folderName} value={page.folderName}>
+                          {page.name}
+                        </option>
+                      ))}
+                    </StudioSelect>
+                  ) : (
+                    <span className={S.POSTS_PAGE_NAME}>{selectedPage?.name || selectedPageFolder}</span>
+                  )}
+                  <span className={S.POSTS_SUB_HINT}>{t.postsHint}</span>
+                </div>
+                <div className={S.POSTS_TOP_RIGHT}>{renderChromeButton(selectedVia)}</div>
+              </div>
+              <div className={S.POSTS_BODY_WRAP}>
+                <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} initialData={prefetchedPosts} onPreviewImage={setPreviewImageUrl} />
+              </div>
+            </div>
+          </section>
+        ) : (
+          <div className={S.MAIN_GRID}>
+            <section className={cn(S.PANEL, S.SIDEBAR_SECTION)}>
+              <div className={S.SIDEBAR_HEAD}>
+                <h2 className={S.SIDEBAR_TITLE}>
+                  <Users className={S.ICON_3_5_PURPLE} />
+                  <span>{t.viaList}</span>
+                </h2>
+                <span className={S.COUNT_PILL}>{filteredVias.length}</span>
+              </div>
+              <div className={S.RELATIVE}>
+                <StudioInput aria-label={t.search} placeholder={t.search} value={query} onChange={(event) => setQuery(event.target.value)} className={S.CONTROL} deferred />
+              </div>
+              <div className={S.VIA_LIST_SCROLL}>
+                {filteredVias.map((via) => {
+                  const isSelected = via.id === selectedViaId;
+                  return (
+                    <div
+                      key={via.id}
+                      onClick={() => {
+                        setSelectedViaId(via.id);
+                        setActiveView(FB_VIA_UI.VIEW_PAGES);
+                        setSelectedPageFolder(null);
+                      }}
+                      className={cn(S.VIA_ITEM_BASE, isSelected ? S.VIA_ITEM_ACTIVE : S.VIA_ITEM_IDLE)}>
+                      <div className={S.VIA_ITEM_ROW}>
+                        <span className={cn(S.VIA_ITEM_NAME, isSelected ? S.VIA_ITEM_NAME_ACTIVE : S.VIA_ITEM_NAME_IDLE)}>{via.label}</span>
+                        <SessionPill session={via.session} t={t} />
+                      </div>
+                      <span className={S.VIA_ITEM_SUB}>{via.email || via.uidMasked || via.parentFolder || FB_VIA_UI.DASH}</span>
+                      <div className={S.VIA_ITEM_META}>
+                        <span className={S.INLINE_META}>
+                          <Globe2 className={S.ICON_3_PINK} />
+                          {via.pageCount} {t.pageCount}
+                        </span>
+                        {via.hasCookie && (
+                          <span className={S.INLINE_COOKIE}>
+                            <KeyRound className={S.ICON_3} />
+                            {FB_VIA_UI.COOKIE_TAG}
+                          </span>
+                        )}
+                        {via.hasTwoFactor && (
+                          <span className={S.INLINE_2FA}>
+                            <ShieldCheck className={S.ICON_3} />
+                            {FB_VIA_UI.TWO_FA_TAG}
+                          </span>
+                        )}
+                        {via.hasSecondaryMail && (
+                          <span className={S.INLINE_SUBMAIL}>
+                            <Mail className={S.ICON_3} />
+                            {FB_VIA_UI.SUB_MAIL_TAG}
+                          </span>
+                        )}
+                        {via.hasProxy && (
+                          <span className={S.INLINE_PROXY}>
+                            <Shield className={S.ICON_3} />
+                            {FB_VIA_UI.PROXY_TAG}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {!filteredVias.length && (
+                  <div className={S.EMPTY_SIDEBAR}>
+                    <Users className={S.ICON_9_EMPTY} />
+                    <p className={S.TEXT_EMPTY_TITLE}>{vias.length ? t.noMatch : t.empty}</p>
+                    <p className={S.TEXT_EMPTY_HINT}>{vias.length ? "" : t.emptyHint}</p>
+                    {!vias.length && (
+                      <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_MT_4)} onClick={openCreate}>
+                        <Plus className={S.ICON_3_5} />
+                        <span>{t.quickAdd}</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+            <section className={cn(S.PANEL, S.DETAIL_SECTION)}>
+              {!selectedVia ? (
+                <div className={S.HUB_WRAP}>
+                  <div className={S.HUB_GLOW} />
+                  <div className={S.SPACE_Y_5}>
+                    <div className={S.HUB_HEADER_ROW}>
+                      <div className={S.HUB_ICON}>
+                        <Users className={S.ICON_5} />
+                      </div>
+                      <div>
+                        <h2 className={S.HUB_TITLE}>{t.hubTitle}</h2>
+                        <p className={S.HUB_DESC}>{t.hubDesc}</p>
+                      </div>
+                    </div>
+                    <div className={S.HUB_STEPS}>
+                      {[
+                        { icon: Plus, color: S.STAT_PURPLE_TEXT, title: t.step1Title, desc: t.step1Desc },
+                        { icon: Chrome, color: S.STAT_CYAN_TEXT, title: t.step2Title, desc: t.step2Desc },
+                        { icon: Newspaper, color: S.STAT_PINK_TEXT, title: t.step3Title, desc: t.step3Desc },
+                      ].map((step) => (
+                        <div key={step.title} className={S.HUB_STEP_CARD}>
+                          <div className={cn(S.HUB_STEP_HEAD, step.color)}>
+                            <step.icon className={S.ICON_3_5} />
+                            <span>{step.title}</span>
+                          </div>
+                          <p className={S.HUB_STEP_DESC}>{step.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className={S.HUB_FOOTER}>
+                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4_PY_2)} onClick={openCreate}>
+                      <Plus className={S.ICON_4} />
+                      <span>{t.quickAdd}</span>
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className={S.VIA_DETAIL_WRAP}>
+                  <div className={S.VIA_FIXED_TOP}>
+                    <div className={S.VIA_TOP_HEAD}>
+                      <div className={S.MIN_W_0}>
+                        <div className={S.VIA_TOP_BADGE_ROW}>
+                          <h2 className={S.VIA_TOP_TITLE}>{selectedVia.label}</h2>
+                          <SessionPill session={selectedVia.session} t={t} />
+                        </div>
+                      </div>
+                      <div className={S.VIA_TOP_ACTIONS}>
+                        {renderChromeButton(selectedVia)}
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={isDeletingVia} onClick={() => openEdit(selectedVia)} title={t.edit}>
+                          <Pencil className={S.ICON_3_5} />
+                          <span>{t.edit}</span>
+                        </Button>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER)} disabled={isDeletingVia} onClick={() => setDeleteTarget(selectedVia)} title={t.remove}>
+                          {isDeletingVia ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+                          <span>{t.remove}</span>
+                        </Button>
+                      </div>
+                    </div>
+                    <div className={S.VIA_CHIPS_ROW}>
+                      <div className={S.VIA_CHIPS_LIST}>
+                        {selectedVia.uid && (
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.copy}
+                            onClick={() => copy(selectedVia.uid, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid))}
+                            className={S.VIA_CHIP_COPYABLE}>
+                            {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
+                            <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)}</span>
+                          </Button>
+                        )}
+                        {selectedVia.email && (
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={selectedVia.email}
+                            onClick={() => copy(selectedVia.email, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email))}
+                            className={S.VIA_CHIP_COPYABLE}>
+                            {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
+                            <span className={S.VIA_CHIP_MONO}>{selectedVia.email}</span>
+                          </Button>
+                        )}
+                        {selectedVia.secondaryMailLabel && (
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={selectedVia.secondaryMailLabel}
+                            onClick={() => copy(selectedVia.secondaryMailLabel, FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG))}
+                            className={S.VIA_CHIP_COPYABLE}>
+                            {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Mail className={S.ICON_3_5_FILE} />}
+                            <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(FB_VIA_UI.SUB_MAIL_TAG, selectedVia.secondaryMailLabel)}</span>
+                          </Button>
+                        )}
+                        {selectedVia.hasTwoFactor && (
+                          <span className={S.VIA_CHIP}>
+                            <ShieldCheck className={S.ICON_3_5_AMBER} />
+                            <span>{FB_VIA_UI.TWO_FA_TAG}</span>
+                          </span>
+                        )}
+                        <span className={S.VIA_CHIP}>
+                          <Shield className={S.ICON_3_5_INDIGO} />
+                          <span>{selectedVia.hasProxy ? selectedVia.proxyLabel : t.noProxy}</span>
+                        </span>
+                        {selectedVia.lastOpenedAt && (
+                          <span className={S.VIA_CHIP}>
+                            <span>{FB_VIA_UI.specChip(t.lastOpened, new Date(selectedVia.lastOpenedAt).toLocaleString(currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LOCALE_EN : FB_VIA_UI.LOCALE_VI, { hour: FB_VIA_UI.TWO_DIGIT, minute: FB_VIA_UI.TWO_DIGIT, day: FB_VIA_UI.TWO_DIGIT, month: FB_VIA_UI.TWO_DIGIT }))}</span>
+                          </span>
+                        )}
+                        {selectedVia.parentFolder && (
+                          <span className={S.VIA_CHIP} title={selectedVia.parentFolder}>
+                            <FolderOpen className={S.ICON_3_5_PURPLE_SHRINK} />
+                            <span className={S.VIA_CHIP_MONO}>{selectedVia.parentFolder}</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className={S.PAGES_HEAD_BAR}>
+                        <h3 className={S.PAGES_HEAD_TITLE}>
+                          <Globe2 className={S.ICON_3_5_PINK} />
+                          <span>{t.pagesTitle}</span>
+                          <span className={S.COUNT_PILL}>{pages.length}</span>
+                        </h3>
+                        {selectedVia.parentFolder && (
+                          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} aria-label={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder)}>
+                            {isPagesFetching ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className={S.PAGES_SCROLL_AREA}>
+                    {!selectedVia.parentFolder ? (
+                      <div className={S.PAGES_EMPTY_BOX}>
+                        <FileText className={S.ICON_8_EMPTY} />
+                        <p className={S.TEXT_EMPTY_TITLE}>{t.pagesEmpty}</p>
+                        <p className={S.TEXT_EMPTY_SUB}>{t.pagesEmptyHint}</p>
+                      </div>
+                    ) : isPagesFetching ? (
+                      <div className={S.PAGES_LOADING_BOX}>
+                        <LoadingIcon className={S.ICON_6_SPIN_PURPLE} />
+                        <p className={S.TEXT_LOADING}>{t.working}</p>
+                      </div>
+                    ) : pagesError ? (
+                      <div className={S.PAGES_ERROR_BOX}>
+                        <span>{pagesError}</span>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder)}>
+                          {t.retry}
+                        </Button>
+                      </div>
+                    ) : !pages.length ? (
+                      <div className={S.PAGES_EMPTY_BOX}>
+                        <Globe2 className={S.ICON_8_EMPTY} />
+                        <p className={S.TEXT_EMPTY_TITLE}>{t.noPagesFound}</p>
+                      </div>
+                    ) : (
+                      <div className={S.PAGES_GRID}>
+                        {pages.map((page) => {
+                          const infoKey = FB_VIA_UI.pageInfoCopyKey(page.folderName);
+                          const coverUrl = page.coverFile ? facebookBrandingUrl(selectedVia.id, page.folderName, page.coverFile) : "";
+                          const pageAvatarUrl = page.avatarFile ? facebookBrandingUrl(selectedVia.id, page.folderName, page.avatarFile) : "";
+                          return (
+                            <div key={page.folderName} className={S.PAGE_CARD}>
+                              <div className={cn(S.PAGE_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => setPreviewImageUrl(coverUrl) : undefined}>
+                                {coverUrl ? (
+                                  <>
+                                    <img src={coverUrl} alt={t.coverAlt} className={cn(S.PAGE_COVER_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
+                                    <div className={S.PAGE_COVER_VIGNETTE} />
+                                  </>
+                                ) : (
+                                  <div className={S.PAGE_COVER_FALLBACK}>
+                                    <ImageIcon className={S.ICON_6_SLATE} />
+                                  </div>
+                                )}
+                              </div>
+                              <div className={S.PAGE_BODY}>
+                                <div className={cn(S.PAGE_AVATAR, pageAvatarUrl && S.ZOOMABLE)} title={pageAvatarUrl ? t.zoomImage : undefined} onClick={pageAvatarUrl ? () => setPreviewImageUrl(pageAvatarUrl) : undefined}>
+                                  {pageAvatarUrl ? (
+                                    <img src={pageAvatarUrl} alt={t.avatarAlt} className={cn(S.AVATAR_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
+                                  ) : (
+                                    <div className={S.AVATAR_FALLBACK}>
+                                      <Users className={S.ICON_5_SLATE} />
+                                    </div>
+                                  )}
+                                </div>
+                                <div className={S.PAGE_TITLE_ROW}>
+                                  <div className={S.MIN_W_0}>
+                                    <p className={S.PAGE_NAME} title={page.name}>
+                                      {page.name}
+                                    </p>
+                                    {page.username && <p className={S.PAGE_USERNAME}>{FB_VIA_UI.atUsername(page.username)}</p>}
+                                  </div>
+                                  <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
+                                    {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                                  </Button>
+                                </div>
+                                {page.category && <p className={S.PAGE_CATEGORY}>{page.category}</p>}
+                                <div className={S.PAGE_FOOTER}>
+                                  <span className={S.PAGE_POST_COUNT}>
+                                    <Newspaper className={S.ICON_3_5_PINK} />
+                                    {page.postCount} {t.postCount}
+                                  </span>
+                                  <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_VIEW_POSTS, page.postCount ? S.BTN_PRIMARY : "")} disabled={!page.postCount} onClick={() => openPosts(page)}>
+                                    {t.viewPosts}
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </StudioCanvas>
+      <FacebookViaFormModal
+        isOpen={editor !== null}
+        isEdit={Boolean(editor?.id)}
+        detailLoading={detailLoading}
+        saving={saving}
+        pickingFolder={pickingFolder}
+        formError={formError}
+        form={form}
+        credentials={credentials}
+        copiedKey={copiedKey}
+        t={t}
+        onChangeForm={patchForm}
+        onChangeCredentials={patchCredentials}
+        onCopy={copy}
+        onPickFolder={() => void pickFolder()}
+        onClose={closeForm}
+        onSubmit={submit}
+      />
+      <Modal isOpen={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title={t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+        <div className={S.SPACE_Y_4}>
+          <div className={S.DELETE_INFO_BOX}>
+            <p className={S.DELETE_NAME}>{deleteTarget?.label}</p>
+            <p className={S.DELETE_EMAIL}>{deleteTarget?.email || deleteTarget?.uidMasked || FB_VIA_UI.DASH}</p>
+          </div>
+          <p className={S.DELETE_HINT}>{t.deleteHint}</p>
+          <div className={S.MODAL_FOOTER}>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => setDeleteTarget(null)}>
+              {t.cancel}
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} onClick={() => void confirmDelete()}>
+              <Trash2 className={S.ICON_3_5} />
+              <span>{t.remove}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      <ImagePreviewModal imageUrl={previewImageUrl} onClose={() => setPreviewImageUrl(null)} />
+    </StudioPage>
+  );
+}

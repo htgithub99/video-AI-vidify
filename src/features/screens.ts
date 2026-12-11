@@ -10,4 +10,5 @@ export const ShortsExtractor = lazy(() => import("./shorts/components/ShortsExtr
 export const VideoExporter = lazy(() => import("./video-export/components/VideoExporter.js"));
 export const ReupVideoCreator = lazy(() => import("./reup/components/ReupVideoCreator.js"));
 export const ProxyManager = lazy(() => import("./proxy/components/ProxyManager.js"));
+export const FacebookPageManager = lazy(() => import("./facebook-pages/components/FacebookPageManager.js"));
 export const SettingsView = lazy(() => import("./settings/components/SettingsView.js"));

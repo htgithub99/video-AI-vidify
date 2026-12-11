@@ -121,6 +121,7 @@ export enum AppTab {
   SHORTS_EXTRACTOR = "shorts-extractor",
   VIDEO_EXPORT = "video-export",
   REUP_VIDEO = "reup-video",
+  FB_PAGES = "fb-pages",
   SETTINGS = "settings",
   DASHBOARD = "dashboard",
 }
