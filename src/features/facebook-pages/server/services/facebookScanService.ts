@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { FB_VIA_PARSER, FB_VIA_SCAN, FB_VIA_STORE } from "../../../../constants/facebookVia.js";
+import { FB_VIA_SCAN, FB_VIA_STORE } from "../../../../constants/facebookVia.js";
 import type { FacebookPostAssetKind, FacebookPostBlogStatus, FacebookPostContentKind, FacebookPostMediaType } from "../../../../types/facebookVia";
 export interface ScannedBranding {
   name: string;
@@ -155,7 +155,10 @@ const classifyAsset = (fileName: string, mediaType: FacebookPostMediaType): Face
   if (/^post_\d+/.test(lower)) return FB_VIA_SCAN.KIND_POST;
   return FB_VIA_SCAN.KIND_OTHER;
 };
-const classifyBlogStatusText = (tagText: string, noteText: string, urlText: string): FacebookPostBlogStatus => {
+const classifyBlogStatusText = (statusField: string, tagText: string, noteText: string, urlText: string): FacebookPostBlogStatus => {
+  const cleanCode = statusField.trim().toLowerCase();
+  if (cleanCode === FB_VIA_SCAN.BLOG_UPLOADED) return FB_VIA_SCAN.BLOG_UPLOADED;
+  if (cleanCode === FB_VIA_SCAN.BLOG_NOT_UPLOADED) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
   const normalized = stripDiacritics(`${tagText} ${noteText}`).toLowerCase();
   if (/chua\s*(?:up|dang|upload)/.test(normalized)) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
   if (/da\s*(?:dang|up|upload)|can\s*xoa\s*tren\s*web|uploaded/.test(normalized) || Boolean(urlText)) return FB_VIA_SCAN.BLOG_UPLOADED;
@@ -165,13 +168,15 @@ const parseBlogStatusContent = (raw: string): Map<number, ScannedBlogInfo> => {
   const map = new Map<number, ScannedBlogInfo>();
   const lines = raw.split(/\r?\n/);
   let currentOrder: number | null = null;
+  let currentStatusField = "";
   let currentTag = "";
   let currentUrl = "";
   let currentNote = "";
   const flushCurrent = (): void => {
     if (currentOrder === null) return;
-    map.set(currentOrder, { blogStatus: classifyBlogStatusText(currentTag, currentNote, currentUrl), blogUrl: currentUrl, blogNote: currentNote });
+    map.set(currentOrder, { blogStatus: classifyBlogStatusText(currentStatusField, currentTag, currentNote, currentUrl), blogUrl: currentUrl, blogNote: currentNote });
     currentOrder = null;
+    currentStatusField = "";
     currentTag = "";
     currentUrl = "";
     currentNote = "";
@@ -187,6 +192,11 @@ const parseBlogStatusContent = (raw: string): Map<number, ScannedBlogInfo> => {
       return;
     }
     if (currentOrder !== null) {
+      const statusMatch = /^(?:trang\s*thai|status)\s*:\s*(\S+)/i.exec(normalized);
+      if (statusMatch) {
+        currentStatusField = statusMatch[1].trim();
+        return;
+      }
       const linkMatch = /^link\s*:\s*(\S+)/i.exec(normalized);
       if (linkMatch) {
         const rawLinkMatch = /^[^:]+:\s*(\S+)/.exec(trimmed);
@@ -197,56 +207,15 @@ const parseBlogStatusContent = (raw: string): Map<number, ScannedBlogInfo> => {
       if (noteMatch) {
         const rawNoteMatch = /^[^:]+:\s*(.+)$/.exec(trimmed);
         currentNote = rawNoteMatch ? rawNoteMatch[1].trim() : noteMatch[1].trim();
-        return;
-      }
-    }
-    const tableCells = trimmed.startsWith(FB_VIA_PARSER.PIPE)
-      ? trimmed
-          .split(FB_VIA_PARSER.PIPE)
-          .map((cell) => cell.trim())
-          .filter(Boolean)
-      : [];
-    if (tableCells.length >= 3) {
-      const rowOrder = extractPostOrder(tableCells[0]);
-      if (rowOrder !== null && !map.has(rowOrder)) {
-        const statusCell = tableCells[2] || "";
-        const linkCell = tableCells[4] || "";
-        const extractedUrl = /https?:\/\/\S+/.exec(linkCell)?.[0] || "";
-        const isPendingLink = /cho\s*dang/i.test(stripDiacritics(linkCell));
-        map.set(rowOrder, { blogStatus: classifyBlogStatusText(statusCell, "", isPendingLink ? "" : extractedUrl), blogUrl: isPendingLink ? "" : extractedUrl, blogNote: statusCell });
       }
     }
   });
   flushCurrent();
   return map;
 };
-const extractMarkdownPageSection = (raw: string, targets: string[]): string => {
-  const normalizedTargets = targets.filter(Boolean).map((name) => stripDiacritics(name).toLowerCase().trim());
-  if (!normalizedTargets.length) return "";
-  const lines = raw.split(/\r?\n/);
-  const startIndex = lines.findIndex((line) => {
-    const match = /^##\s+(.+)$/.exec(line.trim());
-    if (!match) return false;
-    const heading = stripDiacritics(match[1]).toLowerCase().trim();
-    return normalizedTargets.some((target) => heading === target || heading.includes(target));
-  });
-  if (startIndex === -1) return "";
-  const rest = lines.slice(startIndex + 1);
-  const nextHeading = rest.findIndex((line) => /^##\s+/.test(line.trim()));
-  return (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).join(FB_VIA_SCAN.NEWLINE_SPLIT);
-};
-async function readFirstAvailableStatusFile(folderPath: string): Promise<string> {
-  const contents = await Promise.all(FB_VIA_SCAN.BLOG_STATUS_FILES.map((fileName) => readTextFile(path.join(folderPath, fileName))));
-  return contents.find((text) => Boolean(text.trim())) || "";
-}
 async function scanPageBlogStatuses(pageFolderPath: string): Promise<Map<number, ScannedBlogInfo>> {
-  const localRaw = await readFirstAvailableStatusFile(pageFolderPath);
-  if (localRaw) return parseBlogStatusContent(localRaw);
-  const parentRaw = await readFirstAvailableStatusFile(path.dirname(pageFolderPath));
-  if (!parentRaw) return new Map();
-  const branding = await scanBranding(pageFolderPath);
-  const section = extractMarkdownPageSection(parentRaw, [path.basename(pageFolderPath), branding?.name || ""]);
-  return section ? parseBlogStatusContent(section) : new Map();
+  const localRaw = await readTextFile(path.join(pageFolderPath, FB_VIA_SCAN.BLOG_STATUS_FILE));
+  return localRaw.trim() ? parseBlogStatusContent(localRaw) : new Map();
 }
 export async function scanPost(pageFolderPath: string, postFolderName: string, blogMap?: Map<number, ScannedBlogInfo>): Promise<ScannedPost> {
   const folderPath = path.join(pageFolderPath, postFolderName);

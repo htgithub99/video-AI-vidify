@@ -116,10 +116,19 @@ const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: {
     observer.observe(node);
     return () => observer.disconnect();
   }, [post.caption, expanded]);
-  const copy = (text: string, key: string) => void copyText(text, key, t.copied);
+  const isPosted = status === FB_VIA_UI.STATUS_POSTED;
+  useEffect(() => {
+    if (!isPosted) return;
+    setExpanded(false);
+    setManage(false);
+    setImageCopied(false);
+  }, [isPosted]);
+  const copy = (text: string, key: string) => {
+    if (isPosted) return;
+    void copyText(text, key, t.copied);
+  };
   const activeAsset = post.assets.find((asset) => asset.fileName === selectedFile) || resolvePrimaryAsset(post);
   const copyableImage = resolveImageAsset(post, activeAsset);
-  const isPosted = status === FB_VIA_UI.STATUS_POSTED;
   const isVideoPost = post.contentKind === FB_VIA_SCAN.CONTENT_VIDEO || activeAsset?.mediaType === FB_VIA_SCAN.MEDIA_VIDEO;
   const formattedComment = useMemo(() => formatFacebookCommentForCopy(post.comment), [post.comment]);
   const scheduledIso = scheduledAt ? new Date(scheduledAt).toISOString() : post.scheduledAt;
@@ -156,15 +165,21 @@ const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: {
   const handleToggleStatus = (targetStatus: "draft" | "posted") => {
     if (saving || status === targetStatus) return;
     const nowIso = targetStatus === FB_VIA_UI.STATUS_POSTED ? new Date().toISOString() : null;
+    if (targetStatus === FB_VIA_UI.STATUS_POSTED) {
+      setExpanded(false);
+      setManage(false);
+      setImageCopied(false);
+    }
     setStatus(targetStatus);
     setPostedAt(toInputDateTime(nowIso));
-    void persistPatch({ status: targetStatus, scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : post.scheduledAt, postedAt: nowIso, postUrl, notes });
+    void persistPatch({ status: targetStatus, postedAt: nowIso });
   };
   const handleSaveDetails = () => {
-    void persistPatch({ status, scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null, postedAt: postedAt ? new Date(postedAt).toISOString() : isPosted ? new Date().toISOString() : null, postUrl, notes });
+    if (isPosted) return;
+    void persistPatch({ status, scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null, postedAt: postedAt ? new Date(postedAt).toISOString() : null, postUrl, notes });
   };
   const handleCopyImage = async () => {
-    if (!copyableImage || copyingImage) return;
+    if (isPosted || !copyableImage || copyingImage) return;
     setCopyingImage(true);
     try {
       const url = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, copyableImage.fileName);
@@ -192,7 +207,7 @@ const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: {
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED)}>
       <div className={PS.CARD_TOP}>
-        <div className={PS.CARD_IDENTITY}>
+        <div className={cn(PS.CARD_IDENTITY, isPosted && PS.POSTED_MUTED)}>
           <div className={cn(PS.AVATAR_BOX, avatarUrl && PS.ZOOMABLE)} title={avatarUrl ? t.zoomImage : undefined} onClick={avatarUrl ? () => onPreviewImage(avatarUrl) : undefined}>
             {avatarUrl ? (
               <img src={avatarUrl} alt="" className={PS.AVATAR_IMG} loading={FB_VIA_UI.LAZY} />
@@ -212,197 +227,199 @@ const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: {
             </p>
           </div>
         </div>
-        <div className={PS.TOGGLE_GROUP} role={FB_VIA_UI.ROLE_STATUS} aria-label={t.status}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} disabled={saving} aria-pressed={!isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_DRAFT)} className={cn(PS.TOGGLE_OPTION_BASE, !isPosted ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_OPTION_IDLE)}>
+        <div className={cn(PS.TOGGLE_GROUP, isPosted ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS} aria-label={t.status}>
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} disabled={saving} aria-pressed={!isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_DRAFT)} className={cn(PS.TOGGLE_OPTION_BASE, !isPosted ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
             {saving && !isPosted ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
             <span>{t.statusUnposted}</span>
           </Button>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} disabled={saving} aria-pressed={isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_POSTED)} className={cn(PS.TOGGLE_OPTION_BASE, isPosted ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_OPTION_IDLE)}>
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} disabled={saving} aria-pressed={isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_POSTED)} className={cn(PS.TOGGLE_OPTION_BASE, isPosted ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
             {saving && isPosted ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
             <span>{t.statusPosted}</span>
           </Button>
         </div>
       </div>
-      <div className={PS.BADGES_BAR}>
-        <div className={PS.BADGES_LEFT}>
-          <span className={isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO}>
-            {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
-            <span>{isVideoPost ? t.mediaVideo : t.mediaPhoto}</span>
-          </span>
-          <span className={blogBadgeClass} title={post.blogNote || post.blogUrl || blogBadgeText}>
-            {post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? <CheckCircle2 className={PS.ICON_3_5} /> : <Globe className={PS.ICON_3_5} />}
-            <span>{blogBadgeText}</span>
-          </span>
+      <div className={cn(PS.CARD_BODY, isPosted && PS.POSTED_MUTED)}>
+        <div className={PS.BADGES_BAR}>
+          <div className={PS.BADGES_LEFT}>
+            <span className={isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO}>
+              {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
+              <span>{isVideoPost ? t.mediaVideo : t.mediaPhoto}</span>
+            </span>
+            <span className={blogBadgeClass} title={post.blogNote || post.blogUrl || blogBadgeText}>
+              {post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? <CheckCircle2 className={PS.ICON_3_5} /> : <Globe className={PS.ICON_3_5} />}
+              <span>{blogBadgeText}</span>
+            </span>
+          </div>
         </div>
-      </div>
-      <div className={PS.SCHEDULE_BAR}>
-        {scheduledText && (
-          <span className={PS.SCHEDULE_ITEM} title={scheduledText}>
-            <Calendar className={PS.ICON_3_PURPLE} />
-            <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(hasDualDates ? t.scheduledShort : t.scheduledAt)}</span>
-            <span className={PS.SCHEDULE_VALUE}>{scheduledDisplay}</span>
-          </span>
-        )}
-        {isPosted && postedText && (
-          <span className={PS.SCHEDULE_ITEM} title={postedText}>
-            <CheckCircle2 className={PS.ICON_3_EMERALD} />
-            <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(hasDualDates ? t.postedShort : t.postedAt)}</span>
-            <span className={PS.SCHEDULE_VALUE_POSTED}>{postedDisplay}</span>
-          </span>
-        )}
-      </div>
-      <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
-        <p ref={captionRef} className={cn(isPosted ? PS.CAPTION_TEXT_POSTED : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
-          {post.caption || FB_VIA_UI.DASH}
-        </p>
-        <div className={PS.CAPTION_MORE_ROW}>
-          {post.caption && canExpand && (
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={PS.SEE_MORE_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => setExpanded((value) => !value)}>
-              <span>{expanded ? t.seeLess : t.seeMore}</span>
-              {expanded ? <ChevronUp className={PS.ICON_3_5} /> : <ChevronDown className={PS.ICON_3_5} />}
-            </Button>
+        <div className={PS.SCHEDULE_BAR}>
+          {scheduledText && (
+            <span className={PS.SCHEDULE_ITEM} title={scheduledText}>
+              <Calendar className={PS.ICON_3_PURPLE} />
+              <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(hasDualDates ? t.scheduledShort : t.scheduledAt)}</span>
+              <span className={PS.SCHEDULE_VALUE}>{scheduledDisplay}</span>
+            </span>
+          )}
+          {isPosted && postedText && (
+            <span className={PS.SCHEDULE_ITEM} title={postedText}>
+              <CheckCircle2 className={PS.ICON_3_EMERALD} />
+              <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(hasDualDates ? t.postedShort : t.postedAt)}</span>
+              <span className={PS.SCHEDULE_VALUE_POSTED}>{postedDisplay}</span>
+            </span>
           )}
         </div>
-      </div>
-      <div className={PS.MEDIA_WRAP}>
-        {activeAsset ? (
-          <div className={PS.MEDIA_STAGE}>
-            <div className={cn(PS.MEDIA_FRAME, isPosted && PS.MEDIA_FRAME_POSTED, isActiveImage && PS.ZOOMABLE)} title={isActiveImage ? t.zoomImage : undefined} onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl) : undefined}>
-              {activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? (
-                <StudioVideoPlayer src={activeAssetUrl} fit={FB_VIA_UI.FIT_CONTAIN} className={PS.MEDIA_VIDEO_PLAYER} />
-              ) : (
-                <img src={activeAssetUrl} alt={activeAsset.fileName} className={cn(PS.MEDIA_IMG, PS.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
-              )}
-            </div>
-            {copyableImage && (
+        <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
+          <p ref={captionRef} className={cn(isPosted ? PS.CAPTION_TEXT_POSTED : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
+            {post.caption || FB_VIA_UI.DASH}
+          </p>
+          <div className={PS.CAPTION_MORE_ROW}>
+            {post.caption && canExpand && (
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
-                title={t.copyImage}
-                aria-label={t.copyImage}
-                disabled={copyingImage}
+                disabled={isPosted}
+                title={isPosted ? t.postedActionLocked : undefined}
+                className={PS.SEE_MORE_BTN}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void handleCopyImage();
-                }}
-                className={cn(PS.MEDIA_COPY_BTN, imageCopied && PS.MEDIA_COPY_BTN_COPIED)}>
-                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-                <span>{imageCopied ? t.imageCopiedShort : t.copyImage}</span>
+                onClick={() => {
+                  if (isPosted) return;
+                  setExpanded((value) => !value);
+                }}>
+                <span>{expanded ? t.seeLess : t.seeMore}</span>
+                {expanded ? <ChevronUp className={PS.ICON_3_5} /> : <ChevronDown className={PS.ICON_3_5} />}
               </Button>
             )}
           </div>
-        ) : (
-          <div className={PS.MEDIA_EMPTY}>
-            <ImageIcon className={PS.ICON_6_SLATE} />
-            <span>{t.noImage}</span>
+        </div>
+        <div className={PS.MEDIA_WRAP}>
+          {activeAsset ? (
+            <div className={PS.MEDIA_STAGE}>
+              <div className={cn(PS.MEDIA_FRAME, isPosted && PS.MEDIA_FRAME_POSTED, isActiveImage && PS.ZOOMABLE)} title={isActiveImage ? t.zoomImage : isPosted ? t.postedActionLocked : undefined} onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl) : undefined}>
+                {activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <StudioVideoPlayer src={activeAssetUrl} fit={FB_VIA_UI.FIT_CONTAIN} className={cn(PS.MEDIA_VIDEO_PLAYER, isPosted && PS.MEDIA_VIDEO_LOCKED)} /> : <img src={activeAssetUrl} alt={activeAsset.fileName} className={cn(PS.MEDIA_IMG, PS.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />}
+              </div>
+              {copyableImage && (
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={isPosted ? t.postedActionLocked : t.copyImage}
+                  aria-label={t.copyImage}
+                  disabled={isPosted || copyingImage}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleCopyImage();
+                  }}
+                  className={cn(PS.MEDIA_COPY_BTN, imageCopied && !isPosted && PS.MEDIA_COPY_BTN_COPIED)}>
+                  {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                  <span>{imageCopied && !isPosted ? t.imageCopiedShort : t.copyImage}</span>
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className={PS.MEDIA_EMPTY}>
+              <ImageIcon className={PS.ICON_6_SLATE} />
+              <span>{t.noImage}</span>
+            </div>
+          )}
+        </div>
+        {post.assets.length > 1 && (
+          <div className={PS.THUMB_STRIP}>
+            {post.assets.map((asset) => {
+              const selected = activeAsset?.fileName === asset.fileName;
+              const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
+              const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
+              return (
+                <Button
+                  key={asset.fileName}
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  disabled={isPosted && !isThumbImage}
+                  title={isThumbImage ? t.zoomImage : isPosted ? t.postedActionLocked : asset.fileName}
+                  onClick={() => {
+                    if (isPosted && !isThumbImage) return;
+                    setSelectedFile(asset.fileName);
+                    if (isThumbImage) onPreviewImage(thumbUrl);
+                  }}
+                  className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE)}>
+                  {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
+                </Button>
+              );
+            })}
           </div>
         )}
-      </div>
-      {post.assets.length > 1 && (
-        <div className={PS.THUMB_STRIP}>
-          {post.assets.map((asset) => {
-            const selected = activeAsset?.fileName === asset.fileName;
-            const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
-            const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
-            return (
-              <Button
-                key={asset.fileName}
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                title={isThumbImage ? t.zoomImage : asset.fileName}
-                onClick={() => {
-                  setSelectedFile(asset.fileName);
-                  if (isThumbImage) onPreviewImage(thumbUrl);
-                }}
-                className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE)}>
-                {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
-              </Button>
-            );
-          })}
-        </div>
-      )}
-      {formattedComment && (
-        <div className={PS.COMMENT_AREA}>
-          <div className={PS.COMMENT_BOX}>
-            <Link2 className={PS.ICON_3_5_CYAN_TOP} />
-            <span className={PS.COMMENT_TEXT}>{formattedComment}</span>
-          </div>
-        </div>
-      )}
-      <div className={PS.ACTIONS_BAR}>
-        <Button variant={FB_VIA_UI.UNSTYLED} className={PS.BTN} onClick={() => copy(post.caption, captionKey)} disabled={!post.caption}>
-          {copiedKey === captionKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-          <span>{t.copyCaption}</span>
-        </Button>
         {formattedComment && (
-          <Button variant={FB_VIA_UI.UNSTYLED} className={PS.BTN} onClick={() => copy(formattedComment, commentKey)}>
-            {copiedKey === commentKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <MessageCircle className={PS.ICON_3_5} />}
-            <span>{t.copyComment}</span>
-          </Button>
+          <div className={PS.COMMENT_AREA}>
+            <div className={PS.COMMENT_BOX}>
+              <Link2 className={PS.ICON_3_5_CYAN_TOP} />
+              <span className={PS.COMMENT_TEXT}>{formattedComment}</span>
+            </div>
+          </div>
         )}
-        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_RIGHT)} onClick={() => setManage((value) => !value)}>
-          <SlidersHorizontal className={PS.ICON_3_5} />
-          <span>{t.editSchedule}</span>
-        </Button>
-      </div>
-      {manage && (
-        <div className={PS.MANAGE_DRAWER}>
-          <div className={PS.MANAGE_GRID}>
-            <label className={PS.MANAGE_FIELD}>
-              <span className={PS.MANAGE_LABEL_INLINE}>
-                <Calendar className={PS.ICON_3} />
-                {t.scheduledAt}
-              </span>
-              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} className={PS.CONTROL} />
-            </label>
-            <label className={PS.MANAGE_FIELD}>
-              <span className={PS.MANAGE_LABEL_INLINE}>
-                <CheckCircle2 className={PS.ICON_3} />
-                {t.postedAt}
-              </span>
-              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={postedAt} onChange={(event) => setPostedAt(event.target.value)} className={PS.CONTROL} />
-            </label>
-          </div>
-          <label className={PS.MANAGE_FIELD}>
-            <span className={PS.MANAGE_LABEL_INLINE}>
-              <Link2 className={PS.ICON_3} />
-              {t.postUrl}
-            </span>
-            <StudioInput value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder={FB_VIA_UI.PLACEHOLDER_POST_URL} className={PS.CONTROL} />
-          </label>
-          <label className={PS.MANAGE_FIELD}>
-            <span>{t.postNotes}</span>
-            <StudioTextarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className={PS.CONTROL} />
-          </label>
-          <div className={PS.MANAGE_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
-              {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
-              <span>{saving ? t.working : t.saveStatus}</span>
+        <div className={PS.ACTIONS_BAR}>
+          <Button variant={FB_VIA_UI.UNSTYLED} className={PS.BTN} title={isPosted ? t.postedActionLocked : undefined} onClick={() => copy(post.caption, captionKey)} disabled={isPosted || !post.caption}>
+            {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+            <span>{t.copyCaption}</span>
+          </Button>
+          {formattedComment && (
+            <Button variant={FB_VIA_UI.UNSTYLED} className={PS.BTN} title={isPosted ? t.postedActionLocked : undefined} onClick={() => copy(formattedComment, commentKey)} disabled={isPosted}>
+              {copiedKey === commentKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <MessageCircle className={PS.ICON_3_5} />}
+              <span>{t.copyComment}</span>
             </Button>
-          </div>
+          )}
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            className={cn(PS.BTN, PS.BTN_RIGHT)}
+            title={isPosted ? t.postedActionLocked : undefined}
+            disabled={isPosted}
+            onClick={() => {
+              if (isPosted) return;
+              setManage((value) => !value);
+            }}>
+            <SlidersHorizontal className={PS.ICON_3_5} />
+            <span>{t.editSchedule}</span>
+          </Button>
         </div>
-      )}
+        {manage && !isPosted && (
+          <div className={PS.MANAGE_DRAWER}>
+            <div className={PS.MANAGE_GRID}>
+              <label className={PS.MANAGE_FIELD}>
+                <span className={PS.MANAGE_LABEL_INLINE}>
+                  <Calendar className={PS.ICON_3} />
+                  {t.scheduledAt}
+                </span>
+                <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} className={PS.CONTROL} />
+              </label>
+              <label className={PS.MANAGE_FIELD}>
+                <span className={PS.MANAGE_LABEL_INLINE}>
+                  <CheckCircle2 className={PS.ICON_3} />
+                  {t.postedAt}
+                </span>
+                <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={postedAt} onChange={(event) => setPostedAt(event.target.value)} className={PS.CONTROL} />
+              </label>
+            </div>
+            <label className={PS.MANAGE_FIELD}>
+              <span className={PS.MANAGE_LABEL_INLINE}>
+                <Link2 className={PS.ICON_3} />
+                {t.postUrl}
+              </span>
+              <StudioInput value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder={FB_VIA_UI.PLACEHOLDER_POST_URL} className={PS.CONTROL} />
+            </label>
+            <label className={PS.MANAGE_FIELD}>
+              <span>{t.postNotes}</span>
+              <StudioTextarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className={PS.CONTROL} />
+            </label>
+            <div className={PS.MANAGE_FOOTER}>
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
+                {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
+                <span>{saving ? t.working : t.saveStatus}</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
-export function FacebookPostPanel({
-  viaId,
-  pageFolder,
-  pageName,
-  avatarUrl,
-  currentLang,
-  initialData,
-  onPreviewImage,
-}: {
-  viaId: string;
-  pageFolder: string;
-  pageName: string;
-  avatarUrl: string;
-  currentLang: Lang;
-  initialData?: { key: string; posts: FacebookPost[] } | null;
-  onPreviewImage?: (url: string) => void;
-}) {
+export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, currentLang, initialData, onPreviewImage }: { viaId: string; pageFolder: string; pageName: string; avatarUrl: string; currentLang: Lang; initialData?: { key: string; posts: FacebookPost[] } | null; onPreviewImage?: (url: string) => void }) {
   const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
   const hasMatchingInitial = initialData?.key === targetKey;

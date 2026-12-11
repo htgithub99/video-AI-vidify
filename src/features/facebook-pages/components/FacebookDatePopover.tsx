@@ -12,27 +12,7 @@ const parseAnchorMonth = (dateKey: string): { year: number; month: number } => {
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() };
 };
-export function FacebookDatePopover({
-  open,
-  anchorRef,
-  selectedKey,
-  isAllDates,
-  todayKey,
-  postCountsByDate,
-  t,
-  onSelect,
-  onClose,
-}: {
-  open: boolean;
-  anchorRef: RefObject<HTMLDivElement | null>;
-  selectedKey: string;
-  isAllDates: boolean;
-  todayKey: string;
-  postCountsByDate: ReadonlyMap<string, number>;
-  t: FbViaTextSet;
-  onSelect: (nextKey: string) => void;
-  onClose: () => void;
-}) {
+export function FacebookDatePopover({ open, anchorRef, selectedKey, isAllDates, todayKey, postCountsByDate, t, onSelect, onClose }: { open: boolean; anchorRef: RefObject<HTMLDivElement | null>; selectedKey: string; isAllDates: boolean; todayKey: string; postCountsByDate: ReadonlyMap<string, number>; t: FbViaTextSet; onSelect: (nextKey: string) => void; onClose: () => void }) {
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const [viewMonth, setViewMonth] = useState(() => parseAnchorMonth(selectedKey));
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -93,13 +73,7 @@ export function FacebookDatePopover({
       const day = cellDate.getDate();
       const key = FB_VIA_UI.dateKey(year, monthNumber, day);
       const dateLabel = FB_VIA_UI.displayOnlyDate(FB_VIA_UI.pad2(day), FB_VIA_UI.pad2(monthNumber), year);
-      return {
-        key,
-        day,
-        inMonth: cellDate.getMonth() === viewMonth.month,
-        postCount: postCountsByDate.get(key) ?? 0,
-        dateLabel,
-      };
+      return { key, day, inMonth: cellDate.getMonth() === viewMonth.month, postCount: postCountsByDate.get(key) ?? 0, dateLabel };
     });
     return fullGrid.slice(FB_VIA_UI.CALENDAR_FIVE_ROW_CELLS).every((cell) => !cell.inMonth) ? fullGrid.slice(0, FB_VIA_UI.CALENDAR_FIVE_ROW_CELLS) : fullGrid;
   }, [viewMonth.year, viewMonth.month, postCountsByDate]);

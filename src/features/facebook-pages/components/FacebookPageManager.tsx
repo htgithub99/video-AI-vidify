@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ArrowUpRight, CheckCircle2, Chrome, Copy, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Chrome, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
@@ -15,9 +15,10 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookPage, FacebookPost, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaProfile } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
-import { parseFacebookAccountVia } from "../lib/facebookViaParser";
+import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
 import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import { FacebookPostPanel } from "./FacebookPostPanel.js";
+import { FacebookViaBulkImportModal } from "./FacebookViaBulkImportModal.js";
 import { FacebookViaFormModal } from "./FacebookViaFormModal.js";
 const SessionPill = ({ session, t }: { session: FacebookViaProfile["session"]; t: FbViaTextSet }) => {
   if (session === FB_VIA_UI.SESSION_CLOSED) return <span className={S.SESSION_CLOSED_TEXT}>{t.closed}</span>;
@@ -37,8 +38,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [importError, setImportError] = useState("");
   const [pending, setPending] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<FacebookViaProfile | null>(null);
   const [pickingFolder, setPickingFolder] = useState(false);
@@ -57,11 +60,14 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const detailSequence = useRef(0);
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
   const { workspace, update, ready: workspaceReady, status: draftStatus, recoveryError, recover, retrySave } = useFacebookViaWorkspace();
-  const { selectedViaId, query, form, editor, activeView, selectedPageFolder } = workspace;
+  const { selectedViaId, query, form, editor, importOpen, importText, importParentFolder, activeView, selectedPageFolder } = workspace;
   const setSelectedViaId = useCallback((value: string | null | ((id: string | null) => string | null)) => update(FB_VIA_UI.KEY_SELECTED_VIA, value), [update]);
   const setQuery = (value: string) => update(FB_VIA_UI.KEY_QUERY, value);
   const setForm = useCallback((value: FacebookViaInput | ((current: FacebookViaInput) => FacebookViaInput)) => update(FB_VIA_UI.KEY_FORM, value), [update]);
   const setEditor = (value: typeof editor) => update(FB_VIA_UI.KEY_EDITOR, value);
+  const setImportOpen = (value: boolean) => update(FB_VIA_UI.KEY_IMPORT_OPEN, value);
+  const setImportText = (value: string) => update(FB_VIA_UI.KEY_IMPORT_TEXT, value);
+  const setImportParentFolder = (value: string) => update(FB_VIA_UI.KEY_IMPORT_FOLDER, value);
   const setActiveView = useCallback((value: "pages" | "posts") => update(FB_VIA_UI.KEY_ACTIVE_VIEW, value), [update]);
   const setSelectedPageFolder = useCallback((value: string | null) => update(FB_VIA_UI.KEY_SELECTED_PAGE, value), [update]);
   useEffect(() => {
@@ -235,6 +241,30 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       setPickingFolder(false);
     }
   };
+  const openBulkImport = () => {
+    setImportError("");
+    if (!importParentFolder && selectedVia?.parentFolder) {
+      setImportParentFolder(selectedVia.parentFolder);
+    }
+    setImportOpen(true);
+  };
+  const closeBulkImport = () => {
+    if (importing) return;
+    setImportOpen(false);
+    setImportText("");
+    setImportError("");
+  };
+  const pickBulkFolder = async () => {
+    setPickingFolder(true);
+    try {
+      const folderPath = await requestFacebookViaApi<string>(FB_VIA_ROUTES.PICK_FOLDER, FB_VIA_ROUTES.METHOD_POST, {});
+      if (folderPath) setImportParentFolder(folderPath);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setPickingFolder(false);
+    }
+  };
   const syncViasAndActivePages = useCallback(
     async (preferredViaId: string | null) => {
       const sequence = ++refreshSequence.current;
@@ -283,6 +313,26 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       setFormError(getErrorMessage(error, t.loadError));
     } finally {
       if (mounted.current) setSaving(false);
+    }
+  };
+  const submitBulkImport = async (rows: FacebookViaImportRow[]) => {
+    if (importing) return;
+    const validInputs = rows.map((row) => row.input).filter((item): item is FacebookViaInput => Boolean(item));
+    if (!validInputs.length) return;
+    setImportError("");
+    setImporting(true);
+    try {
+      const imported = await requestFacebookViaApi<FacebookViaProfile[]>(FB_VIA_ROUTES.IMPORT, FB_VIA_ROUTES.METHOD_POST, { vias: validInputs });
+      await syncViasAndActivePages(imported[0]?.id || selectedViaId);
+      if (mounted.current) {
+        setImportOpen(false);
+        setImportText("");
+        toast.success(t.imported);
+      }
+    } catch (error) {
+      if (mounted.current) setImportError(getErrorMessage(error, t.loadError));
+    } finally {
+      if (mounted.current) setImporting(false);
     }
   };
   const run = async (id: string, operation: string, task: () => Promise<void>) => {
@@ -460,6 +510,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 <Plus className={S.ICON_4} />
                 <span>{t.add}</span>
               </Button>
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ADD_HEADER)} onClick={openBulkImport}>
+                <Download className={S.ICON_4_PURPLE} />
+                <span>{t.import}</span>
+              </Button>
               <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON)} aria-label={t.refresh} disabled={refreshing} onClick={handleManualRefresh}>
                 {refreshing ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
               </Button>
@@ -588,10 +642,16 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     <p className={S.TEXT_EMPTY_TITLE}>{vias.length ? t.noMatch : t.empty}</p>
                     <p className={S.TEXT_EMPTY_HINT}>{vias.length ? "" : t.emptyHint}</p>
                     {!vias.length && (
-                      <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_MT_4)} onClick={openCreate}>
-                        <Plus className={S.ICON_3_5} />
-                        <span>{t.quickAdd}</span>
-                      </Button>
+                      <div className={S.EMPTY_ACTIONS_ROW}>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY)} onClick={openCreate}>
+                          <Plus className={S.ICON_3_5} />
+                          <span>{t.quickAdd}</span>
+                        </Button>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={openBulkImport}>
+                          <Download className={S.ICON_3_5_PURPLE} />
+                          <span>{t.import}</span>
+                        </Button>
+                      </div>
                     )}
                   </div>
                 )}
@@ -627,10 +687,14 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       ))}
                     </div>
                   </div>
-                  <div className={S.HUB_FOOTER}>
+                  <div className={cn(S.HUB_FOOTER, S.FLEX_ITEMS_CENTER_GAP_2)}>
                     <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4_PY_2)} onClick={openCreate}>
                       <Plus className={S.ICON_4} />
                       <span>{t.quickAdd}</span>
+                    </Button>
+                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PX_4_PY_2)} onClick={openBulkImport}>
+                      <Download className={S.ICON_4_PURPLE} />
+                      <span>{t.import}</span>
                     </Button>
                   </div>
                 </div>
@@ -817,6 +881,23 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         onPickFolder={() => void pickFolder()}
         onClose={closeForm}
         onSubmit={submit}
+      />
+      <FacebookViaBulkImportModal
+        isOpen={importOpen}
+        saving={importing}
+        pickingFolder={pickingFolder}
+        importText={importText}
+        parentFolder={importParentFolder}
+        importError={importError}
+        t={t}
+        onChangeText={(value) => {
+          setImportText(value);
+          setImportError("");
+        }}
+        onChangeFolder={setImportParentFolder}
+        onPickFolder={() => void pickBulkFolder()}
+        onClose={closeBulkImport}
+        onSubmit={(rows) => void submitBulkImport(rows)}
       />
       <Modal isOpen={Boolean(deleteTarget)} onClose={closeDeleteModal} title={t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
         <div className={S.SPACE_Y_4}>

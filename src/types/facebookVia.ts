@@ -115,6 +115,9 @@ export interface FacebookViaWorkspaceState {
   query: string;
   form: FacebookViaInput;
   editor: { id?: string; hasAccount?: boolean; hasProxy?: boolean } | null;
+  importOpen: boolean;
+  importText: string;
+  importParentFolder: string;
   activeView: "pages" | "posts";
   selectedPageFolder: string | null;
 }

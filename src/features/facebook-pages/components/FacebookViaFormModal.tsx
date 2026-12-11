@@ -10,15 +10,7 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookViaAccountFields, FacebookViaInput } from "../../../types/facebookVia";
 import { formatFacebookAccountVia, parseFacebookAccountVia } from "../lib/facebookViaParser";
 const CopyIconButton = ({ value, copyKey, copiedKey, label, onCopy }: { value: string; copyKey: string; copiedKey: string | null; label: string; onCopy: (text: string, key: string) => void }) => (
-  <Button
-    variant={FB_VIA_UI.UNSTYLED}
-    type={FB_VIA_UI.TYPE_BUTTON}
-    title={label}
-    aria-label={label}
-    disabled={!value.trim()}
-    onMouseDown={(event) => event.preventDefault()}
-    onClick={() => onCopy(value, copyKey)}
-    className={S.INPUT_ICON_BTN}>
+  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={label} aria-label={label} disabled={!value.trim()} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(value, copyKey)} className={S.INPUT_ICON_BTN}>
     {copiedKey === copyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
   </Button>
 );
@@ -78,16 +70,7 @@ export function FacebookViaFormModal({
     onChangeForm({ via: raw, clearAccount: false });
     if (!raw.includes(FB_VIA_PARSER.PIPE)) return;
     const parsed = parseFacebookAccountVia(raw);
-    onChangeCredentials({
-      uid: parsed.uid,
-      password: parsed.password,
-      twoFactor: parsed.twoFactor,
-      email: parsed.email,
-      emailPassword: parsed.emailPassword,
-      secondaryMail: parsed.secondaryMail || credentials.secondaryMail,
-      cookie: parsed.cookie,
-      userAgent: parsed.userAgent,
-    });
+    onChangeCredentials({ uid: parsed.uid, password: parsed.password, twoFactor: parsed.twoFactor, email: parsed.email, emailPassword: parsed.emailPassword, secondaryMail: parsed.secondaryMail || credentials.secondaryMail, cookie: parsed.cookie, userAgent: parsed.userAgent });
   };
   return (
     <Modal
@@ -115,237 +98,211 @@ export function FacebookViaFormModal({
         ) : (
           <div className={S.MODAL_SCROLL_BODY}>
             <div className={S.FIELD}>
-          <label htmlFor={FB_VIA_UI.FIELD_ID_LABEL} className={S.FIELD_HEAD}>
-            <Users className={S.ICON_3_5_PURPLE} />
-            <span>{t.label}</span>
-            <span className={S.REQUIRED_STAR}>{SOURCE_BROWSER_TEXT_SYMBOL}</span>
-          </label>
-          <StudioInput id={FB_VIA_UI.FIELD_ID_LABEL} autoFocus maxLength={120} value={form.label} placeholder={t.labelPlaceholder} onChange={(event) => onChangeForm({ label: event.target.value })} className={S.CONTROL} />
-        </div>
-        <div className={S.FIELD}>
-          <div className={S.FIELD_ROW_BETWEEN}>
-            <label htmlFor={FB_VIA_UI.FIELD_ID_VIA} className={S.FIELD_HEAD}>
-              <KeyRound className={S.ICON_3_5_AMBER} />
-              <span>{t.quickPasteLabel}</span>
-            </label>
-            <div className={S.QUICK_PASTE_ACTIONS}>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                disabled={!assembledViaString}
-                className={S.INLINE_COPY_BTN}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onCopy(assembledViaString, FB_VIA_UI.COPY_KEY_RAW_VIA);
-                }}>
-                {copiedKey === FB_VIA_UI.COPY_KEY_RAW_VIA ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                <span>{t.copyViaString}</span>
-              </Button>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                className={S.SAMPLE_BTN}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  applyRawViaString(FB_VIA_SAMPLE);
-                }}>
-                <ClipboardPaste className={S.ICON_3_5} />
-                <span>{t.viaSample}</span>
-              </Button>
-            </div>
-          </div>
-          <StudioTextarea id={FB_VIA_UI.FIELD_ID_VIA} rows={2} placeholder={t.quickPastePlaceholder} value={form.via} onChange={(event) => applyRawViaString(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
-          <span className={S.FIELD_HINT}>{t.viaHint}</span>
-        </div>
-        <div className={S.CRED_SECTION}>
-          <div className={S.CRED_SECTION_HEAD}>
-            <span className={S.CRED_SECTION_TITLE}>
-              <ShieldCheck className={S.ICON_3_5_PURPLE} />
-              <span>{t.credSectionTitle}</span>
-            </span>
-          </div>
-          <div className={S.CRED_GRID}>
-            <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_UID} className={S.FIELD_HEAD}>
+              <label htmlFor={FB_VIA_UI.FIELD_ID_LABEL} className={S.FIELD_HEAD}>
                 <Users className={S.ICON_3_5_PURPLE} />
-                <span>{t.uidLabel}</span>
+                <span>{t.label}</span>
+                <span className={S.REQUIRED_STAR}>{SOURCE_BROWSER_TEXT_SYMBOL}</span>
               </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput id={FB_VIA_UI.FIELD_ID_UID} value={credentials.uid} placeholder={t.uidPlaceholder} onChange={(event) => onChangeCredentials({ uid: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
-                <div className={S.INPUT_ACTIONS}>
-                  <CopyIconButton value={credentials.uid} copyKey={FB_VIA_UI.COPY_KEY_UID} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
-                </div>
-              </div>
-            </div>
-            <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_FB_PASS} className={S.FIELD_HEAD}>
-                <KeyRound className={S.ICON_3_5_AMBER} />
-                <span>{t.fbPasswordLabel}</span>
-              </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput
-                  id={FB_VIA_UI.FIELD_ID_FB_PASS}
-                  type={showFbPassword ? FB_VIA_UI.TYPE_TEXT : FB_VIA_UI.TYPE_PASSWORD}
-                  value={credentials.password}
-                  placeholder={t.fbPasswordPlaceholder}
-                  onChange={(event) => onChangeCredentials({ password: event.target.value })}
-                  className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_2)}
-                />
-                <div className={S.INPUT_ACTIONS}>
-                  <RevealPasswordButton visible={showFbPassword} showLabel={t.showPassword} hideLabel={t.hidePassword} onToggle={() => setShowFbPassword((value) => !value)} />
-                  <CopyIconButton value={credentials.password} copyKey={FB_VIA_UI.COPY_KEY_FB_PASS} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
-                </div>
-              </div>
-            </div>
-            <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_2FA} className={S.FIELD_HEAD}>
-                <ShieldCheck className={S.ICON_3_5_AMBER} />
-                <span>{t.twoFactorLabel}</span>
-              </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput id={FB_VIA_UI.FIELD_ID_2FA} value={credentials.twoFactor} placeholder={t.twoFactorPlaceholder} onChange={(event) => onChangeCredentials({ twoFactor: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
-                <div className={S.INPUT_ACTIONS}>
-                  <CopyIconButton value={credentials.twoFactor} copyKey={FB_VIA_UI.COPY_KEY_2FA} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
-                </div>
-              </div>
-            </div>
-            <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_SUB_MAIL} className={S.FIELD_HEAD}>
-                <Mail className={S.ICON_3_5_FILE} />
-                <span>{t.secondaryMailLabel}</span>
-              </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput
-                  id={FB_VIA_UI.FIELD_ID_SUB_MAIL}
-                  value={credentials.secondaryMail}
-                  placeholder={t.secondaryMailPlaceholder}
-                  onChange={(event) => onChangeCredentials({ secondaryMail: event.target.value })}
-                  className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)}
-                />
-                <div className={S.INPUT_ACTIONS}>
-                  <CopyIconButton value={credentials.secondaryMail} copyKey={FB_VIA_UI.COPY_KEY_SUB_MAIL} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
-                </div>
-              </div>
-            </div>
-            <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_EMAIL} className={S.FIELD_HEAD}>
-                <Mail className={S.ICON_3_5_PINK} />
-                <span>{t.emailDetailLabel}</span>
-              </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput id={FB_VIA_UI.FIELD_ID_EMAIL} value={credentials.email} placeholder={t.emailPlaceholder} onChange={(event) => onChangeCredentials({ email: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
-                <div className={S.INPUT_ACTIONS}>
-                  <CopyIconButton value={credentials.email} copyKey={FB_VIA_UI.COPY_KEY_EMAIL} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
-                </div>
-              </div>
-            </div>
-            <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_EMAIL_PASS} className={S.FIELD_HEAD}>
-                <KeyRound className={S.ICON_3_5_PINK} />
-                <span>{t.emailPasswordLabel}</span>
-              </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput
-                  id={FB_VIA_UI.FIELD_ID_EMAIL_PASS}
-                  type={showEmailPassword ? FB_VIA_UI.TYPE_TEXT : FB_VIA_UI.TYPE_PASSWORD}
-                  value={credentials.emailPassword}
-                  placeholder={t.emailPasswordPlaceholder}
-                  onChange={(event) => onChangeCredentials({ emailPassword: event.target.value })}
-                  className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_2)}
-                />
-                <div className={S.INPUT_ACTIONS}>
-                  <RevealPasswordButton visible={showEmailPassword} showLabel={t.showPassword} hideLabel={t.hidePassword} onToggle={() => setShowEmailPassword((value) => !value)} />
-                  <CopyIconButton value={credentials.emailPassword} copyKey={FB_VIA_UI.COPY_KEY_EMAIL_PASS} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
-                </div>
-              </div>
+              <StudioInput id={FB_VIA_UI.FIELD_ID_LABEL} autoFocus maxLength={120} value={form.label} placeholder={t.labelPlaceholder} onChange={(event) => onChangeForm({ label: event.target.value })} className={S.CONTROL} />
             </div>
             <div className={S.FIELD}>
               <div className={S.FIELD_ROW_BETWEEN}>
-                <label htmlFor={FB_VIA_UI.FIELD_ID_PROXY} className={S.FIELD_HEAD}>
-                  <Shield className={S.ICON_3_5_INDIGO} />
-                  <span>{t.proxyLabel}</span>
+                <label htmlFor={FB_VIA_UI.FIELD_ID_VIA} className={S.FIELD_HEAD}>
+                  <KeyRound className={S.ICON_3_5_AMBER} />
+                  <span>{t.quickPasteLabel}</span>
                 </label>
-                <span className={S.OPTIONAL_TAG}>{t.optional}</span>
-              </div>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput id={FB_VIA_UI.FIELD_ID_PROXY} placeholder={t.proxyPlaceholder} value={form.proxy} onChange={(event) => onChangeForm({ proxy: event.target.value, clearProxy: false })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
-                <div className={S.INPUT_ACTIONS}>
-                  <CopyIconButton value={form.proxy} copyKey={FB_VIA_UI.COPY_KEY_PROXY} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                <div className={S.QUICK_PASTE_ACTIONS}>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    disabled={!assembledViaString}
+                    className={S.INLINE_COPY_BTN}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onCopy(assembledViaString, FB_VIA_UI.COPY_KEY_RAW_VIA);
+                    }}>
+                    {copiedKey === FB_VIA_UI.COPY_KEY_RAW_VIA ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                    <span>{t.copyViaString}</span>
+                  </Button>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    className={S.SAMPLE_BTN}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      applyRawViaString(FB_VIA_SAMPLE);
+                    }}>
+                    <ClipboardPaste className={S.ICON_3_5} />
+                    <span>{t.viaSample}</span>
+                  </Button>
                 </div>
+              </div>
+              <StudioTextarea id={FB_VIA_UI.FIELD_ID_VIA} rows={2} placeholder={t.quickPastePlaceholder} value={form.via} onChange={(event) => applyRawViaString(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
+              <span className={S.FIELD_HINT}>{t.viaHint}</span>
+            </div>
+            <div className={S.CRED_SECTION}>
+              <div className={S.CRED_SECTION_HEAD}>
+                <span className={S.CRED_SECTION_TITLE}>
+                  <ShieldCheck className={S.ICON_3_5_PURPLE} />
+                  <span>{t.credSectionTitle}</span>
+                </span>
+              </div>
+              <div className={S.CRED_GRID}>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_UID} className={S.FIELD_HEAD}>
+                    <Users className={S.ICON_3_5_PURPLE} />
+                    <span>{t.uidLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_UID} value={credentials.uid} placeholder={t.uidPlaceholder} onChange={(event) => onChangeCredentials({ uid: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <CopyIconButton value={credentials.uid} copyKey={FB_VIA_UI.COPY_KEY_UID} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_FB_PASS} className={S.FIELD_HEAD}>
+                    <KeyRound className={S.ICON_3_5_AMBER} />
+                    <span>{t.fbPasswordLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_FB_PASS} type={showFbPassword ? FB_VIA_UI.TYPE_TEXT : FB_VIA_UI.TYPE_PASSWORD} value={credentials.password} placeholder={t.fbPasswordPlaceholder} onChange={(event) => onChangeCredentials({ password: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_2)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <RevealPasswordButton visible={showFbPassword} showLabel={t.showPassword} hideLabel={t.hidePassword} onToggle={() => setShowFbPassword((value) => !value)} />
+                      <CopyIconButton value={credentials.password} copyKey={FB_VIA_UI.COPY_KEY_FB_PASS} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_2FA} className={S.FIELD_HEAD}>
+                    <ShieldCheck className={S.ICON_3_5_AMBER} />
+                    <span>{t.twoFactorLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_2FA} value={credentials.twoFactor} placeholder={t.twoFactorPlaceholder} onChange={(event) => onChangeCredentials({ twoFactor: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <CopyIconButton value={credentials.twoFactor} copyKey={FB_VIA_UI.COPY_KEY_2FA} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_SUB_MAIL} className={S.FIELD_HEAD}>
+                    <Mail className={S.ICON_3_5_FILE} />
+                    <span>{t.secondaryMailLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_SUB_MAIL} value={credentials.secondaryMail} placeholder={t.secondaryMailPlaceholder} onChange={(event) => onChangeCredentials({ secondaryMail: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <CopyIconButton value={credentials.secondaryMail} copyKey={FB_VIA_UI.COPY_KEY_SUB_MAIL} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_EMAIL} className={S.FIELD_HEAD}>
+                    <Mail className={S.ICON_3_5_PINK} />
+                    <span>{t.emailDetailLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_EMAIL} value={credentials.email} placeholder={t.emailPlaceholder} onChange={(event) => onChangeCredentials({ email: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <CopyIconButton value={credentials.email} copyKey={FB_VIA_UI.COPY_KEY_EMAIL} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_EMAIL_PASS} className={S.FIELD_HEAD}>
+                    <KeyRound className={S.ICON_3_5_PINK} />
+                    <span>{t.emailPasswordLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_EMAIL_PASS} type={showEmailPassword ? FB_VIA_UI.TYPE_TEXT : FB_VIA_UI.TYPE_PASSWORD} value={credentials.emailPassword} placeholder={t.emailPasswordPlaceholder} onChange={(event) => onChangeCredentials({ emailPassword: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_2)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <RevealPasswordButton visible={showEmailPassword} showLabel={t.showPassword} hideLabel={t.hidePassword} onToggle={() => setShowEmailPassword((value) => !value)} />
+                      <CopyIconButton value={credentials.emailPassword} copyKey={FB_VIA_UI.COPY_KEY_EMAIL_PASS} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <div className={S.FIELD_ROW_BETWEEN}>
+                    <label htmlFor={FB_VIA_UI.FIELD_ID_PROXY} className={S.FIELD_HEAD}>
+                      <Shield className={S.ICON_3_5_INDIGO} />
+                      <span>{t.proxyLabel}</span>
+                    </label>
+                    <span className={S.OPTIONAL_TAG}>{t.optional}</span>
+                  </div>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_PROXY} placeholder={t.proxyPlaceholder} value={form.proxy} onChange={(event) => onChangeForm({ proxy: event.target.value, clearProxy: false })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <CopyIconButton value={form.proxy} copyKey={FB_VIA_UI.COPY_KEY_PROXY} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+                <div className={S.FIELD}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_UA} className={S.FIELD_HEAD}>
+                    <Globe2 className={S.ICON_3_5_EMERALD} />
+                    <span>{t.userAgentLabel}</span>
+                  </label>
+                  <div className={S.INPUT_WRAP}>
+                    <StudioInput id={FB_VIA_UI.FIELD_ID_UA} placeholder={t.userAgentPlaceholder} value={credentials.userAgent} onChange={(event) => onChangeCredentials({ userAgent: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
+                    <div className={S.INPUT_ACTIONS}>
+                      <CopyIconButton value={credentials.userAgent} copyKey={FB_VIA_UI.COPY_KEY_UA} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className={S.FIELD}>
+                <div className={S.FIELD_ROW_BETWEEN}>
+                  <label htmlFor={FB_VIA_UI.FIELD_ID_COOKIE} className={S.FIELD_HEAD}>
+                    <KeyRound className={S.ICON_3_5_EMERALD} />
+                    <span>{t.cookieLabel}</span>
+                  </label>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} disabled={!credentials.cookie.trim()} className={S.INLINE_COPY_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(credentials.cookie, FB_VIA_UI.COPY_KEY_COOKIE)}>
+                    {copiedKey === FB_VIA_UI.COPY_KEY_COOKIE ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                    <span>{t.copy}</span>
+                  </Button>
+                </div>
+                <StudioTextarea id={FB_VIA_UI.FIELD_ID_COOKIE} rows={2} placeholder={t.cookiePlaceholder} value={credentials.cookie} onChange={(event) => onChangeCredentials({ cookie: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO)} />
               </div>
             </div>
             <div className={S.FIELD}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_UA} className={S.FIELD_HEAD}>
-                <Globe2 className={S.ICON_3_5_EMERALD} />
-                <span>{t.userAgentLabel}</span>
+              <label htmlFor={FB_VIA_UI.FIELD_ID_FOLDER} className={S.FIELD_HEAD}>
+                <FolderOpen className={S.ICON_3_5_PURPLE} />
+                <span>{t.parentFolder}</span>
               </label>
-              <div className={S.INPUT_WRAP}>
-                <StudioInput id={FB_VIA_UI.FIELD_ID_UA} placeholder={t.userAgentPlaceholder} value={credentials.userAgent} onChange={(event) => onChangeCredentials({ userAgent: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO, S.CONTROL_PR_1)} />
-                <div className={S.INPUT_ACTIONS}>
-                  <CopyIconButton value={credentials.userAgent} copyKey={FB_VIA_UI.COPY_KEY_UA} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+              <div className={S.FLEX_GAP_2}>
+                <div className={cn(S.INPUT_WRAP, S.CONTROL_FLEX)}>
+                  <StudioInput id={FB_VIA_UI.FIELD_ID_FOLDER} value={form.parentFolder} onChange={(event) => onChangeForm({ parentFolder: event.target.value })} className={cn(S.CONTROL, S.CONTROL_PR_1)} placeholder={FB_VIA_UI.PLACEHOLDER_PARENT_FOLDER} />
+                  <div className={S.INPUT_ACTIONS}>
+                    <CopyIconButton value={form.parentFolder} copyKey={FB_VIA_UI.COPY_KEY_FOLDER} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+                  </div>
                 </div>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_SHRINK_0)} onClick={onPickFolder} disabled={pickingFolder}>
+                  {pickingFolder ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <FolderOpen className={S.ICON_3_5} />}
+                  <span>{t.pickFolder}</span>
+                </Button>
               </div>
+              <span className={S.FIELD_HINT}>{t.parentFolderHint}</span>
             </div>
-          </div>
-          <div className={S.FIELD}>
-            <div className={S.FIELD_ROW_BETWEEN}>
-              <label htmlFor={FB_VIA_UI.FIELD_ID_COOKIE} className={S.FIELD_HEAD}>
-                <KeyRound className={S.ICON_3_5_EMERALD} />
-                <span>{t.cookieLabel}</span>
-              </label>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                disabled={!credentials.cookie.trim()}
-                className={S.INLINE_COPY_BTN}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onCopy(credentials.cookie, FB_VIA_UI.COPY_KEY_COOKIE)}>
-                {copiedKey === FB_VIA_UI.COPY_KEY_COOKIE ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                <span>{t.copy}</span>
-              </Button>
-            </div>
-            <StudioTextarea id={FB_VIA_UI.FIELD_ID_COOKIE} rows={2} placeholder={t.cookiePlaceholder} value={credentials.cookie} onChange={(event) => onChangeCredentials({ cookie: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO)} />
-          </div>
-        </div>
-        <div className={S.FIELD}>
-          <label htmlFor={FB_VIA_UI.FIELD_ID_FOLDER} className={S.FIELD_HEAD}>
-            <FolderOpen className={S.ICON_3_5_PURPLE} />
-            <span>{t.parentFolder}</span>
-          </label>
-          <div className={S.FLEX_GAP_2}>
-            <div className={cn(S.INPUT_WRAP, S.CONTROL_FLEX)}>
-              <StudioInput id={FB_VIA_UI.FIELD_ID_FOLDER} value={form.parentFolder} onChange={(event) => onChangeForm({ parentFolder: event.target.value })} className={cn(S.CONTROL, S.CONTROL_PR_1)} placeholder={FB_VIA_UI.PLACEHOLDER_PARENT_FOLDER} />
-              <div className={S.INPUT_ACTIONS}>
-                <CopyIconButton value={form.parentFolder} copyKey={FB_VIA_UI.COPY_KEY_FOLDER} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
+            <div className={S.FIELD}>
+              <div className={S.FIELD_ROW_BETWEEN}>
+                <label htmlFor={FB_VIA_UI.FIELD_ID_NOTES} className={S.FIELD_HEAD}>
+                  <FileText className={S.ICON_3_5_FILE} />
+                  <span>{t.notes}</span>
+                </label>
+                <span className={S.OPTIONAL_TAG}>{t.optional}</span>
               </div>
+              <StudioTextarea id={FB_VIA_UI.FIELD_ID_NOTES} rows={2} value={form.notes} onChange={(event) => onChangeForm({ notes: event.target.value })} className={S.CONTROL} />
             </div>
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_SHRINK_0)} onClick={onPickFolder} disabled={pickingFolder}>
-                {pickingFolder ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <FolderOpen className={S.ICON_3_5} />}
-                <span>{t.pickFolder}</span>
-              </Button>
-          </div>
-          <span className={S.FIELD_HINT}>{t.parentFolderHint}</span>
-        </div>
-        <div className={S.FIELD}>
-          <div className={S.FIELD_ROW_BETWEEN}>
-            <label htmlFor={FB_VIA_UI.FIELD_ID_NOTES} className={S.FIELD_HEAD}>
-              <FileText className={S.ICON_3_5_FILE} />
-              <span>{t.notes}</span>
-            </label>
-            <span className={S.OPTIONAL_TAG}>{t.optional}</span>
-          </div>
-          <StudioTextarea id={FB_VIA_UI.FIELD_ID_NOTES} rows={2} value={form.notes} onChange={(event) => onChangeForm({ notes: event.target.value })} className={S.CONTROL} />
-        </div>
-        {formError && (
-          <div role={FB_VIA_UI.ROLE_ALERT} className={S.FORM_ERROR_BOX}>
-            <AlertTriangle className={S.ICON_4_ROSE} />
-            <span>{formError}</span>
-          </div>
-        )}
+            {formError && (
+              <div role={FB_VIA_UI.ROLE_ALERT} className={S.FORM_ERROR_BOX}>
+                <AlertTriangle className={S.ICON_4_ROSE} />
+                <span>{formError}</span>
+              </div>
+            )}
           </div>
         )}
         <div className={S.MODAL_PINNED_FOOTER}>

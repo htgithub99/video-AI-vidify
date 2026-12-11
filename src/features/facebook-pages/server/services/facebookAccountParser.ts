@@ -1,12 +1,1 @@
-export {
-  extractSecondaryMailLabel,
-  facebookCookieStringToEntries,
-  formatFacebookAccountVia,
-  formatStoredProxyString,
-  maskFacebookUid,
-  parseFacebookAccountVia,
-  parseProxyString,
-  type FacebookCookieEntry,
-  type ParsedFacebookAccount,
-  type ParsedProxy,
-} from "../../lib/facebookViaParser.js";
+export { extractSecondaryMailLabel, extractUidFromCookie, facebookCookieStringToEntries, formatFacebookAccountVia, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseFacebookViaImport, parseProxyString, type FacebookCookieEntry, type FacebookViaImportRow, type ParsedFacebookAccount, type ParsedProxy } from "../../lib/facebookViaParser.js";

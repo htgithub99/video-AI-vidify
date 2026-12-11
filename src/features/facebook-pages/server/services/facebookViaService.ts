@@ -22,6 +22,7 @@ import {
   saveFacebookPostStatuses,
   saveFacebookViaWorkspace,
   saveFacebookVias,
+  withFacebookViasLock,
   type StoredFacebookAccount,
   type StoredFacebookPostStatus,
   type StoredFacebookVia,
@@ -37,8 +38,9 @@ const sessionFor = (id: string): FacebookViaProfile["session"] => {
   if (state === FB_VIA_UI.SESSION_OPENING || state === FB_VIA_UI.SESSION_CLOSING) return state;
   return isFacebookViaSessionOpen(id) ? FB_VIA_UI.SESSION_OPEN : FB_VIA_UI.SESSION_CLOSED;
 };
-async function toPublicProfile(stored: StoredFacebookVia): Promise<FacebookViaProfile> {
-  const pageCount = stored.parentFolder ? await countPages(stored.parentFolder).catch(() => 0) : 0;
+async function toPublicProfile(stored: StoredFacebookVia, pageCountCache?: ReadonlyMap<string, number>): Promise<FacebookViaProfile> {
+  const cachedCount = stored.parentFolder ? pageCountCache?.get(stored.parentFolder) : undefined;
+  const pageCount = !stored.parentFolder ? 0 : cachedCount !== undefined ? cachedCount : await countPages(stored.parentFolder).catch(() => 0);
   const decryptedAccount = stored.account?.secondaryMail ? await decryptFacebookAccount(stored.account).catch(() => null) : null;
   const uid = stored.account?.uid || "";
   return {
@@ -65,7 +67,9 @@ async function toPublicProfile(stored: StoredFacebookVia): Promise<FacebookViaPr
 }
 export async function listFacebookVias(): Promise<FacebookViaProfile[]> {
   const vias = await loadFacebookVias();
-  return Promise.all(vias.map((via) => toPublicProfile(via)));
+  const uniqueFolders = Array.from(new Set(vias.map((via) => via.parentFolder).filter(Boolean)));
+  const folderCounts = new Map(await Promise.all(uniqueFolders.map(async (folder) => [folder, await countPages(folder).catch(() => 0)] as const)));
+  return Promise.all(vias.map((via) => toPublicProfile(via, folderCounts)));
 }
 export async function getFacebookViaDetail(id: string): Promise<FacebookViaDetail> {
   const vias = await loadFacebookVias();
@@ -74,73 +78,117 @@ export async function getFacebookViaDetail(id: string): Promise<FacebookViaDetai
   const profile = await toPublicProfile(stored);
   const account = stored.account ? await decryptFacebookAccount(stored.account) : emptyAccount();
   const decryptedProxy = stored.proxy ? await decryptProxyConfig(stored.proxy) : null;
-  return {
-    ...profile,
-    uid: account.uid || "",
-    password: account.password || "",
-    twoFactor: account.twoFactor || "",
-    email: account.email || "",
-    emailPassword: account.emailPassword || "",
-    secondaryMail: account.secondaryMail || "",
-    cookie: account.cookie || "",
-    userAgent: account.userAgent || "",
-    proxy: formatStoredProxyString(decryptedProxy),
-  };
+  return { ...profile, uid: account.uid || "", password: account.password || "", twoFactor: account.twoFactor || "", email: account.email || "", emailPassword: account.emailPassword || "", secondaryMail: account.secondaryMail || "", cookie: account.cookie || "", userAgent: account.userAgent || "", proxy: formatStoredProxyString(decryptedProxy) };
 }
 export async function saveFacebookVia(input: FacebookViaInput, id?: string): Promise<FacebookViaProfile> {
   const label = (input.label || "").trim();
   if (!label) throw new Error(FB_VIA_ERRORS.LABEL_REQUIRED);
-  const vias = await loadFacebookVias();
-  const now = new Date().toISOString();
-  const existing = id ? vias.find((via) => via.id === id) : undefined;
-  if (id && !existing) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
-  const structured = hasStructuredAccountFields(input);
-  const account = input.clearAccount
-    ? emptyAccount()
-    : structured
-      ? await (async () => {
-          const parsedRaw = input.via && input.via.trim() ? parseFacebookAccountVia(input.via.trim()) : null;
-          const existingDecrypted = existing?.account ? await decryptFacebookAccount(existing.account) : null;
-          return encryptFacebookAccount({
-            uid: (input.uid ?? parsedRaw?.uid ?? "").trim(),
-            password: (input.password ?? parsedRaw?.password ?? "").trim(),
-            twoFactor: (input.twoFactor ?? parsedRaw?.twoFactor ?? "").trim(),
-            email: (input.email ?? parsedRaw?.email ?? "").trim(),
-            emailPassword: (input.emailPassword ?? parsedRaw?.emailPassword ?? "").trim(),
-            secondaryMail: (input.secondaryMail ?? parsedRaw?.secondaryMail ?? "").trim(),
-            backupCode: parsedRaw?.backupCode || existingDecrypted?.backupCode || "",
-            cookie: (input.cookie ?? parsedRaw?.cookie ?? "").trim(),
-            userAgent: (input.userAgent ?? parsedRaw?.userAgent ?? "").trim(),
-          });
-        })()
-      : input.via && input.via.trim()
-        ? await encryptFacebookAccount(parseFacebookAccountVia(input.via.trim()))
-        : existing?.account
-          ? { ...existing.account, secondaryMail: existing.account.secondaryMail || "" }
-          : emptyAccount();
-  const hasAccountData = Object.values(account).some(Boolean);
-  const proxy: StoredProxyConfig | null = input.clearProxy
-    ? null
-    : input.proxy && input.proxy.trim()
-      ? await (async () => {
-          const parsed = parseProxyString(input.proxy.trim());
-          if (!parsed) throw new Error(FB_VIA_ERRORS.INVALID_PROXY);
-          return encryptProxyConfig(parsed);
-        })()
+  const record = await withFacebookViasLock(async () => {
+    const vias = await loadFacebookVias();
+    const now = new Date().toISOString();
+    const existing = id ? vias.find((via) => via.id === id) : undefined;
+    if (id && !existing) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
+    const structured = hasStructuredAccountFields(input);
+    const account = input.clearAccount
+      ? emptyAccount()
       : structured
-        ? null
-        : existing?.proxy
-          ? { ...existing.proxy }
-          : null;
-  const record: StoredFacebookVia = { id: existing?.id || createFacebookViaId(), label, parentFolder: structured ? (input.parentFolder || "").trim() : (input.parentFolder || "").trim() || existing?.parentFolder || "", notes: (input.notes || "").trim(), account: hasAccountData ? account : null, proxy, createdAt: existing?.createdAt || now, updatedAt: now, lastOpenedAt: existing?.lastOpenedAt || null };
-  const nextVias = existing ? vias.map((via) => (via.id === record.id ? record : via)) : [...vias, record];
-  await saveFacebookVias(nextVias);
+        ? await (async () => {
+            const parsedRaw = input.via && input.via.trim() ? parseFacebookAccountVia(input.via.trim()) : null;
+            const existingDecrypted = existing?.account ? await decryptFacebookAccount(existing.account) : null;
+            return encryptFacebookAccount({
+              uid: (input.uid ?? parsedRaw?.uid ?? "").trim(),
+              password: (input.password ?? parsedRaw?.password ?? "").trim(),
+              twoFactor: (input.twoFactor ?? parsedRaw?.twoFactor ?? "").trim(),
+              email: (input.email ?? parsedRaw?.email ?? "").trim(),
+              emailPassword: (input.emailPassword ?? parsedRaw?.emailPassword ?? "").trim(),
+              secondaryMail: (input.secondaryMail ?? parsedRaw?.secondaryMail ?? "").trim(),
+              backupCode: parsedRaw?.backupCode || existingDecrypted?.backupCode || "",
+              cookie: (input.cookie ?? parsedRaw?.cookie ?? "").trim(),
+              userAgent: (input.userAgent ?? parsedRaw?.userAgent ?? "").trim(),
+            });
+          })()
+        : input.via && input.via.trim()
+          ? await encryptFacebookAccount(parseFacebookAccountVia(input.via.trim()))
+          : existing?.account
+            ? { ...existing.account, secondaryMail: existing.account.secondaryMail || "" }
+            : emptyAccount();
+    const hasAccountData = Object.values(account).some(Boolean);
+    const proxy: StoredProxyConfig | null = input.clearProxy
+      ? null
+      : input.proxy && input.proxy.trim()
+        ? await (async () => {
+            const parsed = parseProxyString(input.proxy.trim());
+            if (!parsed) throw new Error(FB_VIA_ERRORS.INVALID_PROXY);
+            return encryptProxyConfig(parsed);
+          })()
+        : structured
+          ? null
+          : existing?.proxy
+            ? { ...existing.proxy }
+            : null;
+    const nextRecord: StoredFacebookVia = {
+      id: existing?.id || createFacebookViaId(),
+      label,
+      parentFolder: structured ? (input.parentFolder || "").trim() : (input.parentFolder || "").trim() || existing?.parentFolder || "",
+      notes: (input.notes || "").trim(),
+      account: hasAccountData ? account : null,
+      proxy,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+      lastOpenedAt: existing?.lastOpenedAt || null,
+    };
+    const nextVias = existing ? vias.map((via) => (via.id === nextRecord.id ? nextRecord : via)) : [...vias, nextRecord];
+    await saveFacebookVias(nextVias);
+    return nextRecord;
+  });
   return toPublicProfile(record);
+}
+export async function importFacebookVias(rawInputs: unknown): Promise<FacebookViaProfile[]> {
+  if (!Array.isArray(rawInputs) || rawInputs.length === 0) throw new Error(FB_VIA_ERRORS.IMPORT_EMPTY);
+  if (rawInputs.length > FB_VIA_UI.IMPORT_MAX_ROWS) throw new Error(FB_VIA_ERRORS.IMPORT_TOO_MANY);
+  const now = new Date().toISOString();
+  const seenBatchUids = new Set<string>();
+  const normalizedItems = (rawInputs as FacebookViaInput[]).map((rawItem) => {
+    const rawVia = (rawItem?.via || "").trim();
+    const parsedRaw = rawVia ? parseFacebookAccountVia(rawVia) : null;
+    const uid = (rawItem?.uid ?? parsedRaw?.uid ?? "").trim();
+    if (!uid || /\s/.test(uid)) throw new Error(FB_VIA_ERRORS.IMPORT_MISSING_UID);
+    if (seenBatchUids.has(uid)) throw new Error(FB_VIA_ERRORS.IMPORT_DUPLICATE_UID);
+    seenBatchUids.add(uid);
+    const fields = {
+      uid,
+      password: (rawItem?.password ?? parsedRaw?.password ?? "").trim(),
+      twoFactor: (rawItem?.twoFactor ?? parsedRaw?.twoFactor ?? "").trim(),
+      email: (rawItem?.email ?? parsedRaw?.email ?? "").trim(),
+      emailPassword: (rawItem?.emailPassword ?? parsedRaw?.emailPassword ?? "").trim(),
+      secondaryMail: (rawItem?.secondaryMail ?? parsedRaw?.secondaryMail ?? "").trim(),
+      backupCode: parsedRaw?.backupCode || "",
+      cookie: (rawItem?.cookie ?? parsedRaw?.cookie ?? "").trim(),
+      userAgent: (rawItem?.userAgent ?? parsedRaw?.userAgent ?? "").trim(),
+    };
+    if (![fields.password, fields.cookie, fields.twoFactor, fields.email].some(Boolean)) {
+      throw new Error(FB_VIA_ERRORS.IMPORT_MISSING_CREDS);
+    }
+    const rawProxy = (rawItem?.proxy || "").trim();
+    const parsedProxy = rawProxy ? parseProxyString(rawProxy) : null;
+    if (rawProxy && !parsedProxy) throw new Error(FB_VIA_ERRORS.INVALID_PROXY);
+    return { label: (rawItem?.label || "").trim() || FB_VIA_UI.autoViaLabel(uid), parentFolder: (rawItem?.parentFolder || "").trim(), notes: (rawItem?.notes || "").trim(), fields, parsedProxy };
+  });
+  const createdRecords: StoredFacebookVia[] = await Promise.all(normalizedItems.map(async (item) => ({ id: createFacebookViaId(), label: item.label, parentFolder: item.parentFolder, notes: item.notes, account: await encryptFacebookAccount(item.fields), proxy: item.parsedProxy ? await encryptProxyConfig(item.parsedProxy) : null, createdAt: now, updatedAt: now, lastOpenedAt: null })));
+  await withFacebookViasLock(async () => {
+    const existingVias = await loadFacebookVias();
+    await saveFacebookVias([...existingVias, ...createdRecords]);
+  });
+  const uniqueFolders = Array.from(new Set(createdRecords.map((record) => record.parentFolder).filter(Boolean)));
+  const folderCounts = new Map(await Promise.all(uniqueFolders.map(async (folder) => [folder, await countPages(folder).catch(() => 0)] as const)));
+  return Promise.all(createdRecords.map((record) => toPublicProfile(record, folderCounts)));
 }
 export async function removeFacebookVia(id: string): Promise<void> {
   if (isFacebookViaSessionOpen(id)) await closeFacebookViaBrowser(id);
-  const vias = await loadFacebookVias();
-  await saveFacebookVias(vias.filter((via) => via.id !== id));
+  await withFacebookViasLock(async () => {
+    const vias = await loadFacebookVias();
+    await saveFacebookVias(vias.filter((via) => via.id !== id));
+  });
   const posts = await loadFacebookPostStatuses();
   await saveFacebookPostStatuses(posts.filter((post) => post.viaId !== id));
 }
@@ -155,8 +203,11 @@ export async function openFacebookViaSession(id: string): Promise<FacebookViaOpe
     const account = via.account ? await decryptFacebookAccount(via.account) : emptyAccount();
     const proxy = via.proxy ? await decryptProxyConfig(via.proxy) : null;
     const result = await openFacebookViaBrowser(id, account, proxy);
-    via.lastOpenedAt = new Date().toISOString();
-    await saveFacebookVias(vias.map((entry) => (entry.id === id ? via : entry)));
+    const openedAt = new Date().toISOString();
+    await withFacebookViasLock(async () => {
+      const latest = await loadFacebookVias();
+      await saveFacebookVias(latest.map((entry) => (entry.id === id ? { ...entry, lastOpenedAt: openedAt } : entry)));
+    });
     return result;
   } catch (error) {
     throw new Error(getErrorMessage(error, FB_VIA_ERRORS.OPEN_CHROME_FAILED));
@@ -322,6 +373,9 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   const now = new Date().toISOString();
   const current = statuses[index];
   const nextStatus = patch.status ?? current.status;
+  if (current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED) {
+    throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
+  }
   const resolvedPostedAt = patch.postedAt !== undefined ? patch.postedAt : patch.status === FB_VIA_UI.STATUS_POSTED ? now : patch.status === FB_VIA_UI.STATUS_DRAFT ? null : current.postedAt;
   const updated: StoredFacebookPostStatus = { ...current, status: nextStatus, scheduledAt: patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt, scheduleVersion: FB_VIA_SCHEDULE.SCHEMA_VERSION, postedAt: resolvedPostedAt, postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl, notes: patch.notes === undefined ? current.notes : patch.notes, updatedAt: now };
   statuses[index] = updated;
