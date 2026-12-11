@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ArrowUpRight, CheckCircle2, Chrome, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowUpRight, Check, CheckCircle2, Chrome, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, RotateCcw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
@@ -40,10 +40,15 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deletingPages, setDeletingPages] = useState(false);
+  const [restoringPages, setRestoringPages] = useState(false);
   const [formError, setFormError] = useState("");
   const [importError, setImportError] = useState("");
   const [pending, setPending] = useState<Record<string, string>>({});
-  const [deleteTarget, setDeleteTarget] = useState<FacebookViaProfile | null>(null);
+  const [checkedViaIds, setCheckedViaIds] = useState<string[]>([]);
+  const [deleteTargets, setDeleteTargets] = useState<FacebookViaProfile[]>([]);
+  const [checkedPageFolders, setCheckedPageFolders] = useState<string[]>([]);
+  const [deletePageTargets, setDeletePageTargets] = useState<FacebookPage[]>([]);
   const [pickingFolder, setPickingFolder] = useState(false);
   const [pages, setPages] = useState<FacebookPage[]>([]);
   const [loadedPagesKey, setLoadedPagesKey] = useState("");
@@ -368,40 +373,106 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       await requestFacebookViaApi(FB_VIA_ROUTES.close(via.id), FB_VIA_ROUTES.METHOD_POST);
       toast.success(t.sessionClosed);
     });
+  useEffect(() => {
+    const validIds = new Set(vias.map((via) => via.id));
+    setCheckedViaIds((current) => (current.every((id) => validIds.has(id)) ? current : current.filter((id) => validIds.has(id))));
+  }, [vias]);
+  useEffect(() => {
+    setCheckedPageFolders([]);
+    setDeletePageTargets([]);
+  }, [selectedViaKey]);
+  useEffect(() => {
+    const validFolders = new Set(pages.map((page) => page.folderName));
+    setCheckedPageFolders((current) => (current.every((folder) => validFolders.has(folder)) ? current : current.filter((folder) => validFolders.has(folder))));
+  }, [pages]);
+  const checkedSet = useMemo(() => new Set(checkedViaIds), [checkedViaIds]);
+  const checkedVias = useMemo(() => vias.filter((via) => checkedSet.has(via.id)), [vias, checkedSet]);
+  const checkedPageSet = useMemo(() => new Set(checkedPageFolders), [checkedPageFolders]);
+  const checkedPages = useMemo(() => pages.filter((page) => checkedPageSet.has(page.folderName)), [pages, checkedPageSet]);
+  const allPagesChecked = pages.length > 0 && pages.every((page) => checkedPageSet.has(page.folderName));
+  const toggleCheckPage = (folderName: string) => {
+    setCheckedPageFolders((current) => (current.includes(folderName) ? current.filter((item) => item !== folderName) : [...current, folderName]));
+  };
+  const toggleSelectAllPages = () => {
+    if (!pages.length) return;
+    setCheckedPageFolders(allPagesChecked ? [] : pages.map((page) => page.folderName));
+  };
+  const closeDeletePagesModal = () => {
+    if (deletingPages) return;
+    setDeletePageTargets([]);
+  };
+  const confirmDeletePages = async () => {
+    if (!selectedVia || !deletePageTargets.length || deletingPages) return;
+    const pageFolders = deletePageTargets.map((page) => page.folderName);
+    const removedSet = new Set(pageFolders);
+    setDeletingPages(true);
+    try {
+      await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pagesBulkDelete(selectedVia.id), FB_VIA_ROUTES.METHOD_POST, { pageFolders });
+      if (selectedPageFolder && removedSet.has(selectedPageFolder)) {
+        setActiveView(FB_VIA_UI.VIEW_PAGES);
+        setSelectedPageFolder(null);
+      }
+      await syncViasAndActivePages(selectedVia.id);
+      if (mounted.current) {
+        setCheckedPageFolders((current) => current.filter((folder) => !removedSet.has(folder)));
+        setDeletePageTargets([]);
+        toast.success(pageFolders.length > 1 ? t.pagesDeleted : t.pageDeleted);
+      }
+    } catch (error) {
+      if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      if (mounted.current) setDeletingPages(false);
+    }
+  };
+  const handleRestorePages = async () => {
+    if (!selectedVia || restoringPages || deletingPages) return;
+    setRestoringPages(true);
+    try {
+      await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pagesRestore(selectedVia.id), FB_VIA_ROUTES.METHOD_POST, {});
+      await syncViasAndActivePages(selectedVia.id);
+      if (mounted.current) toast.success(t.pagesRestored);
+    } catch (error) {
+      if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      if (mounted.current) setRestoringPages(false);
+    }
+  };
+  const toggleCheckVia = (viaId: string) => {
+    setCheckedViaIds((current) => (current.includes(viaId) ? current.filter((id) => id !== viaId) : [...current, viaId]));
+  };
   const closeDeleteModal = () => {
     if (deleting) return;
-    setDeleteTarget(null);
+    setDeleteTargets([]);
   };
   const confirmDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    const id = deleteTarget.id;
-    const lockKey = FB_VIA_UI.viaChipCopyKey(id, FB_VIA_UI.OP_DELETE);
-    if (locks.current.has(lockKey)) return;
-    locks.current.add(lockKey);
+    if (!deleteTargets.length || deleting) return;
+    const ids = deleteTargets.map((item) => item.id);
+    const deletedSet = new Set(ids);
     setDeleting(true);
-    setPending((state) => ({ ...state, [id]: FB_VIA_UI.OP_DELETE }));
+    setPending((state) => ({ ...state, ...Object.fromEntries(ids.map((id) => [id, FB_VIA_UI.OP_DELETE])) }));
     try {
-      await requestFacebookViaApi(FB_VIA_ROUTES.item(id), FB_VIA_ROUTES.METHOD_DELETE);
-      const preferredNextId = selectedViaId && selectedViaId !== id ? selectedViaId : null;
-      if (selectedViaId === id) {
+      await requestFacebookViaApi(FB_VIA_ROUTES.BULK_DELETE, FB_VIA_ROUTES.METHOD_POST, { ids });
+      const preferredNextId = selectedViaId && !deletedSet.has(selectedViaId) ? selectedViaId : null;
+      if (selectedViaId && deletedSet.has(selectedViaId)) {
         setActiveView(FB_VIA_UI.VIEW_PAGES);
         setSelectedPageFolder(null);
       }
       await syncViasAndActivePages(preferredNextId);
       if (mounted.current) {
-        setDeleteTarget(null);
-        toast.success(t.deleted);
+        setCheckedViaIds((current) => current.filter((id) => !deletedSet.has(id)));
+        setDeleteTargets([]);
+        toast.success(ids.length > 1 ? t.deletedMany : t.deleted);
       }
     } catch (error) {
       if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
     } finally {
-      locks.current.delete(lockKey);
       if (mounted.current) {
         setDeleting(false);
         setPending((state) => {
-          if (state[id] !== FB_VIA_UI.OP_DELETE) return state;
           const next = { ...state };
-          delete next[id];
+          ids.forEach((id) => {
+            if (next[id] === FB_VIA_UI.OP_DELETE) delete next[id];
+          });
           return next;
         });
       }
@@ -417,6 +488,16 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     if (!needle) return true;
     return [via.label, via.email, via.parentFolder].some((value) => value.toLowerCase().includes(needle));
   });
+  const allFilteredChecked = filteredVias.length > 0 && filteredVias.every((via) => checkedSet.has(via.id));
+  const toggleSelectAllFiltered = () => {
+    if (!filteredVias.length) return;
+    const filteredSet = new Set(filteredVias.map((via) => via.id));
+    if (allFilteredChecked) {
+      setCheckedViaIds((current) => current.filter((id) => !filteredSet.has(id)));
+      return;
+    }
+    setCheckedViaIds((current) => Array.from(new Set([...current, ...filteredVias.map((via) => via.id)])));
+  };
   const openPosts = (page: FacebookPage) => {
     setSelectedPageFolder(page.folderName);
     setActiveView(FB_VIA_UI.VIEW_POSTS);
@@ -577,18 +658,41 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           <div className={S.MAIN_GRID}>
             <section className={cn(S.PANEL, S.SIDEBAR_SECTION)}>
               <div className={S.SIDEBAR_HEAD}>
-                <h2 className={S.SIDEBAR_TITLE}>
-                  <Users className={S.ICON_3_5_PURPLE} />
-                  <span>{t.viaList}</span>
-                </h2>
-                <span className={S.COUNT_PILL}>{filteredVias.length}</span>
+                <div className={S.SIDEBAR_HEAD_LEFT}>
+                  <h2 className={S.SIDEBAR_TITLE}>
+                    <Users className={S.ICON_3_5_PURPLE} />
+                    <span>{t.viaList}</span>
+                  </h2>
+                  <span className={S.COUNT_PILL}>{filteredVias.length}</span>
+                </div>
+                {filteredVias.length > 0 && (
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.SIDEBAR_SELECT_ALL_BTN} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                    <span>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
+                  </Button>
+                )}
               </div>
               <div className={S.RELATIVE}>
                 <StudioInput aria-label={t.search} placeholder={t.search} value={query} onChange={(event) => setQuery(event.target.value)} className={S.CONTROL} deferred />
               </div>
+              {checkedVias.length > 0 && (
+                <div className={S.BULK_SELECT_BAR}>
+                  <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedVias.length)}</span>
+                  <div className={S.BULK_SELECT_ACTIONS}>
+                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BULK_CLEAR_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setCheckedViaIds([])}>
+                      <span>{t.clearSelection}</span>
+                    </Button>
+                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BULK_DELETE_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeleteTargets(checkedVias)}>
+                      <Trash2 className={S.ICON_3} />
+                      <span>{FB_VIA_UI.deleteCountLabel(t.remove, checkedVias.length)}</span>
+                    </Button>
+                  </div>
+                </div>
+              )}
               <div className={S.VIA_LIST_SCROLL}>
                 {filteredVias.map((via) => {
                   const isSelected = via.id === selectedViaId;
+                  const isChecked = checkedSet.has(via.id);
+                  const viaDeleting = pending[via.id] === FB_VIA_UI.OP_DELETE;
                   return (
                     <div
                       key={via.id}
@@ -597,41 +701,73 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                         setActiveView(FB_VIA_UI.VIEW_PAGES);
                         setSelectedPageFolder(null);
                       }}
-                      className={cn(S.VIA_ITEM_BASE, isSelected ? S.VIA_ITEM_ACTIVE : S.VIA_ITEM_IDLE)}>
+                      className={cn(S.VIA_ITEM_BASE, isSelected ? S.VIA_ITEM_ACTIVE : isChecked ? S.VIA_ITEM_CHECKED : S.VIA_ITEM_IDLE)}>
                       <div className={S.VIA_ITEM_ROW}>
-                        <span className={cn(S.VIA_ITEM_NAME, isSelected ? S.VIA_ITEM_NAME_ACTIVE : S.VIA_ITEM_NAME_IDLE)}>{via.label}</span>
+                        <div className={S.VIA_ITEM_TITLE_LEFT}>
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            role={FB_VIA_UI.ROLE_CHECKBOX}
+                            aria-checked={isChecked}
+                            aria-label={t.selectViaAria}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleCheckVia(via.id);
+                            }}
+                            className={cn(S.VIA_CHECKBOX_BASE, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF)}>
+                            {isChecked ? <Check className={S.ICON_3} /> : null}
+                          </Button>
+                          <span className={cn(S.VIA_ITEM_NAME, isSelected ? S.VIA_ITEM_NAME_ACTIVE : S.VIA_ITEM_NAME_IDLE)}>{via.label}</span>
+                        </div>
                         <SessionPill session={via.session} t={t} />
                       </div>
                       <span className={S.VIA_ITEM_SUB}>{via.email || via.uidMasked || via.parentFolder || FB_VIA_UI.DASH}</span>
                       <div className={S.VIA_ITEM_META}>
-                        <span className={S.INLINE_META}>
-                          <Globe2 className={S.ICON_3_PINK} />
-                          {via.pageCount} {t.pageCount}
-                        </span>
-                        {via.hasCookie && (
-                          <span className={S.INLINE_COOKIE}>
-                            <KeyRound className={S.ICON_3} />
-                            {FB_VIA_UI.COOKIE_TAG}
+                        <div className={S.VIA_ITEM_META_TAGS}>
+                          <span className={S.INLINE_META}>
+                            <Globe2 className={S.ICON_3_PINK} />
+                            {via.pageCount} {t.pageCount}
                           </span>
-                        )}
-                        {via.hasTwoFactor && (
-                          <span className={S.INLINE_2FA}>
-                            <ShieldCheck className={S.ICON_3} />
-                            {FB_VIA_UI.TWO_FA_TAG}
-                          </span>
-                        )}
-                        {via.hasSecondaryMail && (
-                          <span className={S.INLINE_SUBMAIL}>
-                            <Mail className={S.ICON_3} />
-                            {FB_VIA_UI.SUB_MAIL_TAG}
-                          </span>
-                        )}
-                        {via.hasProxy && (
-                          <span className={S.INLINE_PROXY}>
-                            <Shield className={S.ICON_3} />
-                            {FB_VIA_UI.PROXY_TAG}
-                          </span>
-                        )}
+                          {via.hasCookie && (
+                            <span className={S.INLINE_COOKIE}>
+                              <KeyRound className={S.ICON_3} />
+                              {FB_VIA_UI.COOKIE_TAG}
+                            </span>
+                          )}
+                          {via.hasTwoFactor && (
+                            <span className={S.INLINE_2FA}>
+                              <ShieldCheck className={S.ICON_3} />
+                              {FB_VIA_UI.TWO_FA_TAG}
+                            </span>
+                          )}
+                          {via.hasSecondaryMail && (
+                            <span className={S.INLINE_SUBMAIL}>
+                              <Mail className={S.ICON_3} />
+                              {FB_VIA_UI.SUB_MAIL_TAG}
+                            </span>
+                          )}
+                          {via.hasProxy && (
+                            <span className={S.INLINE_PROXY}>
+                              <Shield className={S.ICON_3} />
+                              {FB_VIA_UI.PROXY_TAG}
+                            </span>
+                          )}
+                        </div>
+                        <Button
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          title={t.remove}
+                          aria-label={t.remove}
+                          disabled={viaDeleting || deleting}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDeleteTargets([via]);
+                          }}
+                          className={S.VIA_ITEM_DELETE_BTN}>
+                          {viaDeleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3} />}
+                        </Button>
                       </div>
                     </div>
                   );
@@ -714,7 +850,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                           <Pencil className={S.ICON_3_5} />
                           <span>{t.edit}</span>
                         </Button>
-                        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER)} disabled={isDeletingVia} onClick={() => setDeleteTarget(selectedVia)} title={t.remove}>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER)} disabled={isDeletingVia || deleting} onClick={() => setDeleteTargets([selectedVia])} title={t.remove}>
                           {isDeletingVia ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
                           <span>{t.remove}</span>
                         </Button>
@@ -768,11 +904,33 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                           <span>{t.pagesTitle}</span>
                           <span className={S.COUNT_PILL}>{pages.length}</span>
                         </h3>
-                        {selectedVia.parentFolder && (
-                          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} aria-label={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder)}>
-                            {isPagesFetching ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
-                          </Button>
-                        )}
+                        <div className={S.PAGES_TOOLBAR}>
+                          {checkedPages.length > 0 && (
+                            <>
+                              <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedPages.length)}</span>
+                              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BULK_DELETE_BTN} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeletePageTargets(checkedPages)}>
+                                <Trash2 className={S.ICON_3} />
+                                <span>{FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)}</span>
+                              </Button>
+                            </>
+                          )}
+                          {pages.length > 0 && !isPagesFetching && (
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.SIDEBAR_SELECT_ALL_BTN} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllPages}>
+                              <span>{allPagesChecked ? t.clearSelection : t.selectAll}</span>
+                            </Button>
+                          )}
+                          {selectedVia.excludedPageCount > 0 && !isPagesFetching && (
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.RESTORE_PAGES_BTN} disabled={restoringPages || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => void handleRestorePages()}>
+                              {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3} />}
+                              <span>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
+                            </Button>
+                          )}
+                          {selectedVia.parentFolder && (
+                            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} aria-label={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder)}>
+                              {isPagesFetching ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -799,6 +957,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       <div className={S.PAGES_EMPTY_BOX}>
                         <Globe2 className={S.ICON_8_EMPTY} />
                         <p className={S.TEXT_EMPTY_TITLE}>{t.noPagesFound}</p>
+                        {selectedVia.excludedPageCount > 0 && (
+                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_MT_4)} disabled={restoringPages} onClick={() => void handleRestorePages()}>
+                            {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3_5} />}
+                            <span>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
+                          </Button>
+                        )}
                       </div>
                     ) : (
                       <div className={S.PAGES_GRID}>
@@ -806,19 +970,37 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                           const infoKey = FB_VIA_UI.pageInfoCopyKey(page.folderName);
                           const coverUrl = page.coverFile ? facebookBrandingUrl(selectedVia.id, page.folderName, page.coverFile) : "";
                           const pageAvatarUrl = page.avatarFile ? facebookBrandingUrl(selectedVia.id, page.folderName, page.avatarFile) : "";
+                          const isPageChecked = checkedPageSet.has(page.folderName);
                           return (
-                            <div key={page.folderName} className={S.PAGE_CARD}>
-                              <div className={cn(S.PAGE_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => setPreviewImageUrl(coverUrl) : undefined}>
-                                {coverUrl ? (
-                                  <>
-                                    <img src={coverUrl} alt={t.coverAlt} className={cn(S.PAGE_COVER_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
-                                    <div className={S.PAGE_COVER_VIGNETTE} />
-                                  </>
-                                ) : (
-                                  <div className={S.PAGE_COVER_FALLBACK}>
-                                    <ImageIcon className={S.ICON_6_SLATE} />
-                                  </div>
-                                )}
+                            <div key={page.folderName} className={cn(S.PAGE_CARD, isPageChecked && S.PAGE_CARD_CHECKED)}>
+                              <div className={S.PAGE_COVER_STAGE}>
+                                <div className={cn(S.PAGE_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => setPreviewImageUrl(coverUrl) : undefined}>
+                                  {coverUrl ? (
+                                    <>
+                                      <img src={coverUrl} alt={t.coverAlt} className={cn(S.PAGE_COVER_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
+                                      <div className={S.PAGE_COVER_VIGNETTE} />
+                                    </>
+                                  ) : (
+                                    <div className={S.PAGE_COVER_FALLBACK}>
+                                      <ImageIcon className={S.ICON_6_SLATE} />
+                                    </div>
+                                  )}
+                                </div>
+                                <Button
+                                  variant={FB_VIA_UI.UNSTYLED}
+                                  type={FB_VIA_UI.TYPE_BUTTON}
+                                  role={FB_VIA_UI.ROLE_CHECKBOX}
+                                  aria-checked={isPageChecked}
+                                  aria-label={t.selectPageAria}
+                                  title={t.selectPageAria}
+                                  onMouseDown={(event) => event.preventDefault()}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    toggleCheckPage(page.folderName);
+                                  }}
+                                  className={cn(S.PAGE_CHECKBOX_BTN, isPageChecked ? S.PAGE_CHECKBOX_ON : S.PAGE_CHECKBOX_OFF)}>
+                                  {isPageChecked ? <Check className={S.ICON_3_5} /> : null}
+                                </Button>
                               </div>
                               <div className={S.PAGE_BODY}>
                                 <div className={cn(S.PAGE_AVATAR, pageAvatarUrl && S.ZOOMABLE)} title={pageAvatarUrl ? t.zoomImage : undefined} onClick={pageAvatarUrl ? () => setPreviewImageUrl(pageAvatarUrl) : undefined}>
@@ -837,9 +1019,14 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     </p>
                                     {page.username && <p className={S.PAGE_USERNAME}>{FB_VIA_UI.atUsername(page.username)}</p>}
                                   </div>
-                                  <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
-                                    {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                                  </Button>
+                                  <div className={S.PAGE_TITLE_ACTIONS}>
+                                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
+                                      {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                                    </Button>
+                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([page])}>
+                                      <Trash2 className={S.ICON_3_5} />
+                                    </Button>
+                                  </div>
                                 </div>
                                 {page.category && <p className={S.PAGE_CATEGORY}>{page.category}</p>}
                                 <div className={S.PAGE_FOOTER}>
@@ -899,20 +1086,52 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         onClose={closeBulkImport}
         onSubmit={(rows) => void submitBulkImport(rows)}
       />
-      <Modal isOpen={Boolean(deleteTarget)} onClose={closeDeleteModal} title={t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+      <Modal isOpen={deleteTargets.length > 0} onClose={closeDeleteModal} title={deleteTargets.length > 1 ? FB_VIA_UI.deleteBulkModalTitle(t.deleteBulkPrefix, deleteTargets.length, t.deleteBulkSuffix) : t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
         <div className={S.SPACE_Y_4}>
-          <div className={S.DELETE_INFO_BOX}>
-            <p className={S.DELETE_NAME}>{deleteTarget?.label}</p>
-            <p className={S.DELETE_EMAIL}>{deleteTarget?.email || deleteTarget?.uidMasked || FB_VIA_UI.DASH}</p>
+          <div className={S.DELETE_LIST_SCROLL}>
+            {deleteTargets.map((target) => (
+              <div key={target.id} className={S.DELETE_INFO_BOX}>
+                <div className={S.DELETE_ROW_TOP}>
+                  <p className={S.DELETE_NAME}>{target.label}</p>
+                  <SessionPill session={target.session} t={t} />
+                </div>
+                <p className={S.DELETE_EMAIL}>{target.email || target.uidMasked || FB_VIA_UI.DASH}</p>
+              </div>
+            ))}
           </div>
-          <p className={S.DELETE_HINT}>{t.deleteHint}</p>
+          <p className={S.DELETE_HINT}>{deleteTargets.length > 1 ? t.deleteBulkHint : t.deleteHint}</p>
           <div className={S.MODAL_FOOTER}>
             <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={deleting} onClick={closeDeleteModal}>
               {t.cancel}
             </Button>
             <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deleting} onClick={() => void confirmDelete()}>
               {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-              <span>{deleting ? t.working : t.remove}</span>
+              <span>{deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal isOpen={deletePageTargets.length > 0} onClose={closeDeletePagesModal} title={deletePageTargets.length > 1 ? FB_VIA_UI.deleteBulkModalTitle(t.deleteBulkPrefix, deletePageTargets.length, t.deletePageBulkSuffix) : t.deletePageTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+        <div className={S.SPACE_Y_4}>
+          <div className={S.DELETE_LIST_SCROLL}>
+            {deletePageTargets.map((targetPage) => (
+              <div key={targetPage.folderName} className={S.DELETE_INFO_BOX}>
+                <div className={S.DELETE_ROW_TOP}>
+                  <p className={S.DELETE_NAME}>{targetPage.name}</p>
+                  <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(targetPage.postCount, t.postCount)}</span>
+                </div>
+                <p className={S.DELETE_EMAIL}>{targetPage.username ? FB_VIA_UI.atUsername(targetPage.username) : targetPage.folderName}</p>
+              </div>
+            ))}
+          </div>
+          <p className={S.DELETE_HINT}>{deletePageTargets.length > 1 ? t.deletePageBulkHint : t.deletePageHint}</p>
+          <div className={S.MODAL_FOOTER}>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={deletingPages} onClick={closeDeletePagesModal}>
+              {t.cancel}
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deletingPages} onClick={() => void confirmDeletePages()}>
+              {deletingPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+              <span>{deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove}</span>
             </Button>
           </div>
         </div>

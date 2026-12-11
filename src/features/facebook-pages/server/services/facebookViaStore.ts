@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { randomUUID } from "crypto";
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "crypto";
 import { delayAsync } from "../../../../lib/asyncUtils.js";
 import { getDataDirectory } from "../../../../server/utils/paths.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
@@ -28,6 +28,7 @@ export interface StoredFacebookVia {
   id: string;
   label: string;
   parentFolder: string;
+  excludedPageFolders?: string[];
   notes: string;
   account: StoredFacebookAccount | null;
   proxy: StoredProxyConfig | null;
@@ -135,19 +136,104 @@ export async function loadFacebookViaWorkspace(): Promise<FacebookViaWorkspaceSn
 export async function saveFacebookViaWorkspace(snapshot: FacebookViaWorkspaceSnapshot): Promise<void> {
   await writeJsonFile<WorkspaceFile>(FB_VIA_STORE.WORKSPACE_FILE, { snapshot });
 }
+const decryptCache = new Map<string, string>();
+const masterKeyPromises = new Map<string, Promise<Buffer>>();
+const secretQueue: Array<() => void> = [];
+let activeSecretTasks = 0;
+async function runTransformLimited<T>(task: () => Promise<T>): Promise<T> {
+  if (activeSecretTasks >= FB_VIA_STORE.SECRET_CONCURRENCY) {
+    await new Promise<void>((resolve) => {
+      secretQueue.push(resolve);
+    });
+  }
+  activeSecretTasks++;
+  try {
+    return await task();
+  } finally {
+    activeSecretTasks--;
+    const next = secretQueue.shift();
+    if (next) next();
+  }
+}
+async function transformWithRetry(value: string, decrypt = false): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < FB_VIA_STORE.KEY_WRAP_RETRIES; attempt++) {
+    try {
+      return await runTransformLimited(() => transformProxySecret(value, decrypt));
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+function getMasterKey(): Promise<Buffer> {
+  const dir = getDataDirectory();
+  const existing = masterKeyPromises.get(dir);
+  if (existing) return existing;
+  const promise = (async () => {
+    const keyFile = path.join(dir, FB_VIA_STORE.MASTER_KEY_FILE);
+    try {
+      const wrapped = (await fs.promises.readFile(keyFile, FB_VIA_STORE.UTF8)).trim();
+      if (wrapped) {
+        const unwrappedBase64 = await transformWithRetry(wrapped, true);
+        const keyBuffer = Buffer.from(unwrappedBase64, FB_VIA_STORE.BASE64);
+        if (keyBuffer.length === FB_VIA_STORE.MASTER_KEY_BYTES) return keyBuffer;
+      }
+    } catch {}
+    const freshKey = randomBytes(FB_VIA_STORE.MASTER_KEY_BYTES);
+    const wrappedKey = await transformWithRetry(freshKey.toString(FB_VIA_STORE.BASE64), false);
+    await performAtomicWrite(keyFile, wrappedKey);
+    return freshKey;
+  })().catch((error) => {
+    masterKeyPromises.delete(dir);
+    throw error;
+  });
+  masterKeyPromises.set(dir, promise);
+  return promise;
+}
+export async function encryptFacebookSecret(plain: string): Promise<string> {
+  if (!plain) return "";
+  const key = await getMasterKey();
+  const iv = randomBytes(FB_VIA_STORE.GCM_IV_BYTES);
+  const cipher = createCipheriv(FB_VIA_STORE.AES_ALGO, key, iv);
+  const encrypted = Buffer.concat([cipher.update(plain, FB_VIA_STORE.UTF8), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const envelope = `${FB_VIA_STORE.ENVELOPE_PREFIX}${[iv.toString(FB_VIA_STORE.BASE64), tag.toString(FB_VIA_STORE.BASE64), encrypted.toString(FB_VIA_STORE.BASE64)].join(FB_VIA_STORE.DOT)}`;
+  decryptCache.set(envelope, plain);
+  return envelope;
+}
+export async function decryptFacebookSecret(cipher: string): Promise<string> {
+  if (!cipher) return "";
+  const cached = decryptCache.get(cipher);
+  if (cached !== undefined) return cached;
+  if (cipher.startsWith(FB_VIA_STORE.ENVELOPE_PREFIX)) {
+    const parts = cipher.slice(FB_VIA_STORE.ENVELOPE_PREFIX.length).split(FB_VIA_STORE.DOT);
+    if (parts.length === 3) {
+      const key = await getMasterKey();
+      const decipher = createDecipheriv(FB_VIA_STORE.AES_ALGO, key, Buffer.from(parts[0], FB_VIA_STORE.BASE64));
+      decipher.setAuthTag(Buffer.from(parts[1], FB_VIA_STORE.BASE64));
+      const plain = Buffer.concat([decipher.update(Buffer.from(parts[2], FB_VIA_STORE.BASE64)), decipher.final()]).toString(FB_VIA_STORE.UTF8);
+      decryptCache.set(cipher, plain);
+      return plain;
+    }
+  }
+  const decrypted = await transformWithRetry(cipher, true);
+  decryptCache.set(cipher, decrypted);
+  return decrypted;
+}
 export async function encryptFacebookAccount(account: StoredFacebookAccount): Promise<StoredFacebookAccount> {
   const normalized: StoredFacebookAccount = { ...account, secondaryMail: account.secondaryMail || "" };
-  const entries = await Promise.all(FB_VIA_STORE.SECRET_FIELDS.map(async (field) => [field, normalized[field] ? await transformProxySecret(normalized[field]) : ""] as const));
+  const entries = await Promise.all(FB_VIA_STORE.SECRET_FIELDS.map(async (field) => [field, normalized[field] ? await encryptFacebookSecret(normalized[field]) : ""] as const));
   return { ...normalized, ...Object.fromEntries(entries) };
 }
 export async function decryptFacebookAccount(account: StoredFacebookAccount): Promise<StoredFacebookAccount> {
   const normalized: StoredFacebookAccount = { ...account, secondaryMail: account.secondaryMail || "" };
-  const entries = await Promise.all(FB_VIA_STORE.SECRET_FIELDS.map(async (field) => [field, normalized[field] ? await transformProxySecret(normalized[field], true) : ""] as const));
+  const entries = await Promise.all(FB_VIA_STORE.SECRET_FIELDS.map(async (field) => [field, normalized[field] ? await decryptFacebookSecret(normalized[field]) : ""] as const));
   return { ...normalized, ...Object.fromEntries(entries) };
 }
 export async function encryptProxyConfig(proxy: StoredProxyConfig): Promise<StoredProxyConfig> {
-  return { ...proxy, password: proxy.password ? await transformProxySecret(proxy.password) : "" };
+  return { ...proxy, password: proxy.password ? await encryptFacebookSecret(proxy.password) : "" };
 }
 export async function decryptProxyConfig(proxy: StoredProxyConfig): Promise<StoredProxyConfig> {
-  return { ...proxy, password: proxy.password ? await transformProxySecret(proxy.password, true) : "" };
+  return { ...proxy, password: proxy.password ? await decryptFacebookSecret(proxy.password) : "" };
 }

@@ -123,11 +123,14 @@ export async function scanPages(parentFolder: string): Promise<ScannedPage[]> {
   );
   return results.filter((page): page is ScannedPage => Boolean(page));
 }
-export async function countPages(parentFolder: string): Promise<number> {
-  if (!parentFolder) return 0;
+export async function scanPageFolderNames(parentFolder: string): Promise<string[]> {
+  if (!parentFolder) return [];
   const subs = await listSubdirectories(parentFolder);
-  const checks = await Promise.all(subs.map((folderName) => dirExists(path.join(parentFolder, folderName, FB_VIA_SCAN.BRANDING_DIR))));
-  return checks.filter(Boolean).length;
+  const checks = await Promise.all(subs.map(async (folderName) => ((await dirExists(path.join(parentFolder, folderName, FB_VIA_SCAN.BRANDING_DIR))) ? folderName : "")));
+  return checks.filter(Boolean);
+}
+export async function countPages(parentFolder: string): Promise<number> {
+  return (await scanPageFolderNames(parentFolder)).length;
 }
 const extractBracketSection = (raw: string, headerPattern: RegExp): string => {
   const lines = raw.split(/\r?\n/);

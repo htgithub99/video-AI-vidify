@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FB_VIA_ERRORS, FB_VIA_ROUTES, FB_VIA_UI } from "../../../constants/facebookVia.js";
+import { FB_VIA_ROUTES, FB_VIA_UI } from "../../../constants/facebookVia.js";
 import { delayAsync } from "../../../lib/asyncUtils";
 import { stringifyJson } from "../../../lib/jsonStringify.js";
 import type { FacebookViaWorkspaceSnapshot, FacebookViaWorkspaceState } from "../../../types/facebookVia";
@@ -36,10 +36,13 @@ export function useFacebookViaWorkspace() {
     try {
       const body = stringifyJson(snapshot);
       if (keepalive && new TextEncoder().encode(body).length > 60000) return;
+      writeRevision(snapshot.revision);
       await requestFacebookViaApi<number>(FB_VIA_ROUTES.WORKSPACE, FB_VIA_ROUTES.METHOD_PUT, snapshot, keepalive);
       savedRevision.current = Math.max(savedRevision.current, snapshot.revision);
+      writeRevision(savedRevision.current);
       if (alive.current && latest.current?.revision === snapshot.revision) setStatus(FB_VIA_UI.DRAFT_SAVED);
     } catch {
+      writeRevision(savedRevision.current);
       if (alive.current) setStatus(FB_VIA_UI.DRAFT_ERROR);
     }
   }, []);
@@ -49,16 +52,17 @@ export function useFacebookViaWorkspace() {
     try {
       const expected = readRevision();
       let snapshot = await readSnapshot();
-      for (let attempt = 0; facebookViaWorkspaceNeedsRecovery(snapshot, expected) && attempt < 20 && alive.current; attempt++) {
-        await delayAsync(500);
+      for (let attempt = 0; facebookViaWorkspaceNeedsRecovery(snapshot, expected) && attempt < 2 && alive.current; attempt++) {
+        await delayAsync(120);
         snapshot = await readSnapshot();
       }
       if (!alive.current || generation !== recoveryGeneration.current) return;
-      if (facebookViaWorkspaceNeedsRecovery(snapshot, expected)) throw new Error(FB_VIA_ERRORS.PENDING_DRAFT_UNAVAILABLE);
+      const serverRevision = snapshot?.revision || 0;
       const restored = restoreFacebookViaWorkspace(snapshot?.state);
       lastJson.current = stringifyJson(restored);
-      revision.current = Math.max(expected, snapshot?.revision || 0);
-      savedRevision.current = revision.current;
+      revision.current = serverRevision;
+      savedRevision.current = serverRevision;
+      writeRevision(serverRevision);
       setWorkspace(restored);
       setReady(true);
     } catch {
@@ -94,7 +98,6 @@ export function useFacebookViaWorkspace() {
     lastJson.current = json;
     revision.current = nextFacebookViaRevision(Math.max(revision.current, readRevision()));
     latest.current = { revision: revision.current, state: workspace };
-    writeRevision(revision.current);
     setStatus(FB_VIA_UI.DRAFT_SAVING);
     const timer = setTimeout(() => {
       void persist();

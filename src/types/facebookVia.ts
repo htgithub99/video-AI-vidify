@@ -51,6 +51,7 @@ export interface FacebookViaProfile {
   lastOpenedAt: string | null;
   session: FacebookViaSession;
   pageCount: number;
+  excludedPageCount: number;
 }
 export interface FacebookViaDetail extends FacebookViaProfile, FacebookViaAccountFields {
   proxy: string;

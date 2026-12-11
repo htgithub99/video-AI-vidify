@@ -1,7 +1,26 @@
 import { Router, type Request, type Response } from "express";
 import type { Request as ExpressRequest, Response as ExpressResponse } from "express";
 import { FB_VIA_ERRORS, FB_VIA_ROUTES } from "../../../../constants/facebookVia.js";
-import { closeFacebookViaSession, getFacebookViaDetail, importFacebookVias, listFacebookPagePosts, listFacebookViaPages, listFacebookVias, openFacebookViaSession, pickParentFolder, readFacebookViaWorkspace, removeFacebookVia, resolveFacebookBrandingAsset, resolveFacebookPostAsset, saveFacebookVia, saveFacebookViaWorkspaceSnapshot, updateFacebookPagePost } from "../services/facebookViaService.js";
+import {
+  closeFacebookViaSession,
+  getFacebookViaDetail,
+  importFacebookVias,
+  listFacebookPagePosts,
+  listFacebookViaPages,
+  listFacebookVias,
+  openFacebookViaSession,
+  pickParentFolder,
+  readFacebookViaWorkspace,
+  removeFacebookVia,
+  removeFacebookViaPages,
+  removeFacebookVias,
+  resolveFacebookBrandingAsset,
+  resolveFacebookPostAsset,
+  restoreFacebookViaPages,
+  saveFacebookVia,
+  saveFacebookViaWorkspaceSnapshot,
+  updateFacebookPagePost,
+} from "../services/facebookViaService.js";
 const router = Router();
 router.use((_req, res, next) => {
   res.setHeader(FB_VIA_ROUTES.CACHE_CONTROL_HEADER, FB_VIA_ROUTES.CACHE_NO_STORE);
@@ -35,6 +54,10 @@ router.post(
   FB_VIA_ROUTES.IMPORT,
   handle((req) => importFacebookVias(req.body?.vias)),
 );
+router.post(
+  FB_VIA_ROUTES.BULK_DELETE,
+  handle((req) => removeFacebookVias(req.body?.ids)),
+);
 router.get(
   FB_VIA_ROUTES.BY_ID,
   handle((req) => getFacebookViaDetail(req.params.id)),
@@ -62,6 +85,14 @@ router.post(
 router.get(
   FB_VIA_ROUTES.PAGES_BY_ID,
   handle((req) => listFacebookViaPages(req.params.id)),
+);
+router.post(
+  FB_VIA_ROUTES.PAGES_BULK_DELETE,
+  handle((req) => removeFacebookViaPages(req.params.id, req.body?.pageFolders)),
+);
+router.post(
+  FB_VIA_ROUTES.PAGES_RESTORE,
+  handle((req) => restoreFacebookViaPages(req.params.id)),
 );
 router.get(
   FB_VIA_ROUTES.POSTS_BY_PAGE,
