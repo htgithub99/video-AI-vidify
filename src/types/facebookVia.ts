@@ -56,8 +56,14 @@ export interface FacebookViaProfile {
 export interface FacebookViaDetail extends FacebookViaProfile, FacebookViaAccountFields {
   proxy: string;
 }
+export interface FacebookViaOpenOptions {
+  injectCookie?: boolean;
+  cookieOverride?: string;
+}
 export interface FacebookViaOpenResult {
   warning?: string;
+  cookieInjected?: boolean;
+  alreadyOpen?: boolean;
 }
 export interface FacebookPage {
   viaId: string;
@@ -103,6 +109,10 @@ export interface FacebookPost {
   notes: string;
   createdAt: string;
   updatedAt: string;
+}
+export interface FacebookSyncOverdueResult {
+  updatedCount: number;
+  posts?: FacebookPost[];
 }
 export interface FacebookPostPatch {
   status?: FacebookPostStatus;

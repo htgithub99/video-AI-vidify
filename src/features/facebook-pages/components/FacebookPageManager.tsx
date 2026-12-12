@@ -12,7 +12,7 @@ import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookPage, FacebookPost, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaProfile } from "../../../types/facebookVia";
+import type { FacebookPage, FacebookPost, FacebookSyncOverdueResult, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
@@ -42,6 +42,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [deleting, setDeleting] = useState(false);
   const [deletingPages, setDeletingPages] = useState(false);
   const [restoringPages, setRestoringPages] = useState(false);
+  const [syncingViaOverdue, setSyncingViaOverdue] = useState(false);
+  const [syncViaCutoffLabel, setSyncViaCutoffLabel] = useState("");
   const [formError, setFormError] = useState("");
   const [importError, setImportError] = useState("");
   const [pending, setPending] = useState<Record<string, string>>({});
@@ -362,10 +364,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       }
     }
   };
-  const openSession = (via: FacebookViaProfile) =>
-    run(via.id, FB_VIA_UI.OP_OPEN, async () => {
-      const result = await requestFacebookViaApi<{ warning?: string }>(FB_VIA_ROUTES.open(via.id), FB_VIA_ROUTES.METHOD_POST);
-      toast.success(t.opened);
+  const openSession = (via: FacebookViaProfile, injectCookie = false) =>
+    run(via.id, injectCookie ? FB_VIA_UI.OP_INJECT_COOKIE : FB_VIA_UI.OP_OPEN, async () => {
+      const result = await requestFacebookViaApi<FacebookViaOpenResult>(FB_VIA_ROUTES.open(via.id), FB_VIA_ROUTES.METHOD_POST, { injectCookie });
+      toast.success(result.cookieInjected ? t.cookieInjectedToast : t.opened);
       if (result.warning) toast.warning(result.warning);
     });
   const closeSession = (via: FacebookViaProfile) =>
@@ -435,6 +437,29 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
     } finally {
       if (mounted.current) setRestoringPages(false);
+    }
+  };
+  const openSyncViaOverdueModal = () => {
+    setSyncViaCutoffLabel(FB_VIA_UI.formatNowCutoff());
+  };
+  const closeSyncViaOverdueModal = () => {
+    if (syncingViaOverdue) return;
+    setSyncViaCutoffLabel("");
+  };
+  const handleSyncViaOverdue = async () => {
+    if (!selectedVia || syncingViaOverdue || isPagesFetching) return;
+    setSyncingViaOverdue(true);
+    try {
+      const result = await requestFacebookViaApi<FacebookSyncOverdueResult>(FB_VIA_ROUTES.syncOverdueViaPosts(selectedVia.id), FB_VIA_ROUTES.METHOD_POST, {});
+      setPrefetchedPosts(null);
+      if (mounted.current) {
+        setSyncViaCutoffLabel("");
+        toast.success(result.updatedCount > 0 ? FB_VIA_UI.syncOverdueDoneLabel(result.updatedCount, t.syncOverdueDoneSuffix) : t.syncOverdueNone);
+      }
+    } catch (error) {
+      if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      if (mounted.current) setSyncingViaOverdue(false);
     }
   };
   const toggleCheckVia = (viaId: string) => {
@@ -546,17 +571,28 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   }
   const renderChromeButton = (via: FacebookViaProfile) => {
     const chromeBusy = Boolean(pending[via.id]) || via.session === FB_VIA_UI.SESSION_OPENING || via.session === FB_VIA_UI.SESSION_CLOSING;
-    return via.session === FB_VIA_UI.SESSION_OPEN ? (
-      <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void closeSession(via)}>
-        {pending[via.id] === FB_VIA_UI.OP_CLOSE ? <LoadingIcon className={S.ICON_4_SPIN} /> : <Chrome className={S.ICON_4} />}
-        <span>{pending[via.id] === FB_VIA_UI.OP_CLOSE ? t.working : t.close}</span>
-      </Button>
-    ) : (
-      <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via)}>
-        {pending[via.id] === FB_VIA_UI.OP_OPEN ? <LoadingIcon className={S.ICON_4_SPIN_WHITE} /> : <Chrome className={S.ICON_4} />}
-        <span>{pending[via.id] === FB_VIA_UI.OP_OPEN ? t.working : t.open}</span>
-        {pending[via.id] !== FB_VIA_UI.OP_OPEN && <ArrowUpRight className={S.ICON_3_5_ML} />}
-      </Button>
+    const injecting = pending[via.id] === FB_VIA_UI.OP_INJECT_COOKIE;
+    return (
+      <>
+        {via.session === FB_VIA_UI.SESSION_OPEN ? (
+          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void closeSession(via)}>
+            {pending[via.id] === FB_VIA_UI.OP_CLOSE ? <LoadingIcon className={S.ICON_4_SPIN} /> : <Chrome className={S.ICON_4} />}
+            <span>{pending[via.id] === FB_VIA_UI.OP_CLOSE ? t.working : t.close}</span>
+          </Button>
+        ) : (
+          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via, false)}>
+            {pending[via.id] === FB_VIA_UI.OP_OPEN ? <LoadingIcon className={S.ICON_4_SPIN_WHITE} /> : <Chrome className={S.ICON_4} />}
+            <span>{pending[via.id] === FB_VIA_UI.OP_OPEN ? t.working : t.open}</span>
+            {pending[via.id] !== FB_VIA_UI.OP_OPEN && <ArrowUpRight className={S.ICON_3_5_ML} />}
+          </Button>
+        )}
+        {via.hasCookie && (
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.openInjectCookieTitle} className={cn(S.BTN, S.BTN_COOKIE, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via, true)}>
+            {injecting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <KeyRound className={S.ICON_3_5_AMBER} />}
+            <span>{injecting ? t.working : t.openInjectCookie}</span>
+          </Button>
+        )}
+      </>
     );
   };
   const stats = [
@@ -919,6 +955,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                               <span>{allPagesChecked ? t.clearSelection : t.selectAll}</span>
                             </Button>
                           )}
+                          {pages.length > 0 && !isPagesFetching && (
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.syncOverdueTitle} className={S.SYNC_OVERDUE_PAGES_BTN} disabled={syncingViaOverdue || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={openSyncViaOverdueModal}>
+                              {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <CheckCircle2 className={S.ICON_3_EMERALD} />}
+                              <span>{t.syncOverdueBtn}</span>
+                            </Button>
+                          )}
                           {selectedVia.excludedPageCount > 0 && !isPagesFetching && (
                             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.RESTORE_PAGES_BTN} disabled={restoringPages || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => void handleRestorePages()}>
                               {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3} />}
@@ -1132,6 +1174,33 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deletingPages} onClick={() => void confirmDeletePages()}>
               {deletingPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
               <span>{deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal isOpen={Boolean(syncViaCutoffLabel && selectedVia)} onClose={closeSyncViaOverdueModal} title={t.syncOverdueModalTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+        <div className={S.SPACE_Y_4}>
+          {selectedVia && (
+            <div className={S.DELETE_LIST_SCROLL}>
+              {pages.map((page) => (
+                <div key={page.folderName} className={S.DELETE_INFO_BOX}>
+                  <div className={S.DELETE_ROW_TOP}>
+                    <p className={S.DELETE_NAME}>{page.name}</p>
+                    <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(page.postCount, t.postCount)}</span>
+                  </div>
+                  <p className={S.DELETE_EMAIL}>{page.username ? FB_VIA_UI.atUsername(page.username) : page.folderName}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverdueViaHint, syncViaCutoffLabel)}</p>
+          <div className={S.MODAL_FOOTER}>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={syncingViaOverdue} onClick={closeSyncViaOverdueModal}>
+              {t.cancel}
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingViaOverdue} onClick={() => void handleSyncViaOverdue()}>
+              {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
+              <span>{syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
             </Button>
           </div>
         </div>

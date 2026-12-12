@@ -4,7 +4,7 @@ import path from "path";
 import { FB_VIA_BROWSER, FB_VIA_ERRORS, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson } from "../../../../lib/jsonStringify.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
-import type { FacebookPage, FacebookPost, FacebookPostPatch, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile, FacebookViaWorkspaceSnapshot } from "../../../../types/facebookVia";
+import type { FacebookPage, FacebookPost, FacebookPostPatch, FacebookSyncOverdueResult, FacebookViaDetail, FacebookViaInput, FacebookViaOpenOptions, FacebookViaOpenResult, FacebookViaProfile, FacebookViaWorkspaceSnapshot } from "../../../../types/facebookVia";
 import { getErrorMessage } from "../../../../utils/errorUtils.js";
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
@@ -203,22 +203,25 @@ export async function removeFacebookVias(rawIds: unknown): Promise<{ deletedCoun
 export async function removeFacebookVia(id: string): Promise<void> {
   await removeFacebookVias([id]);
 }
-export async function openFacebookViaSession(id: string): Promise<FacebookViaOpenResult> {
+export async function openFacebookViaSession(id: string, options: FacebookViaOpenOptions = {}): Promise<FacebookViaOpenResult> {
   if (busy.has(id)) throw new Error(FB_VIA_ERRORS.VIA_BUSY);
   const vias = await loadFacebookVias();
   const via = vias.find((entry) => entry.id === id);
   if (!via) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
-  if (await checkFacebookViaSessionOpen(id)) return {};
+  const alreadyOpen = await checkFacebookViaSessionOpen(id);
+  if (alreadyOpen && !options.injectCookie && !options.cookieOverride) return { alreadyOpen: true };
   busy.set(id, FB_VIA_UI.SESSION_OPENING);
   try {
     const account = via.account ? await decryptFacebookAccount(via.account) : emptyAccount();
     const proxy = via.proxy ? await decryptProxyConfig(via.proxy) : null;
-    const result = await openFacebookViaBrowser(id, account, proxy, via.label);
-    const openedAt = new Date().toISOString();
-    await withFacebookViasLock(async () => {
-      const latest = await loadFacebookVias();
-      await saveFacebookVias(latest.map((entry) => (entry.id === id ? { ...entry, lastOpenedAt: openedAt } : entry)));
-    });
+    const result = await openFacebookViaBrowser(id, account, proxy, via.label, options);
+    if (!alreadyOpen) {
+      const openedAt = new Date().toISOString();
+      await withFacebookViasLock(async () => {
+        const latest = await loadFacebookVias();
+        await saveFacebookVias(latest.map((entry) => (entry.id === id ? { ...entry, lastOpenedAt: openedAt } : entry)));
+      });
+    }
     return result;
   } catch (error) {
     throw new Error(getErrorMessage(error, FB_VIA_ERRORS.OPEN_CHROME_FAILED));
@@ -407,6 +410,51 @@ export async function listFacebookPagePosts(viaId: string, pageFolder: string): 
   });
   if (mutated) await saveFacebookPostStatuses(nextStatuses);
   return posts;
+}
+const buildSyncedPostNote = (currentNote: string, post: FacebookPost): string => {
+  if (currentNote.trim()) return currentNote;
+  const baseNote = post.blogNote.trim();
+  const commentUrlMatch = /https?:\/\/\S+/i.exec(post.comment);
+  const linkInComment = commentUrlMatch ? commentUrlMatch[0].trim() : "";
+  if (baseNote && linkInComment && !baseNote.includes(linkInComment)) {
+    return FB_VIA_UI.blogLinkedNote(baseNote, linkInComment);
+  }
+  return baseNote;
+};
+export async function syncOverduePagePosts(viaId: string, pageFolder: string): Promise<FacebookSyncOverdueResult> {
+  const initialPosts = await listFacebookPagePosts(viaId, pageFolder);
+  const postMap = new Map(initialPosts.map((post) => [post.id, post]));
+  const statuses = await loadFacebookPostStatuses();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  let updatedCount = 0;
+  let mutated = false;
+  const nextStatuses = statuses.map((record) => {
+    if (record.viaId !== viaId || record.pageFolder !== pageFolder || !record.scheduledAt) return record;
+    const scheduledMs = new Date(record.scheduledAt).getTime();
+    if (!Number.isFinite(scheduledMs) || scheduledMs > nowMs) return record;
+    const post = postMap.get(record.key);
+    const resolvedNote = post ? buildSyncedPostNote(record.notes, post) : record.notes;
+    const needsPostStatus = record.status !== FB_VIA_UI.STATUS_POSTED;
+    const needsPostedAt = record.postedAt !== record.scheduledAt;
+    const needsNote = resolvedNote !== record.notes;
+    if (!needsPostStatus && !needsPostedAt && !needsNote) return record;
+    if (needsPostStatus || needsPostedAt) updatedCount++;
+    mutated = true;
+    return { ...record, status: FB_VIA_UI.STATUS_POSTED, scheduleVersion: FB_VIA_SCHEDULE.SCHEMA_VERSION, postedAt: record.scheduledAt, notes: resolvedNote, updatedAt: nowIso };
+  });
+  if (mutated) await saveFacebookPostStatuses(nextStatuses);
+  const refreshedPosts = mutated ? await listFacebookPagePosts(viaId, pageFolder) : initialPosts;
+  return { updatedCount, posts: refreshedPosts };
+}
+export async function syncOverdueViaPosts(viaId: string): Promise<FacebookSyncOverdueResult> {
+  const activePages = await listFacebookViaPages(viaId);
+  let totalUpdated = 0;
+  for (const page of activePages) {
+    const pageResult = await syncOverduePagePosts(viaId, page.folderName);
+    totalUpdated += pageResult.updatedCount;
+  }
+  return { updatedCount: totalUpdated };
 }
 export async function updateFacebookPagePost(viaId: string, postId: string, patch: FacebookPostPatch): Promise<FacebookPost> {
   const statuses = await loadFacebookPostStatuses();

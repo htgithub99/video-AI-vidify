@@ -19,6 +19,8 @@ import {
   restoreFacebookViaPages,
   saveFacebookVia,
   saveFacebookViaWorkspaceSnapshot,
+  syncOverduePagePosts,
+  syncOverdueViaPosts,
   updateFacebookPagePost,
 } from "../services/facebookViaService.js";
 const router = Router();
@@ -76,7 +78,11 @@ router.delete(
 );
 router.post(
   FB_VIA_ROUTES.OPEN_BY_ID,
-  handle((req) => openFacebookViaSession(req.params.id)),
+  handle((req) => openFacebookViaSession(req.params.id, { injectCookie: Boolean(req.body?.injectCookie), cookieOverride: req.body?.cookie ? String(req.body.cookie).trim() : undefined })),
+);
+router.post(
+  FB_VIA_ROUTES.INJECT_COOKIE_BY_ID,
+  handle((req) => openFacebookViaSession(req.params.id, { injectCookie: true, cookieOverride: req.body?.cookie ? String(req.body.cookie).trim() : undefined })),
 );
 router.post(
   FB_VIA_ROUTES.CLOSE_BY_ID,
@@ -97,6 +103,14 @@ router.post(
 router.get(
   FB_VIA_ROUTES.POSTS_BY_PAGE,
   handle((req) => listFacebookPagePosts(req.params.id, req.params.pageFolder)),
+);
+router.post(
+  FB_VIA_ROUTES.SYNC_OVERDUE_BY_PAGE,
+  handle((req) => syncOverduePagePosts(req.params.id, req.params.pageFolder)),
+);
+router.post(
+  FB_VIA_ROUTES.SYNC_OVERDUE_BY_VIA,
+  handle((req) => syncOverdueViaPosts(req.params.id)),
 );
 router.put(
   FB_VIA_ROUTES.POST_BY_ID,

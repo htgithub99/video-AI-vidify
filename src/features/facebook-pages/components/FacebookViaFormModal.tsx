@@ -67,9 +67,11 @@ export function FacebookViaFormModal({
   }, [isOpen]);
   const assembledViaString = useMemo(() => formatFacebookAccountVia(credentials) || form.via.trim(), [credentials, form.via]);
   const applyRawViaString = (raw: string) => {
-    onChangeForm({ via: raw, clearAccount: false });
-    if (!raw.includes(FB_VIA_PARSER.PIPE)) return;
-    const parsed = parseFacebookAccountVia(raw);
+    const hasPipe = raw.includes(FB_VIA_PARSER.PIPE);
+    const parsed = hasPipe ? parseFacebookAccountVia(raw) : null;
+    const autoLabel = !isEdit && !form.label.trim() && parsed?.uid ? FB_VIA_UI.autoViaLabel(parsed.uid) : form.label;
+    onChangeForm({ via: raw, label: autoLabel, clearAccount: false });
+    if (!parsed) return;
     onChangeCredentials({ uid: parsed.uid, password: parsed.password, twoFactor: parsed.twoFactor, email: parsed.email, emailPassword: parsed.emailPassword, secondaryMail: parsed.secondaryMail || credentials.secondaryMail, cookie: parsed.cookie, userAgent: parsed.userAgent });
   };
   return (

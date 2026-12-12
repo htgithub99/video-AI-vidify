@@ -20,7 +20,6 @@ export interface FacebookCookieEntry {
   value: string;
   domain: string;
   path: string;
-  expires: number;
   secure: boolean;
   httpOnly: boolean;
   sameSite: "Lax" | "Strict" | "None";
@@ -35,19 +34,12 @@ const isCookieLikePart = (part: string): boolean => /c_user=|xs=|datr=|fr=|sb=|s
 const isUserAgentLikePart = (part: string): boolean => /Mozilla\/|AppleWebKit\/|Gecko\)|Chrome\/\d+|Safari\/\d+|Edg\/\d+/i.test(part);
 const isEmailLikePart = (part: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part);
 const HTTP_ONLY_COOKIES = new Set<string>(FB_VIA_PARSER.HTTP_ONLY_COOKIE_NAMES);
-const normalizeCookieValue = (name: string, rawValue: string): string => {
-  const trimmed = rawValue.trim();
-  const unquoted = /^["'].*["']$/.test(trimmed) && trimmed.length >= 2 ? trimmed.slice(1, -1).trim() : trimmed;
-  if (name === FB_VIA_PARSER.COOKIE_XS && unquoted.includes(FB_VIA_PARSER.COLON) && !/%[0-9a-f]{2}/i.test(unquoted)) {
-    return unquoted.split(FB_VIA_PARSER.COLON).join(FB_VIA_PARSER.ENCODED_COLON);
-  }
-  return unquoted;
-};
-const buildCookieEntry = (name: string, rawValue: string, expiresAt: number, domain?: string, pathValue?: string, httpOnly?: boolean): FacebookCookieEntry | null => {
+const normalizeTwoFaSecret = (raw: string): string => raw.replace(/\s+/g, "").toUpperCase();
+const buildCookieEntry = (name: string, rawValue: string, domain?: string, pathValue?: string, secure?: boolean, httpOnly?: boolean): FacebookCookieEntry | null => {
   const cleanName = name.trim();
-  const cleanValue = normalizeCookieValue(cleanName, rawValue);
+  const cleanValue = rawValue.trim();
   if (!cleanName || !cleanValue) return null;
-  return { name: cleanName, value: cleanValue, domain: domain && domain.includes(FB_VIA_PARSER.COOKIE_DOMAIN.slice(1)) ? domain : FB_VIA_PARSER.COOKIE_DOMAIN, path: pathValue || FB_VIA_PARSER.COOKIE_PATH, expires: expiresAt, secure: true, httpOnly: typeof httpOnly === "boolean" ? httpOnly : HTTP_ONLY_COOKIES.has(cleanName.toLowerCase()), sameSite: FB_VIA_PARSER.SAME_SITE_NONE };
+  return { name: cleanName, value: cleanValue, domain: domain && domain.includes(FB_VIA_PARSER.COOKIE_DOMAIN.slice(1)) ? domain : FB_VIA_PARSER.COOKIE_DOMAIN, path: pathValue || FB_VIA_PARSER.COOKIE_PATH, secure: secure !== false, httpOnly: typeof httpOnly === "boolean" ? httpOnly : HTTP_ONLY_COOKIES.has(cleanName), sameSite: FB_VIA_PARSER.SAME_SITE_NONE };
 };
 export function extractUidFromCookie(cookie: string): string {
   const trimmed = cookie.trim();
@@ -70,28 +62,33 @@ export function parseFacebookAccountVia(raw: string): ParsedFacebookAccount {
   const parts = raw.split(FB_VIA_PARSER.PIPE).flatMap(splitGluedViaSegment);
   const cookieIndex = parts.findIndex(isCookieLikePart);
   const uaIndex = parts.findIndex(isUserAgentLikePart);
-  const emailIndex = parts.findIndex((part, idx) => idx !== cookieIndex && idx !== uaIndex && isEmailLikePart(part));
+  const primaryEmailIndex = parts.findIndex((part, idx) => idx !== cookieIndex && idx !== uaIndex && isEmailLikePart(part));
+  const secondaryEmailIndex = parts.findIndex((part, idx) => idx > primaryEmailIndex && primaryEmailIndex >= 0 && idx !== cookieIndex && idx !== uaIndex && isEmailLikePart(part));
   const cookie = cookieIndex >= 0 ? parts[cookieIndex] : "";
   const userAgent = uaIndex >= 0 ? parts[uaIndex] : "";
-  const email = emailIndex >= 0 ? parts[emailIndex] : "";
-  const readSlot = (idx: number): string => (idx >= 0 && idx < parts.length && idx !== cookieIndex && idx !== uaIndex && idx !== emailIndex ? parts[idx] || "" : "");
-  const uid = readSlot(0) || extractUidFromCookie(cookie);
+  const email = primaryEmailIndex >= 0 ? parts[primaryEmailIndex] : "";
+  const reserved = new Set<number>([cookieIndex, uaIndex, primaryEmailIndex, secondaryEmailIndex].filter((idx) => idx >= 0));
+  const readSlot = (idx: number): string => (idx >= 0 && idx < parts.length && !reserved.has(idx) ? parts[idx] || "" : "");
+  const uid = (/^\d{8,}$/.test(readSlot(0)) ? readSlot(0) : "") || extractUidFromCookie(cookie) || readSlot(0);
   const password = readSlot(1);
-  if (emailIndex >= 3) {
-    const twoFactor = readSlot(2);
-    const emailPassword = readSlot(emailIndex + 1);
-    const extraSlot = readSlot(emailIndex + 2);
-    return { uid, password, twoFactor, email, emailPassword, secondaryMail: extraSlot, backupCode: readSlot(emailIndex + 3), cookie, userAgent };
+  if (primaryEmailIndex >= 3) {
+    const twoFactor = normalizeTwoFaSecret(readSlot(2));
+    const emailPassword = readSlot(primaryEmailIndex + 1);
+    const secondaryMail = secondaryEmailIndex >= 0 ? parts[secondaryEmailIndex] || "" : readSlot(primaryEmailIndex + 2);
+    const backupSlot = secondaryEmailIndex >= 0 ? readSlot(secondaryEmailIndex + 1) : readSlot(primaryEmailIndex + 3);
+    return { uid, password, twoFactor, email, emailPassword, secondaryMail, backupCode: backupSlot, cookie, userAgent };
   }
-  if (emailIndex === 2) {
+  if (primaryEmailIndex === 2) {
     const emailPassword = readSlot(3);
-    const extraSlot = readSlot(4);
-    return { uid, password, twoFactor: "", email, emailPassword, secondaryMail: extraSlot, backupCode: readSlot(5), cookie, userAgent };
+    const secondaryMail = secondaryEmailIndex >= 0 ? parts[secondaryEmailIndex] || "" : readSlot(4);
+    const backupSlot = secondaryEmailIndex >= 0 ? readSlot(secondaryEmailIndex + 1) : readSlot(5);
+    return { uid, password, twoFactor: "", email, emailPassword, secondaryMail, backupCode: backupSlot, cookie, userAgent };
   }
-  if (emailIndex === 1) {
-    return { uid, password: "", twoFactor: "", email, emailPassword: readSlot(2), secondaryMail: readSlot(3), backupCode: readSlot(4), cookie, userAgent };
+  if (primaryEmailIndex === 1) {
+    const secondaryMail = secondaryEmailIndex >= 0 ? parts[secondaryEmailIndex] || "" : readSlot(3);
+    return { uid, password: "", twoFactor: "", email, emailPassword: readSlot(2), secondaryMail, backupCode: readSlot(4), cookie, userAgent };
   }
-  return { uid, password, twoFactor: readSlot(2), email: "", emailPassword: "", secondaryMail: readSlot(3), backupCode: readSlot(4), cookie, userAgent };
+  return { uid, password, twoFactor: normalizeTwoFaSecret(readSlot(2)), email: "", emailPassword: "", secondaryMail: readSlot(3), backupCode: readSlot(4), cookie, userAgent };
 }
 export function formatFacebookAccountVia(fields: FacebookViaAccountFields): string {
   const segments = [fields.uid, fields.password, fields.twoFactor, fields.email, fields.emailPassword, fields.secondaryMail, fields.cookie, fields.userAgent].map((item) => item.trim());
@@ -111,47 +108,52 @@ export function facebookCookieStringToEntries(cookieString: string): FacebookCoo
     .trim()
     .replace(/^[^=;\s]+?(?=c_user=\d+)/i, "");
   if (!trimmed) return [];
-  const expiresAt = Math.floor(Date.now() / 1000) + FB_VIA_PARSER.COOKIE_TTL_SECONDS;
   if (trimmed.startsWith(FB_VIA_PARSER.JSON_ARRAY_START)) {
-    const parsed = parseJson<Array<{ name?: string; value?: string; domain?: string; path?: string; httpOnly?: boolean }>>(trimmed);
+    const parsed = parseJson<Array<{ name?: string; value?: string; domain?: string; path?: string; secure?: boolean; httpOnly?: boolean }>>(trimmed);
     if (Array.isArray(parsed)) {
-      const fromJson = parsed.map((item) => buildCookieEntry(String(item?.name || ""), String(item?.value || ""), expiresAt, item?.domain, item?.path, item?.httpOnly)).filter((entry): entry is FacebookCookieEntry => Boolean(entry));
+      const fromJson = parsed.map((item) => buildCookieEntry(String(item?.name || ""), item?.value !== undefined ? String(item.value) : "", item?.domain, item?.path, item?.secure, item?.httpOnly)).filter((entry): entry is FacebookCookieEntry => Boolean(entry));
       if (fromJson.length) return fromJson;
     }
   }
-  const deduped = new Map<string, FacebookCookieEntry>();
-  trimmed
+  return trimmed
     .split(FB_VIA_PARSER.SEMICOLON)
     .map((pair) => pair.trim())
     .filter(Boolean)
-    .forEach((pair) => {
+    .map((pair) => {
       const separatorIndex = pair.indexOf(FB_VIA_PARSER.EQUALS);
-      if (separatorIndex <= 0) return;
-      const entry = buildCookieEntry(pair.slice(0, separatorIndex), pair.slice(separatorIndex + 1), expiresAt);
-      if (entry) deduped.set(entry.name, entry);
-    });
-  return Array.from(deduped.values());
+      if (separatorIndex <= 0) return null;
+      return buildCookieEntry(pair.slice(0, separatorIndex), pair.slice(separatorIndex + 1));
+    })
+    .filter((entry): entry is FacebookCookieEntry => Boolean(entry));
 }
 export function parseProxyString(raw: string): ParsedProxy | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   let working = trimmed;
   let scheme: string = FB_VIA_PARSER.HTTP;
-  const schemeMatch = /^(https?|socks5):\/\//i.exec(working);
+  const schemeMatch = /^(https?|socks5h?|socks4):\/\//i.exec(working);
   if (schemeMatch) {
     scheme = schemeMatch[1].toLowerCase();
     working = working.slice(schemeMatch[0].length);
   }
   if (working.includes(FB_VIA_PARSER.AT)) {
-    const [auth, hostPart] = working.split(FB_VIA_PARSER.AT);
-    const [username = "", password = ""] = auth.split(FB_VIA_PARSER.COLON);
-    const [host = "", port = ""] = hostPart.split(FB_VIA_PARSER.COLON);
-    if (!host || !port) return null;
-    return { server: FB_VIA_PARSER.serverUrl(scheme, host, port), username, password, label: FB_VIA_PARSER.hostLabel(host, port) };
+    const atIndex = working.lastIndexOf(FB_VIA_PARSER.AT);
+    const authPart = working.slice(0, atIndex);
+    const hostPart = working.slice(atIndex + 1);
+    const colonIndex = authPart.indexOf(FB_VIA_PARSER.COLON);
+    const username = colonIndex >= 0 ? authPart.slice(0, colonIndex) : authPart;
+    const password = colonIndex >= 0 ? authPart.slice(colonIndex + 1) : "";
+    const [host = "", portStr = ""] = hostPart.split(FB_VIA_PARSER.COLON);
+    const portNum = Number(portStr);
+    if (!host || !portNum || Number.isNaN(portNum) || portNum < 1 || portNum > 65535) return null;
+    return { server: FB_VIA_PARSER.serverUrl(scheme, host, String(portNum)), username, password, label: FB_VIA_PARSER.hostLabel(host, String(portNum)) };
   }
-  const [host = "", port = "", username = "", password = ""] = working.split(FB_VIA_PARSER.COLON);
-  if (!host || !port) return null;
-  return { server: FB_VIA_PARSER.serverUrl(scheme, host, port), username, password, label: FB_VIA_PARSER.hostLabel(host, port) };
+  const parts = working.split(FB_VIA_PARSER.COLON);
+  if (parts.length !== 2 && parts.length !== 4) return null;
+  const [host = "", portStr = "", username = "", password = ""] = parts;
+  const portNum = Number(portStr);
+  if (!host || !portNum || Number.isNaN(portNum) || portNum < 1 || portNum > 65535) return null;
+  return { server: FB_VIA_PARSER.serverUrl(scheme, host, String(portNum)), username, password, label: FB_VIA_PARSER.hostLabel(host, String(portNum)) };
 }
 export function formatStoredProxyString(proxy: ParsedProxy | null): string {
   if (!proxy || !proxy.server) return "";

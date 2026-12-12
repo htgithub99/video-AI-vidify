@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Calendar, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Users } from "lucide-react";
+import { Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Users } from "lucide-react";
 import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
 import { Button } from "../../../components/ui/Button.js";
+import { Modal } from "../../../components/ui/Modal.js";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
-import { FB_POST_STYLES as PS, FB_VIA_ROUTES, FB_VIA_SCAN, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
+import { FB_POST_STYLES as PS, FB_VIA_ROUTES, FB_VIA_SCAN, FB_VIA_STYLES as S, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus } from "../../../types/facebookVia";
+import type { FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import { FacebookDatePopover } from "./FacebookDatePopover";
@@ -430,6 +431,8 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
   const [dateFilter, setDateFilter] = useState<string>(() => getLocalDateKey());
   const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "posted">(FB_VIA_UI.STATUS_FILTER_ALL);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [syncingOverdue, setSyncingOverdue] = useState(false);
+  const [syncCutoffLabel, setSyncCutoffLabel] = useState("");
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const dateNavRef = useRef<HTMLDivElement | null>(null);
   const mounted = useRef(false);
@@ -517,6 +520,38 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
   const handlePostUpdated = useCallback((updated: FacebookPost) => {
     setPosts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
   }, []);
+  const overdueCount = useMemo(() => {
+    const nowMs = Date.now();
+    return sortedPosts.filter((post) => {
+      if (!post.scheduledAt) return false;
+      const scheduledMs = new Date(post.scheduledAt).getTime();
+      if (!Number.isFinite(scheduledMs) || scheduledMs > nowMs) return false;
+      return post.status !== FB_VIA_UI.STATUS_POSTED || post.postedAt !== post.scheduledAt;
+    }).length;
+  }, [sortedPosts]);
+  const openSyncOverdueModal = useCallback(() => {
+    setSyncCutoffLabel(FB_VIA_UI.formatNowCutoff());
+  }, []);
+  const closeSyncOverdueModal = useCallback(() => {
+    if (syncingOverdue) return;
+    setSyncCutoffLabel("");
+  }, [syncingOverdue]);
+  const handleSyncOverdue = useCallback(async () => {
+    if (syncingOverdue) return;
+    setSyncingOverdue(true);
+    try {
+      const result = await requestFacebookViaApi<FacebookSyncOverdueResult>(FB_VIA_ROUTES.syncOverduePagePosts(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {});
+      if (mounted.current && Array.isArray(result.posts)) {
+        setPosts(result.posts);
+      }
+      if (mounted.current) setSyncCutoffLabel("");
+      toast.success(result.updatedCount > 0 ? FB_VIA_UI.syncOverdueDoneLabel(result.updatedCount, t.syncOverdueDoneSuffix) : t.syncOverdueNone);
+    } catch (error) {
+      if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      if (mounted.current) setSyncingOverdue(false);
+    }
+  }, [syncingOverdue, viaId, pageFolder, t.syncOverdueDoneSuffix, t.syncOverdueNone, t.loadError]);
   const isFetchingPosts = loading || loadedKey !== targetKey;
   if (isFetchingPosts) {
     return (
@@ -592,6 +627,10 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
             </Button>
           </div>
           <FacebookDatePopover open={calendarOpen} anchorRef={dateNavRef} selectedKey={activeDateInput} isAllDates={isAllDates} todayKey={todayKey} postCountsByDate={postCountsByDate} t={t} onSelect={setDateFilter} onClose={closeCalendar} />
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.syncOverdueTitle} className={PS.BTN} disabled={isFetchingPosts || syncingOverdue} onClick={openSyncOverdueModal}>
+            {syncingOverdue ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5_EMERALD} />}
+            <span>{overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn}</span>
+          </Button>
           <Button variant={FB_VIA_UI.UNSTYLED} className={PS.BTN} disabled={isFetchingPosts} onClick={() => void load()}>
             {isFetchingPosts ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
             <span>{t.refresh}</span>
@@ -624,6 +663,27 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
           </div>
         )}
       </div>
+      <Modal isOpen={Boolean(syncCutoffLabel)} onClose={closeSyncOverdueModal} title={t.syncOverdueModalTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+        <div className={S.SPACE_Y_4}>
+          <div className={S.DELETE_INFO_BOX}>
+            <div className={S.DELETE_ROW_TOP}>
+              <p className={S.DELETE_NAME}>{pageName}</p>
+              <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(overdueCount, t.postCount)}</span>
+            </div>
+            <p className={S.DELETE_EMAIL}>{pageFolder}</p>
+          </div>
+          <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverduePageHint, syncCutoffLabel)}</p>
+          <div className={S.MODAL_FOOTER}>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={syncingOverdue} onClick={closeSyncOverdueModal}>
+              {t.cancel}
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingOverdue} onClick={() => void handleSyncOverdue()}>
+              {syncingOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
+              <span>{syncingOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
       {!onPreviewImage && <ImagePreviewModal imageUrl={localPreviewUrl} onClose={() => setLocalPreviewUrl(null)} />}
     </div>
   );

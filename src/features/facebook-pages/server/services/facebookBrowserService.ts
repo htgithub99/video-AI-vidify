@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "child_process";
+import { execFile, spawn, type ChildProcess } from "child_process";
 import { createHash } from "crypto";
 import fs from "fs";
 import http from "http";
@@ -8,8 +8,9 @@ import { FB_VIA_BROWSER, FB_VIA_ERRORS, FB_VIA_PARSER, FB_VIA_STORE } from "../.
 import { delayAsync } from "../../../../lib/asyncUtils.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { findNativeChrome, startProxyRelay, stopNativeChrome } from "../../../../server/services/nativeProxyBrowser.js";
+import type { FacebookViaOpenOptions, FacebookViaOpenResult } from "../../../../types/facebookVia";
 import { facebookCookieStringToEntries, type FacebookCookieEntry } from "./facebookAccountParser.js";
-import { decryptFacebookAccount, encryptFacebookAccount, facebookViaProfileDir, loadFacebookVias, saveFacebookVias, withFacebookViasLock, type StoredFacebookAccount, type StoredProxyConfig } from "./facebookViaStore.js";
+import { facebookViaProfileDir, type StoredFacebookAccount, type StoredProxyConfig } from "./facebookViaStore.js";
 interface OpenSession {
   cdpPort: number;
   profilePath: string;
@@ -35,7 +36,7 @@ interface CdpCookieInfo {
 type CdpSend = (method: string, params?: Record<string, unknown>, sessionId?: string | null) => Promise<Record<string, unknown>>;
 const openSessions = new Map<string, OpenSession>();
 const knownPorts = new Map<string, number>();
-const SYNC_COOKIE_SET = new Set<string>(FB_VIA_BROWSER.SYNC_COOKIE_NAMES);
+const activeProxyBridges = new Map<string, { server: http.Server; close: () => Promise<void> }>();
 const hashText = (value: string): string => (value ? createHash(FB_VIA_BROWSER.HASH_SHA256).update(value).digest(FB_VIA_BROWSER.HASH_HEX) : "");
 const hashSlot = (value: string): number => {
   const digest = createHash(FB_VIA_BROWSER.HASH_SHA256).update(value).digest();
@@ -67,8 +68,10 @@ const writeProfileMeta = async (profilePath: string, meta: ViaProfileSessionMeta
   await fs.promises.writeFile(path.join(profilePath, FB_VIA_BROWSER.SESSION_META_FILE), stringifyJson(meta, null, 2), FB_VIA_STORE.UTF8);
 };
 async function applyNativeChromeProfileLabel(userDataDir: string, viaId: string, labelText: string): Promise<void> {
-  const cleanLabel = labelText.trim();
-  if (!cleanLabel) return;
+  const cleanName = labelText.trim();
+  if (!cleanName) return;
+  const slot = (hashSlot(viaId) % 99) + 1;
+  const displayLabel = FB_VIA_BROWSER.profileDisplayLabel(slot, cleanName);
   try {
     const defaultDir = path.join(userDataDir, FB_VIA_BROWSER.DEFAULT_DIR);
     await fs.promises.mkdir(defaultDir, { recursive: true });
@@ -76,8 +79,8 @@ async function applyNativeChromeProfileLabel(userDataDir: string, viaId: string,
     const existingRaw = await fs.promises.readFile(prefPath, FB_VIA_STORE.UTF8).catch(() => "");
     const prefs = (existingRaw ? parseJson<Record<string, unknown>>(existingRaw) : null) || {};
     const profileObj = (prefs.profile && typeof prefs.profile === typeof prefs ? (prefs.profile as Record<string, unknown>) : {}) as Record<string, unknown>;
-    profileObj.name = cleanLabel;
-    profileObj.avatar_index = (hashSlot(viaId) % 26) + 1;
+    profileObj.name = displayLabel;
+    profileObj.avatar_index = (slot % 26) + 1;
     prefs.profile = profileObj;
     await fs.promises.writeFile(prefPath, stringifyJson(prefs), FB_VIA_STORE.UTF8);
     const localStatePath = path.join(userDataDir, FB_VIA_BROWSER.LOCAL_STATE_FILE);
@@ -88,7 +91,7 @@ async function applyNativeChromeProfileLabel(userDataDir: string, viaId: string,
         const lsProfile = (ls.profile && typeof ls.profile === typeof ls ? (ls.profile as Record<string, unknown>) : {}) as Record<string, unknown>;
         const infoCache = (lsProfile.info_cache && typeof lsProfile.info_cache === typeof ls ? (lsProfile.info_cache as Record<string, unknown>) : {}) as Record<string, unknown>;
         const defEntry = (infoCache.Default && typeof infoCache.Default === typeof ls ? (infoCache.Default as Record<string, unknown>) : {}) as Record<string, unknown>;
-        defEntry.name = cleanLabel;
+        defEntry.name = displayLabel;
         defEntry.is_using_default_name = false;
         infoCache.Default = defEntry;
         lsProfile.info_cache = infoCache;
@@ -126,7 +129,7 @@ function checkFreeTcpPort(candidatePort: number): Promise<number | null> {
 }
 async function allocateCdpPort(viaId: string, preferredPort?: number): Promise<number> {
   const reservedPorts = new Set<number>(Array.from(openSessions.values()).map((item) => item.cdpPort));
-  if (preferredPort && !reservedPorts.has(preferredPort)) {
+  if (preferredPort && preferredPort >= FB_VIA_BROWSER.CDP_BASE_PORT && preferredPort < FB_VIA_BROWSER.CDP_BASE_PORT + FB_VIA_BROWSER.CDP_PORT_SPAN && !reservedPorts.has(preferredPort)) {
     const freePreferred = await checkFreeTcpPort(preferredPort);
     if (freePreferred) return freePreferred;
   }
@@ -138,7 +141,14 @@ async function allocateCdpPort(viaId: string, preferredPort?: number): Promise<n
   const ephemeral = await checkFreeTcpPort(0);
   return ephemeral || deterministic;
 }
-async function startProxyBridgeForVia(proxy: StoredProxyConfig): Promise<{ proxyArg: string; closeBridge?: () => Promise<void> }> {
+async function closeViaProxyBridge(viaId: string): Promise<void> {
+  const existing = activeProxyBridges.get(viaId);
+  if (!existing) return;
+  activeProxyBridges.delete(viaId);
+  await existing.close().catch(() => undefined);
+}
+async function startProxyBridgeForVia(viaId: string, proxy: StoredProxyConfig): Promise<{ proxyArg: string; closeBridge?: () => Promise<void> }> {
+  await closeViaProxyBridge(viaId);
   const upstream = new URL(proxy.server);
   if (!proxy.username && !proxy.password) {
     return { proxyArg: FB_VIA_BROWSER.argProxyServer(proxy.server) };
@@ -203,17 +213,33 @@ async function startProxyBridgeForVia(proxy: StoredProxyConfig): Promise<{ proxy
   });
   const bound = server.address() as net.AddressInfo | null;
   const localPort = bound?.port ?? 0;
-  return {
-    proxyArg: FB_VIA_BROWSER.argProxyServer(FB_VIA_BROWSER.localHttpProxy(localPort)),
-    closeBridge: () =>
-      new Promise<void>((resolve) => {
-        try {
-          server.close(() => resolve());
-        } catch {
-          resolve();
-        }
-      }),
-  };
+  const closeFn = () =>
+    new Promise<void>((resolve) => {
+      activeProxyBridges.delete(viaId);
+      try {
+        server.close(() => resolve());
+      } catch {
+        resolve();
+      }
+    });
+  activeProxyBridges.set(viaId, { server, close: closeFn });
+  return { proxyArg: FB_VIA_BROWSER.argProxyServer(FB_VIA_BROWSER.localHttpProxy(localPort)), closeBridge: closeFn };
+}
+async function launchDetachedBrowserProcess(executablePath: string, launchArgs: string[]): Promise<ChildProcess | undefined> {
+  if (process.platform === FB_VIA_BROWSER.PLATFORM_WIN32) {
+    const quotedArgs = launchArgs.map(FB_VIA_BROWSER.quoteWinArg).join(FB_VIA_BROWSER.SPACE);
+    const cmdLine = FB_VIA_BROWSER.win32CreateCommandLine(executablePath, quotedArgs);
+    const escapedCmdLine = cmdLine.split(FB_VIA_BROWSER.SINGLE_QUOTE).join(FB_VIA_BROWSER.ESCAPED_SINGLE_QUOTE);
+    const psScript = FB_VIA_BROWSER.win32CimCreateScript(escapedCmdLine);
+    const launchedViaWmi = await new Promise<boolean>((resolve) => {
+      execFile(FB_VIA_BROWSER.POWERSHELL_EXE, [FB_VIA_BROWSER.PS_NO_PROFILE, FB_VIA_BROWSER.PS_COMMAND, psScript], { windowsHide: true }, (error) => resolve(!error));
+    });
+    if (launchedViaWmi) return undefined;
+  }
+  const child = spawn(executablePath, launchArgs, { detached: true, stdio: FB_VIA_BROWSER.STDIO_IGNORE, windowsHide: false });
+  child.once(FB_VIA_BROWSER.HTTP_EVENT_ERROR, () => undefined);
+  child.unref();
+  return child;
 }
 async function cdpCallOnPort<T>(port: number, task: (send: CdpSend) => Promise<T>): Promise<T> {
   const versionInfo = (await fetch(FB_VIA_BROWSER.cdpVersionUrl(port), { signal: AbortSignal.timeout(FB_VIA_BROWSER.CDP_VERSION_TIMEOUT_MS) }).then((res) => res.json())) as { webSocketDebuggerUrl?: string };
@@ -265,12 +291,6 @@ async function cdpCallOnPort<T>(port: number, task: (send: CdpSend) => Promise<T
     } catch {}
   }
 }
-async function maximizeTargetWindow(send: CdpSend, targetId: string): Promise<void> {
-  const winInfo = (await send(FB_VIA_BROWSER.CDP_GET_WINDOW, { targetId })) as { windowId?: number };
-  if (typeof winInfo.windowId === typeof 0) {
-    await send(FB_VIA_BROWSER.CDP_SET_BOUNDS, { windowId: winInfo.windowId, bounds: { windowState: FB_VIA_BROWSER.WINDOW_MAXIMIZED } });
-  }
-}
 async function readCookiesFromPort(cdpPort: number): Promise<CdpCookieInfo[]> {
   try {
     return await cdpCallOnPort(cdpPort, async (send) => {
@@ -286,48 +306,21 @@ async function readCookiesFromPort(cdpPort: number): Promise<CdpCookieInfo[]> {
     return [];
   }
 }
-async function injectCookiesAndNavigate(cdpPort: number, cookies: FacebookCookieEntry[], clearFirst: boolean): Promise<void> {
+async function injectCookiesIntoPort(cdpPort: number, cookies: FacebookCookieEntry[]): Promise<boolean> {
+  if (!cookies.length) return false;
   await cdpCallOnPort(cdpPort, async (send) => {
     const probe = await probeCdpPort(cdpPort);
     const existingTab = probe.fbTab || probe.tabs[0];
-    const targetId = existingTab ? existingTab.id : String(((await send(FB_VIA_BROWSER.CDP_TARGET_CREATE, { url: FB_VIA_BROWSER.BLANK_URL })) as { targetId?: string }).targetId || "");
+    const targetId = existingTab ? existingTab.id : String(((await send(FB_VIA_BROWSER.CDP_TARGET_CREATE, { url: FB_VIA_BROWSER.HOME_URL })) as { targetId?: string }).targetId || "");
     if (!targetId) return;
-    await maximizeTargetWindow(send, targetId);
     const attached = (await send(FB_VIA_BROWSER.CDP_TARGET_ATTACH, { targetId, flatten: true })) as { sessionId?: string };
     const sessionId = attached.sessionId || null;
-    if (clearFirst) {
-      await send(FB_VIA_BROWSER.CDP_NET_CLEAR_COOKIES, {}, sessionId);
-    }
     for (const cookie of cookies) {
-      await send(FB_VIA_BROWSER.CDP_NET_SET_COOKIE, { name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path, expires: cookie.expires, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite }, sessionId);
+      await send(FB_VIA_BROWSER.CDP_NET_SET_COOKIE, { name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite }, sessionId);
     }
     await send(FB_VIA_BROWSER.CDP_PAGE_NAVIGATE, { url: FB_VIA_BROWSER.HOME_URL }, sessionId);
   });
-}
-async function persistCookiesFromPortToStore(viaId: string, profilePath: string, cdpPort: number): Promise<void> {
-  try {
-    const liveCookies = await readCookiesFromPort(cdpPort);
-    const liveCUser = liveCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_C_USER)?.value || "";
-    const liveXs = liveCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_XS)?.value || "";
-    if (!liveCUser || !liveXs) return;
-    const picked = liveCookies.filter((entry) => SYNC_COOKIE_SET.has(entry.name));
-    const serialized = picked.map((entry) => `${entry.name}${FB_VIA_PARSER.EQUALS}${entry.value}`).join(FB_VIA_BROWSER.COOKIE_JOIN_SEP);
-    if (!serialized) return;
-    const digest = hashText(serialized);
-    await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: liveCUser, cookieDigest: digest, cdpPort });
-    await withFacebookViasLock(async () => {
-      const vias = await loadFacebookVias();
-      const target = vias.find((item) => item.id === viaId);
-      if (!target) return;
-      const decrypted = target.account ? await decryptFacebookAccount(target.account) : { uid: liveCUser, password: "", twoFactor: "", email: "", emailPassword: "", secondaryMail: "", backupCode: "", cookie: "", userAgent: "" };
-      if (decrypted.cookie === serialized && decrypted.uid === liveCUser) return;
-      target.account = await encryptFacebookAccount({ ...decrypted, uid: decrypted.uid || liveCUser, cookie: serialized });
-      target.updatedAt = new Date().toISOString();
-      await saveFacebookVias(vias);
-    });
-  } catch {
-    return;
-  }
+  return true;
 }
 export function isFacebookViaSessionOpen(viaId: string): boolean {
   return openSessions.has(viaId);
@@ -354,48 +347,61 @@ export async function checkFacebookViaSessionOpen(viaId: string): Promise<boolea
   openSessions.set(viaId, { cdpPort: candidatePort, profilePath });
   return true;
 }
-export async function openFacebookViaBrowser(viaId: string, account: StoredFacebookAccount, proxy: StoredProxyConfig | null, viaLabel = ""): Promise<{ warning?: string }> {
-  if (await checkFacebookViaSessionOpen(viaId)) return {};
+export async function openFacebookViaBrowser(viaId: string, account: StoredFacebookAccount, proxy: StoredProxyConfig | null, viaLabel = "", options: FacebookViaOpenOptions = {}): Promise<FacebookViaOpenResult> {
   const profilePath = facebookViaProfileDir(viaId);
-  const cleanCookieRaw = (account.cookie || "").trim();
-  const cookies = cleanCookieRaw ? facebookCookieStringToEntries(cleanCookieRaw) : [];
+  const rawCookie = (options.cookieOverride ?? account.cookie ?? "").trim();
+  const cookies = rawCookie ? facebookCookieStringToEntries(rawCookie) : [];
   const cookieUid = cookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_C_USER)?.value || "";
   const targetUid = cookieUid || (account.uid || "").trim();
-  const cookieDigest = hashText(cleanCookieRaw);
+  const cookieDigest = hashText(rawCookie);
+  const alreadyOpen = await checkFacebookViaSessionOpen(viaId);
+  if (alreadyOpen) {
+    const activeSession = openSessions.get(viaId);
+    if (activeSession && (options.injectCookie || options.cookieOverride)) {
+      if (!cookies.length) return { alreadyOpen: true, warning: rawCookie ? FB_VIA_ERRORS.INVALID_COOKIE_WARN : FB_VIA_ERRORS.MISSING_COOKIE_WARN };
+      const cookieInjected = await injectCookiesIntoPort(activeSession.cdpPort, cookies);
+      await delayAsync(FB_VIA_BROWSER.CDP_COOKIE_SETTLE_MS);
+      const liveCookies = await readCookiesFromPort(activeSession.cdpPort);
+      const liveCUser = liveCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_C_USER)?.value || "";
+      const liveXs = liveCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_XS)?.value || "";
+      await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: liveCUser || targetUid, cookieDigest, cdpPort: activeSession.cdpPort }).catch(() => undefined);
+      if (!liveCUser || !liveXs) return { alreadyOpen: true, cookieInjected, warning: FB_VIA_ERRORS.EXPIRED_COOKIE_WARN };
+      return { alreadyOpen: true, cookieInjected };
+    }
+    return { alreadyOpen: true };
+  }
   const prevMeta = await readProfileMeta(profilePath);
   const profileExists = await fs.promises
     .stat(profilePath)
     .then((stat) => stat.isDirectory())
     .catch(() => false);
-  const isLegacyEngine = profileExists && prevMeta?.engine !== FB_VIA_BROWSER.ENGINE_VERSION;
   const isDifferentUid = profileExists && Boolean(prevMeta?.uid && targetUid && prevMeta.uid !== targetUid);
-  if (isLegacyEngine || isDifferentUid) {
+  if (isDifferentUid) {
     await fs.promises.rm(profilePath, { recursive: true, force: true }).catch(() => undefined);
   }
   await fs.promises.mkdir(profilePath, { recursive: true });
   await applyNativeChromeProfileLabel(profilePath, viaId, viaLabel || targetUid);
   const cookieDbPath = path.join(profilePath, FB_VIA_BROWSER.DEFAULT_DIR, FB_VIA_BROWSER.NETWORK_DIR, FB_VIA_BROWSER.COOKIES_DB_FILE);
-  const hasSavedCookieDb = await fs.promises
+  const hasSavedSession = await fs.promises
     .stat(cookieDbPath)
     .then((stat) => stat.size > FB_VIA_BROWSER.MIN_SAVED_COOKIE_DB_BYTES)
     .catch(() => false);
-  const cdpPort = await allocateCdpPort(viaId, !isLegacyEngine && !isDifferentUid ? prevMeta?.cdpPort : undefined);
+  const cdpPort = await allocateCdpPort(viaId, !isDifferentUid ? prevMeta?.cdpPort : undefined);
   knownPorts.set(viaId, cdpPort);
   let proxyArg = "";
   let closeBridge: (() => Promise<void>) | undefined;
   if (proxy && proxy.server) {
-    const bridge = await startProxyBridgeForVia(proxy);
+    const bridge = await startProxyBridgeForVia(viaId, proxy);
     proxyArg = bridge.proxyArg;
     closeBridge = bridge.closeBridge;
   }
-  const cookieUpdated = Boolean(cookies.length && (prevMeta?.engine !== FB_VIA_BROWSER.ENGINE_VERSION || prevMeta?.cookieDigest !== cookieDigest));
-  const needsPreAuthBlankStart = Boolean(cookies.length && (!hasSavedCookieDb || cookieUpdated));
+  const cookieChangedInConfig = Boolean(cookies.length && prevMeta?.cookieDigest !== undefined && prevMeta.cookieDigest !== cookieDigest);
+  const shouldInjectCookie = Boolean(cookies.length && (options.injectCookie || Boolean(options.cookieOverride) || !hasSavedSession || cookieChangedInConfig));
   const executablePath = resolveBrowserExecutable();
-  const launchArgs = [FB_VIA_BROWSER.argUserDataDir(profilePath), FB_VIA_BROWSER.argDebugPort(cdpPort), FB_VIA_BROWSER.argDebugAddr(FB_VIA_BROWSER.HOST_LOOPBACK), ...FB_VIA_BROWSER.NATIVE_FLAGS, ...(proxyArg ? [proxyArg] : []), needsPreAuthBlankStart ? FB_VIA_BROWSER.BLANK_URL : FB_VIA_BROWSER.HOME_URL];
-  let child: ChildProcess;
+  const launchArgs = [FB_VIA_BROWSER.argUserDataDir(profilePath), FB_VIA_BROWSER.argDebugPort(cdpPort), ...FB_VIA_BROWSER.NATIVE_FLAGS, ...(proxyArg ? [proxyArg] : []), FB_VIA_BROWSER.HOME_URL];
+  let child: ChildProcess | undefined;
   try {
-    child = spawn(executablePath, launchArgs, { detached: true, stdio: FB_VIA_BROWSER.STDIO_IGNORE, windowsHide: false });
-    child.unref();
+    child = await launchDetachedBrowserProcess(executablePath, launchArgs);
   } catch (error) {
     if (closeBridge) await closeBridge().catch(() => undefined);
     throw error;
@@ -407,59 +413,46 @@ export async function openFacebookViaBrowser(viaId: string, account: StoredFaceb
     if (readyProbe.running) break;
   }
   if (!readyProbe.running) {
-    await stopNativeChrome(child).catch(() => undefined);
+    if (child) await stopNativeChrome(child).catch(() => undefined);
     if (closeBridge) await closeBridge().catch(() => undefined);
     throw new Error(FB_VIA_ERRORS.OPEN_CHROME_FAILED);
   }
   openSessions.set(viaId, { cdpPort, profilePath, child, closeBridge });
-  child.once(FB_VIA_BROWSER.HTTP_EVENT_ERROR, () => undefined);
-  let warning: string | undefined;
-  if (!cleanCookieRaw) {
-    if (!hasSavedCookieDb) warning = FB_VIA_ERRORS.MISSING_COOKIE_WARN;
+  if (!rawCookie) {
     await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: targetUid, cookieDigest: "", cdpPort }).catch(() => undefined);
-    const activeTab = readyProbe.fbTab || readyProbe.tabs[0];
-    if (activeTab) {
-      await cdpCallOnPort(cdpPort, (send) => maximizeTargetWindow(send, activeTab.id)).catch(() => undefined);
-    }
-    return warning ? { warning } : {};
+    return hasSavedSession ? { alreadyOpen: false } : { alreadyOpen: false, warning: FB_VIA_ERRORS.MISSING_COOKIE_WARN };
   }
   if (!cookies.length) {
     await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: targetUid, cookieDigest: "", cdpPort }).catch(() => undefined);
-    return { warning: FB_VIA_ERRORS.INVALID_COOKIE_WARN };
+    return { alreadyOpen: false, warning: FB_VIA_ERRORS.INVALID_COOKIE_WARN };
   }
-  const currentFbCookies = hasSavedCookieDb && !needsPreAuthBlankStart ? await readCookiesFromPort(cdpPort) : [];
-  const currentCUser = currentFbCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_C_USER)?.value || "";
-  const currentXs = currentFbCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_XS)?.value || "";
-  const hasLiveMatchingSession = Boolean(currentCUser && currentXs && (!targetUid || currentCUser === targetUid));
-  if (!hasLiveMatchingSession || cookieUpdated) {
-    await injectCookiesAndNavigate(cdpPort, cookies, Boolean(hasSavedCookieDb && cookieUpdated));
+  let cookieInjected = false;
+  let warning: string | undefined;
+  if (shouldInjectCookie) {
+    cookieInjected = await injectCookiesIntoPort(cdpPort, cookies);
     await delayAsync(FB_VIA_BROWSER.CDP_COOKIE_SETTLE_MS);
-    const afterInjectCookies = await readCookiesFromPort(cdpPort);
-    const activeCUser = afterInjectCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_C_USER)?.value || "";
-    const activeXs = afterInjectCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_XS)?.value || "";
+    const afterCookies = await readCookiesFromPort(cdpPort);
+    const activeCUser = afterCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_C_USER)?.value || "";
+    const activeXs = afterCookies.find((entry) => entry.name === FB_VIA_PARSER.COOKIE_XS)?.value || "";
     if (!activeCUser || !activeXs) {
       warning = FB_VIA_ERRORS.EXPIRED_COOKIE_WARN;
       await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: targetUid, cookieDigest, cdpPort }).catch(() => undefined);
     } else {
       await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: activeCUser, cookieDigest, cdpPort }).catch(() => undefined);
-      await persistCookiesFromPortToStore(viaId, profilePath, cdpPort);
     }
   } else {
-    const activeTab = readyProbe.fbTab || readyProbe.tabs[0];
-    if (activeTab) {
-      await cdpCallOnPort(cdpPort, (send) => maximizeTargetWindow(send, activeTab.id)).catch(() => undefined);
-    }
+    await writeProfileMeta(profilePath, { engine: FB_VIA_BROWSER.ENGINE_VERSION, uid: targetUid, cookieDigest, cdpPort }).catch(() => undefined);
   }
-  return warning ? { warning } : {};
+  return { alreadyOpen: false, cookieInjected, ...(warning ? { warning } : {}) };
 }
 export async function closeFacebookViaBrowser(viaId: string): Promise<void> {
   await checkFacebookViaSessionOpen(viaId);
   const session = openSessions.get(viaId);
+  await closeViaProxyBridge(viaId);
   if (!session) return;
   openSessions.delete(viaId);
   const probe = await probeCdpPort(session.cdpPort);
   if (probe.running) {
-    await persistCookiesFromPortToStore(viaId, session.profilePath, session.cdpPort);
     await cdpCallOnPort(session.cdpPort, async (send) => {
       await send(FB_VIA_BROWSER.CDP_BROWSER_CLOSE, {});
     }).catch(() => undefined);
