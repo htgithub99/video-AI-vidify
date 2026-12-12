@@ -7,6 +7,7 @@ import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
 import { FB_VIA_BULK_SAMPLE, FB_VIA_STYLES as S, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { cn } from "../../../lib/utils.js";
 import { parseFacebookViaImport, type FacebookViaImportRow } from "../lib/facebookViaParser";
+import { FacebookCollapsibleChips, type FacebookChipEntry } from "./FacebookCollapsibleChips.js";
 export function FacebookViaBulkImportModal({
   isOpen,
   saving,
@@ -71,6 +72,7 @@ export function FacebookViaBulkImportModal({
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.viaSample}
                 className={S.SAMPLE_BTN}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
@@ -79,7 +81,7 @@ export function FacebookViaBulkImportModal({
                   onChangeText(FB_VIA_BULK_SAMPLE);
                 }}>
                 <ClipboardPaste className={S.ICON_3_5} />
-                <span>{t.viaSample}</span>
+                <span className={S.TRUNCATE}>{t.viaSample}</span>
               </Button>
             </div>
             <StudioTextarea id={FB_VIA_UI.FIELD_ID_BULK_TEXT} autoFocus rows={6} spellCheck={false} autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF} value={importText} placeholder={t.importPlaceholder} onChange={(event) => onChangeText(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
@@ -95,9 +97,9 @@ export function FacebookViaBulkImportModal({
             </div>
             <div className={S.FLEX_GAP_2}>
               <StudioInput id={FB_VIA_UI.FIELD_ID_BULK_FOLDER} value={parentFolder} onChange={(event) => onChangeFolder(event.target.value)} className={cn(S.CONTROL, S.CONTROL_FLEX)} placeholder={FB_VIA_UI.PLACEHOLDER_PARENT_FOLDER} />
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_SHRINK_0)} onClick={onPickFolder} disabled={pickingFolder || saving}>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.pickFolder} className={cn(S.BTN, S.BTN_PICK_FOLDER)} onClick={onPickFolder} disabled={pickingFolder || saving}>
                 {pickingFolder ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <FolderOpen className={S.ICON_3_5} />}
-                <span>{t.pickFolder}</span>
+                <span className={S.TRUNCATE}>{t.pickFolder}</span>
               </Button>
             </div>
           </div>
@@ -112,38 +114,87 @@ export function FacebookViaBulkImportModal({
             </div>
             <div className={S.BULK_PREVIEW_LIST}>
               {!rows.length && <p className={S.BULK_PREVIEW_EMPTY}>{t.importEmpty}</p>}
-              {rows.map((row) => (
-                <div key={row.line} className={S.BULK_PREVIEW_ROW}>
-                  <span className={S.BULK_LINE_NUM}>{FB_VIA_UI.lineLabel(t.line, row.line)}</span>
-                  {row.error ? (
-                    <span className={S.BULK_ROW_ERROR}>{row.error}</span>
-                  ) : (
-                    <div className={S.BULK_ROW_MAIN}>
-                      <span className={S.BULK_ROW_LABEL}>{row.label}</span>
-                      {row.email && <span className={S.BULK_ROW_UID}>{row.email}</span>}
-                      {row.hasCookie && (
-                        <span className={S.INLINE_COOKIE}>
-                          <KeyRound className={S.ICON_3} />
-                          {FB_VIA_UI.COOKIE_TAG}
-                        </span>
-                      )}
-                      {row.hasTwoFactor && (
-                        <span className={S.INLINE_2FA}>
-                          <ShieldCheck className={S.ICON_3} />
-                          {FB_VIA_UI.TWO_FA_TAG}
-                        </span>
-                      )}
-                      {row.hasSecondaryMail && (
-                        <span className={S.INLINE_SUBMAIL}>
-                          <Mail className={S.ICON_3} />
-                          {FB_VIA_UI.SUB_MAIL_TAG}
-                        </span>
-                      )}
+              {rows.map((row) => {
+                if (row.error) {
+                  return (
+                    <div key={row.line} className={S.BULK_ROW_ERROR_LINE}>
+                      <span className={S.BULK_LINE_NUM}>{FB_VIA_UI.lineLabel(t.line, row.line)}</span>
+                      <span className={S.BULK_ROW_ERROR} title={row.error}>
+                        {row.error}
+                      </span>
+                      <XCircle className={S.ICON_3_5_ROSE_SHRINK} />
                     </div>
-                  )}
-                  {row.error ? <XCircle className={S.ICON_3_5_ROSE_SHRINK} /> : <CheckCircle2 className={S.ICON_3_5_EMERALD_SHRINK} />}
-                </div>
-              ))}
+                  );
+                }
+                const rowTagItems = (
+                  [
+                    row.email
+                      ? {
+                          key: FB_VIA_UI.CHIP_KEY_EMAIL,
+                          node: (
+                            <span className={S.BULK_ROW_UID} title={row.email}>
+                              {row.email}
+                            </span>
+                          ),
+                        }
+                      : null,
+                    row.hasCookie
+                      ? {
+                          key: FB_VIA_UI.CHIP_KEY_COOKIE,
+                          node: (
+                            <span className={S.INLINE_COOKIE}>
+                              <KeyRound className={S.ICON_3} />
+                              <span>{FB_VIA_UI.COOKIE_TAG}</span>
+                            </span>
+                          ),
+                        }
+                      : null,
+                    row.hasTwoFactor
+                      ? {
+                          key: FB_VIA_UI.CHIP_KEY_2FA,
+                          node: (
+                            <span className={S.INLINE_2FA}>
+                              <ShieldCheck className={S.ICON_3} />
+                              <span>{FB_VIA_UI.TWO_FA_TAG}</span>
+                            </span>
+                          ),
+                        }
+                      : null,
+                    row.hasSecondaryMail
+                      ? {
+                          key: FB_VIA_UI.CHIP_KEY_SUBMAIL,
+                          node: (
+                            <span className={S.INLINE_SUBMAIL}>
+                              <Mail className={S.ICON_3} />
+                              <span>{FB_VIA_UI.SUB_MAIL_TAG}</span>
+                            </span>
+                          ),
+                        }
+                      : null,
+                  ] as Array<FacebookChipEntry | null>
+                ).filter((entry): entry is FacebookChipEntry => Boolean(entry));
+                return (
+                  <FacebookCollapsibleChips
+                    key={row.line}
+                    t={t}
+                    compact
+                    items={rowTagItems}
+                    wrapperClassName={S.BULK_PREVIEW_ROW}
+                    className={S.BULK_ROW_HEAD}
+                    primaryGroupClassName={S.BULK_ROW_HEAD_LEFT}
+                    overflowRowClassName={S.BULK_ROW_SUB}
+                    leading={
+                      <>
+                        <span className={S.BULK_LINE_NUM}>{FB_VIA_UI.lineLabel(t.line, row.line)}</span>
+                        <span className={S.BULK_ROW_LABEL} title={row.label}>
+                          {row.label}
+                        </span>
+                      </>
+                    }
+                    trailing={<CheckCircle2 className={S.ICON_3_5_EMERALD_SHRINK} />}
+                  />
+                );
+              })}
             </div>
           </div>
           {tooMany && (
@@ -160,12 +211,12 @@ export function FacebookViaBulkImportModal({
           )}
         </div>
         <div className={S.MODAL_PINNED_FOOTER}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BTN} disabled={saving} onClick={onClose}>
-            {t.cancel}
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={saving} onClick={onClose}>
+            <span className={S.TRUNCATE}>{t.cancel}</span>
           </Button>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_SUBMIT} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_SAVE_MODAL)} disabled={!canSubmit}>
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_SUBMIT} title={saving ? t.working : t.importConfirm} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_SAVE_MODAL)} disabled={!canSubmit}>
             {saving ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5_SHRINK} />}
-            <span>{saving ? t.working : t.importConfirm}</span>
+            <span className={S.TRUNCATE}>{saving ? t.working : t.importConfirm}</span>
           </Button>
         </div>
       </form>

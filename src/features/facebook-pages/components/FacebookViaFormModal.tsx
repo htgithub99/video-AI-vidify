@@ -117,8 +117,9 @@ export function FacebookViaFormModal({
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.copyViaString}
                     disabled={!assembledViaString}
-                    className={S.INLINE_COPY_BTN}
+                    className={cn(S.INLINE_COPY_BTN, copiedKey === FB_VIA_UI.COPY_KEY_RAW_VIA && S.BTN_ACTIVE)}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={(event) => {
                       event.preventDefault();
@@ -126,11 +127,12 @@ export function FacebookViaFormModal({
                       onCopy(assembledViaString, FB_VIA_UI.COPY_KEY_RAW_VIA);
                     }}>
                     {copiedKey === FB_VIA_UI.COPY_KEY_RAW_VIA ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                    <span>{t.copyViaString}</span>
+                    <span className={S.TRUNCATE}>{t.copyViaString}</span>
                   </Button>
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.viaSample}
                     className={S.SAMPLE_BTN}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={(event) => {
@@ -139,7 +141,7 @@ export function FacebookViaFormModal({
                       applyRawViaString(FB_VIA_SAMPLE);
                     }}>
                     <ClipboardPaste className={S.ICON_3_5} />
-                    <span>{t.viaSample}</span>
+                    <span className={S.TRUNCATE}>{t.viaSample}</span>
                   </Button>
                 </div>
               </div>
@@ -262,9 +264,9 @@ export function FacebookViaFormModal({
                     <KeyRound className={S.ICON_3_5_EMERALD} />
                     <span>{t.cookieLabel}</span>
                   </label>
-                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} disabled={!credentials.cookie.trim()} className={S.INLINE_COPY_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(credentials.cookie, FB_VIA_UI.COPY_KEY_COOKIE)}>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copy} disabled={!credentials.cookie.trim()} className={cn(S.INLINE_COPY_BTN, copiedKey === FB_VIA_UI.COPY_KEY_COOKIE && S.BTN_ACTIVE)} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(credentials.cookie, FB_VIA_UI.COPY_KEY_COOKIE)}>
                     {copiedKey === FB_VIA_UI.COPY_KEY_COOKIE ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                    <span>{t.copy}</span>
+                    <span className={S.TRUNCATE}>{t.copy}</span>
                   </Button>
                 </div>
                 <StudioTextarea id={FB_VIA_UI.FIELD_ID_COOKIE} rows={2} placeholder={t.cookiePlaceholder} value={credentials.cookie} onChange={(event) => onChangeCredentials({ cookie: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO)} />
@@ -282,9 +284,9 @@ export function FacebookViaFormModal({
                     <CopyIconButton value={form.parentFolder} copyKey={FB_VIA_UI.COPY_KEY_FOLDER} copiedKey={copiedKey} label={t.copy} onCopy={onCopy} />
                   </div>
                 </div>
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_SHRINK_0)} onClick={onPickFolder} disabled={pickingFolder}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.pickFolder} className={cn(S.BTN, S.BTN_PICK_FOLDER)} onClick={onPickFolder} disabled={pickingFolder}>
                   {pickingFolder ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <FolderOpen className={S.ICON_3_5} />}
-                  <span>{t.pickFolder}</span>
+                  <span className={S.TRUNCATE}>{t.pickFolder}</span>
                 </Button>
               </div>
               <span className={S.FIELD_HINT}>{t.parentFolderHint}</span>
@@ -308,12 +310,12 @@ export function FacebookViaFormModal({
           </div>
         )}
         <div className={S.MODAL_PINNED_FOOTER}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BTN} disabled={saving} onClick={onClose}>
-            {t.cancel}
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={saving} onClick={onClose}>
+            <span className={S.TRUNCATE}>{t.cancel}</span>
           </Button>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_SUBMIT} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_SAVE_MODAL)} disabled={saving || detailLoading}>
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_SUBMIT} title={saving ? t.working : t.save} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_SAVE_MODAL)} disabled={saving || detailLoading}>
             {saving ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5_SHRINK} />}
-            <span>{saving ? t.working : t.save}</span>
+            <span className={S.TRUNCATE}>{saving ? t.working : t.save}</span>
           </Button>
         </div>
       </form>

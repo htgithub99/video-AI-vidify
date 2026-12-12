@@ -17,6 +17,7 @@ import {
   encryptFacebookAccount,
   encryptProxyConfig,
   facebookPostStatusKey,
+  facebookViaProfileDir,
   loadFacebookPostStatuses,
   loadFacebookViaWorkspace,
   loadFacebookVias,
@@ -198,6 +199,7 @@ export async function removeFacebookVias(rawIds: unknown): Promise<{ deletedCoun
   if (nextPosts.length !== posts.length) {
     await saveFacebookPostStatuses(nextPosts);
   }
+  await Promise.all(Array.from(idSet).map((id) => fs.promises.rm(facebookViaProfileDir(id), { recursive: true, force: true }).catch(() => undefined)));
   return { deletedCount };
 }
 export async function removeFacebookVia(id: string): Promise<void> {

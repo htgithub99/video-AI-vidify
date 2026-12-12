@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ArrowUpRight, Check, CheckCircle2, Chrome, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, RotateCcw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowUpRight, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, RotateCcw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
@@ -17,6 +17,7 @@ import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
 import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import { FacebookCollapsibleChips, type FacebookChipEntry } from "./FacebookCollapsibleChips.js";
 import { FacebookPostPanel } from "./FacebookPostPanel.js";
 import { FacebookViaBulkImportModal } from "./FacebookViaBulkImportModal.js";
 import { FacebookViaFormModal } from "./FacebookViaFormModal.js";
@@ -56,6 +57,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [loadedPagesKey, setLoadedPagesKey] = useState("");
   const [pagesLoading, setPagesLoading] = useState(false);
   const [pagesError, setPagesError] = useState("");
+  const pagesCacheRef = useRef<Map<string, FacebookPage[]>>(new Map());
+  const prefetchedPageKeysRef = useRef<Set<string>>(new Set());
+  const pagesLoadSeqRef = useRef(0);
   const [prefetchedPosts, setPrefetchedPosts] = useState<{ key: string; posts: FacebookPost[] } | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<FacebookViaAccountFields>(emptyFacebookViaCredentials);
@@ -99,7 +103,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         const viasData = await requestFacebookViaApi<FacebookViaProfile[]>();
         if (!mounted.current) return;
         const resolvedVia = viasData.find((via) => via.id === selectedViaId) || viasData[0] || null;
-        const pagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaChipCopyKey(resolvedVia.id, resolvedVia.parentFolder) : "";
+        const pagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaPagesCacheKey(resolvedVia.id, resolvedVia.parentFolder, resolvedVia.excludedPageCount) : "";
         let initialPages: FacebookPage[] = [];
         let initialPagesError = "";
         if (resolvedVia && resolvedVia.parentFolder) {
@@ -126,6 +130,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         if ((resolvedVia?.id || null) !== selectedViaId) {
           setSelectedViaId(resolvedVia?.id || null);
         }
+        if (pagesKey) {
+          pagesCacheRef.current.set(pagesKey, initialPages);
+          prefetchedPageKeysRef.current.add(pagesKey);
+        }
         setPages(initialPages);
         setPagesError(initialPagesError);
         setLoadedPagesKey(pagesKey);
@@ -149,28 +157,48 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     }, lowSpecPollMs(FB_VIA_REFRESH_MS));
     return () => clearInterval(timer);
   }, [bootstrapped, refresh, t.loadError]);
+  useEffect(() => {
+    if (!bootstrapped || !vias.length) return;
+    vias.forEach((via) => {
+      if (!via.parentFolder) return;
+      const cacheKey = FB_VIA_UI.viaPagesCacheKey(via.id, via.parentFolder, via.excludedPageCount);
+      if (pagesCacheRef.current.has(cacheKey) || prefetchedPageKeysRef.current.has(cacheKey)) return;
+      prefetchedPageKeysRef.current.add(cacheKey);
+      void requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(via.id))
+        .then((data) => {
+          pagesCacheRef.current.set(cacheKey, data);
+        })
+        .catch(() => {
+          prefetchedPageKeysRef.current.delete(cacheKey);
+        });
+    });
+  }, [bootstrapped, vias]);
   const selectedVia = vias.find((via) => via.id === selectedViaId) || vias[0] || null;
   const selectedViaKey = selectedVia?.id || "";
   const selectedViaFolder = selectedVia?.parentFolder || "";
-  const activePagesKey = selectedViaKey && selectedViaFolder ? FB_VIA_UI.viaChipCopyKey(selectedViaKey, selectedViaFolder) : "";
+  const selectedViaExcludedCount = selectedVia?.excludedPageCount ?? 0;
+  const activePagesKey = selectedViaKey && selectedViaFolder ? FB_VIA_UI.viaPagesCacheKey(selectedViaKey, selectedViaFolder, selectedViaExcludedCount) : "";
   const loadPages = useCallback(
-    async (viaId: string, folder?: string) => {
-      const targetKey = folder ? FB_VIA_UI.viaChipCopyKey(viaId, folder) : viaId;
-      setPagesLoading(true);
+    async (viaId: string, folder?: string, excludedCount = 0, background = false) => {
+      const targetKey = folder ? FB_VIA_UI.viaPagesCacheKey(viaId, folder, excludedCount) : viaId;
+      const seq = ++pagesLoadSeqRef.current;
+      if (!background) setPagesLoading(true);
       setPagesError("");
       try {
         const data = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(viaId));
-        if (mounted.current) {
+        pagesCacheRef.current.set(targetKey, data);
+        prefetchedPageKeysRef.current.add(targetKey);
+        if (mounted.current && seq === pagesLoadSeqRef.current) {
           setPages(data);
           setLoadedPagesKey(targetKey);
         }
       } catch (error) {
-        if (mounted.current) {
+        if (mounted.current && seq === pagesLoadSeqRef.current && !background) {
           setPagesError(getErrorMessage(error, t.loadError));
           setLoadedPagesKey(targetKey);
         }
       } finally {
-        if (mounted.current) setPagesLoading(false);
+        if (mounted.current && seq === pagesLoadSeqRef.current) setPagesLoading(false);
       }
     },
     [t.loadError],
@@ -178,13 +206,25 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   useEffect(() => {
     if (!bootstrapped) return;
     if (!selectedViaKey || !selectedViaFolder) {
+      pagesLoadSeqRef.current++;
       setPages([]);
+      setPagesError("");
       setLoadedPagesKey("");
+      setPagesLoading(false);
       return;
     }
     if (loadedPagesKey === activePagesKey) return;
-    void loadPages(selectedViaKey, selectedViaFolder);
-  }, [bootstrapped, selectedViaKey, selectedViaFolder, activePagesKey, loadedPagesKey, loadPages]);
+    const cached = pagesCacheRef.current.get(activePagesKey);
+    if (cached) {
+      setPages(cached);
+      setPagesError("");
+      setLoadedPagesKey(activePagesKey);
+      setPagesLoading(false);
+      void loadPages(selectedViaKey, selectedViaFolder, selectedViaExcludedCount, true);
+      return;
+    }
+    void loadPages(selectedViaKey, selectedViaFolder, selectedViaExcludedCount);
+  }, [bootstrapped, selectedViaKey, selectedViaFolder, selectedViaExcludedCount, activePagesKey, loadedPagesKey, loadPages]);
   const editingViaId = editor?.id || null;
   useEffect(() => {
     if (!workspaceReady) return;
@@ -277,7 +317,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       const sequence = ++refreshSequence.current;
       const nextVias = await requestFacebookViaApi<FacebookViaProfile[]>();
       const resolvedVia = (preferredViaId ? nextVias.find((via) => via.id === preferredViaId) : null) || nextVias[0] || null;
-      const nextPagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaChipCopyKey(resolvedVia.id, resolvedVia.parentFolder) : "";
+      const nextPagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaPagesCacheKey(resolvedVia.id, resolvedVia.parentFolder, resolvedVia.excludedPageCount) : "";
       let nextPages: FacebookPage[] = [];
       let nextPagesError = "";
       if (resolvedVia && resolvedVia.parentFolder) {
@@ -288,6 +328,11 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         }
       }
       if (!mounted.current || sequence !== refreshSequence.current) return;
+      pagesLoadSeqRef.current++;
+      if (nextPagesKey) {
+        pagesCacheRef.current.set(nextPagesKey, nextPages);
+        prefetchedPageKeysRef.current.add(nextPagesKey);
+      }
       setVias(nextVias);
       setSelectedViaId(resolvedVia?.id || null);
       setPages(nextPages);
@@ -531,10 +576,40 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     setActiveView(FB_VIA_UI.VIEW_PAGES);
     setSelectedPageFolder(null);
   };
+  const handleSelectVia = useCallback(
+    (via: FacebookViaProfile) => {
+      const nextKey = via.parentFolder ? FB_VIA_UI.viaPagesCacheKey(via.id, via.parentFolder, via.excludedPageCount) : "";
+      if (!via.parentFolder) {
+        pagesLoadSeqRef.current++;
+        setPages([]);
+        setPagesError("");
+        setLoadedPagesKey("");
+        setPagesLoading(false);
+      } else {
+        const cached = pagesCacheRef.current.get(nextKey);
+        if (cached) {
+          setPages(cached);
+          setPagesError("");
+          setLoadedPagesKey(nextKey);
+          setPagesLoading(false);
+          void loadPages(via.id, via.parentFolder, via.excludedPageCount, true);
+        } else if (loadedPagesKey !== nextKey) {
+          setPages([]);
+          setPagesError("");
+          setPagesLoading(true);
+        }
+      }
+      setSelectedViaId(via.id);
+      setActiveView(FB_VIA_UI.VIEW_PAGES);
+      setSelectedPageFolder(null);
+    },
+    [loadedPagesKey, loadPages, setSelectedViaId, setActiveView, setSelectedPageFolder],
+  );
   const selectedPage = pages.find((page) => page.folderName === selectedPageFolder) || null;
   const isDeletingVia = selectedVia ? pending[selectedVia.id] === FB_VIA_UI.OP_DELETE : false;
   const isPostsView = Boolean(selectedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder);
   const isPagesFetching = pagesLoading || Boolean(activePagesKey && loadedPagesKey !== activePagesKey);
+  const displayPageCount = activePagesKey && loadedPagesKey === activePagesKey ? pages.length : (selectedVia?.pageCount ?? 0);
   const handleManualRefresh = () => {
     if (refreshing) return;
     setRefreshing(true);
@@ -554,8 +629,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             <p role={FB_VIA_UI.ROLE_ALERT} className={S.RECOVERING_ERROR}>
               {t.recoveryError}
             </p>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => void recover()}>
-              {t.retry}
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void recover()}>
+              <span className={S.TRUNCATE}>{t.retry}</span>
             </Button>
           </>
         ) : (
@@ -575,21 +650,21 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     return (
       <>
         {via.session === FB_VIA_UI.SESSION_OPEN ? (
-          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void closeSession(via)}>
+          <Button variant={FB_VIA_UI.UNSTYLED} title={pending[via.id] === FB_VIA_UI.OP_CLOSE ? t.working : t.close} className={cn(S.BTN, S.BTN_DANGER, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void closeSession(via)}>
             {pending[via.id] === FB_VIA_UI.OP_CLOSE ? <LoadingIcon className={S.ICON_4_SPIN} /> : <Chrome className={S.ICON_4} />}
-            <span>{pending[via.id] === FB_VIA_UI.OP_CLOSE ? t.working : t.close}</span>
+            <span className={S.TRUNCATE}>{pending[via.id] === FB_VIA_UI.OP_CLOSE ? t.working : t.close}</span>
           </Button>
         ) : (
-          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via, false)}>
+          <Button variant={FB_VIA_UI.UNSTYLED} title={pending[via.id] === FB_VIA_UI.OP_OPEN ? t.working : t.open} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via, false)}>
             {pending[via.id] === FB_VIA_UI.OP_OPEN ? <LoadingIcon className={S.ICON_4_SPIN_WHITE} /> : <Chrome className={S.ICON_4} />}
-            <span>{pending[via.id] === FB_VIA_UI.OP_OPEN ? t.working : t.open}</span>
+            <span className={S.TRUNCATE}>{pending[via.id] === FB_VIA_UI.OP_OPEN ? t.working : t.open}</span>
             {pending[via.id] !== FB_VIA_UI.OP_OPEN && <ArrowUpRight className={S.ICON_3_5_ML} />}
           </Button>
         )}
         {via.hasCookie && (
           <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.openInjectCookieTitle} className={cn(S.BTN, S.BTN_COOKIE, S.BTN_OPEN_TOP)} disabled={chromeBusy} onClick={() => void openSession(via, true)}>
             {injecting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <KeyRound className={S.ICON_3_5_AMBER} />}
-            <span>{injecting ? t.working : t.openInjectCookie}</span>
+            <span className={S.TRUNCATE}>{injecting ? t.working : t.openInjectCookie}</span>
           </Button>
         )}
       </>
@@ -601,6 +676,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     { label: t.sessions, value: vias.filter((via) => via.session === FB_VIA_UI.SESSION_OPEN).length, icon: Chrome, color: S.STAT_CYAN_TEXT, bg: S.STAT_CYAN_BG, pulse: true },
     { label: t.withProxy, value: vias.filter((via) => via.hasProxy).length, icon: Shield, color: S.STAT_EMERALD_TEXT, bg: S.STAT_EMERALD_BG },
   ];
+  const metricItems: FacebookChipEntry[] = stats.map((item) => ({
+    key: item.label,
+    node: (
+      <span className={cn(S.HEADER_METRIC_PILL, item.bg, item.color)}>
+        <item.icon className={S.ICON_3_5} />
+        <span>{FB_VIA_UI.withColon(item.label)}</span>
+        <span className={S.HEADER_METRIC_VALUE}>{item.value}</span>
+        {item.pulse && item.value > 0 && <span className={S.HEADER_METRIC_PULSE} />}
+      </span>
+    ),
+  }));
   const selectedAvatarUrl = selectedVia && selectedPageFolder && selectedPage?.avatarFile ? facebookBrandingUrl(selectedVia.id, selectedPageFolder, selectedPage.avatarFile) : "";
   return (
     <StudioPage className={S.PAGE_ROOT}>
@@ -613,43 +699,35 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           className={S.HEADER_COMPACT}
           actions={
             <div className={S.HEADER_ACTIONS}>
-              <div className={S.HEADER_METRICS_BAR}>
-                {stats.map((item) => (
-                  <span key={item.label} className={cn(S.HEADER_METRIC_PILL, item.bg, item.color)}>
-                    <item.icon className={S.ICON_3_5} />
-                    <span>{FB_VIA_UI.withColon(item.label)}</span>
-                    <span className={S.HEADER_METRIC_VALUE}>{item.value}</span>
-                    {item.pulse && item.value > 0 && <span className={S.HEADER_METRIC_PULSE} />}
-                  </span>
-                ))}
-              </div>
-              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_ADD_HEADER)} onClick={openCreate}>
+              <FacebookCollapsibleChips t={t} className={S.HEADER_METRICS_BAR} expandedClassName={S.HEADER_METRICS_BAR_EXPANDED} items={metricItems} />
+              <Button variant={FB_VIA_UI.UNSTYLED} title={t.add} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_ADD_HEADER)} onClick={openCreate}>
                 <Plus className={S.ICON_4} />
-                <span>{t.add}</span>
+                <span className={S.TRUNCATE}>{t.add}</span>
               </Button>
-              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ADD_HEADER)} onClick={openBulkImport}>
+              <Button variant={FB_VIA_UI.UNSTYLED} title={t.import} className={cn(S.BTN, S.BTN_ADD_HEADER, importOpen && S.BTN_ACTIVE)} onClick={openBulkImport}>
                 <Download className={S.ICON_4_PURPLE} />
-                <span>{t.import}</span>
+                <span className={S.TRUNCATE}>{t.import}</span>
               </Button>
-              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON)} aria-label={t.refresh} disabled={refreshing} onClick={handleManualRefresh}>
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON)} aria-label={t.refresh} title={t.refresh} disabled={refreshing} onClick={handleManualRefresh}>
                 {refreshing ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
               </Button>
             </div>
           }
         />
+        <FacebookCollapsibleChips t={t} className={S.HEADER_METRICS_STRIP} expandedClassName={S.HEADER_METRICS_STRIP_EXPANDED} items={metricItems} />
         {loadError && (
           <div role={FB_VIA_UI.ROLE_ALERT} className={S.ALERT_BOX}>
             <span>{loadError}</span>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => refresh().catch(() => setLoadError(t.loadError))}>
-              {t.retry}
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => refresh().catch(() => setLoadError(t.loadError))}>
+              <span className={S.TRUNCATE}>{t.retry}</span>
             </Button>
           </div>
         )}
         {draftStatus === FB_VIA_UI.DRAFT_ERROR && (
           <div role={FB_VIA_UI.ROLE_ALERT} className={S.ALERT_BOX}>
             <span>{t.draftError}</span>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => void retrySave()}>
-              {t.retry}
+            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void retrySave()}>
+              <span className={S.TRUNCATE}>{t.retry}</span>
             </Button>
           </div>
         )}
@@ -658,8 +736,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             <div className={S.POSTS_VIEW_WRAP}>
               <div className={S.POSTS_TOP_BAR}>
                 <div className={S.POSTS_TOP_LEFT}>
-                  <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={backToPages}>
-                    {t.backToPages}
+                  <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.backToPages} onClick={backToPages}>
+                    <span className={S.TRUNCATE}>{t.backToPages}</span>
                   </Button>
                   <div className={cn(S.POSTS_PAGE_AVATAR, selectedAvatarUrl && S.ZOOMABLE)} title={selectedAvatarUrl ? t.zoomImage : undefined} onClick={selectedAvatarUrl ? () => setPreviewImageUrl(selectedAvatarUrl) : undefined}>
                     {selectedAvatarUrl ? (
@@ -702,8 +780,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   <span className={S.COUNT_PILL}>{filteredVias.length}</span>
                 </div>
                 {filteredVias.length > 0 && (
-                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.SIDEBAR_SELECT_ALL_BTN} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
-                    <span>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(S.SIDEBAR_SELECT_ALL_BTN, allFilteredChecked && S.BTN_ACTIVE)} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                    <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
                   </Button>
                 )}
               </div>
@@ -714,12 +792,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 <div className={S.BULK_SELECT_BAR}>
                   <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedVias.length)}</span>
                   <div className={S.BULK_SELECT_ACTIONS}>
-                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BULK_CLEAR_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setCheckedViaIds([])}>
-                      <span>{t.clearSelection}</span>
+                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.clearSelection} className={S.BULK_CLEAR_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setCheckedViaIds([])}>
+                      <span className={S.TRUNCATE}>{t.clearSelection}</span>
                     </Button>
-                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BULK_DELETE_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeleteTargets(checkedVias)}>
+                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedVias.length)} className={S.BULK_DELETE_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeleteTargets(checkedVias)}>
                       <Trash2 className={S.ICON_3} />
-                      <span>{FB_VIA_UI.deleteCountLabel(t.remove, checkedVias.length)}</span>
+                      <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedVias.length)}</span>
                     </Button>
                   </div>
                 </div>
@@ -729,15 +807,80 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   const isSelected = via.id === selectedViaId;
                   const isChecked = checkedSet.has(via.id);
                   const viaDeleting = pending[via.id] === FB_VIA_UI.OP_DELETE;
+                  const createdShort = FB_VIA_UI.formatViaTimestamp(via.createdAt, false);
+                  const createdFull = FB_VIA_UI.formatViaTimestamp(via.createdAt, true);
+                  const viaMetaItems = (
+                    [
+                      {
+                        key: FB_VIA_UI.CHIP_KEY_PAGES,
+                        node: (
+                          <span className={S.INLINE_META}>
+                            <Globe2 className={S.ICON_3_PINK} />
+                            <span>
+                              {via.pageCount} {t.pageCount}
+                            </span>
+                          </span>
+                        ),
+                      },
+                      via.hasCookie
+                        ? {
+                            key: FB_VIA_UI.CHIP_KEY_COOKIE,
+                            node: (
+                              <span className={S.INLINE_COOKIE}>
+                                <KeyRound className={S.ICON_3} />
+                                <span>{FB_VIA_UI.COOKIE_TAG}</span>
+                              </span>
+                            ),
+                          }
+                        : null,
+                      via.hasTwoFactor
+                        ? {
+                            key: FB_VIA_UI.CHIP_KEY_2FA,
+                            node: (
+                              <span className={S.INLINE_2FA}>
+                                <ShieldCheck className={S.ICON_3} />
+                                <span>{FB_VIA_UI.TWO_FA_TAG}</span>
+                              </span>
+                            ),
+                          }
+                        : null,
+                      via.hasSecondaryMail
+                        ? {
+                            key: FB_VIA_UI.CHIP_KEY_SUBMAIL,
+                            node: (
+                              <span className={S.INLINE_SUBMAIL}>
+                                <Mail className={S.ICON_3} />
+                                <span>{FB_VIA_UI.SUB_MAIL_TAG}</span>
+                              </span>
+                            ),
+                          }
+                        : null,
+                      via.hasProxy
+                        ? {
+                            key: FB_VIA_UI.CHIP_KEY_PROXY,
+                            node: (
+                              <span className={S.INLINE_PROXY}>
+                                <Shield className={S.ICON_3} />
+                                <span>{FB_VIA_UI.PROXY_TAG}</span>
+                              </span>
+                            ),
+                          }
+                        : null,
+                      createdShort
+                        ? {
+                            key: FB_VIA_UI.CHIP_KEY_CREATED,
+                            node: (
+                              <span className={S.INLINE_CREATED_AT} title={FB_VIA_UI.specChip(t.createdAtLabel, createdFull)}>
+                                <Clock className={S.ICON_3_SLATE} />
+                                <span className={S.TRUNCATE}>{createdShort}</span>
+                              </span>
+                            ),
+                          }
+                        : null,
+                    ] as Array<FacebookChipEntry | null>
+                  ).filter((entry): entry is FacebookChipEntry => Boolean(entry));
                   return (
-                    <div
-                      key={via.id}
-                      onClick={() => {
-                        setSelectedViaId(via.id);
-                        setActiveView(FB_VIA_UI.VIEW_PAGES);
-                        setSelectedPageFolder(null);
-                      }}
-                      className={cn(S.VIA_ITEM_BASE, isSelected ? S.VIA_ITEM_ACTIVE : isChecked ? S.VIA_ITEM_CHECKED : S.VIA_ITEM_IDLE)}>
+                    <div key={via.id} onClick={() => handleSelectVia(via)} className={cn(S.VIA_ITEM_BASE, isSelected ? S.VIA_ITEM_ACTIVE : isChecked ? S.VIA_ITEM_CHECKED : S.VIA_ITEM_IDLE)}>
                       <div className={S.VIA_ITEM_ROW}>
                         <div className={S.VIA_ITEM_TITLE_LEFT}>
                           <Button
@@ -758,53 +901,35 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                         </div>
                         <SessionPill session={via.session} t={t} />
                       </div>
-                      <span className={S.VIA_ITEM_SUB}>{via.email || via.uidMasked || via.parentFolder || FB_VIA_UI.DASH}</span>
-                      <div className={S.VIA_ITEM_META}>
-                        <div className={S.VIA_ITEM_META_TAGS}>
-                          <span className={S.INLINE_META}>
-                            <Globe2 className={S.ICON_3_PINK} />
-                            {via.pageCount} {t.pageCount}
-                          </span>
-                          {via.hasCookie && (
-                            <span className={S.INLINE_COOKIE}>
-                              <KeyRound className={S.ICON_3} />
-                              {FB_VIA_UI.COOKIE_TAG}
-                            </span>
-                          )}
-                          {via.hasTwoFactor && (
-                            <span className={S.INLINE_2FA}>
-                              <ShieldCheck className={S.ICON_3} />
-                              {FB_VIA_UI.TWO_FA_TAG}
-                            </span>
-                          )}
-                          {via.hasSecondaryMail && (
-                            <span className={S.INLINE_SUBMAIL}>
-                              <Mail className={S.ICON_3} />
-                              {FB_VIA_UI.SUB_MAIL_TAG}
-                            </span>
-                          )}
-                          {via.hasProxy && (
-                            <span className={S.INLINE_PROXY}>
-                              <Shield className={S.ICON_3} />
-                              {FB_VIA_UI.PROXY_TAG}
-                            </span>
-                          )}
-                        </div>
-                        <Button
-                          variant={FB_VIA_UI.UNSTYLED}
-                          type={FB_VIA_UI.TYPE_BUTTON}
-                          title={t.remove}
-                          aria-label={t.remove}
-                          disabled={viaDeleting || deleting}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setDeleteTargets([via]);
-                          }}
-                          className={S.VIA_ITEM_DELETE_BTN}>
-                          {viaDeleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3} />}
-                        </Button>
-                      </div>
+                      <span className={S.VIA_ITEM_SUB} title={via.email || via.uidMasked || via.parentFolder || undefined}>
+                        {via.email || via.uidMasked || via.parentFolder || FB_VIA_UI.DASH}
+                      </span>
+                      <FacebookCollapsibleChips
+                        items={viaMetaItems}
+                        t={t}
+                        compact
+                        stopPropagation
+                        wrapperClassName={S.VIA_ITEM_META_WRAP}
+                        className={S.VIA_ITEM_META_LINE}
+                        primaryGroupClassName={S.VIA_ITEM_META_PRIMARY}
+                        overflowRowClassName={S.VIA_ITEM_META_OVERFLOW}
+                        trailing={
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.remove}
+                            aria-label={t.remove}
+                            disabled={viaDeleting || deleting}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setDeleteTargets([via]);
+                            }}
+                            className={S.VIA_ITEM_DELETE_BTN}>
+                            {viaDeleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3} />}
+                          </Button>
+                        }
+                      />
                     </div>
                   );
                 })}
@@ -815,13 +940,13 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     <p className={S.TEXT_EMPTY_HINT}>{vias.length ? "" : t.emptyHint}</p>
                     {!vias.length && (
                       <div className={S.EMPTY_ACTIONS_ROW}>
-                        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY)} onClick={openCreate}>
+                        <Button variant={FB_VIA_UI.UNSTYLED} title={t.quickAdd} className={cn(S.BTN, S.BTN_PRIMARY)} onClick={openCreate}>
                           <Plus className={S.ICON_3_5} />
-                          <span>{t.quickAdd}</span>
+                          <span className={S.TRUNCATE}>{t.quickAdd}</span>
                         </Button>
-                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={openBulkImport}>
+                        <Button variant={FB_VIA_UI.UNSTYLED} title={t.import} className={S.BTN} onClick={openBulkImport}>
                           <Download className={S.ICON_3_5_PURPLE} />
-                          <span>{t.import}</span>
+                          <span className={S.TRUNCATE}>{t.import}</span>
                         </Button>
                       </div>
                     )}
@@ -859,14 +984,14 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       ))}
                     </div>
                   </div>
-                  <div className={cn(S.HUB_FOOTER, S.FLEX_ITEMS_CENTER_GAP_2)}>
-                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4_PY_2)} onClick={openCreate}>
+                  <div className={cn(S.HUB_FOOTER, S.FLEX_ITEMS_CENTER_GAP_2_MIN_W_0)}>
+                    <Button variant={FB_VIA_UI.UNSTYLED} title={t.quickAdd} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4_PY_2)} onClick={openCreate}>
                       <Plus className={S.ICON_4} />
-                      <span>{t.quickAdd}</span>
+                      <span className={S.TRUNCATE}>{t.quickAdd}</span>
                     </Button>
-                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PX_4_PY_2)} onClick={openBulkImport}>
+                    <Button variant={FB_VIA_UI.UNSTYLED} title={t.import} className={cn(S.BTN, S.BTN_PX_4_PY_2)} onClick={openBulkImport}>
                       <Download className={S.ICON_4_PURPLE} />
-                      <span>{t.import}</span>
+                      <span className={S.TRUNCATE}>{t.import}</span>
                     </Button>
                   </div>
                 </div>
@@ -874,15 +999,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 <div className={S.VIA_DETAIL_WRAP}>
                   <div className={S.VIA_FIXED_TOP}>
                     <div className={S.VIA_TOP_HEAD}>
-                      <div className={S.MIN_W_0}>
+                      <div className={S.MIN_W_0_FLEX_1}>
                         <div className={S.VIA_TOP_BADGE_ROW}>
-                          <h2 className={S.VIA_TOP_TITLE}>{selectedVia.label}</h2>
+                          <h2 className={S.VIA_TOP_TITLE} title={selectedVia.label}>
+                            {selectedVia.label}
+                          </h2>
                           <SessionPill session={selectedVia.session} t={t} />
                         </div>
                       </div>
                       <div className={S.VIA_TOP_ACTIONS}>
                         {renderChromeButton(selectedVia)}
-                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={isDeletingVia} onClick={() => openEdit(selectedVia)} title={t.edit}>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, editor?.id === selectedVia.id && S.BTN_ACTIVE)} disabled={isDeletingVia} onClick={() => openEdit(selectedVia)} title={t.edit}>
                           <Pencil className={S.ICON_3_5} />
                           <span>{t.edit}</span>
                         </Button>
@@ -893,82 +1020,136 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       </div>
                     </div>
                     <div className={S.VIA_CHIPS_ROW}>
-                      <div className={S.VIA_CHIPS_LIST}>
-                        {selectedVia.uid && (
-                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copy} onClick={() => copy(selectedVia.uid, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid))} className={S.VIA_CHIP_COPYABLE}>
-                            {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
-                            <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)}</span>
-                          </Button>
-                        )}
-                        {selectedVia.email && (
-                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.email} onClick={() => copy(selectedVia.email, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email))} className={S.VIA_CHIP_COPYABLE}>
-                            {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
-                            <span className={S.VIA_CHIP_MONO}>{selectedVia.email}</span>
-                          </Button>
-                        )}
-                        {selectedVia.secondaryMailLabel && (
-                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.secondaryMailLabel} onClick={() => copy(selectedVia.secondaryMailLabel, FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG))} className={S.VIA_CHIP_COPYABLE}>
-                            {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Mail className={S.ICON_3_5_FILE} />}
-                            <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(FB_VIA_UI.SUB_MAIL_TAG, selectedVia.secondaryMailLabel)}</span>
-                          </Button>
-                        )}
-                        {selectedVia.hasTwoFactor && (
-                          <span className={S.VIA_CHIP}>
-                            <ShieldCheck className={S.ICON_3_5_AMBER} />
-                            <span>{FB_VIA_UI.TWO_FA_TAG}</span>
-                          </span>
-                        )}
-                        <span className={S.VIA_CHIP}>
-                          <Shield className={S.ICON_3_5_INDIGO} />
-                          <span>{selectedVia.hasProxy ? selectedVia.proxyLabel : t.noProxy}</span>
-                        </span>
-                        {selectedVia.lastOpenedAt && (
-                          <span className={S.VIA_CHIP}>
-                            <span>{FB_VIA_UI.specChip(t.lastOpened, new Date(selectedVia.lastOpenedAt).toLocaleString(currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LOCALE_EN : FB_VIA_UI.LOCALE_VI, { hour: FB_VIA_UI.TWO_DIGIT, minute: FB_VIA_UI.TWO_DIGIT, day: FB_VIA_UI.TWO_DIGIT, month: FB_VIA_UI.TWO_DIGIT }))}</span>
-                          </span>
-                        )}
-                        {selectedVia.parentFolder && (
-                          <span className={S.VIA_CHIP} title={selectedVia.parentFolder}>
-                            <FolderOpen className={S.ICON_3_5_PURPLE_SHRINK} />
-                            <span className={S.VIA_CHIP_MONO}>{selectedVia.parentFolder}</span>
-                          </span>
-                        )}
-                      </div>
+                      <FacebookCollapsibleChips
+                        t={t}
+                        resetKey={selectedVia.id}
+                        className={S.VIA_CHIPS_LIST}
+                        expandedClassName={S.VIA_CHIPS_LIST_EXPANDED}
+                        items={(
+                          [
+                            selectedVia.uid
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_UID,
+                                  node: (
+                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)} onClick={() => copy(selectedVia.uid, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid))} className={cn(S.VIA_CHIP_COPYABLE, copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) && S.BTN_ACTIVE)}>
+                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
+                                      <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)}</span>
+                                    </Button>
+                                  ),
+                                }
+                              : null,
+                            selectedVia.email
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_EMAIL,
+                                  node: (
+                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.email} onClick={() => copy(selectedVia.email, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email))} className={cn(S.VIA_CHIP_COPYABLE, copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) && S.BTN_ACTIVE)}>
+                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
+                                      <span className={S.VIA_CHIP_MONO}>{selectedVia.email}</span>
+                                    </Button>
+                                  ),
+                                }
+                              : null,
+                            selectedVia.secondaryMailLabel
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_SUBMAIL,
+                                  node: (
+                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.secondaryMailLabel} onClick={() => copy(selectedVia.secondaryMailLabel, FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG))} className={cn(S.VIA_CHIP_COPYABLE, copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) && S.BTN_ACTIVE)}>
+                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Mail className={S.ICON_3_5_FILE} />}
+                                      <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(FB_VIA_UI.SUB_MAIL_TAG, selectedVia.secondaryMailLabel)}</span>
+                                    </Button>
+                                  ),
+                                }
+                              : null,
+                            selectedVia.hasTwoFactor
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_2FA,
+                                  node: (
+                                    <span className={S.VIA_CHIP}>
+                                      <ShieldCheck className={S.ICON_3_5_AMBER} />
+                                      <span className={S.TRUNCATE}>{FB_VIA_UI.TWO_FA_TAG}</span>
+                                    </span>
+                                  ),
+                                }
+                              : null,
+                            {
+                              key: FB_VIA_UI.CHIP_KEY_PROXY,
+                              node: (
+                                <span className={S.VIA_CHIP} title={selectedVia.hasProxy ? selectedVia.proxyLabel : t.noProxy}>
+                                  <Shield className={S.ICON_3_5_INDIGO} />
+                                  <span className={S.TRUNCATE}>{selectedVia.hasProxy ? selectedVia.proxyLabel : t.noProxy}</span>
+                                </span>
+                              ),
+                            },
+                            selectedVia.createdAt
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_CREATED,
+                                  node: (
+                                    <span className={S.VIA_CHIP} title={FB_VIA_UI.specChip(t.createdAtLabel, FB_VIA_UI.formatViaTimestamp(selectedVia.createdAt, true))}>
+                                      <Clock className={S.ICON_3_5_SLATE} />
+                                      <span className={S.TRUNCATE}>{FB_VIA_UI.specChip(t.createdAtLabel, FB_VIA_UI.formatViaTimestamp(selectedVia.createdAt, false))}</span>
+                                    </span>
+                                  ),
+                                }
+                              : null,
+                            selectedVia.lastOpenedAt
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_OPENED,
+                                  node: (
+                                    <span className={S.VIA_CHIP} title={FB_VIA_UI.specChip(t.lastOpened, FB_VIA_UI.formatViaTimestamp(selectedVia.lastOpenedAt, true))}>
+                                      <span className={S.TRUNCATE}>{FB_VIA_UI.specChip(t.lastOpened, FB_VIA_UI.formatViaTimestamp(selectedVia.lastOpenedAt, false))}</span>
+                                    </span>
+                                  ),
+                                }
+                              : null,
+                            selectedVia.parentFolder
+                              ? {
+                                  key: FB_VIA_UI.CHIP_KEY_FOLDER,
+                                  node: (
+                                    <span className={S.VIA_CHIP} title={selectedVia.parentFolder}>
+                                      <FolderOpen className={S.ICON_3_5_PURPLE_SHRINK} />
+                                      <span className={S.VIA_CHIP_MONO}>{selectedVia.parentFolder}</span>
+                                    </span>
+                                  ),
+                                }
+                              : null,
+                          ] as Array<FacebookChipEntry | null>
+                        ).filter((entry): entry is FacebookChipEntry => Boolean(entry))}
+                      />
                       <div className={S.PAGES_HEAD_BAR}>
                         <h3 className={S.PAGES_HEAD_TITLE}>
                           <Globe2 className={S.ICON_3_5_PINK} />
                           <span>{t.pagesTitle}</span>
-                          <span className={S.COUNT_PILL}>{pages.length}</span>
+                          <span className={S.COUNT_PILL}>{displayPageCount}</span>
                         </h3>
                         <div className={S.PAGES_TOOLBAR}>
                           {checkedPages.length > 0 && (
                             <>
                               <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedPages.length)}</span>
-                              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.BULK_DELETE_BTN} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeletePageTargets(checkedPages)}>
+                              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)} className={S.BULK_DELETE_BTN} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeletePageTargets(checkedPages)}>
                                 <Trash2 className={S.ICON_3} />
-                                <span>{FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)}</span>
+                                <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)}</span>
                               </Button>
                             </>
                           )}
                           {pages.length > 0 && !isPagesFetching && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.SIDEBAR_SELECT_ALL_BTN} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllPages}>
-                              <span>{allPagesChecked ? t.clearSelection : t.selectAll}</span>
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allPagesChecked} title={allPagesChecked ? t.clearSelection : t.selectAll} className={cn(S.SIDEBAR_SELECT_ALL_BTN, allPagesChecked && S.BTN_ACTIVE)} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllPages}>
+                              <span className={S.TRUNCATE}>{allPagesChecked ? t.clearSelection : t.selectAll}</span>
                             </Button>
                           )}
                           {pages.length > 0 && !isPagesFetching && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.syncOverdueTitle} className={S.SYNC_OVERDUE_PAGES_BTN} disabled={syncingViaOverdue || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={openSyncViaOverdueModal}>
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.syncOverdueBtn} className={cn(S.SYNC_OVERDUE_PAGES_BTN, Boolean(syncViaCutoffLabel) && S.BTN_ACTIVE)} disabled={syncingViaOverdue || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={openSyncViaOverdueModal}>
                               {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <CheckCircle2 className={S.ICON_3_EMERALD} />}
-                              <span>{t.syncOverdueBtn}</span>
+                              <span className={S.TRUNCATE}>{t.syncOverdueBtn}</span>
                             </Button>
                           )}
                           {selectedVia.excludedPageCount > 0 && !isPagesFetching && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={S.RESTORE_PAGES_BTN} disabled={restoringPages || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => void handleRestorePages()}>
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)} className={S.RESTORE_PAGES_BTN} disabled={restoringPages || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => void handleRestorePages()}>
                               {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3} />}
-                              <span>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
+                              <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
                             </Button>
                           )}
                           {selectedVia.parentFolder && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} aria-label={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder)}>
+                            <Button variant={FB_VIA_UI.UNSTYLED} className={S.PAGES_REFRESH_BTN} aria-label={t.refresh} title={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.excludedPageCount)}>
                               {isPagesFetching ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
                             </Button>
                           )}
@@ -991,8 +1172,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     ) : pagesError ? (
                       <div className={S.PAGES_ERROR_BOX}>
                         <span>{pagesError}</span>
-                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder)}>
-                          {t.retry}
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.excludedPageCount)}>
+                          <span className={S.TRUNCATE}>{t.retry}</span>
                         </Button>
                       </div>
                     ) : !pages.length ? (
@@ -1000,9 +1181,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                         <Globe2 className={S.ICON_8_EMPTY} />
                         <p className={S.TEXT_EMPTY_TITLE}>{t.noPagesFound}</p>
                         {selectedVia.excludedPageCount > 0 && (
-                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_MT_4)} disabled={restoringPages} onClick={() => void handleRestorePages()}>
+                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)} className={cn(S.BTN, S.BTN_MT_4)} disabled={restoringPages} onClick={() => void handleRestorePages()}>
                             {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3_5} />}
-                            <span>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
+                            <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
                           </Button>
                         )}
                       </div>
@@ -1062,7 +1243,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     {page.username && <p className={S.PAGE_USERNAME}>{FB_VIA_UI.atUsername(page.username)}</p>}
                                   </div>
                                   <div className={S.PAGE_TITLE_ACTIONS}>
-                                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
+                                    <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM, copiedKey === infoKey && S.BTN_ACTIVE)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
                                       {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
                                     </Button>
                                     <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([page])}>
@@ -1076,8 +1257,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     <Newspaper className={S.ICON_3_5_PINK} />
                                     {page.postCount} {t.postCount}
                                   </span>
-                                  <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_VIEW_POSTS, page.postCount ? S.BTN_PRIMARY : "")} disabled={!page.postCount} onClick={() => openPosts(page)}>
-                                    {t.viewPosts}
+                                  <Button variant={FB_VIA_UI.UNSTYLED} title={t.viewPosts} className={cn(S.BTN, S.BTN_VIEW_POSTS, page.postCount ? S.BTN_PRIMARY : "")} disabled={!page.postCount} onClick={() => openPosts(page)}>
+                                    <span className={S.TRUNCATE}>{t.viewPosts}</span>
                                   </Button>
                                 </div>
                               </div>
@@ -1143,12 +1324,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           </div>
           <p className={S.DELETE_HINT}>{deleteTargets.length > 1 ? t.deleteBulkHint : t.deleteHint}</p>
           <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={deleting} onClick={closeDeleteModal}>
-              {t.cancel}
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={deleting} onClick={closeDeleteModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deleting} onClick={() => void confirmDelete()}>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deleting} onClick={() => void confirmDelete()}>
               {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-              <span>{deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove}</span>
+              <span className={S.TRUNCATE}>{deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove}</span>
             </Button>
           </div>
         </div>
@@ -1168,12 +1349,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           </div>
           <p className={S.DELETE_HINT}>{deletePageTargets.length > 1 ? t.deletePageBulkHint : t.deletePageHint}</p>
           <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={deletingPages} onClick={closeDeletePagesModal}>
-              {t.cancel}
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={deletingPages} onClick={closeDeletePagesModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deletingPages} onClick={() => void confirmDeletePages()}>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deletingPages} onClick={() => void confirmDeletePages()}>
               {deletingPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-              <span>{deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove}</span>
+              <span className={S.TRUNCATE}>{deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove}</span>
             </Button>
           </div>
         </div>
@@ -1195,12 +1376,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           )}
           <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverdueViaHint, syncViaCutoffLabel)}</p>
           <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} disabled={syncingViaOverdue} onClick={closeSyncViaOverdueModal}>
-              {t.cancel}
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={syncingViaOverdue} onClick={closeSyncViaOverdueModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingViaOverdue} onClick={() => void handleSyncViaOverdue()}>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingViaOverdue} onClick={() => void handleSyncViaOverdue()}>
               {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
-              <span>{syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
+              <span className={S.TRUNCATE}>{syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
             </Button>
           </div>
         </div>

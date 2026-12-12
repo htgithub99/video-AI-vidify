@@ -241,6 +241,72 @@
 :root:is(.light, .dark) .studio-button[data-icon-only="true"]::after {
   content: none !important;
 }
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) {
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  max-width: 100%;
+}
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger):not([data-icon-only="true"]) {
+  min-width: 0;
+}
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) > svg {
+  flex-shrink: 0;
+}
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) > span:not(.sr-only) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is(.fb-action-btn-active, :hover):not(:disabled) {
+  background: var(--studio-primary) !important;
+  background-image: var(--studio-primary) !important;
+  color: var(--studio-on-primary) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px -2px rgba(124, 58, 237, 0.35) !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):active:not(:disabled),
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is([data-variant="primary"], .fb-action-btn-active):hover:not(:disabled) {
+  background: var(--studio-primary-hover) !important;
+  background-image: var(--studio-primary-hover) !important;
+  color: var(--studio-on-primary) !important;
+  border-color: transparent !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is(.fb-action-btn-active, :hover, :active):not(:disabled) :is(span, svg) {
+  color: var(--studio-on-primary) !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is(.fb-action-btn-active, :hover, :active):not(:disabled) .fb-cal-dot {
+  background: var(--studio-on-primary) !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-action-btn-danger:is(:hover, :active):not(:disabled) {
+  background: linear-gradient(90deg, #e11d48, #be123c) !important;
+  background-image: linear-gradient(90deg, #e11d48, #be123c) !important;
+  color: var(--studio-on-primary) !important;
+  border-color: transparent !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-action-btn-danger:is(:hover, :active):not(:disabled) :is(span, svg) {
+  color: var(--studio-on-primary) !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--studio-text-muted) !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn.fb-chip-toggle-active:not(:disabled) {
+  color: var(--studio-accent) !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn:is(:hover, :active):not(:disabled) {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #ec4899 !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn :is(span, svg) {
+  color: inherit !important;
+}
 :root:is(.light, .dark) :is(input, select, textarea, [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"]),
 :root:is(.light, .dark) [class*="focus-within:"]:has(> :is(input, select, textarea)) {
   transition: none !important;

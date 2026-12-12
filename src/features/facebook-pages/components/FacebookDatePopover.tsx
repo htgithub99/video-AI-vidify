@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "../../../components/ui/Button.js";
-import { FB_POST_STYLES as PS, FB_VIA_PARSER, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
+import { FB_POST_STYLES as PS, FB_VIA_PARSER, FB_VIA_STYLES as S, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { cn } from "../../../lib/utils.js";
 const parseAnchorMonth = (dateKey: string): { year: number; month: number } => {
   const parts = dateKey.split(FB_VIA_UI.HYPHEN).map(Number);
@@ -123,7 +123,7 @@ export function FacebookDatePopover({ open, anchorRef, selectedKey, isAllDates, 
                 onSelect(cell.key);
                 onClose();
               }}
-              className={cn(PS.CAL_DAY_BASE, dayTone)}>
+              className={cn(PS.CAL_DAY_BASE, dayTone, isSelected && S.BTN_ACTIVE)}>
               <span>{cell.day}</span>
               {cell.postCount > 0 && <span className={cn(PS.CAL_DOT_BASE, isSelected ? PS.CAL_DOT_SELECTED : PS.CAL_DOT_DEFAULT)} />}
             </Button>
@@ -134,24 +134,28 @@ export function FacebookDatePopover({ open, anchorRef, selectedKey, isAllDates, 
         <Button
           variant={FB_VIA_UI.UNSTYLED}
           type={FB_VIA_UI.TYPE_BUTTON}
-          className={PS.CAL_FOOTER_CLEAR}
+          aria-pressed={isAllDates}
+          title={t.filterAllDates}
+          className={cn(PS.CAL_FOOTER_CLEAR, isAllDates && S.BTN_ACTIVE)}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             onSelect(FB_VIA_UI.FILTER_ALL);
             onClose();
           }}>
-          <span>{t.filterAllDates}</span>
+          <span className={S.TRUNCATE}>{t.filterAllDates}</span>
         </Button>
         <Button
           variant={FB_VIA_UI.UNSTYLED}
           type={FB_VIA_UI.TYPE_BUTTON}
-          className={PS.CAL_FOOTER_TODAY}
+          aria-pressed={!isAllDates && selectedKey === todayKey}
+          title={t.filterToday}
+          className={cn(PS.CAL_FOOTER_TODAY, !isAllDates && selectedKey === todayKey && S.BTN_ACTIVE)}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             onSelect(todayKey);
             onClose();
           }}>
-          <span>{t.filterToday}</span>
+          <span className={S.TRUNCATE}>{t.filterToday}</span>
         </Button>
       </div>
     </div>,
