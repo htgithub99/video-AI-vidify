@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ArrowUpRight, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Newspaper, Pencil, Plus, RefreshCw, RotateCcw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowUpRight, BookOpen, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Megaphone, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
 import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
 import { StudioCanvas, StudioHeader, StudioInput, StudioPage, StudioSelect } from "../../../components/ui/Studio.js";
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
-import { emptyFacebookViaCredentials, emptyFacebookViaForm, FB_VIA_PARSER, FB_VIA_REFRESH_MS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
+import { emptyFacebookViaCredentials, emptyFacebookViaForm, FB_PAGE_TAB_STYLES as TS, FB_VIA_PAGINATION, FB_VIA_PARSER, FB_VIA_REFRESH_MS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookPage, FacebookPost, FacebookSyncOverdueResult, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile } from "../../../types/facebookVia";
+import type { FacebookPage, FacebookPageDetailTab, FacebookPageSummaryOption, FacebookPaginatedPagesResult, FacebookPaginatedViasResult, FacebookSyncOverdueResult, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile, FacebookViasGlobalSummary } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
 import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import { FacebookAssignPagesModal } from "./FacebookAssignPagesModal.js";
 import { FacebookCollapsibleChips, type FacebookChipEntry } from "./FacebookCollapsibleChips.js";
+import { FacebookAdsTab, FacebookBlogsTab, FacebookBrandingTab, FacebookWritingRulesTab } from "./FacebookPageOverviewTabs.js";
+import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookPostPanel } from "./FacebookPostPanel.js";
 import { FacebookViaBulkImportModal } from "./FacebookViaBulkImportModal.js";
 import { FacebookViaFormModal } from "./FacebookViaFormModal.js";
@@ -35,6 +38,15 @@ const SessionPill = ({ session, t }: { session: FacebookViaProfile["session"]; t
 export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }: { currentLang?: Lang }) {
   const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
   const [vias, setVias] = useState<FacebookViaProfile[]>([]);
+  const [viaPage, setViaPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
+  const [viaPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
+  const [viaFilteredTotal, setViaFilteredTotal] = useState(0);
+  const [allFilteredViaIds, setAllFilteredViaIds] = useState<string[]>([]);
+  const [viaSummary, setViaSummary] = useState<FacebookViasGlobalSummary>({ totalVias: 0, totalUniquePages: 0, openSessions: 0, withProxyCount: 0 });
+  const [activeSelectedVia, setActiveSelectedVia] = useState<FacebookViaProfile | null>(null);
+  const knownViasMapRef = useRef<Map<string, FacebookViaProfile>>(new Map());
+  const viaListScrollRef = useRef<HTMLDivElement | null>(null);
+  const lastViasQueryKeyRef = useRef("");
   const [bootstrapped, setBootstrapped] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -42,7 +54,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deletingPages, setDeletingPages] = useState(false);
-  const [restoringPages, setRestoringPages] = useState(false);
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assigningPages, setAssigningPages] = useState(false);
   const [syncingViaOverdue, setSyncingViaOverdue] = useState(false);
   const [syncViaCutoffLabel, setSyncViaCutoffLabel] = useState("");
   const [formError, setFormError] = useState("");
@@ -51,16 +64,21 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [checkedViaIds, setCheckedViaIds] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<FacebookViaProfile[]>([]);
   const [checkedPageFolders, setCheckedPageFolders] = useState<string[]>([]);
-  const [deletePageTargets, setDeletePageTargets] = useState<FacebookPage[]>([]);
+  const [deletePageTargets, setDeletePageTargets] = useState<FacebookPageSummaryOption[]>([]);
   const [pickingFolder, setPickingFolder] = useState(false);
   const [pages, setPages] = useState<FacebookPage[]>([]);
+  const [pagesPage, setPagesPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
+  const [pagesPageSize, setPagesPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
+  const [pagesTotal, setPagesTotal] = useState(0);
+  const [allViaPages, setAllViaPages] = useState<FacebookPageSummaryOption[]>([]);
+  const [activeSelectedPage, setActiveSelectedPage] = useState<FacebookPage | null>(null);
+  const pagesScrollRef = useRef<HTMLDivElement | null>(null);
   const [loadedPagesKey, setLoadedPagesKey] = useState("");
   const [pagesLoading, setPagesLoading] = useState(false);
   const [pagesError, setPagesError] = useState("");
-  const pagesCacheRef = useRef<Map<string, FacebookPage[]>>(new Map());
+  const pagesCacheRef = useRef<Map<string, FacebookPaginatedPagesResult>>(new Map());
   const prefetchedPageKeysRef = useRef<Set<string>>(new Set());
   const pagesLoadSeqRef = useRef(0);
-  const [prefetchedPosts, setPrefetchedPosts] = useState<{ key: string; posts: FacebookPost[] } | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<FacebookViaAccountFields>(emptyFacebookViaCredentials);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -71,16 +89,45 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const detailSequence = useRef(0);
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
   const { workspace, update, ready: workspaceReady, status: draftStatus, recoveryError, recover, retrySave } = useFacebookViaWorkspace();
-  const { selectedViaId, query, form, editor, importOpen, importText, importParentFolder, activeView, selectedPageFolder } = workspace;
+  const { selectedViaId, query, form, editor, importOpen, importText, importParentFolder, activeView, activePageTab, selectedPageFolder } = workspace;
   const setSelectedViaId = useCallback((value: string | null | ((id: string | null) => string | null)) => update(FB_VIA_UI.KEY_SELECTED_VIA, value), [update]);
-  const setQuery = (value: string) => update(FB_VIA_UI.KEY_QUERY, value);
+  const setQuery = (value: string) => {
+    setViaPage(FB_VIA_PAGINATION.FIRST_PAGE);
+    update(FB_VIA_UI.KEY_QUERY, value);
+    viaListScrollRef.current?.scrollTo({ top: 0 });
+  };
   const setForm = useCallback((value: FacebookViaInput | ((current: FacebookViaInput) => FacebookViaInput)) => update(FB_VIA_UI.KEY_FORM, value), [update]);
   const setEditor = (value: typeof editor) => update(FB_VIA_UI.KEY_EDITOR, value);
   const setImportOpen = (value: boolean) => update(FB_VIA_UI.KEY_IMPORT_OPEN, value);
   const setImportText = (value: string) => update(FB_VIA_UI.KEY_IMPORT_TEXT, value);
   const setImportParentFolder = (value: string) => update(FB_VIA_UI.KEY_IMPORT_FOLDER, value);
   const setActiveView = useCallback((value: "pages" | "posts") => update(FB_VIA_UI.KEY_ACTIVE_VIEW, value), [update]);
+  const setActivePageTab = useCallback((value: FacebookPageDetailTab) => update(FB_VIA_UI.KEY_ACTIVE_PAGE_TAB, value), [update]);
   const setSelectedPageFolder = useCallback((value: string | null) => update(FB_VIA_UI.KEY_SELECTED_PAGE, value), [update]);
+  const selectedViaIdRef = useRef(selectedViaId);
+  selectedViaIdRef.current = selectedViaId;
+  const selectedPageFolderRef = useRef(selectedPageFolder);
+  selectedPageFolderRef.current = selectedPageFolder;
+  const applyViasPayload = useCallback((data: FacebookPaginatedViasResult) => {
+    data.items.forEach((item) => knownViasMapRef.current.set(item.id, item));
+    if (data.selectedVia) knownViasMapRef.current.set(data.selectedVia.id, data.selectedVia);
+    setVias(data.items);
+    setViaFilteredTotal(data.totalCount);
+    setAllFilteredViaIds(data.allFilteredIds);
+    setViaSummary(data.summary);
+    setActiveSelectedVia(data.selectedVia);
+    setViaPage((prev) => (prev === data.page ? prev : data.page));
+  }, []);
+  const applyPagesPayload = useCallback((targetKey: string, data: FacebookPaginatedPagesResult) => {
+    pagesCacheRef.current.set(targetKey, data);
+    prefetchedPageKeysRef.current.add(targetKey);
+    setPages(data.items);
+    setPagesTotal(data.totalCount);
+    setAllViaPages(data.allPages);
+    setActiveSelectedPage(data.selectedPage);
+    setPagesPage((prev) => (prev === data.page ? prev : data.page));
+    setLoadedPagesKey(targetKey);
+  }, []);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -89,55 +136,55 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   }, []);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
-    const data = await requestFacebookViaApi<FacebookViaProfile[]>();
+    const data = await requestFacebookViaApi<FacebookPaginatedViasResult>(FB_VIA_ROUTES.viasPaginated(viaPage, viaPageSize, query, selectedViaIdRef.current));
     if (!mounted.current || sequence !== refreshSequence.current) return;
-    setVias(data);
-    if (workspaceReady) setSelectedViaId((id) => (data.some((via) => via.id === id) ? id : data[0]?.id || null));
+    lastViasQueryKeyRef.current = `${data.page}-${data.pageSize}-${query}`;
+    applyViasPayload(data);
+    if (workspaceReady && (data.selectedVia?.id || null) !== selectedViaIdRef.current) {
+      setSelectedViaId(data.selectedVia?.id || null);
+    }
     setLoadError("");
-  }, [workspaceReady, setSelectedViaId]);
+  }, [viaPage, viaPageSize, query, workspaceReady, applyViasPayload, setSelectedViaId]);
   useEffect(() => {
     if (!workspaceReady || bootstrapStarted.current) return;
     bootstrapStarted.current = true;
     void (async () => {
       try {
-        const viasData = await requestFacebookViaApi<FacebookViaProfile[]>();
+        const viasData = await requestFacebookViaApi<FacebookPaginatedViasResult>(FB_VIA_ROUTES.viasPaginated(FB_VIA_PAGINATION.FIRST_PAGE, viaPageSize, query, selectedViaId));
         if (!mounted.current) return;
-        const resolvedVia = viasData.find((via) => via.id === selectedViaId) || viasData[0] || null;
-        const pagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaPagesCacheKey(resolvedVia.id, resolvedVia.parentFolder, resolvedVia.excludedPageCount) : "";
-        let initialPages: FacebookPage[] = [];
+        const resolvedVia = viasData.selectedVia || viasData.items[0] || null;
+        let initialPagesData: FacebookPaginatedPagesResult | null = null;
+        let initialPagesKey = "";
         let initialPagesError = "";
         if (resolvedVia && resolvedVia.parentFolder) {
           try {
-            initialPages = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(resolvedVia.id));
+            initialPagesData = await requestFacebookViaApi<FacebookPaginatedPagesResult>(FB_VIA_ROUTES.pagesPaginated(resolvedVia.id, FB_VIA_PAGINATION.FIRST_PAGE, pagesPageSize, selectedPageFolder));
+            initialPagesKey = FB_VIA_UI.viaPaginatedPagesCacheKey(resolvedVia.id, resolvedVia.parentFolder, resolvedVia.assignedPageFolders, initialPagesData.page, initialPagesData.pageSize);
           } catch (error) {
             initialPagesError = getErrorMessage(error, t.loadError);
           }
         }
         if (!mounted.current) return;
-        const canRestorePosts = Boolean(resolvedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder && initialPages.some((page) => page.folderName === selectedPageFolder));
-        let initialPostsBundle: { key: string; posts: FacebookPost[] } | null = null;
-        if (canRestorePosts && resolvedVia && selectedPageFolder) {
-          const fetchedPosts = await requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(resolvedVia.id, selectedPageFolder)).catch(() => null);
-          if (fetchedPosts) {
-            initialPostsBundle = { key: FB_VIA_UI.viaChipCopyKey(resolvedVia.id, selectedPageFolder), posts: fetchedPosts };
-          }
-        } else if (activeView === FB_VIA_UI.VIEW_POSTS) {
+        const canRestorePosts = Boolean(resolvedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder && initialPagesData?.allPages.some((page) => page.folderName === selectedPageFolder));
+        if (!canRestorePosts && activeView === FB_VIA_UI.VIEW_POSTS) {
           setActiveView(FB_VIA_UI.VIEW_PAGES);
           setSelectedPageFolder(null);
         }
-        if (!mounted.current) return;
-        setVias(viasData);
+        lastViasQueryKeyRef.current = `${viasData.page}-${viasData.pageSize}-${query}`;
+        applyViasPayload(viasData);
         if ((resolvedVia?.id || null) !== selectedViaId) {
           setSelectedViaId(resolvedVia?.id || null);
         }
-        if (pagesKey) {
-          pagesCacheRef.current.set(pagesKey, initialPages);
-          prefetchedPageKeysRef.current.add(pagesKey);
+        if (initialPagesData && initialPagesKey) {
+          applyPagesPayload(initialPagesKey, initialPagesData);
+        } else {
+          setPages([]);
+          setPagesTotal(0);
+          setAllViaPages([]);
+          setActiveSelectedPage(null);
+          setLoadedPagesKey(initialPagesKey);
         }
-        setPages(initialPages);
         setPagesError(initialPagesError);
-        setLoadedPagesKey(pagesKey);
-        setPrefetchedPosts(initialPostsBundle);
         setLoadError("");
       } catch {
         if (mounted.current) setLoadError(t.loadError);
@@ -145,7 +192,16 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         if (mounted.current) setBootstrapped(true);
       }
     })();
-  }, [workspaceReady, selectedViaId, activeView, selectedPageFolder, setSelectedViaId, setActiveView, setSelectedPageFolder, t.loadError]);
+  }, [workspaceReady, selectedViaId, viaPageSize, pagesPageSize, query, activeView, selectedPageFolder, applyViasPayload, applyPagesPayload, setSelectedViaId, setActiveView, setSelectedPageFolder, t.loadError]);
+  useEffect(() => {
+    if (!bootstrapped) return;
+    const activeQueryKey = `${viaPage}-${viaPageSize}-${query}`;
+    if (lastViasQueryKeyRef.current === activeQueryKey) return;
+    lastViasQueryKeyRef.current = activeQueryKey;
+    refresh().catch(() => {
+      if (mounted.current) setLoadError(t.loadError);
+    });
+  }, [bootstrapped, viaPage, viaPageSize, query, refresh, t.loadError]);
   useEffect(() => {
     if (!bootstrapped) return;
     const timer = setInterval(() => {
@@ -161,10 +217,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     if (!bootstrapped || !vias.length) return;
     vias.forEach((via) => {
       if (!via.parentFolder) return;
-      const cacheKey = FB_VIA_UI.viaPagesCacheKey(via.id, via.parentFolder, via.excludedPageCount);
+      const cacheKey = FB_VIA_UI.viaPaginatedPagesCacheKey(via.id, via.parentFolder, via.assignedPageFolders, FB_VIA_PAGINATION.FIRST_PAGE, FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
       if (pagesCacheRef.current.has(cacheKey) || prefetchedPageKeysRef.current.has(cacheKey)) return;
       prefetchedPageKeysRef.current.add(cacheKey);
-      void requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(via.id))
+      void requestFacebookViaApi<FacebookPaginatedPagesResult>(FB_VIA_ROUTES.pagesPaginated(via.id, FB_VIA_PAGINATION.FIRST_PAGE, FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE))
         .then((data) => {
           pagesCacheRef.current.set(cacheKey, data);
         })
@@ -173,41 +229,46 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         });
     });
   }, [bootstrapped, vias]);
-  const selectedVia = vias.find((via) => via.id === selectedViaId) || vias[0] || null;
+  const selectedVia = vias.find((via) => via.id === selectedViaId) || activeSelectedVia || vias[0] || null;
   const selectedViaKey = selectedVia?.id || "";
   const selectedViaFolder = selectedVia?.parentFolder || "";
-  const selectedViaExcludedCount = selectedVia?.excludedPageCount ?? 0;
-  const activePagesKey = selectedViaKey && selectedViaFolder ? FB_VIA_UI.viaPagesCacheKey(selectedViaKey, selectedViaFolder, selectedViaExcludedCount) : "";
+  const selectedViaAssigned = selectedVia?.assignedPageFolders ?? [];
+  const activePagesKey = selectedViaKey && selectedViaFolder ? FB_VIA_UI.viaPaginatedPagesCacheKey(selectedViaKey, selectedViaFolder, selectedViaAssigned, pagesPage, pagesPageSize) : "";
   const loadPages = useCallback(
-    async (viaId: string, folder?: string, excludedCount = 0, background = false) => {
-      const targetKey = folder ? FB_VIA_UI.viaPagesCacheKey(viaId, folder, excludedCount) : viaId;
+    async (viaId: string, folder?: string, assigned: readonly string[] = [], targetPage = pagesPage, targetPageSize = pagesPageSize, background = false) => {
+      const requestedKey = folder ? FB_VIA_UI.viaPaginatedPagesCacheKey(viaId, folder, assigned, targetPage, targetPageSize) : viaId;
       const seq = ++pagesLoadSeqRef.current;
       if (!background) setPagesLoading(true);
       setPagesError("");
       try {
-        const data = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(viaId));
-        pagesCacheRef.current.set(targetKey, data);
-        prefetchedPageKeysRef.current.add(targetKey);
+        const data = await requestFacebookViaApi<FacebookPaginatedPagesResult>(FB_VIA_ROUTES.pagesPaginated(viaId, targetPage, targetPageSize, selectedPageFolderRef.current));
+        const resolvedKey = folder ? FB_VIA_UI.viaPaginatedPagesCacheKey(viaId, folder, assigned, data.page, data.pageSize) : viaId;
+        pagesCacheRef.current.set(requestedKey, data);
+        pagesCacheRef.current.set(resolvedKey, data);
+        prefetchedPageKeysRef.current.add(requestedKey);
+        prefetchedPageKeysRef.current.add(resolvedKey);
         if (mounted.current && seq === pagesLoadSeqRef.current) {
-          setPages(data);
-          setLoadedPagesKey(targetKey);
+          applyPagesPayload(resolvedKey, data);
         }
       } catch (error) {
         if (mounted.current && seq === pagesLoadSeqRef.current && !background) {
           setPagesError(getErrorMessage(error, t.loadError));
-          setLoadedPagesKey(targetKey);
+          setLoadedPagesKey(requestedKey);
         }
       } finally {
         if (mounted.current && seq === pagesLoadSeqRef.current) setPagesLoading(false);
       }
     },
-    [t.loadError],
+    [pagesPage, pagesPageSize, applyPagesPayload, t.loadError],
   );
   useEffect(() => {
     if (!bootstrapped) return;
     if (!selectedViaKey || !selectedViaFolder) {
       pagesLoadSeqRef.current++;
       setPages([]);
+      setPagesTotal(0);
+      setAllViaPages([]);
+      setActiveSelectedPage(null);
       setPagesError("");
       setLoadedPagesKey("");
       setPagesLoading(false);
@@ -216,15 +277,20 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     if (loadedPagesKey === activePagesKey) return;
     const cached = pagesCacheRef.current.get(activePagesKey);
     if (cached) {
-      setPages(cached);
+      applyPagesPayload(activePagesKey, cached);
       setPagesError("");
-      setLoadedPagesKey(activePagesKey);
       setPagesLoading(false);
-      void loadPages(selectedViaKey, selectedViaFolder, selectedViaExcludedCount, true);
+      void loadPages(selectedViaKey, selectedViaFolder, selectedViaAssigned, pagesPage, pagesPageSize, true);
       return;
     }
-    void loadPages(selectedViaKey, selectedViaFolder, selectedViaExcludedCount);
-  }, [bootstrapped, selectedViaKey, selectedViaFolder, selectedViaExcludedCount, activePagesKey, loadedPagesKey, loadPages]);
+    void loadPages(selectedViaKey, selectedViaFolder, selectedViaAssigned, pagesPage, pagesPageSize);
+  }, [bootstrapped, selectedViaKey, selectedViaFolder, selectedViaAssigned, pagesPage, pagesPageSize, activePagesKey, loadedPagesKey, applyPagesPayload, loadPages]);
+  useEffect(() => {
+    if (!bootstrapped || !selectedViaKey || !selectedViaFolder || !selectedPageFolder) return;
+    const existsInSlice = pages.some((page) => page.folderName === selectedPageFolder);
+    if (existsInSlice || activeSelectedPage?.folderName === selectedPageFolder) return;
+    void loadPages(selectedViaKey, selectedViaFolder, selectedViaAssigned, pagesPage, pagesPageSize, true);
+  }, [bootstrapped, selectedViaKey, selectedViaFolder, selectedViaAssigned, selectedPageFolder, pages, activeSelectedPage, pagesPage, pagesPageSize, loadPages]);
   const editingViaId = editor?.id || null;
   useEffect(() => {
     if (!workspaceReady) return;
@@ -243,7 +309,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         const detail = await requestFacebookViaApi<FacebookViaDetail>(FB_VIA_ROUTES.item(editingViaId));
         if (!mounted.current || seq !== detailSequence.current) return;
         setCredentials({ uid: detail.uid, password: detail.password, twoFactor: detail.twoFactor, email: detail.email, emailPassword: detail.emailPassword, secondaryMail: detail.secondaryMail, cookie: detail.cookie, userAgent: detail.userAgent });
-        setForm((current) => ({ ...current, label: current.label || detail.label, proxy: detail.proxy, parentFolder: current.parentFolder || detail.parentFolder, notes: current.notes || detail.notes, via: "", clearAccount: false, clearProxy: false }));
+        setForm((current) => ({ ...current, label: current.label || detail.label, proxy: detail.proxy, parentFolder: current.parentFolder || detail.parentFolder, assignedPageFolders: detail.assignedPageFolders, notes: current.notes || detail.notes, via: "", clearAccount: false, clearProxy: false }));
       } catch (error) {
         if (mounted.current && seq === detailSequence.current) setFormError(getErrorMessage(error, t.loadError));
       } finally {
@@ -261,7 +327,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   };
   const openEdit = (via: FacebookViaProfile) => {
     setCredentials({ ...emptyFacebookViaCredentials(), uid: via.uid, email: via.email, secondaryMail: via.secondaryMailLabel });
-    setForm({ label: via.label, via: "", proxy: via.proxyLabel, parentFolder: via.parentFolder, notes: via.notes });
+    setForm({ label: via.label, via: "", proxy: via.proxyLabel, parentFolder: via.parentFolder, assignedPageFolders: via.assignedPageFolders, notes: via.notes });
     setFormError("");
     setDetailLoading(true);
     setEditor({ id: via.id, hasAccount: via.hasAccount, hasProxy: via.hasProxy });
@@ -315,33 +381,38 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const syncViasAndActivePages = useCallback(
     async (preferredViaId: string | null) => {
       const sequence = ++refreshSequence.current;
-      const nextVias = await requestFacebookViaApi<FacebookViaProfile[]>();
-      const resolvedVia = (preferredViaId ? nextVias.find((via) => via.id === preferredViaId) : null) || nextVias[0] || null;
-      const nextPagesKey = resolvedVia && resolvedVia.parentFolder ? FB_VIA_UI.viaPagesCacheKey(resolvedVia.id, resolvedVia.parentFolder, resolvedVia.excludedPageCount) : "";
-      let nextPages: FacebookPage[] = [];
+      const nextViasData = await requestFacebookViaApi<FacebookPaginatedViasResult>(FB_VIA_ROUTES.viasPaginated(viaPage, viaPageSize, query, preferredViaId));
+      const resolvedVia = nextViasData.selectedVia || nextViasData.items[0] || null;
+      let nextPagesData: FacebookPaginatedPagesResult | null = null;
+      let nextPagesKey = "";
       let nextPagesError = "";
       if (resolvedVia && resolvedVia.parentFolder) {
         try {
-          nextPages = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(resolvedVia.id));
+          nextPagesData = await requestFacebookViaApi<FacebookPaginatedPagesResult>(FB_VIA_ROUTES.pagesPaginated(resolvedVia.id, pagesPage, pagesPageSize, selectedPageFolderRef.current));
+          nextPagesKey = FB_VIA_UI.viaPaginatedPagesCacheKey(resolvedVia.id, resolvedVia.parentFolder, resolvedVia.assignedPageFolders, nextPagesData.page, nextPagesData.pageSize);
         } catch (error) {
           nextPagesError = getErrorMessage(error, t.loadError);
         }
       }
       if (!mounted.current || sequence !== refreshSequence.current) return;
       pagesLoadSeqRef.current++;
-      if (nextPagesKey) {
-        pagesCacheRef.current.set(nextPagesKey, nextPages);
-        prefetchedPageKeysRef.current.add(nextPagesKey);
-      }
-      setVias(nextVias);
+      lastViasQueryKeyRef.current = `${nextViasData.page}-${nextViasData.pageSize}-${query}`;
+      applyViasPayload(nextViasData);
       setSelectedViaId(resolvedVia?.id || null);
-      setPages(nextPages);
+      if (nextPagesData && nextPagesKey) {
+        applyPagesPayload(nextPagesKey, nextPagesData);
+      } else {
+        setPages([]);
+        setPagesTotal(0);
+        setAllViaPages([]);
+        setActiveSelectedPage(null);
+        setLoadedPagesKey(nextPagesKey);
+      }
       setPagesError(nextPagesError);
-      setLoadedPagesKey(nextPagesKey);
       setPagesLoading(false);
       setLoadError("");
     },
-    [setSelectedViaId, t.loadError],
+    [viaPage, viaPageSize, query, pagesPage, pagesPageSize, applyViasPayload, applyPagesPayload, setSelectedViaId, t.loadError],
   );
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -421,28 +492,29 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       toast.success(t.sessionClosed);
     });
   useEffect(() => {
-    const validIds = new Set(vias.map((via) => via.id));
+    if (!bootstrapped || query.trim()) return;
+    const validIds = new Set(allFilteredViaIds);
     setCheckedViaIds((current) => (current.every((id) => validIds.has(id)) ? current : current.filter((id) => validIds.has(id))));
-  }, [vias]);
+  }, [bootstrapped, query, allFilteredViaIds]);
   useEffect(() => {
     setCheckedPageFolders([]);
     setDeletePageTargets([]);
   }, [selectedViaKey]);
   useEffect(() => {
-    const validFolders = new Set(pages.map((page) => page.folderName));
+    if (!allViaPages.length && pagesLoading) return;
+    const validFolders = new Set(allViaPages.map((page) => page.folderName));
     setCheckedPageFolders((current) => (current.every((folder) => validFolders.has(folder)) ? current : current.filter((folder) => validFolders.has(folder))));
-  }, [pages]);
+  }, [allViaPages, pagesLoading]);
   const checkedSet = useMemo(() => new Set(checkedViaIds), [checkedViaIds]);
-  const checkedVias = useMemo(() => vias.filter((via) => checkedSet.has(via.id)), [vias, checkedSet]);
   const checkedPageSet = useMemo(() => new Set(checkedPageFolders), [checkedPageFolders]);
-  const checkedPages = useMemo(() => pages.filter((page) => checkedPageSet.has(page.folderName)), [pages, checkedPageSet]);
-  const allPagesChecked = pages.length > 0 && pages.every((page) => checkedPageSet.has(page.folderName));
+  const checkedPages = useMemo(() => allViaPages.filter((page) => checkedPageSet.has(page.folderName)), [allViaPages, checkedPageSet]);
+  const allPagesChecked = allViaPages.length > 0 && allViaPages.every((page) => checkedPageSet.has(page.folderName));
   const toggleCheckPage = (folderName: string) => {
     setCheckedPageFolders((current) => (current.includes(folderName) ? current.filter((item) => item !== folderName) : [...current, folderName]));
   };
   const toggleSelectAllPages = () => {
-    if (!pages.length) return;
-    setCheckedPageFolders(allPagesChecked ? [] : pages.map((page) => page.folderName));
+    if (!allViaPages.length) return;
+    setCheckedPageFolders(allPagesChecked ? [] : allViaPages.map((page) => page.folderName));
   };
   const closeDeletePagesModal = () => {
     if (deletingPages) return;
@@ -471,17 +543,25 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       if (mounted.current) setDeletingPages(false);
     }
   };
-  const handleRestorePages = async () => {
-    if (!selectedVia || restoringPages || deletingPages) return;
-    setRestoringPages(true);
+  const handleSaveAssignedPages = async (pageFolders: string[]) => {
+    if (!selectedVia || assigningPages) return;
+    setAssigningPages(true);
     try {
-      await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pagesRestore(selectedVia.id), FB_VIA_ROUTES.METHOD_POST, {});
+      await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pagesAssign(selectedVia.id), FB_VIA_ROUTES.METHOD_PUT, { pageFolders, parentFolder: selectedVia.parentFolder });
+      const keepSet = new Set(pageFolders);
+      if (selectedPageFolder && !keepSet.has(selectedPageFolder)) {
+        setActiveView(FB_VIA_UI.VIEW_PAGES);
+        setSelectedPageFolder(null);
+      }
       await syncViasAndActivePages(selectedVia.id);
-      if (mounted.current) toast.success(t.pagesRestored);
+      if (mounted.current) {
+        setAssignModalOpen(false);
+        toast.success(t.assignSavedToast);
+      }
     } catch (error) {
       if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
     } finally {
-      if (mounted.current) setRestoringPages(false);
+      if (mounted.current) setAssigningPages(false);
     }
   };
   const openSyncViaOverdueModal = () => {
@@ -496,7 +576,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     setSyncingViaOverdue(true);
     try {
       const result = await requestFacebookViaApi<FacebookSyncOverdueResult>(FB_VIA_ROUTES.syncOverdueViaPosts(selectedVia.id), FB_VIA_ROUTES.METHOD_POST, {});
-      setPrefetchedPosts(null);
       if (mounted.current) {
         setSyncViaCutoffLabel("");
         toast.success(result.updatedCount > 0 ? FB_VIA_UI.syncOverdueDoneLabel(result.updatedCount, t.syncOverdueDoneSuffix) : t.syncOverdueNone);
@@ -506,6 +585,21 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     } finally {
       if (mounted.current) setSyncingViaOverdue(false);
     }
+  };
+  const openBulkDeleteVias = async () => {
+    if (!checkedViaIds.length || deleting) return;
+    const hasUnknown = checkedViaIds.some((id) => !knownViasMapRef.current.has(id));
+    if (hasUnknown) {
+      try {
+        const allProfiles = await requestFacebookViaApi<FacebookViaProfile[]>();
+        allProfiles.forEach((profile) => knownViasMapRef.current.set(profile.id, profile));
+      } catch (error) {
+        if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+        return;
+      }
+    }
+    const targets = checkedViaIds.map((id) => knownViasMapRef.current.get(id)).filter((item): item is FacebookViaProfile => Boolean(item));
+    if (targets.length) setDeleteTargets(targets);
   };
   const toggleCheckVia = (viaId: string) => {
     setCheckedViaIds((current) => (current.includes(viaId) ? current.filter((id) => id !== viaId) : [...current, viaId]));
@@ -553,23 +647,20 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     const lines = [page.name, page.username && FB_VIA_UI.atUsername(page.username), page.category, page.bio, page.websiteUrl, page.niche].filter(Boolean);
     copy(lines.join("\n"), FB_VIA_UI.pageInfoCopyKey(page.folderName));
   };
-  const filteredVias = vias.filter((via) => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return true;
-    return [via.label, via.email, via.parentFolder].some((value) => value.toLowerCase().includes(needle));
-  });
-  const allFilteredChecked = filteredVias.length > 0 && filteredVias.every((via) => checkedSet.has(via.id));
+  const allFilteredChecked = allFilteredViaIds.length > 0 && allFilteredViaIds.every((id) => checkedSet.has(id));
   const toggleSelectAllFiltered = () => {
-    if (!filteredVias.length) return;
-    const filteredSet = new Set(filteredVias.map((via) => via.id));
+    if (!allFilteredViaIds.length) return;
+    const filteredSet = new Set(allFilteredViaIds);
     if (allFilteredChecked) {
       setCheckedViaIds((current) => current.filter((id) => !filteredSet.has(id)));
       return;
     }
-    setCheckedViaIds((current) => Array.from(new Set([...current, ...filteredVias.map((via) => via.id)])));
+    setCheckedViaIds((current) => Array.from(new Set([...current, ...allFilteredViaIds])));
   };
   const openPosts = (page: FacebookPage) => {
+    setActiveSelectedPage(page);
     setSelectedPageFolder(page.folderName);
+    setActivePageTab(FB_VIA_UI.TAB_POSTS);
     setActiveView(FB_VIA_UI.VIEW_POSTS);
   };
   const backToPages = () => {
@@ -578,23 +669,32 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   };
   const handleSelectVia = useCallback(
     (via: FacebookViaProfile) => {
-      const nextKey = via.parentFolder ? FB_VIA_UI.viaPagesCacheKey(via.id, via.parentFolder, via.excludedPageCount) : "";
+      knownViasMapRef.current.set(via.id, via);
+      setActiveSelectedVia(via);
+      setPagesPage(FB_VIA_PAGINATION.FIRST_PAGE);
+      pagesScrollRef.current?.scrollTo({ top: 0 });
+      const nextKey = via.parentFolder ? FB_VIA_UI.viaPaginatedPagesCacheKey(via.id, via.parentFolder, via.assignedPageFolders, FB_VIA_PAGINATION.FIRST_PAGE, pagesPageSize) : "";
       if (!via.parentFolder) {
         pagesLoadSeqRef.current++;
         setPages([]);
+        setPagesTotal(0);
+        setAllViaPages([]);
+        setActiveSelectedPage(null);
         setPagesError("");
         setLoadedPagesKey("");
         setPagesLoading(false);
       } else {
         const cached = pagesCacheRef.current.get(nextKey);
         if (cached) {
-          setPages(cached);
+          applyPagesPayload(nextKey, cached);
           setPagesError("");
-          setLoadedPagesKey(nextKey);
           setPagesLoading(false);
-          void loadPages(via.id, via.parentFolder, via.excludedPageCount, true);
+          void loadPages(via.id, via.parentFolder, via.assignedPageFolders, FB_VIA_PAGINATION.FIRST_PAGE, pagesPageSize, true);
         } else if (loadedPagesKey !== nextKey) {
           setPages([]);
+          setPagesTotal(via.pageCount);
+          setAllViaPages([]);
+          setActiveSelectedPage(null);
           setPagesError("");
           setPagesLoading(true);
         }
@@ -603,13 +703,13 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       setActiveView(FB_VIA_UI.VIEW_PAGES);
       setSelectedPageFolder(null);
     },
-    [loadedPagesKey, loadPages, setSelectedViaId, setActiveView, setSelectedPageFolder],
+    [loadedPagesKey, pagesPageSize, applyPagesPayload, loadPages, setSelectedViaId, setActiveView, setSelectedPageFolder],
   );
-  const selectedPage = pages.find((page) => page.folderName === selectedPageFolder) || null;
+  const selectedPage = pages.find((page) => page.folderName === selectedPageFolder) || (activeSelectedPage?.folderName === selectedPageFolder ? activeSelectedPage : null);
   const isDeletingVia = selectedVia ? pending[selectedVia.id] === FB_VIA_UI.OP_DELETE : false;
   const isPostsView = Boolean(selectedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder);
   const isPagesFetching = pagesLoading || Boolean(activePagesKey && loadedPagesKey !== activePagesKey);
-  const displayPageCount = activePagesKey && loadedPagesKey === activePagesKey ? pages.length : (selectedVia?.pageCount ?? 0);
+  const displayPageCount = activePagesKey && loadedPagesKey === activePagesKey ? pagesTotal : (selectedVia?.pageCount ?? 0);
   const handleManualRefresh = () => {
     if (refreshing) return;
     setRefreshing(true);
@@ -671,10 +771,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     );
   };
   const stats = [
-    { label: t.totalVia, value: vias.length, icon: Users, color: S.STAT_PURPLE_TEXT, bg: S.STAT_PURPLE_BG },
-    { label: t.totalPage, value: vias.reduce((sum, via) => sum + via.pageCount, 0), icon: Globe2, color: S.STAT_PINK_TEXT, bg: S.STAT_PINK_BG },
-    { label: t.sessions, value: vias.filter((via) => via.session === FB_VIA_UI.SESSION_OPEN).length, icon: Chrome, color: S.STAT_CYAN_TEXT, bg: S.STAT_CYAN_BG, pulse: true },
-    { label: t.withProxy, value: vias.filter((via) => via.hasProxy).length, icon: Shield, color: S.STAT_EMERALD_TEXT, bg: S.STAT_EMERALD_BG },
+    { label: t.totalVia, value: viaSummary.totalVias, icon: Users, color: S.STAT_PURPLE_TEXT, bg: S.STAT_PURPLE_BG },
+    { label: t.totalPage, value: viaSummary.totalUniquePages, icon: Globe2, color: S.STAT_PINK_TEXT, bg: S.STAT_PINK_BG },
+    { label: t.sessions, value: viaSummary.openSessions, icon: Chrome, color: S.STAT_CYAN_TEXT, bg: S.STAT_CYAN_BG, pulse: true },
+    { label: t.withProxy, value: viaSummary.withProxyCount, icon: Shield, color: S.STAT_EMERALD_TEXT, bg: S.STAT_EMERALD_BG },
   ];
   const metricItems: FacebookChipEntry[] = stats.map((item) => ({
     key: item.label,
@@ -748,9 +848,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       </div>
                     )}
                   </div>
-                  {pages.length > 1 ? (
+                  {allViaPages.length > 1 ? (
                     <StudioSelect aria-label={t.switchPageAria} value={selectedPageFolder} onChange={(event) => setSelectedPageFolder(event.target.value)} className={S.POSTS_PAGE_SELECT}>
-                      {pages.map((page) => (
+                      {allViaPages.map((page) => (
                         <option key={page.folderName} value={page.folderName}>
                           {page.name}
                         </option>
@@ -759,12 +859,42 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   ) : (
                     <span className={S.POSTS_PAGE_NAME}>{selectedPage?.name || selectedPageFolder}</span>
                   )}
-                  <span className={S.POSTS_SUB_HINT}>{t.postsHint}</span>
+                  <div className={TS.TAB_GROUP}>
+                    {(
+                      [
+                        { key: FB_VIA_UI.TAB_POSTS, label: t.tabPosts, icon: Newspaper, count: selectedPage?.postCount },
+                        { key: FB_VIA_UI.TAB_BLOGS, label: t.tabBlogs, icon: BookOpen, count: selectedPage?.postCount },
+                        { key: FB_VIA_UI.TAB_RULES, label: t.tabWritingRules, icon: ShieldCheck, count: undefined },
+                        { key: FB_VIA_UI.TAB_BRANDING, label: t.tabBranding, icon: Globe2, count: undefined },
+                        { key: FB_VIA_UI.TAB_ADS, label: t.tabAds, icon: Megaphone, count: selectedPage?.adsCount },
+                      ] as const
+                    ).map((tab) => {
+                      const active = activePageTab === tab.key;
+                      const tabTitle = tab.count !== undefined ? FB_VIA_UI.filterCountLabel(tab.label, tab.count) : tab.label;
+                      return (
+                        <Button key={tab.key} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={active} title={tabTitle} onMouseDown={(event) => event.preventDefault()} onClick={() => setActivePageTab(tab.key)} className={cn(TS.TAB_BTN, active ? TS.TAB_ACTIVE : TS.TAB_IDLE)}>
+                          <tab.icon className={S.ICON_3_5_SHRINK} />
+                          <span className={S.TRUNCATE}>{tab.label}</span>
+                          {tab.count !== undefined && <span className={TS.TAB_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>}
+                        </Button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className={S.POSTS_TOP_RIGHT}>{renderChromeButton(selectedVia)}</div>
               </div>
               <div className={S.POSTS_BODY_WRAP}>
-                <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} initialData={prefetchedPosts} onPreviewImage={setPreviewImageUrl} />
+                {activePageTab === FB_VIA_UI.TAB_BLOGS ? (
+                  <FacebookBlogsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
+                ) : activePageTab === FB_VIA_UI.TAB_RULES ? (
+                  <FacebookWritingRulesTab currentLang={currentLang} t={t} />
+                ) : activePageTab === FB_VIA_UI.TAB_BRANDING && selectedPage ? (
+                  <FacebookBrandingTab viaId={selectedVia.id} page={selectedPage} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
+                ) : activePageTab === FB_VIA_UI.TAB_ADS ? (
+                  <FacebookAdsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
+                ) : (
+                  <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} onPreviewImage={setPreviewImageUrl} />
+                )}
               </div>
             </div>
           </section>
@@ -777,9 +907,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     <Users className={S.ICON_3_5_PURPLE} />
                     <span>{t.viaList}</span>
                   </h2>
-                  <span className={S.COUNT_PILL}>{filteredVias.length}</span>
+                  <span className={S.COUNT_PILL}>{viaFilteredTotal}</span>
                 </div>
-                {filteredVias.length > 0 && (
+                {allFilteredViaIds.length > 0 && (
                   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(S.SIDEBAR_SELECT_ALL_BTN, allFilteredChecked && S.BTN_ACTIVE)} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
                     <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
                   </Button>
@@ -788,22 +918,22 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
               <div className={S.RELATIVE}>
                 <StudioInput aria-label={t.search} placeholder={t.search} value={query} onChange={(event) => setQuery(event.target.value)} className={S.CONTROL} deferred />
               </div>
-              {checkedVias.length > 0 && (
+              {checkedViaIds.length > 0 && (
                 <div className={S.BULK_SELECT_BAR}>
-                  <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedVias.length)}</span>
+                  <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedViaIds.length)}</span>
                   <div className={S.BULK_SELECT_ACTIONS}>
                     <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.clearSelection} className={S.BULK_CLEAR_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setCheckedViaIds([])}>
                       <span className={S.TRUNCATE}>{t.clearSelection}</span>
                     </Button>
-                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedVias.length)} className={S.BULK_DELETE_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeleteTargets(checkedVias)}>
+                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedViaIds.length)} className={S.BULK_DELETE_BTN} disabled={deleting} onMouseDown={(event) => event.preventDefault()} onClick={() => void openBulkDeleteVias()}>
                       <Trash2 className={S.ICON_3} />
-                      <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedVias.length)}</span>
+                      <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedViaIds.length)}</span>
                     </Button>
                   </div>
                 </div>
               )}
-              <div className={S.VIA_LIST_SCROLL}>
-                {filteredVias.map((via) => {
+              <div ref={viaListScrollRef} className={S.VIA_LIST_SCROLL}>
+                {vias.map((via) => {
                   const isSelected = via.id === selectedViaId;
                   const isChecked = checkedSet.has(via.id);
                   const viaDeleting = pending[via.id] === FB_VIA_UI.OP_DELETE;
@@ -933,12 +1063,12 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     </div>
                   );
                 })}
-                {!filteredVias.length && (
+                {!vias.length && (
                   <div className={S.EMPTY_SIDEBAR}>
                     <Users className={S.ICON_9_EMPTY} />
-                    <p className={S.TEXT_EMPTY_TITLE}>{vias.length ? t.noMatch : t.empty}</p>
-                    <p className={S.TEXT_EMPTY_HINT}>{vias.length ? "" : t.emptyHint}</p>
-                    {!vias.length && (
+                    <p className={S.TEXT_EMPTY_TITLE}>{viaSummary.totalVias > 0 ? t.noMatch : t.empty}</p>
+                    <p className={S.TEXT_EMPTY_HINT}>{viaSummary.totalVias > 0 ? "" : t.emptyHint}</p>
+                    {viaSummary.totalVias === 0 && (
                       <div className={S.EMPTY_ACTIONS_ROW}>
                         <Button variant={FB_VIA_UI.UNSTYLED} title={t.quickAdd} className={cn(S.BTN, S.BTN_PRIMARY)} onClick={openCreate}>
                           <Plus className={S.ICON_3_5} />
@@ -953,6 +1083,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   </div>
                 )}
               </div>
+              <FacebookPaginationBar
+                page={viaPage}
+                pageSize={viaPageSize}
+                totalCount={viaFilteredTotal}
+                t={t}
+                compact
+                onPageChange={(nextPage) => {
+                  setViaPage(nextPage);
+                  viaListScrollRef.current?.scrollTo({ top: 0 });
+                }}
+              />
             </section>
             <section className={cn(S.PANEL, S.DETAIL_SECTION)}>
               {!selectedVia ? (
@@ -1131,25 +1272,23 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                               </Button>
                             </>
                           )}
-                          {pages.length > 0 && !isPagesFetching && (
+                          {allViaPages.length > 0 && !isPagesFetching && (
                             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allPagesChecked} title={allPagesChecked ? t.clearSelection : t.selectAll} className={cn(S.SIDEBAR_SELECT_ALL_BTN, allPagesChecked && S.BTN_ACTIVE)} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllPages}>
                               <span className={S.TRUNCATE}>{allPagesChecked ? t.clearSelection : t.selectAll}</span>
                             </Button>
                           )}
-                          {pages.length > 0 && !isPagesFetching && (
+                          {allViaPages.length > 0 && !isPagesFetching && (
                             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.syncOverdueBtn} className={cn(S.SYNC_OVERDUE_PAGES_BTN, Boolean(syncViaCutoffLabel) && S.BTN_ACTIVE)} disabled={syncingViaOverdue || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={openSyncViaOverdueModal}>
                               {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <CheckCircle2 className={S.ICON_3_EMERALD} />}
                               <span className={S.TRUNCATE}>{t.syncOverdueBtn}</span>
                             </Button>
                           )}
-                          {selectedVia.excludedPageCount > 0 && !isPagesFetching && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)} className={S.RESTORE_PAGES_BTN} disabled={restoringPages || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => void handleRestorePages()}>
-                              {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3} />}
-                              <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
-                            </Button>
-                          )}
+                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.assignPagesBtn} className={cn(S.RESTORE_PAGES_BTN, assignModalOpen && S.BTN_ACTIVE)} disabled={assigningPages || deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => setAssignModalOpen(true)}>
+                            <Plus className={S.ICON_3} />
+                            <span className={S.TRUNCATE}>{t.assignPagesBtn}</span>
+                          </Button>
                           {selectedVia.parentFolder && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} className={S.PAGES_REFRESH_BTN} aria-label={t.refresh} title={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.excludedPageCount)}>
+                            <Button variant={FB_VIA_UI.UNSTYLED} className={S.PAGES_REFRESH_BTN} aria-label={t.refresh} title={t.refresh} disabled={isPagesFetching} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize)}>
                               {isPagesFetching ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
                             </Button>
                           )}
@@ -1157,7 +1296,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       </div>
                     </div>
                   </div>
-                  <div className={S.PAGES_SCROLL_AREA}>
+                  <div ref={pagesScrollRef} className={S.PAGES_SCROLL_AREA}>
                     {!selectedVia.parentFolder ? (
                       <div className={S.PAGES_EMPTY_BOX}>
                         <FileText className={S.ICON_8_EMPTY} />
@@ -1172,20 +1311,19 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     ) : pagesError ? (
                       <div className={S.PAGES_ERROR_BOX}>
                         <span>{pagesError}</span>
-                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.excludedPageCount)}>
+                        <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize)}>
                           <span className={S.TRUNCATE}>{t.retry}</span>
                         </Button>
                       </div>
                     ) : !pages.length ? (
                       <div className={S.PAGES_EMPTY_BOX}>
                         <Globe2 className={S.ICON_8_EMPTY} />
-                        <p className={S.TEXT_EMPTY_TITLE}>{t.noPagesFound}</p>
-                        {selectedVia.excludedPageCount > 0 && (
-                          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)} className={cn(S.BTN, S.BTN_MT_4)} disabled={restoringPages} onClick={() => void handleRestorePages()}>
-                            {restoringPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RotateCcw className={S.ICON_3_5} />}
-                            <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.restorePages, selectedVia.excludedPageCount)}</span>
-                          </Button>
-                        )}
+                        <p className={S.TEXT_EMPTY_TITLE}>{t.pagesEmpty}</p>
+                        <p className={S.TEXT_EMPTY_SUB}>{t.pagesEmptyHint}</p>
+                        <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.assignPagesBtn} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_MT_4)} onClick={() => setAssignModalOpen(true)}>
+                          <Plus className={S.ICON_3_5} />
+                          <span className={S.TRUNCATE}>{t.assignPagesBtn}</span>
+                        </Button>
                       </div>
                     ) : (
                       <div className={S.PAGES_GRID}>
@@ -1246,7 +1384,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM, copiedKey === infoKey && S.BTN_ACTIVE)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
                                       {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
                                     </Button>
-                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([page])}>
+                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([{ folderName: page.folderName, name: page.name, username: page.username, postCount: page.postCount }])}>
                                       <Trash2 className={S.ICON_3_5} />
                                     </Button>
                                   </div>
@@ -1257,7 +1395,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     <Newspaper className={S.ICON_3_5_PINK} />
                                     {page.postCount} {t.postCount}
                                   </span>
-                                  <Button variant={FB_VIA_UI.UNSTYLED} title={t.viewPosts} className={cn(S.BTN, S.BTN_VIEW_POSTS, page.postCount ? S.BTN_PRIMARY : "")} disabled={!page.postCount} onClick={() => openPosts(page)}>
+                                  <Button variant={FB_VIA_UI.UNSTYLED} title={t.viewPosts} className={cn(S.BTN, S.BTN_VIEW_POSTS, S.BTN_PRIMARY)} onClick={() => openPosts(page)}>
                                     <span className={S.TRUNCATE}>{t.viewPosts}</span>
                                   </Button>
                                 </div>
@@ -1268,6 +1406,19 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       </div>
                     )}
                   </div>
+                  {!isPagesFetching && !pagesError && Boolean(selectedVia.parentFolder) && (
+                    <FacebookPaginationBar
+                      page={pagesPage}
+                      pageSize={pagesPageSize}
+                      totalCount={pagesTotal}
+                      t={t}
+                      onPageChange={(nextPage) => {
+                        setPagesPage(nextPage);
+                        pagesScrollRef.current?.scrollTo({ top: 0 });
+                      }}
+                      onPageSizeChange={setPagesPageSize}
+                    />
+                  )}
                 </div>
               )}
             </section>
@@ -1277,6 +1428,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       <FacebookViaFormModal
         isOpen={editor !== null}
         isEdit={Boolean(editor?.id)}
+        editingViaId={editingViaId}
         detailLoading={detailLoading}
         saving={saving}
         pickingFolder={pickingFolder}
@@ -1292,6 +1444,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         onClose={closeForm}
         onSubmit={submit}
       />
+      {selectedVia && <FacebookAssignPagesModal isOpen={assignModalOpen} viaId={selectedVia.id} viaLabel={selectedVia.label} parentFolder={selectedVia.parentFolder} initialAssigned={selectedVia.assignedPageFolders} saving={assigningPages} t={t} onClose={() => !assigningPages && setAssignModalOpen(false)} onSave={(pageFolders) => void handleSaveAssignedPages(pageFolders)} />}
       <FacebookViaBulkImportModal
         isOpen={importOpen}
         saving={importing}
@@ -1363,7 +1516,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         <div className={S.SPACE_Y_4}>
           {selectedVia && (
             <div className={S.DELETE_LIST_SCROLL}>
-              {pages.map((page) => (
+              {allViaPages.map((page) => (
                 <div key={page.folderName} className={S.DELETE_INFO_BOX}>
                   <div className={S.DELETE_ROW_TOP}>
                     <p className={S.DELETE_NAME}>{page.name}</p>

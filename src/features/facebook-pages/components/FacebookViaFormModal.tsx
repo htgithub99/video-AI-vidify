@@ -9,6 +9,7 @@ import { SOURCE_BROWSER_TEXT_SYMBOL } from "../../../constants/sourceText.js";
 import { cn } from "../../../lib/utils.js";
 import type { FacebookViaAccountFields, FacebookViaInput } from "../../../types/facebookVia";
 import { formatFacebookAccountVia, parseFacebookAccountVia } from "../lib/facebookViaParser";
+import { FacebookPageCatalogChecklist } from "./FacebookAssignPagesModal.js";
 const CopyIconButton = ({ value, copyKey, copiedKey, label, onCopy }: { value: string; copyKey: string; copiedKey: string | null; label: string; onCopy: (text: string, key: string) => void }) => (
   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={label} aria-label={label} disabled={!value.trim()} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(value, copyKey)} className={S.INPUT_ICON_BTN}>
     {copiedKey === copyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
@@ -25,6 +26,7 @@ const RevealPasswordButton = ({ visible, showLabel, hideLabel, onToggle }: { vis
 export function FacebookViaFormModal({
   isOpen,
   isEdit,
+  editingViaId,
   detailLoading,
   saving,
   pickingFolder,
@@ -42,6 +44,7 @@ export function FacebookViaFormModal({
 }: {
   isOpen: boolean;
   isEdit: boolean;
+  editingViaId?: string | null;
   detailLoading: boolean;
   saving: boolean;
   pickingFolder: boolean;
@@ -291,6 +294,7 @@ export function FacebookViaFormModal({
               </div>
               <span className={S.FIELD_HINT}>{t.parentFolderHint}</span>
             </div>
+            <FacebookPageCatalogChecklist folder={form.parentFolder} currentViaId={editingViaId} selectedFolders={form.assignedPageFolders || []} t={t} onChangeSelected={(nextFolders) => onChangeForm({ assignedPageFolders: nextFolders })} />
             <div className={S.FIELD}>
               <div className={S.FIELD_ROW_BETWEEN}>
                 <label htmlFor={FB_VIA_UI.FIELD_ID_NOTES} className={S.FIELD_HEAD}>

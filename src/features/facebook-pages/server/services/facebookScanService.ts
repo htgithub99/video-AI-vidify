@@ -1,20 +1,30 @@
 import fs from "fs";
 import path from "path";
-import { FB_VIA_SCAN, FB_VIA_STORE } from "../../../../constants/facebookVia.js";
-import type { FacebookPostAssetKind, FacebookPostBlogStatus, FacebookPostContentKind, FacebookPostMediaType } from "../../../../types/facebookVia";
+import { FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE } from "../../../../constants/facebookVia.js";
+import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
+import type { FacebookPageAdAsset, FacebookPageAdSection, FacebookPageAdsOverview, FacebookPageScheduleConfig, FacebookPostAssetKind, FacebookPostBlogStatus, FacebookPostContentKind, FacebookPostMediaType, FacebookPostStatus } from "../../../../types/facebookVia";
+import { performAtomicDiskWrite } from "./facebookViaStore.js";
 export interface ScannedBranding {
   name: string;
   username: string;
   category: string;
   bio: string;
+  linkDisplayName: string;
   websiteUrl: string;
+  websiteAdminUrl: string;
+  email: string;
   niche: string;
+  schedule: FacebookPageScheduleConfig;
 }
 export interface ScannedPage {
   folderName: string;
   folderPath: string;
+  brandingDir: string;
+  adsDir: string;
+  postsDir: string;
   branding: ScannedBranding | null;
   postCount: number;
+  adsCount: number;
   avatarFile: string;
   coverFile: string;
 }
@@ -24,12 +34,43 @@ export interface ScannedAsset {
   mediaType: FacebookPostMediaType;
   sizeBytes: number;
 }
-export interface ScannedBlogInfo {
-  blogStatus: FacebookPostBlogStatus;
-  blogUrl: string;
-  blogNote: string;
+export interface DiskPostBlogMeta {
+  status?: FacebookPostBlogStatus;
+  title?: string;
+  slug?: string;
+  metaDescription?: string;
+  url?: string;
+  note?: string;
+}
+export interface DiskPostJson {
+  schemaVersion: number;
+  order: number;
+  contentKind: FacebookPostContentKind;
+  mediaFile: string;
+  status: FacebookPostStatus;
+  scheduledAt: string | null;
+  postedAt: string | null;
+  postUrl: string;
+  notes: string;
+  blog: DiskPostBlogMeta;
+  createdAt: string;
+  updatedAt: string;
+}
+interface DiskPageJson {
+  schemaVersion?: number;
+  name?: string;
+  username?: string;
+  category?: string;
+  bio?: string;
+  linkDisplayName?: string;
+  websiteUrl?: string;
+  websiteAdminUrl?: string;
+  email?: string;
+  niche?: string;
+  schedule?: Partial<FacebookPageScheduleConfig>;
 }
 export interface ScannedPost {
+  order: number;
   folderName: string;
   folderPath: string;
   caption: string;
@@ -37,100 +78,201 @@ export interface ScannedPost {
   blogTitle: string;
   blogSlug: string;
   blogMeta: string;
+  blogBody: string;
   blogStatus: FacebookPostBlogStatus;
   blogUrl: string;
   blogNote: string;
+  blogAssets: ScannedAsset[];
   contentKind: FacebookPostContentKind;
   assets: ScannedAsset[];
+  diskMeta: DiskPostJson | null;
 }
 const IMAGE_EXTENSIONS = new Set<string>(FB_VIA_SCAN.IMAGE_EXTENSIONS);
 const VIDEO_EXTENSIONS = new Set<string>(FB_VIA_SCAN.VIDEO_EXTENSIONS);
 const ASSET_RANK: Record<FacebookPostAssetKind, number> = { video: 0, post: 1, cover: 2, inline: 3, other: 4 };
 const readTextFile = (filePath: string): Promise<string> => fs.promises.readFile(filePath, FB_VIA_STORE.UTF8).catch(() => "");
-const stripDiacritics = (value: string): string =>
-  value
-    .normalize(FB_VIA_SCAN.UNICODE_NFD)
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, FB_VIA_SCAN.LETTER_D);
-export const extractPostOrder = (folderName: string): number | null => {
-  const normalized = stripDiacritics(folderName);
-  const match = /(?:bai\s*viet|post)\s*(\d+)/i.exec(normalized) || /^(\d+)\b/.exec(normalized.trim());
-  if (!match) return null;
-  const parsed = Number(match[1]);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-export const isFacebookPostSubfolder = (folderName: string): boolean => {
-  const trimmed = folderName.trim();
-  if (!trimmed) return false;
-  if (trimmed.toLowerCase() === FB_VIA_SCAN.BRANDING_DIR.toLowerCase()) return false;
-  const normalized = stripDiacritics(trimmed).toLowerCase();
-  if (/\bads?\b|quang\s*cao/.test(normalized)) return false;
-  return true;
-};
-const findBrandingImage = async (brandingDir: string, stems: readonly string[]): Promise<string> => {
-  const entries = await fs.promises.readdir(brandingDir, { withFileTypes: true }).catch(() => []);
-  const match = entries.find((entry) => entry.isFile() && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()) && stems.some((stem) => entry.name.toLowerCase().startsWith(stem)));
-  return match ? match.name : "";
-};
-const listSubdirectories = async (folderPath: string): Promise<string[]> => {
-  const entries = await fs.promises.readdir(folderPath, { withFileTypes: true }).catch(() => []);
-  return entries
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-};
 const dirExists = (targetPath: string): Promise<boolean> =>
   fs.promises
     .stat(targetPath)
     .then((stat) => stat.isDirectory())
     .catch(() => false);
-export async function scanBranding(pageFolderPath: string): Promise<ScannedBranding | null> {
-  const brandingFile = path.join(pageFolderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.BRANDING_FILE);
-  const raw = await readTextFile(brandingFile);
-  if (!raw) return null;
-  const initial: ScannedBranding = { name: "", username: "", category: "", bio: "", websiteUrl: "", niche: "" };
-  return raw.split(/\r?\n/).reduce<ScannedBranding>((acc, line) => {
+const fileExists = (targetPath: string): Promise<boolean> =>
+  fs.promises
+    .stat(targetPath)
+    .then((stat) => stat.isFile())
+    .catch(() => false);
+const stripDiacritics = (value: string): string =>
+  value
+    .normalize(FB_VIA_SCAN.UNICODE_NFD)
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, FB_VIA_SCAN.LETTER_D);
+export const defaultPageScheduleConfig = (): FacebookPageScheduleConfig => ({ startDate: FB_VIA_SCHEDULE.DEFAULT_START_DATE, firstDayEveningOnly: FB_VIA_SCHEDULE.DEFAULT_FIRST_DAY_EVENING_ONLY, morningTime: FB_VIA_SCHEDULE.DEFAULT_MORNING_TIME, eveningTime: FB_VIA_SCHEDULE.DEFAULT_EVENING_TIME });
+export const normalizePageScheduleConfig = (raw?: Partial<FacebookPageScheduleConfig> | null): FacebookPageScheduleConfig => {
+  const defaults = defaultPageScheduleConfig();
+  if (!raw) return defaults;
+  return {
+    startDate: typeof raw.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate.trim()) ? raw.startDate.trim() : defaults.startDate,
+    firstDayEveningOnly: typeof raw.firstDayEveningOnly === "boolean" ? raw.firstDayEveningOnly : defaults.firstDayEveningOnly,
+    morningTime: typeof raw.morningTime === "string" && /^\d{2}:\d{2}$/.test(raw.morningTime.trim()) ? raw.morningTime.trim() : defaults.morningTime,
+    eveningTime: typeof raw.eveningTime === "string" && /^\d{2}:\d{2}$/.test(raw.eveningTime.trim()) ? raw.eveningTime.trim() : defaults.eveningTime,
+  };
+};
+export async function resolvePagesRootPath(rawFolder: string): Promise<string> {
+  const candidate = rawFolder.trim() || FB_VIA_DEFAULT_PAGES_ROOT;
+  if (!candidate) return "";
+  const nestedPages = path.join(candidate, FB_VIA_SCAN.PAGES_SUBDIR);
+  if (await dirExists(nestedPages)) return nestedPages;
+  return candidate;
+}
+export async function resolveExistingSubdir(parentPath: string, primary: string, legacy?: string): Promise<string> {
+  const primaryPath = path.join(parentPath, primary);
+  if (await dirExists(primaryPath)) return primaryPath;
+  if (legacy) {
+    const legacyPath = path.join(parentPath, legacy);
+    if (await dirExists(legacyPath)) return legacyPath;
+  }
+  return "";
+}
+export async function resolvePagePostsRoot(pageFolderPath: string): Promise<string> {
+  const dedicated = path.join(pageFolderPath, FB_VIA_SCAN.POSTS_DIR);
+  return (await dirExists(dedicated)) ? dedicated : pageFolderPath;
+}
+export const extractPostOrder = (folderName: string): number | null => {
+  const normalized = stripDiacritics(folderName).trim();
+  const match = /^(\d+)\b/.exec(normalized) || /(?:bai\s*viet|post)[_\s-]*(\d+)/i.exec(normalized) || /(\d+)/.exec(normalized);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
+export const isFacebookPostSubfolder = (folderName: string): boolean => {
+  const trimmed = folderName.trim();
+  if (!trimmed || trimmed.startsWith(FB_VIA_SCAN.UNDERSCORE_PREFIX)) return false;
+  const lower = trimmed.toLowerCase();
+  if ([FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.ADS_DIR, FB_VIA_SCAN.POSTS_DIR, FB_VIA_SCAN.BLOG_DIR].some((dir) => lower === dir.toLowerCase())) return false;
+  const normalized = stripDiacritics(trimmed).toLowerCase();
+  return !/\bads?\b|quang\s*cao/.test(normalized);
+};
+const listSubdirectories = async (folderPath: string): Promise<string[]> => {
+  const entries = await fs.promises.readdir(folderPath, { withFileTypes: true }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith(FB_VIA_SCAN.UNDERSCORE_PREFIX))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+};
+const findBrandingImage = async (brandingDir: string, stems: readonly string[]): Promise<string> => {
+  if (!brandingDir) return "";
+  const entries = await fs.promises.readdir(brandingDir, { withFileTypes: true }).catch(() => []);
+  const match = entries.find((entry) => entry.isFile() && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()) && stems.some((stem) => entry.name.toLowerCase().startsWith(stem)));
+  return match ? match.name : "";
+};
+const countImageFiles = async (dirPath: string): Promise<number> => {
+  if (!dirPath) return 0;
+  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true }).catch(() => []);
+  return entries.filter((entry) => entry.isFile() && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())).length;
+};
+const parseBrandingTxtContent = (raw: string): Partial<ScannedBranding> =>
+  raw.split(/\r?\n/).reduce<Partial<ScannedBranding>>((acc, line) => {
     const match = /^([^:]+):\s*(.*)$/.exec(line.trim());
     if (!match) return acc;
     const label = match[1].toLowerCase();
     const value = match[2].trim();
     if (!value) return acc;
     if (label.includes(FB_VIA_SCAN.LABEL_PAGE_NAME_VI) || label.includes(FB_VIA_SCAN.LABEL_PAGE_NAME_EN)) acc.name = value;
-    else if (label.includes(FB_VIA_SCAN.LABEL_USERNAME)) acc.username = value.split(FB_VIA_SCAN.OPEN_PAREN)[0].trim();
+    else if (label.includes(FB_VIA_SCAN.LABEL_USERNAME)) acc.username = value.split(FB_VIA_SCAN.OPEN_PAREN)[0].trim().replace(/^@/, "");
     else if (label.includes(FB_VIA_SCAN.LABEL_CATEGORY_VI) || label.includes(FB_VIA_SCAN.LABEL_CATEGORY_EN)) acc.category = value;
     else if (label.startsWith(FB_VIA_SCAN.LABEL_BIO)) acc.bio = value;
+    else if (label.includes(FB_VIA_SCAN.LABEL_LINK_DISPLAY_VI) || label.includes(FB_VIA_SCAN.LABEL_LINK_DISPLAY_EN)) acc.linkDisplayName = value;
     else if (label.includes(FB_VIA_SCAN.LABEL_WEBSITE_FULL) || label.includes(FB_VIA_SCAN.LABEL_WEBSITE)) acc.websiteUrl = value;
+    else if (label.includes(FB_VIA_SCAN.LABEL_EMAIL)) acc.email = value;
     else if (label.includes(FB_VIA_SCAN.LABEL_NICHE_VI) || label.includes(FB_VIA_SCAN.LABEL_NICHE_EN)) acc.niche = value;
     return acc;
-  }, initial);
+  }, {});
+export async function scanBranding(pageFolderPath: string): Promise<ScannedBranding | null> {
+  const pageJsonPath = path.join(pageFolderPath, FB_VIA_SCAN.PAGE_JSON_FILE);
+  const brandingDir = await resolveExistingSubdir(pageFolderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR);
+  const [pageJsonRaw, infoPrimaryRaw, infoLegacyRaw] = await Promise.all([readTextFile(pageJsonPath), brandingDir ? readTextFile(path.join(brandingDir, FB_VIA_SCAN.BRANDING_FILE)) : Promise.resolve(""), brandingDir ? readTextFile(path.join(brandingDir, FB_VIA_SCAN.LEGACY_BRANDING_FILE)) : Promise.resolve("")]);
+  const parsedJson = pageJsonRaw ? parseJson<DiskPageJson>(pageJsonRaw) : null;
+  const infoText = infoPrimaryRaw || infoLegacyRaw;
+  if (!parsedJson && !infoText) return null;
+  const txtFields = infoText ? parseBrandingTxtContent(infoText) : {};
+  return {
+    name: parsedJson?.name?.trim() || txtFields.name || path.basename(pageFolderPath),
+    username: (parsedJson?.username?.trim() || txtFields.username || "").replace(/^@/, ""),
+    category: parsedJson?.category?.trim() || txtFields.category || "",
+    bio: parsedJson?.bio?.trim() || txtFields.bio || "",
+    linkDisplayName: parsedJson?.linkDisplayName?.trim() || txtFields.linkDisplayName || "",
+    websiteUrl: parsedJson?.websiteUrl?.trim() || txtFields.websiteUrl || FB_VIA_SCAN.DEFAULT_WEBSITE_URL,
+    websiteAdminUrl: parsedJson?.websiteAdminUrl?.trim() || FB_VIA_SCAN.DEFAULT_WEBSITE_ADMIN_URL,
+    email: parsedJson?.email?.trim() || txtFields.email || "",
+    niche: parsedJson?.niche?.trim() || txtFields.niche || "",
+    schedule: normalizePageScheduleConfig(parsedJson?.schedule),
+  };
 }
-const countPostFolders = async (pageFolderPath: string): Promise<number> => {
-  const subs = await listSubdirectories(pageFolderPath);
+const countPostFolders = async (postsRoot: string): Promise<number> => {
+  const subs = await listSubdirectories(postsRoot);
   return subs.filter(isFacebookPostSubfolder).length;
 };
-export async function scanPages(parentFolder: string): Promise<ScannedPage[]> {
-  if (!parentFolder) return [];
-  const subs = await listSubdirectories(parentFolder);
+const isPageDirectory = async (folderPath: string): Promise<boolean> => {
+  const [hasJson, brandingDir, postsDir] = await Promise.all([fileExists(path.join(folderPath, FB_VIA_SCAN.PAGE_JSON_FILE)), resolveExistingSubdir(folderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR), resolveExistingSubdir(folderPath, FB_VIA_SCAN.POSTS_DIR)]);
+  return Boolean(hasJson || brandingDir || postsDir);
+};
+export async function scanPages(rawParentFolder: string): Promise<ScannedPage[]> {
+  const pagesRoot = await resolvePagesRootPath(rawParentFolder);
+  if (!pagesRoot) return [];
+  const subs = await listSubdirectories(pagesRoot);
   const results = await Promise.all(
     subs.map(async (folderName): Promise<ScannedPage | null> => {
-      const folderPath = path.join(parentFolder, folderName);
-      const hasBranding = await dirExists(path.join(folderPath, FB_VIA_SCAN.BRANDING_DIR));
-      if (!hasBranding) return null;
-      const brandingDir = path.join(folderPath, FB_VIA_SCAN.BRANDING_DIR);
-      const [postCount, branding, avatarFile, coverFile] = await Promise.all([countPostFolders(folderPath), scanBranding(folderPath), findBrandingImage(brandingDir, FB_VIA_SCAN.AVATAR_STEMS), findBrandingImage(brandingDir, FB_VIA_SCAN.COVER_STEMS)]);
-      return { folderName, folderPath, branding, postCount, avatarFile, coverFile };
+      const folderPath = path.join(pagesRoot, folderName);
+      if (!(await isPageDirectory(folderPath))) return null;
+      const [brandingDir, adsDir, postsDir] = await Promise.all([resolveExistingSubdir(folderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR), resolveExistingSubdir(folderPath, FB_VIA_SCAN.ADS_DIR, FB_VIA_SCAN.LEGACY_ADS_DIR), resolvePagePostsRoot(folderPath)]);
+      const [postCount, adsCount, branding, avatarFile, coverFile] = await Promise.all([countPostFolders(postsDir), countImageFiles(adsDir), scanBranding(folderPath), findBrandingImage(brandingDir, FB_VIA_SCAN.AVATAR_STEMS), findBrandingImage(brandingDir, FB_VIA_SCAN.COVER_STEMS)]);
+      return { folderName, folderPath, brandingDir, adsDir, postsDir, branding, postCount, adsCount, avatarFile, coverFile };
     }),
   );
   return results.filter((page): page is ScannedPage => Boolean(page));
 }
-export async function scanPageFolderNames(parentFolder: string): Promise<string[]> {
-  if (!parentFolder) return [];
-  const subs = await listSubdirectories(parentFolder);
-  const checks = await Promise.all(subs.map(async (folderName) => ((await dirExists(path.join(parentFolder, folderName, FB_VIA_SCAN.BRANDING_DIR))) ? folderName : "")));
+export async function scanPageFolderNames(rawParentFolder: string): Promise<string[]> {
+  const pagesRoot = await resolvePagesRootPath(rawParentFolder);
+  if (!pagesRoot) return [];
+  const subs = await listSubdirectories(pagesRoot);
+  const checks = await Promise.all(subs.map(async (folderName) => ((await isPageDirectory(path.join(pagesRoot, folderName))) ? folderName : "")));
   return checks.filter(Boolean);
 }
-export async function countPages(parentFolder: string): Promise<number> {
-  return (await scanPageFolderNames(parentFolder)).length;
+export async function scanPageAds(pageFolderPath: string): Promise<FacebookPageAdsOverview> {
+  const adsDir = await resolveExistingSubdir(pageFolderPath, FB_VIA_SCAN.ADS_DIR, FB_VIA_SCAN.LEGACY_ADS_DIR);
+  if (!adsDir) return { rawCopy: "", sections: [], assets: [] };
+  const [rawCopy, entries] = await Promise.all([readTextFile(path.join(adsDir, FB_VIA_SCAN.ADS_COPY_FILE)), fs.promises.readdir(adsDir, { withFileTypes: true }).catch(() => [])]);
+  const assets = await Promise.all(
+    entries
+      .filter((entry) => entry.isFile() && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+      .map(async (entry): Promise<FacebookPageAdAsset> => {
+        const stat = await fs.promises.stat(path.join(adsDir, entry.name)).catch(() => null);
+        return { fileName: entry.name, sizeBytes: stat?.size || 0 };
+      }),
+  );
+  const sections: FacebookPageAdSection[] = [];
+  let activeHeading = "";
+  let buffer: string[] = [];
+  const flushSection = () => {
+    const body = buffer.join(FB_VIA_SCAN.NEWLINE_SPLIT).trim();
+    if (activeHeading && body) {
+      sections.push({ key: `${sections.length}-${activeHeading}`, heading: activeHeading, body });
+    }
+    buffer = [];
+  };
+  rawCopy.split(/\r?\n/).forEach((line) => {
+    const trimmed = line.trim();
+    const headerMatch = /^\[([^\]]+)\]\s*$/.exec(trimmed);
+    if (headerMatch) {
+      flushSection();
+      activeHeading = headerMatch[1].trim();
+      return;
+    }
+    if (activeHeading) buffer.push(line);
+  });
+  flushSection();
+  return { rawCopy: rawCopy.trim(), sections, assets };
 }
 const extractBracketSection = (raw: string, headerPattern: RegExp): string => {
   const lines = raw.split(/\r?\n/);
@@ -155,74 +297,12 @@ const classifyAsset = (fileName: string, mediaType: FacebookPostMediaType): Face
   const lower = fileName.toLowerCase();
   if (lower.includes(FB_VIA_SCAN.FEATURED_COVER_TOKEN) || lower.includes(FB_VIA_SCAN.COVER_TOKEN)) return FB_VIA_SCAN.KIND_COVER;
   if (lower.startsWith(FB_VIA_SCAN.INLINE_PREFIX)) return FB_VIA_SCAN.KIND_INLINE;
-  if (/^post_\d+/.test(lower)) return FB_VIA_SCAN.KIND_POST;
+  if (lower.startsWith(FB_VIA_SCAN.MEDIA_STEM) || /^post_\d+/.test(lower)) return FB_VIA_SCAN.KIND_POST;
   return FB_VIA_SCAN.KIND_OTHER;
 };
-const classifyBlogStatusText = (statusField: string, tagText: string, noteText: string, urlText: string): FacebookPostBlogStatus => {
-  const cleanCode = statusField.trim().toLowerCase();
-  if (cleanCode === FB_VIA_SCAN.BLOG_UPLOADED) return FB_VIA_SCAN.BLOG_UPLOADED;
-  if (cleanCode === FB_VIA_SCAN.BLOG_NOT_UPLOADED) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
-  const normalized = stripDiacritics(`${tagText} ${noteText}`).toLowerCase();
-  if (/chua\s*(?:up|dang|upload)/.test(normalized)) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
-  if (/da\s*(?:dang|up|upload)|can\s*xoa\s*tren\s*web|uploaded/.test(normalized) || Boolean(urlText)) return FB_VIA_SCAN.BLOG_UPLOADED;
-  return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
-};
-const parseBlogStatusContent = (raw: string): Map<number, ScannedBlogInfo> => {
-  const map = new Map<number, ScannedBlogInfo>();
-  const lines = raw.split(/\r?\n/);
-  let currentOrder: number | null = null;
-  let currentStatusField = "";
-  let currentTag = "";
-  let currentUrl = "";
-  let currentNote = "";
-  const flushCurrent = (): void => {
-    if (currentOrder === null) return;
-    map.set(currentOrder, { blogStatus: classifyBlogStatusText(currentStatusField, currentTag, currentNote, currentUrl), blogUrl: currentUrl, blogNote: currentNote });
-    currentOrder = null;
-    currentStatusField = "";
-    currentTag = "";
-    currentUrl = "";
-    currentNote = "";
-  };
-  lines.forEach((line) => {
-    const trimmed = line.trim();
-    const normalized = stripDiacritics(trimmed);
-    const bracketMatch = /^\[([^\]]+)\]\s*(?:bai\s*viet|post)\s*(\d+)/i.exec(normalized);
-    if (bracketMatch) {
-      flushCurrent();
-      currentTag = bracketMatch[1].trim();
-      currentOrder = Number(bracketMatch[2]);
-      return;
-    }
-    if (currentOrder !== null) {
-      const statusMatch = /^(?:trang\s*thai|status)\s*:\s*(\S+)/i.exec(normalized);
-      if (statusMatch) {
-        currentStatusField = statusMatch[1].trim();
-        return;
-      }
-      const linkMatch = /^link\s*:\s*(\S+)/i.exec(normalized);
-      if (linkMatch) {
-        const rawLinkMatch = /^[^:]+:\s*(\S+)/.exec(trimmed);
-        currentUrl = rawLinkMatch ? rawLinkMatch[1].trim() : linkMatch[1].trim();
-        return;
-      }
-      const noteMatch = /^ghi\s*chu\s*:\s*(.+)$/i.exec(normalized);
-      if (noteMatch) {
-        const rawNoteMatch = /^[^:]+:\s*(.+)$/.exec(trimmed);
-        currentNote = rawNoteMatch ? rawNoteMatch[1].trim() : noteMatch[1].trim();
-      }
-    }
-  });
-  flushCurrent();
-  return map;
-};
-async function scanPageBlogStatuses(pageFolderPath: string): Promise<Map<number, ScannedBlogInfo>> {
-  const localRaw = await readTextFile(path.join(pageFolderPath, FB_VIA_SCAN.BLOG_STATUS_FILE));
-  return localRaw.trim() ? parseBlogStatusContent(localRaw) : new Map();
-}
-export async function scanPost(pageFolderPath: string, postFolderName: string, blogMap?: Map<number, ScannedBlogInfo>): Promise<ScannedPost> {
-  const folderPath = path.join(pageFolderPath, postFolderName);
-  const [captionRaw, blogRaw, entries] = await Promise.all([readTextFile(path.join(folderPath, FB_VIA_SCAN.CAPTION_FILE)), readTextFile(path.join(folderPath, FB_VIA_SCAN.BLOG_FILE)), fs.promises.readdir(folderPath, { withFileTypes: true }).catch(() => [])]);
+const scanMediaAssetsInDir = async (dirPath: string): Promise<ScannedAsset[]> => {
+  if (!dirPath) return [];
+  const entries = await fs.promises.readdir(dirPath, { withFileTypes: true }).catch(() => []);
   const rawAssets = await Promise.all(
     entries
       .filter((entry) => {
@@ -233,31 +313,64 @@ export async function scanPost(pageFolderPath: string, postFolderName: string, b
       .map(async (entry): Promise<ScannedAsset> => {
         const ext = path.extname(entry.name).toLowerCase();
         const mediaType: FacebookPostMediaType = VIDEO_EXTENSIONS.has(ext) ? FB_VIA_SCAN.MEDIA_VIDEO : FB_VIA_SCAN.MEDIA_IMAGE;
-        const stat = await fs.promises.stat(path.join(folderPath, entry.name)).catch(() => null);
+        const stat = await fs.promises.stat(path.join(dirPath, entry.name)).catch(() => null);
         return { fileName: entry.name, kind: classifyAsset(entry.name, mediaType), mediaType, sizeBytes: stat?.size || 0 };
       }),
   );
-  const assets = [...rawAssets].sort((a, b) => ASSET_RANK[a.kind] - ASSET_RANK[b.kind] || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
+  return [...rawAssets].sort((a, b) => ASSET_RANK[a.kind] - ASSET_RANK[b.kind] || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
+};
+const normalizeBlogStatus = (value?: string): FacebookPostBlogStatus => {
+  if (value === FB_VIA_SCAN.BLOG_UPLOADED) return FB_VIA_SCAN.BLOG_UPLOADED;
+  if (value === FB_VIA_SCAN.BLOG_NOT_UPLOADED) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
+  return FB_VIA_SCAN.BLOG_UNKNOWN;
+};
+export async function writePostJsonFile(postFolderPath: string, payload: DiskPostJson): Promise<void> {
+  const target = path.join(postFolderPath, FB_VIA_SCAN.POST_JSON_FILE);
+  await performAtomicDiskWrite(target, `${stringifyJson(payload, null, 2)}\n`);
+}
+export async function scanPost(postsRootPath: string, postFolderName: string, fallbackOrder: number): Promise<ScannedPost> {
+  const folderPath = path.join(postsRootPath, postFolderName);
+  const blogDir = await resolveExistingSubdir(folderPath, FB_VIA_SCAN.BLOG_DIR, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR);
+  const [postJsonRaw, captionPrimary, captionLegacy, blogPrimary, blogLegacy, assets, blogAssets] = await Promise.all([
+    readTextFile(path.join(folderPath, FB_VIA_SCAN.POST_JSON_FILE)),
+    readTextFile(path.join(folderPath, FB_VIA_SCAN.CAPTION_FILE)),
+    readTextFile(path.join(folderPath, FB_VIA_SCAN.LEGACY_CAPTION_FILE)),
+    blogDir ? readTextFile(path.join(blogDir, FB_VIA_SCAN.BLOG_FILE)) : Promise.resolve(""),
+    readTextFile(path.join(folderPath, FB_VIA_SCAN.LEGACY_BLOG_FILE)),
+    scanMediaAssetsInDir(folderPath),
+    scanMediaAssetsInDir(blogDir),
+  ]);
+  const diskMeta = postJsonRaw ? parseJson<DiskPostJson>(postJsonRaw) : null;
+  const captionRaw = captionPrimary || captionLegacy;
+  const blogRaw = (blogPrimary || blogLegacy).trim();
   const hasVideo = assets.some((asset) => asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO);
-  const order = extractPostOrder(postFolderName);
-  const blogInfo = order !== null ? blogMap?.get(order) : undefined;
+  const parsedOrder = extractPostOrder(postFolderName) ?? diskMeta?.order ?? fallbackOrder;
+  const mdTitle = extractBlogTitle(blogRaw);
+  const mdSlug = extractBlogField(blogRaw, /^\*\*Slug:\*\*/i);
+  const mdMeta = extractBlogField(blogRaw, /^\*\*Meta Description:\*\*/i);
   return {
+    order: parsedOrder,
     folderName: postFolderName,
     folderPath,
     caption: extractBracketSection(captionRaw, /^\[CAPTION\]\s*$/i),
     comment: extractBracketSection(captionRaw, /^\[COMMENT[^\]]*\]\s*$/i),
-    blogTitle: extractBlogTitle(blogRaw),
-    blogSlug: extractBlogField(blogRaw, /^\*\*Slug:\*\*/i),
-    blogMeta: extractBlogField(blogRaw, /^\*\*Meta Description:\*\*/i),
-    blogStatus: blogInfo?.blogStatus ?? FB_VIA_SCAN.BLOG_UNKNOWN,
-    blogUrl: blogInfo?.blogUrl ?? "",
-    blogNote: blogInfo?.blogNote ?? "",
-    contentKind: hasVideo ? FB_VIA_SCAN.CONTENT_VIDEO : FB_VIA_SCAN.CONTENT_PHOTO,
+    blogTitle: mdTitle || diskMeta?.blog?.title?.trim() || "",
+    blogSlug: mdSlug || diskMeta?.blog?.slug?.trim() || "",
+    blogMeta: mdMeta || diskMeta?.blog?.metaDescription?.trim() || "",
+    blogBody: blogRaw,
+    blogStatus: normalizeBlogStatus(diskMeta?.blog?.status),
+    blogUrl: diskMeta?.blog?.url?.trim() || "",
+    blogNote: diskMeta?.blog?.note?.trim() || "",
+    blogAssets,
+    contentKind: hasVideo || diskMeta?.contentKind === FB_VIA_SCAN.CONTENT_VIDEO ? FB_VIA_SCAN.CONTENT_VIDEO : FB_VIA_SCAN.CONTENT_PHOTO,
     assets,
+    diskMeta,
   };
 }
 export async function scanPosts(pageFolderPath: string): Promise<ScannedPost[]> {
-  const [subs, blogMap] = await Promise.all([listSubdirectories(pageFolderPath), scanPageBlogStatuses(pageFolderPath)]);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const subs = await listSubdirectories(postsRoot);
   const postFolders = subs.filter(isFacebookPostSubfolder);
-  return Promise.all(postFolders.map((name) => scanPost(pageFolderPath, name, blogMap)));
+  const scanned = await Promise.all(postFolders.map((name, index) => scanPost(postsRoot, name, index + 1)));
+  return [...scanned].sort((a, b) => a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true }));
 }

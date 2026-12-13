@@ -6,7 +6,7 @@ import { getDataDirectory } from "../../../../server/utils/paths.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { transformProxySecret } from "../../../../server/services/proxySecretStore.js";
 import { FB_VIA_STORE } from "../../../../constants/facebookVia.js";
-import type { FacebookPostStatus, FacebookViaWorkspaceSnapshot } from "../../../../types/facebookVia";
+import type { FacebookPostStatus, FacebookViaWorkspaceSnapshot, FacebookWebWritingRules } from "../../../../types/facebookVia";
 export interface StoredFacebookAccount {
   uid: string;
   password: string;
@@ -28,6 +28,7 @@ export interface StoredFacebookVia {
   id: string;
   label: string;
   parentFolder: string;
+  assignedPageFolders?: string[];
   excludedPageFolders?: string[];
   notes: string;
   account: StoredFacebookAccount | null;
@@ -59,6 +60,9 @@ interface PostsFile {
 interface WorkspaceFile {
   snapshot: FacebookViaWorkspaceSnapshot | null;
 }
+interface WebWritingRulesFile {
+  rules: FacebookWebWritingRules | null;
+}
 const WIN_LOCK_SET = new Set<string>(FB_VIA_STORE.WIN_LOCK_CODES);
 const writeQueues = new Map<string, Promise<void>>();
 const filePath = (name: string): string => path.join(getDataDirectory(), name);
@@ -72,6 +76,9 @@ async function readJsonFile<T>(name: string, fallback: T): Promise<T> {
   } catch {
     return fallback;
   }
+}
+export async function performAtomicDiskWrite(target: string, payload: string): Promise<void> {
+  await performAtomicWrite(target, payload);
 }
 async function performAtomicWrite(target: string, payload: string): Promise<void> {
   await fs.promises.mkdir(path.dirname(target), { recursive: true });
@@ -135,6 +142,13 @@ export async function loadFacebookViaWorkspace(): Promise<FacebookViaWorkspaceSn
 }
 export async function saveFacebookViaWorkspace(snapshot: FacebookViaWorkspaceSnapshot): Promise<void> {
   await writeJsonFile<WorkspaceFile>(FB_VIA_STORE.WORKSPACE_FILE, { snapshot });
+}
+export async function loadFacebookWebWritingRules(): Promise<FacebookWebWritingRules | null> {
+  const data = await readJsonFile<WebWritingRulesFile>(FB_VIA_STORE.WEB_WRITING_RULES_FILE, { rules: null });
+  return data.rules || null;
+}
+export async function saveFacebookWebWritingRules(rules: FacebookWebWritingRules): Promise<void> {
+  await writeJsonFile<WebWritingRulesFile>(FB_VIA_STORE.WEB_WRITING_RULES_FILE, { rules });
 }
 const decryptCache = new Map<string, string>();
 const masterKeyPromises = new Map<string, Promise<Buffer>>();

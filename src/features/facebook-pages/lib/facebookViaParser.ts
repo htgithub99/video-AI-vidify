@@ -1,4 +1,4 @@
-import { FB_VIA_ERRORS, FB_VIA_PARSER, FB_VIA_UI } from "../../../constants/facebookVia.js";
+import { FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_ERRORS, FB_VIA_PARSER, FB_VIA_UI } from "../../../constants/facebookVia.js";
 import { parseJson } from "../../../lib/jsonStringify.js";
 import type { FacebookViaAccountFields, FacebookViaInput } from "../../../types/facebookVia";
 export interface ParsedFacebookAccount extends FacebookViaAccountFields {
@@ -177,7 +177,7 @@ export function maskFacebookUid(uid: string): string {
 }
 export function parseFacebookViaImport(rawText: string, defaultParentFolder = ""): FacebookViaImportRow[] {
   const seenUids = new Set<string>();
-  const cleanFolder = defaultParentFolder.trim();
+  const cleanFolder = defaultParentFolder.trim() || FB_VIA_DEFAULT_PAGES_ROOT;
   return rawText
     .split(/\r?\n/)
     .map((rawLine, index): FacebookViaImportRow | null => {
@@ -211,7 +211,7 @@ export function parseFacebookViaImport(rawText: string, defaultParentFolder = ""
         hasTwoFactor: Boolean(parsed.twoFactor),
         hasSecondaryMail: Boolean(parsed.secondaryMail),
         hasCookie: Boolean(parsed.cookie),
-        input: { label, via: trimmed, uid, password: parsed.password, twoFactor: parsed.twoFactor, email: parsed.email, emailPassword: parsed.emailPassword, secondaryMail: parsed.secondaryMail, cookie: parsed.cookie, userAgent: parsed.userAgent, proxy: "", parentFolder: cleanFolder, notes: "" },
+        input: { label, via: trimmed, uid, password: parsed.password, twoFactor: parsed.twoFactor, email: parsed.email, emailPassword: parsed.emailPassword, secondaryMail: parsed.secondaryMail, cookie: parsed.cookie, userAgent: parsed.userAgent, proxy: "", parentFolder: cleanFolder, assignedPageFolders: [], notes: "" },
       };
     })
     .filter((row): row is FacebookViaImportRow => row !== null);

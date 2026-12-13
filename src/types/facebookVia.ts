@@ -4,6 +4,14 @@ export type FacebookPostAssetKind = "cover" | "inline" | "post" | "video" | "oth
 export type FacebookPostMediaType = "image" | "video";
 export type FacebookPostContentKind = "photo" | "video";
 export type FacebookPostBlogStatus = "uploaded" | "not_uploaded" | "unknown";
+export type FacebookPageDetailTab = "posts" | "blogs" | "rules" | "branding" | "ads";
+export type FacebookAssetScope = "post" | "blog";
+export interface FacebookPageScheduleConfig {
+  startDate: string;
+  firstDayEveningOnly: boolean;
+  morningTime: string;
+  eveningTime: string;
+}
 export interface FacebookViaAccountFields {
   uid: string;
   password: string;
@@ -27,6 +35,7 @@ export interface FacebookViaInput {
   userAgent?: string;
   proxy: string;
   parentFolder: string;
+  assignedPageFolders?: string[];
   notes: string;
   clearAccount?: boolean;
   clearProxy?: boolean;
@@ -45,13 +54,14 @@ export interface FacebookViaProfile {
   hasProxy: boolean;
   proxyLabel: string;
   parentFolder: string;
+  assignedPageFolders: string[];
   notes: string;
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string | null;
   session: FacebookViaSession;
   pageCount: number;
-  excludedPageCount: number;
+  availablePageCount: number;
 }
 export interface FacebookViaDetail extends FacebookViaProfile, FacebookViaAccountFields {
   proxy: string;
@@ -65,6 +75,18 @@ export interface FacebookViaOpenResult {
   cookieInjected?: boolean;
   alreadyOpen?: boolean;
 }
+export interface FacebookCatalogPage {
+  folderName: string;
+  folderPath: string;
+  name: string;
+  username: string;
+  category: string;
+  postCount: number;
+  avatarFile: string;
+  coverFile: string;
+  assignedViaIds: string[];
+  assignedViaLabels: string[];
+}
 export interface FacebookPage {
   viaId: string;
   folderName: string;
@@ -73,12 +95,31 @@ export interface FacebookPage {
   username: string;
   category: string;
   bio: string;
+  linkDisplayName: string;
   websiteUrl: string;
+  websiteAdminUrl: string;
+  email: string;
   niche: string;
   postCount: number;
+  adsCount: number;
   hasBranding: boolean;
   avatarFile: string;
   coverFile: string;
+  schedule: FacebookPageScheduleConfig;
+}
+export interface FacebookPageAdSection {
+  key: string;
+  heading: string;
+  body: string;
+}
+export interface FacebookPageAdAsset {
+  fileName: string;
+  sizeBytes: number;
+}
+export interface FacebookPageAdsOverview {
+  rawCopy: string;
+  sections: FacebookPageAdSection[];
+  assets: FacebookPageAdAsset[];
 }
 export interface FacebookPostAsset {
   fileName: string;
@@ -88,6 +129,7 @@ export interface FacebookPostAsset {
 }
 export interface FacebookPost {
   id: string;
+  order: number;
   viaId: string;
   pageFolder: string;
   folderName: string;
@@ -97,9 +139,11 @@ export interface FacebookPost {
   blogTitle: string;
   blogSlug: string;
   blogMeta: string;
+  blogBody: string;
   blogStatus: FacebookPostBlogStatus;
   blogUrl: string;
   blogNote: string;
+  blogAssets: FacebookPostAsset[];
   contentKind: FacebookPostContentKind;
   assets: FacebookPostAsset[];
   status: FacebookPostStatus;
@@ -120,6 +164,62 @@ export interface FacebookPostPatch {
   postedAt?: string | null;
   postUrl?: string;
   notes?: string;
+  blogStatus?: FacebookPostBlogStatus;
+  blogUrl?: string;
+  blogNote?: string;
+}
+export interface FacebookPaginationMeta {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+}
+export interface FacebookPaginatedResult<T> extends FacebookPaginationMeta {
+  items: T[];
+}
+export interface FacebookViasGlobalSummary {
+  totalVias: number;
+  totalUniquePages: number;
+  openSessions: number;
+  withProxyCount: number;
+}
+export interface FacebookPaginatedViasResult extends FacebookPaginatedResult<FacebookViaProfile> {
+  summary: FacebookViasGlobalSummary;
+  allFilteredIds: string[];
+  selectedVia: FacebookViaProfile | null;
+}
+export interface FacebookPageSummaryOption {
+  folderName: string;
+  name: string;
+  username: string;
+  postCount: number;
+}
+export interface FacebookPaginatedPagesResult extends FacebookPaginatedResult<FacebookPage> {
+  allPages: FacebookPageSummaryOption[];
+  selectedPage: FacebookPage | null;
+}
+export interface FacebookPaginatedCatalogResult extends FacebookPaginatedResult<FacebookCatalogPage> {
+  catalogTotalCount: number;
+  allFilteredFolderNames: string[];
+}
+export interface FacebookPaginatedPostsResult extends FacebookPaginatedResult<FacebookPost> {
+  allTotalCount: number;
+  dateTotalCount: number;
+  postedInDateCount: number;
+  unpostedInDateCount: number;
+  blogUploadedTotalCount: number;
+  blogNotUploadedTotalCount: number;
+  overdueCount: number;
+  countsByDate: Record<string, number>;
+}
+export interface FacebookPostsQueryOptions {
+  page?: number;
+  pageSize?: number;
+  dateFilter?: string;
+  tzOffsetMinutes?: number;
+  statusFilter?: string;
+  blogFilter?: string;
+  query?: string;
 }
 export interface FacebookViaWorkspaceState {
   selectedViaId: string | null;
@@ -130,9 +230,21 @@ export interface FacebookViaWorkspaceState {
   importText: string;
   importParentFolder: string;
   activeView: "pages" | "posts";
+  activePageTab: FacebookPageDetailTab;
   selectedPageFolder: string | null;
 }
 export interface FacebookViaWorkspaceSnapshot {
   revision: number;
   state: FacebookViaWorkspaceState;
+}
+export interface FacebookWebWritingRules {
+  title: string;
+  intro: string;
+  rulesText: string;
+  updatedAt: string;
+}
+export interface FacebookWebWritingRulesInput {
+  title?: string;
+  intro?: string;
+  rulesText: string;
 }

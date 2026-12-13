@@ -1,14 +1,38 @@
 import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
-import { FB_VIA_BROWSER, FB_VIA_ERRORS, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
+import { FB_DEFAULT_WEB_WRITING_RULES, FB_VIA_BROWSER, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_ERRORS, FB_VIA_PAGINATION, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson } from "../../../../lib/jsonStringify.js";
+import { getPagination } from "../../../../lib/pagination.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
-import type { FacebookPage, FacebookPost, FacebookPostPatch, FacebookSyncOverdueResult, FacebookViaDetail, FacebookViaInput, FacebookViaOpenOptions, FacebookViaOpenResult, FacebookViaProfile, FacebookViaWorkspaceSnapshot } from "../../../../types/facebookVia";
+import type {
+  FacebookAssetScope,
+  FacebookCatalogPage,
+  FacebookPage,
+  FacebookPageAdsOverview,
+  FacebookPageScheduleConfig,
+  FacebookPaginatedCatalogResult,
+  FacebookPaginatedPagesResult,
+  FacebookPaginatedPostsResult,
+  FacebookPaginatedResult,
+  FacebookPaginatedViasResult,
+  FacebookPost,
+  FacebookPostPatch,
+  FacebookPostsQueryOptions,
+  FacebookSyncOverdueResult,
+  FacebookViaDetail,
+  FacebookViaInput,
+  FacebookViaOpenOptions,
+  FacebookViaOpenResult,
+  FacebookViaProfile,
+  FacebookViaWorkspaceSnapshot,
+  FacebookWebWritingRules,
+  FacebookWebWritingRulesInput,
+} from "../../../../types/facebookVia";
 import { getErrorMessage } from "../../../../utils/errorUtils.js";
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
-import { extractPostOrder, isFacebookPostSubfolder, scanPageFolderNames, scanPages, scanPosts } from "./facebookScanService.js";
+import { defaultPageScheduleConfig, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePostJsonFile, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
 import {
   createFacebookViaId,
   decryptFacebookAccount,
@@ -16,17 +40,18 @@ import {
   decryptProxyConfig,
   encryptFacebookAccount,
   encryptProxyConfig,
-  facebookPostStatusKey,
   facebookViaProfileDir,
   loadFacebookPostStatuses,
   loadFacebookViaWorkspace,
   loadFacebookVias,
+  loadFacebookWebWritingRules,
+  performAtomicDiskWrite,
   saveFacebookPostStatuses,
   saveFacebookViaWorkspace,
   saveFacebookVias,
+  saveFacebookWebWritingRules,
   withFacebookViasLock,
   type StoredFacebookAccount,
-  type StoredFacebookPostStatus,
   type StoredFacebookVia,
   type StoredProxyConfig,
 } from "./facebookViaStore.js";
@@ -35,17 +60,71 @@ const IMAGE_EXT = new Set<string>(FB_VIA_SCAN.IMAGE_EXTENSIONS);
 const MEDIA_EXT = new Set<string>([...FB_VIA_SCAN.IMAGE_EXTENSIONS, ...FB_VIA_SCAN.VIDEO_EXTENSIONS]);
 const emptyAccount = (): StoredFacebookAccount => ({ uid: "", password: "", twoFactor: "", email: "", emailPassword: "", secondaryMail: "", backupCode: "", cookie: "", userAgent: "" });
 const hasStructuredAccountFields = (input: FacebookViaInput): boolean => [input.uid, input.password, input.twoFactor, input.email, input.emailPassword, input.secondaryMail, input.cookie, input.userAgent].some((value) => value !== undefined);
+const sanitizeFolderList = (raw: unknown): string[] => (Array.isArray(raw) ? Array.from(new Set(raw.map((item) => String(item || "").trim()).filter(Boolean))) : []);
+const normalizeSearchText = (value: string): string =>
+  value
+    .normalize(FB_VIA_SCAN.UNICODE_NFD)
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, FB_VIA_SCAN.LETTER_D)
+    .toLowerCase();
+const normalizePageSize = (rawPageSize?: number): number => {
+  const parsed = Number(rawPageSize);
+  if (!Number.isFinite(parsed) || parsed < 1) return FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE;
+  return Math.min(FB_VIA_PAGINATION.MAX_PAGE_SIZE, Math.floor(parsed));
+};
+const normalizeRequestedPage = (rawPage?: number): number => {
+  const parsed = Number(rawPage);
+  if (!Number.isFinite(parsed) || parsed < FB_VIA_PAGINATION.FIRST_PAGE) return FB_VIA_PAGINATION.FIRST_PAGE;
+  return Math.floor(parsed);
+};
+const paginateItems = <T>(allItems: readonly T[], rawPage?: number, rawPageSize?: number): FacebookPaginatedResult<T> => {
+  const pageSize = normalizePageSize(rawPageSize);
+  const requestedPage = normalizeRequestedPage(rawPage);
+  const { page, pageCount, start, end } = getPagination(allItems.length, requestedPage, pageSize);
+  return {
+    items: allItems.slice(start, end),
+    page,
+    pageSize,
+    totalCount: allItems.length,
+    totalPages: pageCount,
+  };
+};
+const toOffsetDateKey = (iso: string | null, tzOffsetMinutes?: number): string => {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  if (typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes)) {
+    const shifted = new Date(date.getTime() - tzOffsetMinutes * 60000);
+    return FB_VIA_UI.dateKey(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
+  }
+  return FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
+};
+const pagePostId = (pageFolder: string, postFolder: string): string => [pageFolder, postFolder].join(FB_VIA_STORE.KEY_SEPARATOR);
+const parsePagePostId = (postId: string): { pageFolder: string; postFolder: string } | null => {
+  const parts = postId.split(FB_VIA_STORE.KEY_SEPARATOR).map((part) => part.trim());
+  if (parts.length < 2) return null;
+  const postFolder = parts[parts.length - 1];
+  const pageFolder = parts[parts.length - 2];
+  return pageFolder && postFolder ? { pageFolder, postFolder } : null;
+};
+const resolveActiveAssignedFolders = (stored: StoredFacebookVia, allFolderNames: readonly string[]): string[] => {
+  const availableSet = new Set(allFolderNames);
+  if (Array.isArray(stored.assignedPageFolders)) {
+    return stored.assignedPageFolders.filter((name) => availableSet.has(name));
+  }
+  const excludedSet = new Set(stored.excludedPageFolders || []);
+  return allFolderNames.filter((name) => !excludedSet.has(name));
+};
 const sessionFor = async (id: string): Promise<FacebookViaProfile["session"]> => {
   const state = busy.get(id);
   if (state === FB_VIA_UI.SESSION_OPENING || state === FB_VIA_UI.SESSION_CLOSING) return state;
   return (await checkFacebookViaSessionOpen(id)) ? FB_VIA_UI.SESSION_OPEN : FB_VIA_UI.SESSION_CLOSED;
 };
 async function toPublicProfile(stored: StoredFacebookVia, folderPagesCache?: ReadonlyMap<string, string[]>): Promise<FacebookViaProfile> {
-  const cachedFolders = stored.parentFolder ? folderPagesCache?.get(stored.parentFolder) : undefined;
-  const allFolderNames = !stored.parentFolder ? [] : cachedFolders !== undefined ? cachedFolders : await scanPageFolderNames(stored.parentFolder).catch(() => []);
-  const excludedSet = new Set(stored.excludedPageFolders || []);
-  const pageCount = allFolderNames.filter((name) => !excludedSet.has(name)).length;
-  const excludedPageCount = allFolderNames.filter((name) => excludedSet.has(name)).length;
+  const effectiveFolder = stored.parentFolder?.trim() || FB_VIA_DEFAULT_PAGES_ROOT;
+  const cachedFolders = folderPagesCache?.get(effectiveFolder);
+  const allFolderNames = cachedFolders !== undefined ? cachedFolders : await scanPageFolderNames(effectiveFolder).catch(() => []);
+  const assignedPageFolders = resolveActiveAssignedFolders(stored, allFolderNames);
   const [decryptedSecondaryMail, session] = await Promise.all([stored.account?.secondaryMail ? decryptFacebookSecret(stored.account.secondaryMail).catch(() => "") : Promise.resolve(""), sessionFor(stored.id)]);
   const uid = stored.account?.uid || "";
   return {
@@ -61,21 +140,71 @@ async function toPublicProfile(stored: StoredFacebookVia, folderPagesCache?: Rea
     hasCookie: Boolean(stored.account?.cookie),
     hasProxy: Boolean(stored.proxy?.server),
     proxyLabel: stored.proxy?.label || "",
-    parentFolder: stored.parentFolder,
+    parentFolder: effectiveFolder,
+    assignedPageFolders,
     notes: stored.notes,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,
     lastOpenedAt: stored.lastOpenedAt,
     session,
-    pageCount,
-    excludedPageCount,
+    pageCount: assignedPageFolders.length,
+    availablePageCount: allFolderNames.length,
   };
 }
 export async function listFacebookVias(): Promise<FacebookViaProfile[]> {
   const vias = await loadFacebookVias();
-  const uniqueFolders = Array.from(new Set(vias.map((via) => via.parentFolder).filter(Boolean)));
+  const uniqueFolders = Array.from(new Set(vias.map((via) => via.parentFolder?.trim() || FB_VIA_DEFAULT_PAGES_ROOT).filter(Boolean)));
   const folderPages = new Map(await Promise.all(uniqueFolders.map(async (folder) => [folder, await scanPageFolderNames(folder).catch(() => [])] as const)));
   return Promise.all(vias.map((via) => toPublicProfile(via, folderPages)));
+}
+export async function queryFacebookVias(options: { page?: number; pageSize?: number; query?: string; selectedViaId?: string }): Promise<FacebookPaginatedViasResult> {
+  const allVias = await listFacebookVias();
+  const summary = {
+    totalVias: allVias.length,
+    totalUniquePages: new Set(allVias.flatMap((via) => via.assignedPageFolders)).size,
+    openSessions: allVias.filter((via) => via.session === FB_VIA_UI.SESSION_OPEN).length,
+    withProxyCount: allVias.filter((via) => via.hasProxy).length,
+  };
+  const needle = normalizeSearchText((options.query || "").trim());
+  const filtered = needle ? allVias.filter((via) => [via.label, via.email, via.uid, via.parentFolder].some((field) => normalizeSearchText(field).includes(needle))) : allVias;
+  const selectedVia = (options.selectedViaId ? allVias.find((via) => via.id === options.selectedViaId) : null) || allVias[0] || null;
+  const paginated = paginateItems(filtered, options.page, options.pageSize);
+  return {
+    ...paginated,
+    summary,
+    allFilteredIds: filtered.map((via) => via.id),
+    selectedVia,
+  };
+}
+export async function listFacebookCatalogPages(rawFolder?: string): Promise<FacebookCatalogPage[]> {
+  const targetFolder = (rawFolder || "").trim() || FB_VIA_DEFAULT_PAGES_ROOT;
+  const [scanned, vias] = await Promise.all([scanPages(targetFolder), loadFacebookVias()]);
+  const allNames = scanned.map((item) => item.folderName);
+  const ownersByPage = new Map<string, { ids: string[]; labels: string[] }>();
+  vias.forEach((via) => {
+    const active = resolveActiveAssignedFolders(via, allNames);
+    active.forEach((pageFolder) => {
+      const entry = ownersByPage.get(pageFolder) ?? { ids: [], labels: [] };
+      entry.ids.push(via.id);
+      entry.labels.push(via.label);
+      ownersByPage.set(pageFolder, entry);
+    });
+  });
+  return scanned.map((page) => {
+    const owners = ownersByPage.get(page.folderName);
+    return { folderName: page.folderName, folderPath: page.folderPath, name: page.branding?.name || page.folderName, username: page.branding?.username || "", category: page.branding?.category || "", postCount: page.postCount, avatarFile: page.avatarFile, coverFile: page.coverFile, assignedViaIds: owners?.ids ?? [], assignedViaLabels: owners?.labels ?? [] };
+  });
+}
+export async function queryFacebookCatalogPages(options: { folder?: string; page?: number; pageSize?: number; query?: string }): Promise<FacebookPaginatedCatalogResult> {
+  const catalog = await listFacebookCatalogPages(options.folder);
+  const needle = normalizeSearchText((options.query || "").trim());
+  const filtered = needle ? catalog.filter((page) => [page.name, page.username, page.folderName, page.category].some((field) => normalizeSearchText(field).includes(needle))) : catalog;
+  const paginated = paginateItems(filtered, options.page, options.pageSize);
+  return {
+    ...paginated,
+    catalogTotalCount: catalog.length,
+    allFilteredFolderNames: filtered.map((page) => page.folderName),
+  };
 }
 export async function getFacebookViaDetail(id: string): Promise<FacebookViaDetail> {
   const vias = await loadFacebookVias();
@@ -132,9 +261,11 @@ export async function saveFacebookVia(input: FacebookViaInput, id?: string): Pro
           : existing?.proxy
             ? { ...existing.proxy }
             : null;
-    const resolvedParentFolder = structured ? (input.parentFolder || "").trim() : (input.parentFolder || "").trim() || existing?.parentFolder || "";
-    const preservedExcluded = existing && existing.parentFolder === resolvedParentFolder ? existing.excludedPageFolders || [] : [];
-    const nextRecord: StoredFacebookVia = { id: existing?.id || createFacebookViaId(), label, parentFolder: resolvedParentFolder, excludedPageFolders: preservedExcluded, notes: (input.notes || "").trim(), account: hasAccountData ? account : null, proxy, createdAt: existing?.createdAt || now, updatedAt: now, lastOpenedAt: existing?.lastOpenedAt || null };
+    const rawFolderInput = (input.parentFolder || "").trim();
+    const resolvedParentFolder = await resolvePagesRootPath(rawFolderInput || existing?.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT);
+    const allFolderNames = await scanPageFolderNames(resolvedParentFolder).catch(() => []);
+    const assignedPageFolders = Array.isArray(input.assignedPageFolders) ? sanitizeFolderList(input.assignedPageFolders) : existing ? resolveActiveAssignedFolders(existing, allFolderNames) : [];
+    const nextRecord: StoredFacebookVia = { id: existing?.id || createFacebookViaId(), label, parentFolder: resolvedParentFolder, assignedPageFolders, notes: (input.notes || "").trim(), account: hasAccountData ? account : null, proxy, createdAt: existing?.createdAt || now, updatedAt: now, lastOpenedAt: existing?.lastOpenedAt || null };
     const nextVias = existing ? vias.map((via) => (via.id === nextRecord.id ? nextRecord : via)) : [...vias, nextRecord];
     await saveFacebookVias(nextVias);
     return nextRecord;
@@ -146,33 +277,38 @@ export async function importFacebookVias(rawInputs: unknown): Promise<FacebookVi
   if (rawInputs.length > FB_VIA_UI.IMPORT_MAX_ROWS) throw new Error(FB_VIA_ERRORS.IMPORT_TOO_MANY);
   const now = new Date().toISOString();
   const seenBatchUids = new Set<string>();
-  const normalizedItems = (rawInputs as FacebookViaInput[]).map((rawItem) => {
-    const rawVia = (rawItem?.via || "").trim();
-    const parsedRaw = rawVia ? parseFacebookAccountVia(rawVia) : null;
-    const uid = (rawItem?.uid ?? parsedRaw?.uid ?? "").trim();
-    if (!uid || /\s/.test(uid)) throw new Error(FB_VIA_ERRORS.IMPORT_MISSING_UID);
-    if (seenBatchUids.has(uid)) throw new Error(FB_VIA_ERRORS.IMPORT_DUPLICATE_UID);
-    seenBatchUids.add(uid);
-    const fields = {
-      uid,
-      password: (rawItem?.password ?? parsedRaw?.password ?? "").trim(),
-      twoFactor: (rawItem?.twoFactor ?? parsedRaw?.twoFactor ?? "").trim(),
-      email: (rawItem?.email ?? parsedRaw?.email ?? "").trim(),
-      emailPassword: (rawItem?.emailPassword ?? parsedRaw?.emailPassword ?? "").trim(),
-      secondaryMail: (rawItem?.secondaryMail ?? parsedRaw?.secondaryMail ?? "").trim(),
-      backupCode: parsedRaw?.backupCode || "",
-      cookie: (rawItem?.cookie ?? parsedRaw?.cookie ?? "").trim(),
-      userAgent: (rawItem?.userAgent ?? parsedRaw?.userAgent ?? "").trim(),
-    };
-    if (![fields.password, fields.cookie, fields.twoFactor, fields.email].some(Boolean)) {
-      throw new Error(FB_VIA_ERRORS.IMPORT_MISSING_CREDS);
-    }
-    const rawProxy = (rawItem?.proxy || "").trim();
-    const parsedProxy = rawProxy ? parseProxyString(rawProxy) : null;
-    if (rawProxy && !parsedProxy) throw new Error(FB_VIA_ERRORS.INVALID_PROXY);
-    return { label: (rawItem?.label || "").trim() || FB_VIA_UI.autoViaLabel(uid), parentFolder: (rawItem?.parentFolder || "").trim(), notes: (rawItem?.notes || "").trim(), fields, parsedProxy };
-  });
-  const createdRecords: StoredFacebookVia[] = await Promise.all(normalizedItems.map(async (item) => ({ id: createFacebookViaId(), label: item.label, parentFolder: item.parentFolder, notes: item.notes, account: await encryptFacebookAccount(item.fields), proxy: item.parsedProxy ? await encryptProxyConfig(item.parsedProxy) : null, createdAt: now, updatedAt: now, lastOpenedAt: null })));
+  const normalizedItems = await Promise.all(
+    (rawInputs as FacebookViaInput[]).map(async (rawItem) => {
+      const rawVia = (rawItem?.via || "").trim();
+      const parsedRaw = rawVia ? parseFacebookAccountVia(rawVia) : null;
+      const uid = (rawItem?.uid ?? parsedRaw?.uid ?? "").trim();
+      if (!uid || /\s/.test(uid)) throw new Error(FB_VIA_ERRORS.IMPORT_MISSING_UID);
+      if (seenBatchUids.has(uid)) throw new Error(FB_VIA_ERRORS.IMPORT_DUPLICATE_UID);
+      seenBatchUids.add(uid);
+      const fields = {
+        uid,
+        password: (rawItem?.password ?? parsedRaw?.password ?? "").trim(),
+        twoFactor: (rawItem?.twoFactor ?? parsedRaw?.twoFactor ?? "").trim(),
+        email: (rawItem?.email ?? parsedRaw?.email ?? "").trim(),
+        emailPassword: (rawItem?.emailPassword ?? parsedRaw?.emailPassword ?? "").trim(),
+        secondaryMail: (rawItem?.secondaryMail ?? parsedRaw?.secondaryMail ?? "").trim(),
+        backupCode: parsedRaw?.backupCode || "",
+        cookie: (rawItem?.cookie ?? parsedRaw?.cookie ?? "").trim(),
+        userAgent: (rawItem?.userAgent ?? parsedRaw?.userAgent ?? "").trim(),
+      };
+      if (![fields.password, fields.cookie, fields.twoFactor, fields.email].some(Boolean)) {
+        throw new Error(FB_VIA_ERRORS.IMPORT_MISSING_CREDS);
+      }
+      const rawProxy = (rawItem?.proxy || "").trim();
+      const parsedProxy = rawProxy ? parseProxyString(rawProxy) : null;
+      if (rawProxy && !parsedProxy) throw new Error(FB_VIA_ERRORS.INVALID_PROXY);
+      const resolvedFolder = await resolvePagesRootPath((rawItem?.parentFolder || "").trim() || FB_VIA_DEFAULT_PAGES_ROOT);
+      return { label: (rawItem?.label || "").trim() || FB_VIA_UI.autoViaLabel(uid), parentFolder: resolvedFolder, assignedPageFolders: sanitizeFolderList(rawItem?.assignedPageFolders), notes: (rawItem?.notes || "").trim(), fields, parsedProxy };
+    }),
+  );
+  const createdRecords: StoredFacebookVia[] = await Promise.all(
+    normalizedItems.map(async (item) => ({ id: createFacebookViaId(), label: item.label, parentFolder: item.parentFolder, assignedPageFolders: item.assignedPageFolders, notes: item.notes, account: await encryptFacebookAccount(item.fields), proxy: item.parsedProxy ? await encryptProxyConfig(item.parsedProxy) : null, createdAt: now, updatedAt: now, lastOpenedAt: null })),
+  );
   await withFacebookViasLock(async () => {
     const existingVias = await loadFacebookVias();
     await saveFacebookVias([...existingVias, ...createdRecords]);
@@ -253,201 +389,293 @@ export async function pickParentFolder(): Promise<string> {
         return;
       }
       try {
-        resolve(String(parseJson<{ folderPath?: string }>(output)?.folderPath || ""));
+        const picked = String(parseJson<{ folderPath?: string }>(output)?.folderPath || "");
+        if (!picked) {
+          resolve("");
+          return;
+        }
+        resolvePagesRootPath(picked)
+          .then(resolve)
+          .catch(() => resolve(picked));
       } catch {
         reject(new Error(FB_VIA_ERRORS.PICKER_READ_FAILED));
       }
     });
   });
 }
+const toFacebookPageDto = (viaId: string, page: ScannedPage): FacebookPage => ({
+  viaId,
+  folderName: page.folderName,
+  folderPath: page.folderPath,
+  name: page.branding?.name || page.folderName,
+  username: page.branding?.username || "",
+  category: page.branding?.category || "",
+  bio: page.branding?.bio || "",
+  linkDisplayName: page.branding?.linkDisplayName || "",
+  websiteUrl: page.branding?.websiteUrl || FB_VIA_SCAN.DEFAULT_WEBSITE_URL,
+  websiteAdminUrl: page.branding?.websiteAdminUrl || FB_VIA_SCAN.DEFAULT_WEBSITE_ADMIN_URL,
+  email: page.branding?.email || "",
+  niche: page.branding?.niche || "",
+  postCount: page.postCount,
+  adsCount: page.adsCount,
+  hasBranding: Boolean(page.branding),
+  avatarFile: page.avatarFile,
+  coverFile: page.coverFile,
+  schedule: page.branding?.schedule || defaultPageScheduleConfig(),
+});
 export async function listFacebookViaPages(viaId: string): Promise<FacebookPage[]> {
   const vias = await loadFacebookVias();
   const via = vias.find((entry) => entry.id === viaId);
   if (!via) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
-  if (!via.parentFolder) return [];
-  const excludedSet = new Set(via.excludedPageFolders || []);
-  const scanned = (await scanPages(via.parentFolder)).filter((page) => !excludedSet.has(page.folderName));
-  return scanned.map((page) => ({
-    viaId,
-    folderName: page.folderName,
-    folderPath: page.folderPath,
-    name: page.branding?.name || page.folderName,
-    username: page.branding?.username || "",
-    category: page.branding?.category || "",
-    bio: page.branding?.bio || "",
-    websiteUrl: page.branding?.websiteUrl || "",
-    niche: page.branding?.niche || "",
-    postCount: page.postCount,
-    hasBranding: Boolean(page.branding),
-    avatarFile: page.avatarFile,
-    coverFile: page.coverFile,
-  }));
+  const pagesRoot = await resolvePagesRootPath(via.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT);
+  if (!pagesRoot) return [];
+  const allScanned = await scanPages(pagesRoot);
+  const activeNames = new Set(
+    resolveActiveAssignedFolders(
+      via,
+      allScanned.map((item) => item.folderName),
+    ),
+  );
+  return allScanned.filter((page) => activeNames.has(page.folderName)).map((page) => toFacebookPageDto(viaId, page));
+}
+export async function queryFacebookViaPages(viaId: string, options: { page?: number; pageSize?: number; selectedPageFolder?: string }): Promise<FacebookPaginatedPagesResult> {
+  const allPages = await listFacebookViaPages(viaId);
+  const selectedPage = (options.selectedPageFolder ? allPages.find((page) => page.folderName === options.selectedPageFolder) : null) || null;
+  const paginated = paginateItems(allPages, options.page, options.pageSize);
+  return {
+    ...paginated,
+    allPages: allPages.map((page) => ({ folderName: page.folderName, name: page.name, username: page.username, postCount: page.postCount })),
+    selectedPage,
+  };
+}
+export async function assignFacebookViaPages(viaId: string, rawPageFolders: unknown, rawParentFolder?: string): Promise<FacebookPage[]> {
+  const cleanFolders = sanitizeFolderList(rawPageFolders);
+  await withFacebookViasLock(async () => {
+    const vias = await loadFacebookVias();
+    const index = vias.findIndex((entry) => entry.id === viaId);
+    if (index === -1) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
+    const current = vias[index];
+    const nextParent = rawParentFolder && rawParentFolder.trim() ? await resolvePagesRootPath(rawParentFolder.trim()) : await resolvePagesRootPath(current.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT);
+    const nextRecord: StoredFacebookVia = { ...current, parentFolder: nextParent, assignedPageFolders: cleanFolders, updatedAt: new Date().toISOString() };
+    delete nextRecord.excludedPageFolders;
+    vias[index] = nextRecord;
+    await saveFacebookVias(vias);
+  });
+  return listFacebookViaPages(viaId);
 }
 export async function removeFacebookViaPages(viaId: string, rawPageFolders: unknown): Promise<FacebookPage[]> {
-  if (!Array.isArray(rawPageFolders) || rawPageFolders.length === 0) throw new Error(FB_VIA_ERRORS.DELETE_PAGES_EMPTY);
-  const folderSet = new Set(rawPageFolders.map((item) => String(item || "").trim()).filter(Boolean));
+  const folderSet = new Set(sanitizeFolderList(rawPageFolders));
   if (!folderSet.size) throw new Error(FB_VIA_ERRORS.DELETE_PAGES_EMPTY);
   await withFacebookViasLock(async () => {
     const vias = await loadFacebookVias();
     const index = vias.findIndex((entry) => entry.id === viaId);
     if (index === -1) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
     const current = vias[index];
-    const mergedExcluded = Array.from(new Set([...(current.excludedPageFolders || []), ...folderSet]));
-    vias[index] = { ...current, excludedPageFolders: mergedExcluded, updatedAt: new Date().toISOString() };
+    const allFolderNames = await scanPageFolderNames(current.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT).catch(() => []);
+    const active = resolveActiveAssignedFolders(current, allFolderNames);
+    const remaining = active.filter((name) => !folderSet.has(name));
+    const nextRecord: StoredFacebookVia = { ...current, assignedPageFolders: remaining, updatedAt: new Date().toISOString() };
+    delete nextRecord.excludedPageFolders;
+    vias[index] = nextRecord;
     await saveFacebookVias(vias);
   });
-  const posts = await loadFacebookPostStatuses();
-  const nextPosts = posts.filter((post) => !(post.viaId === viaId && folderSet.has(post.pageFolder)));
-  if (nextPosts.length !== posts.length) {
-    await saveFacebookPostStatuses(nextPosts);
-  }
   return listFacebookViaPages(viaId);
 }
 export async function restoreFacebookViaPages(viaId: string): Promise<FacebookPage[]> {
-  await withFacebookViasLock(async () => {
-    const vias = await loadFacebookVias();
-    const index = vias.findIndex((entry) => entry.id === viaId);
-    if (index === -1) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
-    vias[index] = { ...vias[index], excludedPageFolders: [], updatedAt: new Date().toISOString() };
-    await saveFacebookVias(vias);
-  });
-  return listFacebookViaPages(viaId);
+  const vias = await loadFacebookVias();
+  const current = vias.find((entry) => entry.id === viaId);
+  if (!current) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
+  const allFolderNames = await scanPageFolderNames(current.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT);
+  return assignFacebookViaPages(viaId, allFolderNames);
 }
-const buildScheduledSlotIso = (year: number, index: number): string => {
-  const slotIndex = index + 1;
+const parseClock = (clock: string, fallbackHour: number, fallbackMinute: number): { hour: number; minute: number } => {
+  const parts = clock.split(FB_VIA_SCHEDULE.TIME_SEP).map(Number);
+  if (parts.length !== 2 || !parts.every(Number.isFinite)) return { hour: fallbackHour, minute: fallbackMinute };
+  return { hour: Math.min(23, Math.max(0, parts[0])), minute: Math.min(59, Math.max(0, parts[1])) };
+};
+const buildScheduledSlotFromConfig = (schedule: FacebookPageScheduleConfig, zeroBasedIndex: number): string => {
+  const dateParts = schedule.startDate.split(FB_VIA_SCHEDULE.DATE_SEP).map(Number);
+  const baseYear = dateParts[0] && Number.isFinite(dateParts[0]) ? dateParts[0] : new Date().getFullYear();
+  const baseMonthIndex = dateParts[1] && Number.isFinite(dateParts[1]) ? dateParts[1] - 1 : FB_VIA_SCHEDULE.START_MONTH_INDEX;
+  const baseDay = dateParts[2] && Number.isFinite(dateParts[2]) ? dateParts[2] : FB_VIA_SCHEDULE.START_DAY;
+  const morning = parseClock(schedule.morningTime, FB_VIA_SCHEDULE.MORNING_HOUR, FB_VIA_SCHEDULE.SLOT_MINUTE);
+  const evening = parseClock(schedule.eveningTime, FB_VIA_SCHEDULE.EVENING_HOUR, FB_VIA_SCHEDULE.SLOT_MINUTE);
+  const slotIndex = schedule.firstDayEveningOnly ? zeroBasedIndex + 1 : zeroBasedIndex;
   const dayOffset = Math.floor(slotIndex / FB_VIA_SCHEDULE.POSTS_PER_DAY);
-  const hour = slotIndex % FB_VIA_SCHEDULE.POSTS_PER_DAY === 0 ? FB_VIA_SCHEDULE.MORNING_HOUR : FB_VIA_SCHEDULE.EVENING_HOUR;
-  return new Date(year, FB_VIA_SCHEDULE.START_MONTH_INDEX, FB_VIA_SCHEDULE.START_DAY + dayOffset, hour, FB_VIA_SCHEDULE.SLOT_MINUTE, 0, 0).toISOString();
+  const targetClock = slotIndex % FB_VIA_SCHEDULE.POSTS_PER_DAY === 0 ? morning : evening;
+  return new Date(baseYear, baseMonthIndex, baseDay + dayOffset, targetClock.hour, targetClock.minute, 0, 0).toISOString();
 };
-const resolveScheduleYear = (records: StoredFacebookPostStatus[]): number => {
-  const years = records.map((record) => new Date(record.createdAt).getFullYear()).filter((year) => Number.isFinite(year) && year >= 2020);
-  return years.length ? Math.min(...years) : new Date().getFullYear();
+const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig, index: number, nowIso: string): { meta: DiskPostJson; dirty: boolean } => {
+  const existing = entry.diskMeta;
+  const scheduledAt = existing?.scheduledAt || buildScheduledSlotFromConfig(schedule, index);
+  const status = existing?.status || FB_VIA_UI.STATUS_DRAFT;
+  const postedAt = status === FB_VIA_UI.STATUS_POSTED ? existing?.postedAt || scheduledAt : existing?.postedAt || null;
+  const primaryMedia = entry.assets[0]?.fileName || existing?.mediaFile || "";
+  const dirty = !existing || !existing.scheduledAt || (status === FB_VIA_UI.STATUS_POSTED && !existing.postedAt);
+  const meta: DiskPostJson = {
+    schemaVersion: 1,
+    order: entry.order,
+    contentKind: entry.contentKind,
+    mediaFile: primaryMedia,
+    status,
+    scheduledAt,
+    postedAt,
+    postUrl: existing?.postUrl || "",
+    notes: existing?.notes || "",
+    blog: { status: entry.blogStatus, title: entry.blogTitle, slug: entry.blogSlug, metaDescription: entry.blogMeta, url: entry.blogUrl, note: entry.blogNote },
+    createdAt: existing?.createdAt || nowIso,
+    updatedAt: dirty ? nowIso : existing?.updatedAt || nowIso,
+  };
+  return { meta, dirty };
 };
-export async function listFacebookPagePosts(viaId: string, pageFolder: string): Promise<FacebookPost[]> {
+const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost, meta: DiskPostJson): FacebookPost => ({
+  id: pagePostId(pageFolder, entry.folderName),
+  order: entry.order,
+  viaId,
+  pageFolder,
+  folderName: entry.folderName,
+  folderPath: entry.folderPath,
+  caption: entry.caption,
+  comment: entry.comment,
+  blogTitle: entry.blogTitle || meta.blog.title || "",
+  blogSlug: entry.blogSlug || meta.blog.slug || "",
+  blogMeta: entry.blogMeta || meta.blog.metaDescription || "",
+  blogBody: entry.blogBody,
+  blogStatus: meta.blog.status || entry.blogStatus,
+  blogUrl: meta.blog.url ?? entry.blogUrl,
+  blogNote: meta.blog.note ?? entry.blogNote,
+  blogAssets: entry.blogAssets,
+  contentKind: entry.contentKind,
+  assets: entry.assets,
+  status: meta.status,
+  scheduledAt: meta.scheduledAt,
+  postedAt: meta.postedAt,
+  postUrl: meta.postUrl,
+  notes: meta.notes,
+  createdAt: meta.createdAt,
+  updatedAt: meta.updatedAt,
+});
+async function resolveViaPagesRoot(viaId: string): Promise<string> {
   const vias = await loadFacebookVias();
   const via = vias.find((entry) => entry.id === viaId);
   if (!via) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
-  if (!via.parentFolder) return [];
-  const pageFolderPath = path.join(via.parentFolder, pageFolder);
-  const scanned = await scanPosts(pageFolderPath);
-  const statuses = await loadFacebookPostStatuses();
-  const now = new Date().toISOString();
-  const filteredStatuses = statuses.filter((item) => !(item.viaId === viaId && item.pageFolder === pageFolder && !isFacebookPostSubfolder(item.postFolder)));
-  let mutated = filteredStatuses.length !== statuses.length;
-  const nextStatuses = [...filteredStatuses];
-  nextStatuses.forEach((item) => {
-    if (item.scheduleVersion === 4 && item.scheduledAt) {
-      if (item.status === FB_VIA_UI.STATUS_POSTED && item.postedAt !== item.scheduledAt) {
-        item.postedAt = item.scheduledAt;
+  const root = await resolvePagesRootPath(via.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT);
+  if (!root) throw new Error(FB_VIA_ERRORS.VIA_NO_FOLDER);
+  return root;
+}
+function containedPath(root: string, ...segments: string[]): string {
+  const base = path.resolve(root);
+  const target = path.resolve(base, ...segments);
+  const rel = path.relative(base, target);
+  if (rel.startsWith(FB_VIA_UI.RELATIVE_PARENT) || path.isAbsolute(rel)) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  return target;
+}
+export async function listFacebookPagePosts(viaId: string, pageFolder: string): Promise<FacebookPost[]> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
+  const nowIso = new Date().toISOString();
+  const resolved = await Promise.all(
+    scanned.map(async (entry, index) => {
+      const { meta, dirty } = toDiskPostJson(entry, schedule, index, nowIso);
+      if (dirty) await writePostJsonFile(entry.folderPath, meta).catch(() => undefined);
+      return toFacebookPostDto(viaId, pageFolder, entry, meta);
+    }),
+  );
+  return resolved;
+}
+export async function queryFacebookPagePosts(viaId: string, pageFolder: string, options: FacebookPostsQueryOptions = {}): Promise<FacebookPaginatedPostsResult> {
+  const allPosts = await listFacebookPagePosts(viaId, pageFolder);
+  const sorted = [...allPosts].sort((a, b) => a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true }));
+  const countsByDate: Record<string, number> = {};
+  const nowMs = Date.now();
+  let overdueCount = 0;
+  let blogUploadedTotalCount = 0;
+  sorted.forEach((post) => {
+    const dateKey = toOffsetDateKey(post.scheduledAt || post.postedAt, options.tzOffsetMinutes);
+    if (dateKey) countsByDate[dateKey] = (countsByDate[dateKey] ?? 0) + 1;
+    if (post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED) blogUploadedTotalCount++;
+    if (post.scheduledAt) {
+      const scheduledMs = new Date(post.scheduledAt).getTime();
+      if (Number.isFinite(scheduledMs) && scheduledMs <= nowMs && (post.status !== FB_VIA_UI.STATUS_POSTED || post.postedAt !== post.scheduledAt)) {
+        overdueCount++;
       }
-      item.scheduleVersion = FB_VIA_SCHEDULE.SCHEMA_VERSION;
-      item.updatedAt = now;
-      mutated = true;
     }
   });
-  const statusMap = new Map(nextStatuses.map((item) => [item.key, item]));
-  const records = scanned.map((entry) => {
-    const key = facebookPostStatusKey(viaId, pageFolder, entry.folderName);
-    const existing = statusMap.get(key);
-    if (existing) return existing;
-    const created: StoredFacebookPostStatus = { key, viaId, pageFolder, postFolder: entry.folderName, status: FB_VIA_UI.STATUS_DRAFT, scheduledAt: null, scheduleVersion: 0, postedAt: null, postUrl: "", notes: "", createdAt: now, updatedAt: now };
-    nextStatuses.push(created);
-    statusMap.set(key, created);
-    mutated = true;
-    return created;
+  const blogNotUploadedTotalCount = sorted.length - blogUploadedTotalCount;
+  const activeDateFilter = (options.dateFilter || FB_VIA_UI.FILTER_ALL).trim();
+  const isAllDates = !activeDateFilter || activeDateFilter === FB_VIA_UI.FILTER_ALL;
+  const dateScoped = isAllDates ? sorted : sorted.filter((post) => toOffsetDateKey(post.scheduledAt || post.postedAt, options.tzOffsetMinutes) === activeDateFilter);
+  const postedInDateCount = dateScoped.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED).length;
+  const unpostedInDateCount = dateScoped.length - postedInDateCount;
+  const activeStatus = (options.statusFilter || FB_VIA_UI.STATUS_FILTER_ALL).trim();
+  const activeBlog = (options.blogFilter || FB_VIA_UI.BLOG_FILTER_ALL).trim();
+  const needle = normalizeSearchText((options.query || "").trim());
+  const filtered = dateScoped.filter((post) => {
+    if (activeStatus === FB_VIA_UI.STATUS_FILTER_POSTED && post.status !== FB_VIA_UI.STATUS_POSTED) return false;
+    if (activeStatus === FB_VIA_UI.STATUS_FILTER_UNPOSTED && post.status === FB_VIA_UI.STATUS_POSTED) return false;
+    if (activeBlog === FB_VIA_UI.BLOG_FILTER_UPLOADED && post.blogStatus !== FB_VIA_SCAN.BLOG_UPLOADED) return false;
+    if (activeBlog === FB_VIA_UI.BLOG_FILTER_NOT_UPLOADED && post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED) return false;
+    if (!needle) return true;
+    return [post.blogTitle, post.blogSlug, post.blogMeta, post.blogBody, post.caption, post.folderName].some((field) => normalizeSearchText(field).includes(needle));
   });
-  const orderedRecords = [...records].sort((a, b) => {
-    const orderA = extractPostOrder(a.postFolder);
-    const orderB = extractPostOrder(b.postFolder);
-    if (orderA !== null && orderB !== null) return orderA - orderB;
-    if (orderA !== null) return -1;
-    if (orderB !== null) return 1;
-    return a.postFolder.localeCompare(b.postFolder, undefined, { numeric: true });
-  });
-  const scheduleYear = resolveScheduleYear(orderedRecords);
-  orderedRecords.forEach((record, index) => {
-    const needsScheduleMigration = !record.scheduledAt || record.scheduleVersion !== FB_VIA_SCHEDULE.SCHEMA_VERSION;
-    if (needsScheduleMigration) {
-      record.scheduledAt = buildScheduledSlotIso(scheduleYear, index);
-      record.scheduleVersion = FB_VIA_SCHEDULE.SCHEMA_VERSION;
-      if (record.status === FB_VIA_UI.STATUS_POSTED) {
-        record.postedAt = record.scheduledAt;
-      }
-      record.updatedAt = now;
-      mutated = true;
-      return;
-    }
-    if (record.status === FB_VIA_UI.STATUS_POSTED && !record.postedAt && record.scheduledAt) {
-      record.postedAt = record.scheduledAt;
-      record.updatedAt = now;
-      mutated = true;
-    }
-  });
-  const posts: FacebookPost[] = scanned.map((entry, index) => {
-    const record = records[index];
-    return {
-      id: record.key,
-      viaId,
-      pageFolder,
-      folderName: entry.folderName,
-      folderPath: entry.folderPath,
-      caption: entry.caption,
-      comment: entry.comment,
-      blogTitle: entry.blogTitle,
-      blogSlug: entry.blogSlug,
-      blogMeta: entry.blogMeta,
-      blogStatus: entry.blogStatus,
-      blogUrl: entry.blogUrl,
-      blogNote: entry.blogNote,
-      contentKind: entry.contentKind,
-      assets: entry.assets,
-      status: record.status,
-      scheduledAt: record.scheduledAt,
-      postedAt: record.postedAt,
-      postUrl: record.postUrl,
-      notes: record.notes,
-      createdAt: record.createdAt,
-      updatedAt: record.updatedAt,
-    };
-  });
-  if (mutated) await saveFacebookPostStatuses(nextStatuses);
-  return posts;
+  const paginated = paginateItems(filtered, options.page, options.pageSize);
+  return {
+    ...paginated,
+    allTotalCount: sorted.length,
+    dateTotalCount: dateScoped.length,
+    postedInDateCount,
+    unpostedInDateCount,
+    blogUploadedTotalCount,
+    blogNotUploadedTotalCount,
+    overdueCount,
+    countsByDate,
+  };
+}
+export async function getFacebookPageAds(viaId: string, pageFolder: string): Promise<FacebookPageAdsOverview> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  return scanPageAds(pageFolderPath);
 }
 const buildSyncedPostNote = (currentNote: string, post: FacebookPost): string => {
   if (currentNote.trim()) return currentNote;
+  if (post.blogStatus !== FB_VIA_SCAN.BLOG_UPLOADED) return "";
   const baseNote = post.blogNote.trim();
   const commentUrlMatch = /https?:\/\/\S+/i.exec(post.comment);
-  const linkInComment = commentUrlMatch ? commentUrlMatch[0].trim() : "";
-  if (baseNote && linkInComment && !baseNote.includes(linkInComment)) {
-    return FB_VIA_UI.blogLinkedNote(baseNote, linkInComment);
+  const linkCandidate = post.blogUrl.trim() || (commentUrlMatch ? commentUrlMatch[0].trim() : "");
+  if (baseNote && linkCandidate && !baseNote.includes(linkCandidate)) {
+    return FB_VIA_UI.blogLinkedNote(baseNote, linkCandidate);
   }
   return baseNote;
 };
 export async function syncOverduePagePosts(viaId: string, pageFolder: string): Promise<FacebookSyncOverdueResult> {
-  const initialPosts = await listFacebookPagePosts(viaId, pageFolder);
-  const postMap = new Map(initialPosts.map((post) => [post.id, post]));
-  const statuses = await loadFacebookPostStatuses();
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   let updatedCount = 0;
-  let mutated = false;
-  const nextStatuses = statuses.map((record) => {
-    if (record.viaId !== viaId || record.pageFolder !== pageFolder || !record.scheduledAt) return record;
-    const scheduledMs = new Date(record.scheduledAt).getTime();
-    if (!Number.isFinite(scheduledMs) || scheduledMs > nowMs) return record;
-    const post = postMap.get(record.key);
-    const resolvedNote = post ? buildSyncedPostNote(record.notes, post) : record.notes;
-    const needsPostStatus = record.status !== FB_VIA_UI.STATUS_POSTED;
-    const needsPostedAt = record.postedAt !== record.scheduledAt;
-    const needsNote = resolvedNote !== record.notes;
-    if (!needsPostStatus && !needsPostedAt && !needsNote) return record;
-    if (needsPostStatus || needsPostedAt) updatedCount++;
-    mutated = true;
-    return { ...record, status: FB_VIA_UI.STATUS_POSTED, scheduleVersion: FB_VIA_SCHEDULE.SCHEMA_VERSION, postedAt: record.scheduledAt, notes: resolvedNote, updatedAt: nowIso };
-  });
-  if (mutated) await saveFacebookPostStatuses(nextStatuses);
-  const refreshedPosts = mutated ? await listFacebookPagePosts(viaId, pageFolder) : initialPosts;
-  return { updatedCount, posts: refreshedPosts };
+  const posts = await Promise.all(
+    scanned.map(async (entry, index) => {
+      const { meta } = toDiskPostJson(entry, schedule, index, nowIso);
+      const currentDto = toFacebookPostDto(viaId, pageFolder, entry, meta);
+      if (!meta.scheduledAt) return currentDto;
+      const scheduledMs = new Date(meta.scheduledAt).getTime();
+      if (!Number.isFinite(scheduledMs) || scheduledMs > nowMs) return currentDto;
+      const resolvedNote = buildSyncedPostNote(meta.notes, currentDto);
+      const needsPostStatus = meta.status !== FB_VIA_UI.STATUS_POSTED;
+      const needsPostedAt = meta.postedAt !== meta.scheduledAt;
+      const needsNote = resolvedNote !== meta.notes;
+      if (!needsPostStatus && !needsPostedAt && !needsNote) return currentDto;
+      if (needsPostStatus || needsPostedAt) updatedCount++;
+      const nextMeta: DiskPostJson = { ...meta, status: FB_VIA_UI.STATUS_POSTED, postedAt: meta.scheduledAt, notes: resolvedNote, updatedAt: nowIso };
+      await writePostJsonFile(entry.folderPath, nextMeta);
+      return toFacebookPostDto(viaId, pageFolder, entry, nextMeta);
+    }),
+  );
+  return { updatedCount, posts };
 }
 export async function syncOverdueViaPosts(viaId: string): Promise<FacebookSyncOverdueResult> {
   const activePages = await listFacebookViaPages(viaId);
@@ -459,37 +687,42 @@ export async function syncOverdueViaPosts(viaId: string): Promise<FacebookSyncOv
   return { updatedCount: totalUpdated };
 }
 export async function updateFacebookPagePost(viaId: string, postId: string, patch: FacebookPostPatch): Promise<FacebookPost> {
-  const statuses = await loadFacebookPostStatuses();
-  const index = statuses.findIndex((entry) => entry.key === postId && entry.viaId === viaId);
-  if (index === -1) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const parsedId = parsePagePostId(postId);
+  if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, parsedId.pageFolder);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
+  const stat = await fs.promises.stat(postFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+  const index = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+  const entry = index >= 0 ? scannedList[index] : await scanPost(postsRoot, parsedId.postFolder, 1);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
   const now = new Date().toISOString();
-  const current = statuses[index];
+  const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
   const nextStatus = patch.status ?? current.status;
-  if (current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED) {
+  const isUpdatingFbFields = patch.scheduledAt !== undefined || patch.postUrl !== undefined || patch.notes !== undefined;
+  const isOnlyStatusUnchangedPosted = current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED;
+  if (isOnlyStatusUnchangedPosted && (isUpdatingFbFields || (patch.blogStatus === undefined && patch.blogUrl === undefined && patch.blogNote === undefined))) {
     throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
   }
   const resolvedPostedAt = patch.postedAt !== undefined ? patch.postedAt : patch.status === FB_VIA_UI.STATUS_POSTED ? now : patch.status === FB_VIA_UI.STATUS_DRAFT ? null : current.postedAt;
-  const updated: StoredFacebookPostStatus = { ...current, status: nextStatus, scheduledAt: patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt, scheduleVersion: FB_VIA_SCHEDULE.SCHEMA_VERSION, postedAt: resolvedPostedAt, postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl, notes: patch.notes === undefined ? current.notes : patch.notes, updatedAt: now };
-  statuses[index] = updated;
-  await saveFacebookPostStatuses(statuses);
-  const posts = await listFacebookPagePosts(viaId, updated.pageFolder);
-  const result = posts.find((post) => post.id === postId);
-  if (!result) throw new Error(FB_VIA_ERRORS.POST_UPDATE_NOT_FOUND);
-  return result;
-}
-async function resolveViaParent(viaId: string): Promise<string> {
-  const vias = await loadFacebookVias();
-  const via = vias.find((entry) => entry.id === viaId);
-  if (!via) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
-  if (!via.parentFolder) throw new Error(FB_VIA_ERRORS.VIA_NO_FOLDER);
-  return via.parentFolder;
-}
-function containedPath(root: string, ...segments: string[]): string {
-  const base = path.resolve(root);
-  const target = path.resolve(base, ...segments);
-  const rel = path.relative(base, target);
-  if (rel.startsWith(FB_VIA_UI.RELATIVE_PARENT) || path.isAbsolute(rel)) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-  return target;
+  const nextBlogStatus = patch.blogStatus ?? current.blog.status ?? entry.blogStatus;
+  const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
+  const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
+  const nextMeta: DiskPostJson = {
+    ...current,
+    status: nextStatus,
+    scheduledAt: patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt,
+    postedAt: resolvedPostedAt,
+    postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl,
+    notes: patch.notes === undefined ? current.notes : patch.notes,
+    blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
+    updatedAt: now,
+  };
+  await writePostJsonFile(entry.folderPath, nextMeta);
+  return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
 }
 async function validatedAssetFile(filePath: string, allowedExtensions: Set<string>): Promise<string> {
   if (!allowedExtensions.has(path.extname(filePath).toLowerCase())) throw new Error(FB_VIA_ERRORS.INVALID_FILE_TYPE);
@@ -497,13 +730,38 @@ async function validatedAssetFile(filePath: string, allowedExtensions: Set<strin
   if (!stat || !stat.isFile()) throw new Error(FB_VIA_ERRORS.FILE_NOT_FOUND);
   return filePath;
 }
-export async function resolveFacebookPostAsset(viaId: string, pageFolder: string, postFolder: string, fileName: string): Promise<string> {
-  const parent = await resolveViaParent(viaId);
-  return validatedAssetFile(containedPath(parent, pageFolder, postFolder, fileName), MEDIA_EXT);
+export async function resolveFacebookPostAsset(viaId: string, pageFolder: string, postFolder: string, fileName: string, scope: FacebookAssetScope = FB_VIA_SCAN.SCOPE_POST): Promise<string> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const postFolderPath = containedPath(postsRoot, postFolder);
+  if (scope === FB_VIA_SCAN.SCOPE_BLOG) {
+    const blogDir = await resolveExistingSubdir(postFolderPath, FB_VIA_SCAN.BLOG_DIR, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR);
+    return validatedAssetFile(containedPath(blogDir || postFolderPath, fileName), IMAGE_EXT);
+  }
+  return validatedAssetFile(containedPath(postFolderPath, fileName), MEDIA_EXT);
 }
 export async function resolveFacebookBrandingAsset(viaId: string, pageFolder: string, fileName: string): Promise<string> {
-  const parent = await resolveViaParent(viaId);
-  return validatedAssetFile(containedPath(parent, pageFolder, FB_VIA_SCAN.BRANDING_DIR, fileName), IMAGE_EXT);
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const brandingDir = await resolveExistingSubdir(pageFolderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR);
+  if (!brandingDir) throw new Error(FB_VIA_ERRORS.FILE_NOT_FOUND);
+  return validatedAssetFile(containedPath(brandingDir, fileName), IMAGE_EXT);
+}
+export async function resolveFacebookAdsAsset(viaId: string, pageFolder: string, fileName: string): Promise<string> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const adsDir = await resolveExistingSubdir(pageFolderPath, FB_VIA_SCAN.ADS_DIR, FB_VIA_SCAN.LEGACY_ADS_DIR);
+  if (!adsDir) throw new Error(FB_VIA_ERRORS.FILE_NOT_FOUND);
+  return validatedAssetFile(containedPath(adsDir, fileName), IMAGE_EXT);
+}
+export async function resolveFacebookCatalogBrandingAsset(rawFolder: string, pageFolder: string, fileName: string): Promise<string> {
+  const pagesRoot = await resolvePagesRootPath(rawFolder.trim() || FB_VIA_DEFAULT_PAGES_ROOT);
+  if (!pagesRoot) throw new Error(FB_VIA_ERRORS.VIA_NO_FOLDER);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const brandingDir = await resolveExistingSubdir(pageFolderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR);
+  if (!brandingDir) throw new Error(FB_VIA_ERRORS.FILE_NOT_FOUND);
+  return validatedAssetFile(containedPath(brandingDir, fileName), IMAGE_EXT);
 }
 export async function readFacebookViaWorkspace(): Promise<FacebookViaWorkspaceSnapshot | null> {
   return loadFacebookViaWorkspace();
@@ -513,4 +771,49 @@ export async function saveFacebookViaWorkspaceSnapshot(snapshot: FacebookViaWork
   if (current && current.revision > (snapshot?.revision || 0)) throw new Error(FB_VIA_ERRORS.STALE_DRAFT);
   await saveFacebookViaWorkspace(snapshot);
   return snapshot.revision;
+}
+const buildDefaultWebWritingRules = (): FacebookWebWritingRules => ({
+  title: FB_DEFAULT_WEB_WRITING_RULES.TITLE,
+  intro: FB_DEFAULT_WEB_WRITING_RULES.INTRO,
+  rulesText: FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT,
+  updatedAt: new Date().toISOString(),
+});
+async function syncWebWritingRulesMarkdownFile(rules: FacebookWebWritingRules): Promise<void> {
+  const seoRootStat = await fs.promises.stat(FB_DEFAULT_WEB_WRITING_RULES.SEO_ROOT_DIR).catch(() => null);
+  if (!seoRootStat || !seoRootStat.isDirectory()) return;
+  const targetMdPath = path.join(FB_DEFAULT_WEB_WRITING_RULES.SEO_ROOT_DIR, FB_DEFAULT_WEB_WRITING_RULES.REFERENCES_MD_REL);
+  const mdBody = [`# ${rules.title}`, "", rules.intro, "", rules.rulesText.trim(), ""].join("\n");
+  await performAtomicDiskWrite(targetMdPath, mdBody).catch(() => undefined);
+}
+export async function getFacebookWebWritingRules(): Promise<FacebookWebWritingRules> {
+  const stored = await loadFacebookWebWritingRules();
+  if (stored && stored.rulesText && stored.rulesText.trim()) {
+    const normalized: FacebookWebWritingRules = {
+      title: (stored.title || FB_DEFAULT_WEB_WRITING_RULES.TITLE).trim(),
+      intro: (stored.intro || FB_DEFAULT_WEB_WRITING_RULES.INTRO).trim(),
+      rulesText: stored.rulesText.trim(),
+      updatedAt: stored.updatedAt || new Date().toISOString(),
+    };
+    await syncWebWritingRulesMarkdownFile(normalized);
+    return normalized;
+  }
+  const initial = buildDefaultWebWritingRules();
+  await saveFacebookWebWritingRules(initial);
+  await syncWebWritingRulesMarkdownFile(initial);
+  return initial;
+}
+export async function updateFacebookWebWritingRules(rawInput: FacebookWebWritingRulesInput): Promise<FacebookWebWritingRules> {
+  const rulesText = String(rawInput?.rulesText || "").trim();
+  if (!rulesText) throw new Error(FB_VIA_ERRORS.WRITING_RULES_EMPTY);
+  const nextTitle = String(rawInput?.title ?? FB_DEFAULT_WEB_WRITING_RULES.TITLE).trim() || FB_DEFAULT_WEB_WRITING_RULES.TITLE;
+  const nextIntro = String(rawInput?.intro ?? FB_DEFAULT_WEB_WRITING_RULES.INTRO).trim() || FB_DEFAULT_WEB_WRITING_RULES.INTRO;
+  const nextRules: FacebookWebWritingRules = {
+    title: nextTitle,
+    intro: nextIntro,
+    rulesText,
+    updatedAt: new Date().toISOString(),
+  };
+  await saveFacebookWebWritingRules(nextRules);
+  await syncWebWritingRulesMarkdownFile(nextRules);
+  return nextRules;
 }
