@@ -5,6 +5,7 @@ import type { FacebookAssetScope } from "../../../../types/facebookVia";
 import {
   assignFacebookViaPages,
   closeFacebookViaSession,
+  deleteFacebookPagePosts,
   getFacebookPageAds,
   getFacebookViaDetail,
   getFacebookWebWritingRules,
@@ -172,9 +173,11 @@ router.post(
 );
 router.get(
   FB_VIA_ROUTES.POSTS_BY_PAGE,
-  handle((req) =>
-    req.query[FB_VIA_PAGINATION.PARAM_PAGINATED] === FB_VIA_PAGINATION.QUERY_PAGINATED
+  handle((req) => {
+    const scope: FacebookAssetScope = req.query[FB_VIA_PAGINATION.PARAM_SCOPE] === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
+    return req.query[FB_VIA_PAGINATION.PARAM_PAGINATED] === FB_VIA_PAGINATION.QUERY_PAGINATED
       ? queryFacebookPagePosts(req.params.id, req.params.pageFolder, {
+          scope,
           page: Number(req.query[FB_VIA_PAGINATION.PARAM_PAGE]),
           pageSize: Number(req.query[FB_VIA_PAGINATION.PARAM_PAGE_SIZE]),
           dateFilter: String(req.query[FB_VIA_PAGINATION.PARAM_DATE_FILTER] || ""),
@@ -183,8 +186,15 @@ router.get(
           blogFilter: String(req.query[FB_VIA_PAGINATION.PARAM_BLOG_FILTER] || ""),
           query: String(req.query[FB_VIA_PAGINATION.PARAM_QUERY] || ""),
         })
-      : listFacebookPagePosts(req.params.id, req.params.pageFolder),
-  ),
+      : listFacebookPagePosts(req.params.id, req.params.pageFolder, scope);
+  }),
+);
+router.post(
+  FB_VIA_ROUTES.POSTS_BULK_DELETE_BY_PAGE,
+  handle((req) => {
+    const scope: FacebookAssetScope = req.body?.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
+    return deleteFacebookPagePosts(req.params.id, req.params.pageFolder, req.body?.postFolders, scope, req.body?.hardDelete === true);
+  }),
 );
 router.get(
   FB_VIA_ROUTES.ADS_BY_PAGE,

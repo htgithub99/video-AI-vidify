@@ -6,6 +6,8 @@ export type FacebookPostContentKind = "photo" | "video";
 export type FacebookPostBlogStatus = "uploaded" | "not_uploaded" | "unknown";
 export type FacebookPageDetailTab = "posts" | "blogs" | "rules" | "branding" | "ads";
 export type FacebookAssetScope = "post" | "blog";
+export type FacebookOldPostCleanupMode = "posted_or_before_today" | "posted_only" | "before_today";
+export type FacebookOldBlogCleanupMode = "uploaded_only" | "before_today" | "uploaded_or_before_today";
 export interface FacebookPageScheduleConfig {
   startDate: string;
   firstDayEveningOnly: boolean;
@@ -82,6 +84,7 @@ export interface FacebookCatalogPage {
   username: string;
   category: string;
   postCount: number;
+  blogCount: number;
   avatarFile: string;
   coverFile: string;
   assignedViaIds: string[];
@@ -101,6 +104,7 @@ export interface FacebookPage {
   email: string;
   niche: string;
   postCount: number;
+  blogCount: number;
   adsCount: number;
   hasBranding: boolean;
   avatarFile: string;
@@ -193,6 +197,7 @@ export interface FacebookPageSummaryOption {
   name: string;
   username: string;
   postCount: number;
+  blogCount: number;
 }
 export interface FacebookPaginatedPagesResult extends FacebookPaginatedResult<FacebookPage> {
   allPages: FacebookPageSummaryOption[];
@@ -201,6 +206,19 @@ export interface FacebookPaginatedPagesResult extends FacebookPaginatedResult<Fa
 export interface FacebookPaginatedCatalogResult extends FacebookPaginatedResult<FacebookCatalogPage> {
   catalogTotalCount: number;
   allFilteredFolderNames: string[];
+}
+export interface FacebookPostSummaryOption {
+  folderName: string;
+  order: number;
+  title: string;
+  status: FacebookPostStatus;
+  blogStatus: FacebookPostBlogStatus;
+  scheduledAt: string | null;
+}
+export interface FacebookDeletePostsResult {
+  deletedCount: number;
+  hardDelete: boolean;
+  trashDir: string;
 }
 export interface FacebookPaginatedPostsResult extends FacebookPaginatedResult<FacebookPost> {
   allTotalCount: number;
@@ -211,8 +229,11 @@ export interface FacebookPaginatedPostsResult extends FacebookPaginatedResult<Fa
   blogNotUploadedTotalCount: number;
   overdueCount: number;
   countsByDate: Record<string, number>;
+  allFilteredFolderNames: string[];
+  allItemsSummary: FacebookPostSummaryOption[];
 }
 export interface FacebookPostsQueryOptions {
+  scope?: FacebookAssetScope;
   page?: number;
   pageSize?: number;
   dateFilter?: string;

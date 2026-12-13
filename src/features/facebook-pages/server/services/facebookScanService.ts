@@ -24,6 +24,7 @@ export interface ScannedPage {
   postsDir: string;
   branding: ScannedBranding | null;
   postCount: number;
+  blogCount: number;
   adsCount: number;
   avatarFile: string;
   coverFile: string;
@@ -53,6 +54,8 @@ export interface DiskPostJson {
   postUrl: string;
   notes: string;
   blog: DiskPostBlogMeta;
+  postDeleted?: boolean;
+  blogDeleted?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +88,8 @@ export interface ScannedPost {
   blogAssets: ScannedAsset[];
   contentKind: FacebookPostContentKind;
   assets: ScannedAsset[];
+  postDeleted: boolean;
+  blogDeleted: boolean;
   diskMeta: DiskPostJson | null;
 }
 const IMAGE_EXTENSIONS = new Set<string>(FB_VIA_SCAN.IMAGE_EXTENSIONS);
@@ -208,9 +213,23 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     schedule: normalizePageScheduleConfig(parsedJson?.schedule),
   };
 }
-const countPostFolders = async (postsRoot: string): Promise<number> => {
-  const subs = await listSubdirectories(postsRoot);
-  return subs.filter(isFacebookPostSubfolder).length;
+const countPostAndBlogFolders = async (postsRoot: string): Promise<{ postCount: number; blogCount: number }> => {
+  const subs = (await listSubdirectories(postsRoot)).filter(isFacebookPostSubfolder);
+  if (!subs.length) return { postCount: 0, blogCount: 0 };
+  const flags = await Promise.all(
+    subs.map(async (subName) => {
+      const raw = await readTextFile(path.join(postsRoot, subName, FB_VIA_SCAN.POST_JSON_FILE));
+      const meta = raw ? parseJson<DiskPostJson>(raw) : null;
+      return { postActive: meta?.postDeleted !== true, blogActive: meta?.blogDeleted !== true };
+    }),
+  );
+  return flags.reduce(
+    (acc, item) => ({
+      postCount: acc.postCount + (item.postActive ? 1 : 0),
+      blogCount: acc.blogCount + (item.blogActive ? 1 : 0),
+    }),
+    { postCount: 0, blogCount: 0 },
+  );
 };
 const isPageDirectory = async (folderPath: string): Promise<boolean> => {
   const [hasJson, brandingDir, postsDir] = await Promise.all([fileExists(path.join(folderPath, FB_VIA_SCAN.PAGE_JSON_FILE)), resolveExistingSubdir(folderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR), resolveExistingSubdir(folderPath, FB_VIA_SCAN.POSTS_DIR)]);
@@ -225,8 +244,8 @@ export async function scanPages(rawParentFolder: string): Promise<ScannedPage[]>
       const folderPath = path.join(pagesRoot, folderName);
       if (!(await isPageDirectory(folderPath))) return null;
       const [brandingDir, adsDir, postsDir] = await Promise.all([resolveExistingSubdir(folderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR), resolveExistingSubdir(folderPath, FB_VIA_SCAN.ADS_DIR, FB_VIA_SCAN.LEGACY_ADS_DIR), resolvePagePostsRoot(folderPath)]);
-      const [postCount, adsCount, branding, avatarFile, coverFile] = await Promise.all([countPostFolders(postsDir), countImageFiles(adsDir), scanBranding(folderPath), findBrandingImage(brandingDir, FB_VIA_SCAN.AVATAR_STEMS), findBrandingImage(brandingDir, FB_VIA_SCAN.COVER_STEMS)]);
-      return { folderName, folderPath, brandingDir, adsDir, postsDir, branding, postCount, adsCount, avatarFile, coverFile };
+      const [counts, adsCount, branding, avatarFile, coverFile] = await Promise.all([countPostAndBlogFolders(postsDir), countImageFiles(adsDir), scanBranding(folderPath), findBrandingImage(brandingDir, FB_VIA_SCAN.AVATAR_STEMS), findBrandingImage(brandingDir, FB_VIA_SCAN.COVER_STEMS)]);
+      return { folderName, folderPath, brandingDir, adsDir, postsDir, branding, postCount: counts.postCount, blogCount: counts.blogCount, adsCount, avatarFile, coverFile };
     }),
   );
   return results.filter((page): page is ScannedPage => Boolean(page));
@@ -364,6 +383,8 @@ export async function scanPost(postsRootPath: string, postFolderName: string, fa
     blogAssets,
     contentKind: hasVideo || diskMeta?.contentKind === FB_VIA_SCAN.CONTENT_VIDEO ? FB_VIA_SCAN.CONTENT_VIDEO : FB_VIA_SCAN.CONTENT_PHOTO,
     assets,
+    postDeleted: diskMeta?.postDeleted === true,
+    blogDeleted: diskMeta?.blogDeleted === true,
     diskMeta,
   };
 }

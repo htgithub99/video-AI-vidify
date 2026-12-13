@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Users } from "lucide-react";
+import { Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -12,12 +12,13 @@ import { FB_POST_STYLES as PS, FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus, FacebookSyncOverdueResult } from "../../../types/facebookVia";
+import type { FacebookDeletePostsResult, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookDatePopover } from "./FacebookDatePopover";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
+import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldPostCandidates } from "./FacebookPostDeleteModals.js";
 const getLocalDateKey = (date = new Date()): string => FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const formatDateKeyLabel = (dateKey: string): string => {
   const parts = dateKey.split(FB_VIA_UI.HYPHEN).map(Number);
@@ -77,7 +78,29 @@ const convertBlobToPng = async (blob: Blob): Promise<Blob> => {
     bitmap.close();
   }
 };
-const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: { post: FacebookPost; t: FbViaTextSet; pageName: string; avatarUrl: string; onUpdated: (updated: FacebookPost) => void; onPreviewImage: (url: string) => void }) => {
+const PostCard = ({
+  post,
+  t,
+  pageName,
+  avatarUrl,
+  isChecked,
+  deleting,
+  onToggleCheck,
+  onDeleteSingle,
+  onUpdated,
+  onPreviewImage,
+}: {
+  post: FacebookPost;
+  t: FbViaTextSet;
+  pageName: string;
+  avatarUrl: string;
+  isChecked: boolean;
+  deleting: boolean;
+  onToggleCheck: (folderName: string) => void;
+  onDeleteSingle: (post: FacebookPost) => void;
+  onUpdated: (updated: FacebookPost) => void;
+  onPreviewImage: (url: string) => void;
+}) => {
   const [status, setStatus] = useState<FacebookPostStatus>(post.status);
   const [scheduledAt, setScheduledAt] = useState(() => toInputDateTime(post.scheduledAt));
   const [postedAt, setPostedAt] = useState(() => toInputDateTime(post.postedAt));
@@ -205,8 +228,21 @@ const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: {
   const isActiveImage = Boolean(activeAsset && activeAsset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO);
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   return (
-    <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED)}>
+    <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
       <div className={PS.CARD_TOP}>
+        <Button
+          variant={FB_VIA_UI.UNSTYLED}
+          type={FB_VIA_UI.TYPE_BUTTON}
+          role={FB_VIA_UI.ROLE_CHECKBOX}
+          aria-checked={isChecked}
+          aria-label={t.selectPostAria}
+          title={t.selectPostAria}
+          disabled={deleting}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onToggleCheck(post.folderName)}
+          className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF)}>
+          {isChecked ? <Check className={S.ICON_3} /> : null}
+        </Button>
         <div className={cn(PS.CARD_IDENTITY, isPosted && PS.POSTED_MUTED)}>
           <div className={cn(PS.AVATAR_BOX, avatarUrl && PS.ZOOMABLE)} title={avatarUrl ? t.zoomImage : undefined} onClick={avatarUrl ? () => onPreviewImage(avatarUrl) : undefined}>
             {avatarUrl ? (
@@ -370,73 +406,124 @@ const PostCard = ({ post, t, pageName, avatarUrl, onUpdated, onPreviewImage }: {
             </div>
           </div>
         )}
-        <div className={PS.ACTIONS_BAR}>
-          <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === captionKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyCaption} onClick={() => copy(post.caption, captionKey)} disabled={isPosted || !post.caption}>
-            {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.copyCaption}</span>
-          </Button>
-          {formattedComment && (
-            <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === commentKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyComment} onClick={() => copy(formattedComment, commentKey)} disabled={isPosted}>
-              {copiedKey === commentKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <MessageCircle className={PS.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{t.copyComment}</span>
-            </Button>
-          )}
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            aria-pressed={manage && !isPosted}
-            className={cn(PS.BTN, PS.BTN_FLEX, manage && !isPosted && S.BTN_ACTIVE)}
-            title={isPosted ? t.postedActionLocked : t.editSchedule}
-            disabled={isPosted}
-            onClick={() => {
-              if (isPosted) return;
-              setManage((value) => !value);
-            }}>
-            <SlidersHorizontal className={PS.ICON_3_5} />
-            <span className={S.TRUNCATE}>{t.editSchedule}</span>
-          </Button>
-        </div>
-        {manage && !isPosted && (
-          <div className={PS.MANAGE_DRAWER}>
-            <div className={PS.MANAGE_GRID}>
-              <label className={PS.MANAGE_FIELD}>
-                <span className={PS.MANAGE_LABEL_INLINE}>
-                  <Calendar className={PS.ICON_3} />
-                  {t.scheduledAt}
-                </span>
-                <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} className={PS.CONTROL} />
-              </label>
-              <label className={PS.MANAGE_FIELD}>
-                <span className={PS.MANAGE_LABEL_INLINE}>
-                  <CheckCircle2 className={PS.ICON_3} />
-                  {t.postedAt}
-                </span>
-                <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={postedAt} onChange={(event) => setPostedAt(event.target.value)} className={PS.CONTROL} />
-              </label>
-            </div>
+      </div>
+      <FacebookCollapsibleChips
+        t={t}
+        resetKey={post.id}
+        className={PS.ACTIONS_BAR}
+        expandedClassName={PS.ACTIONS_BAR_EXPANDED}
+        items={[
+          {
+            key: FB_VIA_UI.ACTION_KEY_COPY_CAPTION,
+            node: (
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === captionKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyCaption} onClick={() => copy(post.caption, captionKey)} disabled={isPosted || !post.caption}>
+                {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                <span className={S.TRUNCATE}>{t.copyCaption}</span>
+              </Button>
+            ),
+          },
+          {
+            key: FB_VIA_UI.ACTION_KEY_COPY_COMMENT,
+            node: (
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === commentKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyComment} onClick={() => copy(formattedComment, commentKey)} disabled={isPosted || !formattedComment}>
+                {copiedKey === commentKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <MessageCircle className={PS.ICON_3_5} />}
+                <span className={S.TRUNCATE}>{t.copyComment}</span>
+              </Button>
+            ),
+          },
+          {
+            key: FB_VIA_UI.ACTION_KEY_SCHEDULE,
+            node: (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                aria-pressed={manage && !isPosted}
+                className={cn(PS.BTN, PS.BTN_FLEX, manage && !isPosted && S.BTN_ACTIVE)}
+                title={isPosted ? t.postedActionLocked : t.editSchedule}
+                disabled={isPosted}
+                onClick={() => {
+                  if (isPosted) return;
+                  setManage((value) => !value);
+                }}>
+                <SlidersHorizontal className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{t.editSchedule}</span>
+              </Button>
+            ),
+          },
+          {
+            key: FB_VIA_UI.ACTION_KEY_DELETE,
+            node: (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.deletePostSingleTitle}
+                aria-label={t.deletePostSingleTitle}
+                disabled={deleting}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onDeleteSingle(post)}
+                className={PS.CARD_DELETE_ICON_BTN}>
+                <Trash2 className={PS.ICON_3_5} />
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {manage && !isPosted && (
+        <div className={PS.MANAGE_DRAWER}>
+          <div className={PS.MANAGE_GRID}>
             <label className={PS.MANAGE_FIELD}>
               <span className={PS.MANAGE_LABEL_INLINE}>
-                <Link2 className={PS.ICON_3} />
-                {t.postUrl}
+                <Calendar className={PS.ICON_3} />
+                {t.scheduledAt}
               </span>
-              <StudioInput value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder={FB_VIA_UI.PLACEHOLDER_POST_URL} className={PS.CONTROL} />
+              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} className={PS.CONTROL} />
             </label>
             <label className={PS.MANAGE_FIELD}>
-              <span>{t.postNotes}</span>
-              <StudioTextarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className={PS.CONTROL} />
+              <span className={PS.MANAGE_LABEL_INLINE}>
+                <CheckCircle2 className={PS.ICON_3} />
+                {t.postedAt}
+              </span>
+              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={postedAt} onChange={(event) => setPostedAt(event.target.value)} className={PS.CONTROL} />
             </label>
-            <div className={PS.MANAGE_FOOTER}>
-              <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
-                {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
-                <span className={S.TRUNCATE}>{saving ? t.working : t.saveStatus}</span>
-              </Button>
-            </div>
           </div>
-        )}
-      </div>
+          <label className={PS.MANAGE_FIELD}>
+            <span className={PS.MANAGE_LABEL_INLINE}>
+              <Link2 className={PS.ICON_3} />
+              {t.postUrl}
+            </span>
+            <StudioInput value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder={FB_VIA_UI.PLACEHOLDER_POST_URL} className={PS.CONTROL} />
+          </label>
+          <label className={PS.MANAGE_FIELD}>
+            <span>{t.postNotes}</span>
+            <StudioTextarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className={PS.CONTROL} />
+          </label>
+          <div className={PS.MANAGE_FOOTER}>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
+              {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
+              <span className={S.TRUNCATE}>{saving ? t.working : t.saveStatus}</span>
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
-export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, currentLang, onPreviewImage }: { viaId: string; pageFolder: string; pageName: string; avatarUrl: string; currentLang: Lang; onPreviewImage?: (url: string) => void }) {
+export function FacebookPostPanel({
+  viaId,
+  pageFolder,
+  pageName,
+  avatarUrl,
+  currentLang,
+  onPreviewImage,
+  onCountsChanged,
+}: {
+  viaId: string;
+  pageFolder: string;
+  pageName: string;
+  avatarUrl: string;
+  currentLang: Lang;
+  onPreviewImage?: (url: string) => void;
+  onCountsChanged?: () => void;
+}) {
   const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
   const [items, setItems] = useState<FacebookPost[]>([]);
@@ -449,6 +536,12 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
   const [unpostedInDateCount, setUnpostedInDateCount] = useState(0);
   const [overdueCount, setOverdueCount] = useState(0);
   const [countsByDateRecord, setCountsByDateRecord] = useState<Record<string, number>>({});
+  const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>([]);
+  const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>([]);
+  const [checkedFolders, setCheckedFolders] = useState<string[]>([]);
+  const [deleteTargets, setDeleteTargets] = useState<FacebookPostSummaryOption[]>([]);
+  const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
+  const [deletingPosts, setDeletingPosts] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingList, setRefreshingList] = useState(false);
@@ -500,6 +593,8 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
         setUnpostedInDateCount(data.unpostedInDateCount);
         setOverdueCount(data.overdueCount);
         setCountsByDateRecord(data.countsByDate);
+        setAllFilteredFolders(data.allFilteredFolderNames);
+        setAllItemsSummary(data.allItemsSummary);
         if (data.page !== page) setPage(data.page);
         setLoadedKey(requestKey);
       } catch (error) {
@@ -526,7 +621,15 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
     setStatusFilter(FB_VIA_UI.STATUS_FILTER_ALL);
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     setCalendarOpen(false);
+    setCheckedFolders([]);
+    setDeleteTargets([]);
+    setOldCleanupOpen(false);
   }, [targetKey]);
+  useEffect(() => {
+    if (!allItemsSummary.length && loading) return;
+    const validSet = new Set(allItemsSummary.map((item) => item.folderName));
+    setCheckedFolders((current) => (current.every((name) => validSet.has(name)) ? current : current.filter((name) => validSet.has(name))));
+  }, [allItemsSummary, loading]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -556,6 +659,67 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
       void load(true);
     },
     [load],
+  );
+  const summaryByFolder = useMemo(() => new Map(allItemsSummary.map((item) => [item.folderName, item] as const)), [allItemsSummary]);
+  const checkedSet = useMemo(() => new Set(checkedFolders), [checkedFolders]);
+  const allFilteredChecked = allFilteredFolders.length > 0 && allFilteredFolders.every((name) => checkedSet.has(name));
+  const oldCandidatesCount = useMemo(() => filterOldPostCandidates(allItemsSummary, FB_VIA_UI.OLD_POST_MODE_POSTED_OR_BEFORE_TODAY, todayKey).length, [allItemsSummary, todayKey]);
+  const toggleCheckFolder = useCallback((folderName: string) => {
+    setCheckedFolders((current) => (current.includes(folderName) ? current.filter((item) => item !== folderName) : [...current, folderName]));
+  }, []);
+  const toggleSelectAllFiltered = useCallback(() => {
+    if (!allFilteredFolders.length) return;
+    if (allFilteredChecked) {
+      const removeSet = new Set(allFilteredFolders);
+      setCheckedFolders((current) => current.filter((item) => !removeSet.has(item)));
+      return;
+    }
+    setCheckedFolders((current) => Array.from(new Set([...current, ...allFilteredFolders])));
+  }, [allFilteredFolders, allFilteredChecked]);
+  const openDeleteSingle = useCallback(
+    (post: FacebookPost) => {
+      const existing = summaryByFolder.get(post.folderName) ?? {
+        folderName: post.folderName,
+        order: post.order,
+        title: (post.caption.split(/\r?\n/)[0] || "").trim().slice(0, 100) || post.folderName,
+        status: post.status,
+        blogStatus: post.blogStatus,
+        scheduledAt: post.scheduledAt,
+      };
+      setDeleteTargets([existing]);
+    },
+    [summaryByFolder],
+  );
+  const openBulkDeleteModal = useCallback(() => {
+    const targets = checkedFolders.map((name) => summaryByFolder.get(name)).filter((item): item is FacebookPostSummaryOption => Boolean(item));
+    if (targets.length) setDeleteTargets(targets);
+  }, [checkedFolders, summaryByFolder]);
+  const executeDeleteFolders = useCallback(
+    async (folderNames: string[], hardDelete: boolean) => {
+      if (!folderNames.length || deletingPosts) return;
+      const removedSet = new Set(folderNames);
+      setDeletingPosts(true);
+      try {
+        await requestFacebookViaApi<FacebookDeletePostsResult>(FB_VIA_ROUTES.postsBulkDelete(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
+          postFolders: folderNames,
+          scope: FB_VIA_SCAN.SCOPE_POST,
+          hardDelete,
+        });
+        await load(true);
+        onCountsChanged?.();
+        if (mounted.current) {
+          setCheckedFolders((current) => current.filter((name) => !removedSet.has(name)));
+          setDeleteTargets([]);
+          setOldCleanupOpen(false);
+          toast.success(hardDelete ? t.deletePostHardDoneToast : t.deletePostDoneToast);
+        }
+      } catch (error) {
+        if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+      } finally {
+        if (mounted.current) setDeletingPosts(false);
+      }
+    },
+    [deletingPosts, viaId, pageFolder, load, onCountsChanged, t.deletePostHardDoneToast, t.deletePostDoneToast, t.loadError],
   );
   const openSyncOverdueModal = useCallback(() => {
     setSyncCutoffLabel(FB_VIA_UI.formatNowCutoff());
@@ -638,49 +802,111 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
               </Button>
             ))}
           </div>
+          {checkedFolders.length > 0 && (
+            <div className={PS.POST_BULK_ACTIONS}>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.clearSelection} className={PS.POST_BULK_CLEAR_BTN} disabled={deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={() => setCheckedFolders([])}>
+                <X className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.clearSelection, checkedFolders.length)}</span>
+              </Button>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedFolders.length)} className={PS.POST_BULK_DELETE_BTN} disabled={deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={openBulkDeleteModal}>
+                <Trash2 className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedFolders.length)}</span>
+              </Button>
+            </div>
+          )}
         </div>
-        <div className={PS.TOOLBAR_RIGHT}>
-          <div className={PS.FILTER_GROUP}>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={dateFilter === todayKey} title={FB_VIA_UI.filterCountLabel(t.filterToday, todayCount)} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(todayKey)} className={cn(PS.FILTER_SEG_BASE, dateFilter === todayKey ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-              <span className={S.TRUNCATE}>{t.filterToday}</span>
-              <span className={cn(PS.FILTER_COUNT, S.BTN_SHRINK_0)}>{FB_VIA_UI.filterCount(todayCount)}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={isAllDates} title={FB_VIA_UI.filterCountLabel(t.filterAllDates, allTotalCount)} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(FB_VIA_UI.FILTER_ALL)} className={cn(PS.FILTER_SEG_BASE, isAllDates ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-              <span className={S.TRUNCATE}>{t.filterAllDates}</span>
-              <span className={cn(PS.FILTER_COUNT, S.BTN_SHRINK_0)}>{FB_VIA_UI.filterCount(allTotalCount)}</span>
-            </Button>
-          </div>
-          <div ref={dateNavRef} className={cn(PS.DATE_NAV_GROUP, calendarOpen && PS.DATE_NAV_GROUP_OPEN)}>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-label={t.prevDay} title={t.prevDay} className={PS.DATE_STEP_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(shiftDateKey(activeDateInput, -1))}>
-              <ChevronLeft className={PS.ICON_4} />
-            </Button>
-            <Button
-              variant={FB_VIA_UI.UNSTYLED}
-              type={FB_VIA_UI.TYPE_BUTTON}
-              aria-label={t.pickDate}
-              aria-expanded={calendarOpen}
-              aria-pressed={calendarOpen || (!isAllDates && dateFilter !== todayKey)}
-              title={FB_VIA_UI.specChip(t.pickDate, activeDateLabel)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setCalendarOpen((value) => !value)}
-              className={cn(PS.DATE_TRIGGER_BTN, (calendarOpen || (!isAllDates && dateFilter !== todayKey)) && S.BTN_ACTIVE)}>
-              <Calendar className={PS.DATE_CALENDAR_ICON} />
-              <span className={S.TRUNCATE}>{activeDateLabel}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-label={t.nextDay} title={t.nextDay} className={PS.DATE_STEP_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(shiftDateKey(activeDateInput, 1))}>
-              <ChevronRight className={PS.ICON_4} />
-            </Button>
-          </div>
-          <FacebookDatePopover open={calendarOpen} anchorRef={dateNavRef} selectedKey={activeDateInput} isAllDates={isAllDates} todayKey={todayKey} postCountsByDate={postCountsByDate} t={t} onSelect={changeDateFilter} onClose={closeCalendar} />
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn} className={cn(PS.BTN, Boolean(syncCutoffLabel) && S.BTN_ACTIVE)} disabled={refreshingList || syncingOverdue} onClick={openSyncOverdueModal}>
-            {syncingOverdue ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5_EMERALD} />}
-            <span className={S.TRUNCATE}>{overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn}</span>
-          </Button>
-          <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={PS.BTN} disabled={refreshingList} onClick={() => void load()}>
-            {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.refresh}</span>
-          </Button>
-        </div>
+        <FacebookCollapsibleChips
+          t={t}
+          resetKey={targetKey}
+          className={PS.TOOLBAR_RIGHT}
+          expandedClassName={PS.TOOLBAR_RIGHT_EXPANDED}
+          items={[
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_DATES,
+              node: (
+                <div className={PS.FILTER_GROUP}>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={dateFilter === todayKey} title={FB_VIA_UI.filterCountLabel(t.filterToday, todayCount)} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(todayKey)} className={cn(PS.FILTER_SEG_BASE, dateFilter === todayKey ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                    <span className={S.TRUNCATE}>{t.filterToday}</span>
+                    <span className={cn(PS.FILTER_COUNT, S.BTN_SHRINK_0)}>{FB_VIA_UI.filterCount(todayCount)}</span>
+                  </Button>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={isAllDates} title={FB_VIA_UI.filterCountLabel(t.filterAllDates, allTotalCount)} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(FB_VIA_UI.FILTER_ALL)} className={cn(PS.FILTER_SEG_BASE, isAllDates ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                    <span className={S.TRUNCATE}>{t.filterAllDates}</span>
+                    <span className={cn(PS.FILTER_COUNT, S.BTN_SHRINK_0)}>{FB_VIA_UI.filterCount(allTotalCount)}</span>
+                  </Button>
+                </div>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_CALENDAR,
+              node: (
+                <div ref={dateNavRef} className={cn(PS.DATE_NAV_GROUP, calendarOpen && PS.DATE_NAV_GROUP_OPEN)}>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-label={t.prevDay} title={t.prevDay} className={PS.DATE_STEP_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(shiftDateKey(activeDateInput, -1))}>
+                    <ChevronLeft className={PS.ICON_4} />
+                  </Button>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    aria-label={t.pickDate}
+                    aria-expanded={calendarOpen}
+                    aria-pressed={calendarOpen || (!isAllDates && dateFilter !== todayKey)}
+                    title={FB_VIA_UI.specChip(t.pickDate, activeDateLabel)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setCalendarOpen((value) => !value)}
+                    className={cn(PS.DATE_TRIGGER_BTN, (calendarOpen || (!isAllDates && dateFilter !== todayKey)) && S.BTN_ACTIVE)}>
+                    <Calendar className={PS.DATE_CALENDAR_ICON} />
+                    <span className={S.TRUNCATE}>{activeDateLabel}</span>
+                  </Button>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-label={t.nextDay} title={t.nextDay} className={PS.DATE_STEP_BTN} onMouseDown={(event) => event.preventDefault()} onClick={() => changeDateFilter(shiftDateKey(activeDateInput, 1))}>
+                    <ChevronRight className={PS.ICON_4} />
+                  </Button>
+                </div>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_OVERDUE,
+              node: (
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn} className={cn(PS.BTN, Boolean(syncCutoffLabel) && S.BTN_ACTIVE)} disabled={refreshingList || syncingOverdue || deletingPosts} onClick={openSyncOverdueModal}>
+                  {syncingOverdue ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5_EMERALD} />}
+                  <span className={S.TRUNCATE}>{overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn}</span>
+                </Button>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
+              node: (
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                  <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
+                </Button>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_DELETE_OLD,
+              node: (
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={oldCandidatesCount > 0 ? FB_VIA_UI.deleteCountLabel(t.deleteOldPostsBtn, oldCandidatesCount) : t.deleteOldPostsBtn}
+                  className={cn(PS.BTN, oldCleanupOpen && S.BTN_ACTIVE)}
+                  disabled={deletingPosts}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => setOldCleanupOpen(true)}>
+                  <Trash2 className={S.ICON_3_5_ROSE_SHRINK} />
+                  <span className={S.TRUNCATE}>{oldCandidatesCount > 0 ? FB_VIA_UI.deleteCountLabel(t.deleteOldPostsBtn, oldCandidatesCount) : t.deleteOldPostsBtn}</span>
+                </Button>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_REFRESH,
+              node: (
+                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={PS.BTN} disabled={refreshingList || deletingPosts} onClick={() => void load()}>
+                  {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
+                  <span className={S.TRUNCATE}>{t.refresh}</span>
+                </Button>
+              ),
+            },
+          ]}
+        />
+        <FacebookDatePopover open={calendarOpen} anchorRef={dateNavRef} selectedKey={activeDateInput} isAllDates={isAllDates} todayKey={todayKey} postCountsByDate={postCountsByDate} t={t} onSelect={changeDateFilter} onClose={closeCalendar} />
       </div>
       <div ref={scrollAreaRef} className={PS.SCROLL_AREA}>
         {!items.length ? (
@@ -705,12 +931,26 @@ export function FacebookPostPanel({ viaId, pageFolder, pageName, avatarUrl, curr
         ) : (
           <div className={PS.GRID}>
             {items.map((post) => (
-              <PostCard key={post.id} post={post} t={t} pageName={pageName} avatarUrl={avatarUrl} onUpdated={handlePostUpdated} onPreviewImage={handlePreviewImage} />
+              <PostCard
+                key={post.id}
+                post={post}
+                t={t}
+                pageName={pageName}
+                avatarUrl={avatarUrl}
+                isChecked={checkedSet.has(post.folderName)}
+                deleting={deletingPosts}
+                onToggleCheck={toggleCheckFolder}
+                onDeleteSingle={openDeleteSingle}
+                onUpdated={handlePostUpdated}
+                onPreviewImage={handlePreviewImage}
+              />
             ))}
           </div>
         )}
       </div>
       <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={setPageSize} />
+      <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_POST} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
+      <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_POST} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <Modal isOpen={Boolean(syncCutoffLabel)} onClose={closeSyncOverdueModal} title={t.syncOverdueModalTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_INFO_BOX}>

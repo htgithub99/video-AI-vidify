@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
@@ -10,10 +10,24 @@ import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { getPagination } from "../../../lib/pagination.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookPage, FacebookPageAdsOverview, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostBlogStatus, FacebookPostPatch, FacebookWebWritingRules } from "../../../types/facebookVia";
+import type {
+  FacebookDeletePostsResult,
+  FacebookPage,
+  FacebookPageAdsOverview,
+  FacebookPaginatedPostsResult,
+  FacebookPost,
+  FacebookPostAsset,
+  FacebookPostBlogStatus,
+  FacebookPostPatch,
+  FacebookPostSummaryOption,
+  FacebookWebWritingRules,
+} from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookAdsAssetUrl, facebookBlogAssetUrl, facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
+import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldBlogCandidates } from "./FacebookPostDeleteModals.js";
+const getLocalTodayKey = (date = new Date()): string => FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const convertBlobToPng = async (blob: Blob): Promise<Blob> => {
   if (blob.type === FB_VIA_UI.MIME_PNG) return blob;
   const bitmap = await createImageBitmap(blob);
@@ -527,7 +541,27 @@ const resolveOpenableHttpUrl = (rawUrl: string): string | null => {
     return null;
   }
 };
-const BlogCard = ({ post, t, currentLang, onUpdated, onPreviewImage }: { post: FacebookPost; t: FbViaTextSet; currentLang: Lang; onUpdated: (next: FacebookPost) => void; onPreviewImage: (url: string) => void }) => {
+const BlogCard = ({
+  post,
+  t,
+  currentLang,
+  isChecked,
+  deleting,
+  onToggleCheck,
+  onDeleteSingle,
+  onUpdated,
+  onPreviewImage,
+}: {
+  post: FacebookPost;
+  t: FbViaTextSet;
+  currentLang: Lang;
+  isChecked: boolean;
+  deleting: boolean;
+  onToggleCheck: (folderName: string) => void;
+  onDeleteSingle: (post: FacebookPost) => void;
+  onUpdated: (next: FacebookPost) => void;
+  onPreviewImage: (url: string) => void;
+}) => {
   const [blogUrl, setBlogUrl] = useState(post.blogUrl);
   const [saving, setSaving] = useState(false);
   const [copyingCover, setCopyingCover] = useState(false);
@@ -587,10 +621,9 @@ const BlogCard = ({ post, t, currentLang, onUpdated, onPreviewImage }: { post: F
   const openableUrl = resolveOpenableHttpUrl(trimmedBlogUrl);
   const urlDirty = trimmedBlogUrl !== post.blogUrl.trim();
   return (
-    <div className={TS.BLOG_CARD}>
+    <div className={cn(TS.BLOG_CARD, isChecked && S.PAGE_CARD_CHECKED)}>
       <div className={cn(TS.BLOG_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => onPreviewImage(coverUrl) : undefined}>
         {coverUrl ? <img src={coverUrl} alt={post.blogTitle || postLabel} className={TS.BLOG_COVER_IMG} loading={FB_VIA_UI.LAZY} /> : <BookOpen className={S.ICON_6_SLATE} />}
-        <span className={TS.BLOG_ORDER_BADGE}>{postLabel}</span>
         {coverUrl && (
           <Button
             variant={FB_VIA_UI.UNSTYLED}
@@ -609,7 +642,26 @@ const BlogCard = ({ post, t, currentLang, onUpdated, onPreviewImage }: { post: F
         )}
       </div>
       <div className={TS.BLOG_BODY_BOX}>
-        <div className={TS.BRAND_MEDIA_HEAD}>
+        <div className={TS.BLOG_HEAD_ROW}>
+          <div className={TS.BLOG_HEAD_LEFT}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              role={FB_VIA_UI.ROLE_CHECKBOX}
+              aria-checked={isChecked}
+              aria-label={t.selectBlogAria}
+              title={t.selectBlogAria}
+              disabled={deleting}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onToggleCheck(post.folderName)}
+              className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF)}>
+              {isChecked ? <Check className={S.ICON_3} /> : null}
+            </Button>
+            <span className={TS.BLOG_ORDER_TEXT} title={postLabel}>
+              {postLabel}
+            </span>
+            <span className={S.COUNT_PILL}>{post.blogAssets.length}</span>
+          </div>
           <div className={PS.TOGGLE_GROUP} role={FB_VIA_UI.ROLE_STATUS}>
             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleNotUploaded} disabled={saving} aria-pressed={!isUploaded} onClick={() => !isUploaded || void saveBlogPatch({ blogStatus: FB_VIA_SCAN.BLOG_NOT_UPLOADED })} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
               {saving && !isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
@@ -620,7 +672,6 @@ const BlogCard = ({ post, t, currentLang, onUpdated, onPreviewImage }: { post: F
               <span className={S.TRUNCATE}>{t.blogToggleUploaded}</span>
             </Button>
           </div>
-          <span className={S.COUNT_PILL}>{post.blogAssets.length}</span>
         </div>
         <h4 className={TS.BLOG_TITLE} title={post.blogTitle || postLabel}>
           {post.blogTitle || postLabel}
@@ -632,18 +683,20 @@ const BlogCard = ({ post, t, currentLang, onUpdated, onPreviewImage }: { post: F
           {post.blogMeta || post.blogNote || FB_VIA_UI.DASH}
         </p>
         <div className={TS.BLOG_BOTTOM_DOCK}>
-          {post.blogAssets.length > 0 && (
-            <div className={TS.BLOG_THUMBS_ROW}>
-              {post.blogAssets.map((asset) => {
+          <div className={TS.BLOG_THUMBS_ROW}>
+            {post.blogAssets.length > 0 ? (
+              post.blogAssets.map((asset) => {
                 const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
                 return (
                   <Button key={asset.fileName} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={asset.fileName} className={TS.BLOG_THUMB_ITEM} onClick={() => onPreviewImage(thumbUrl)}>
                     <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />
                   </Button>
                 );
-              })}
-            </div>
-          )}
+              })
+            ) : (
+              <span className={TS.BLOG_THUMBS_EMPTY}>{t.noImage}</span>
+            )}
+          </div>
           <div className={TS.BLOG_URL_ROW}>
             <StudioInput value={blogUrl} onChange={(event) => setBlogUrl(event.target.value)} placeholder={t.blogUrlPlaceholder} className={cn(PS.CONTROL, S.CONTROL_FLEX)} />
             {urlDirty && (
@@ -659,26 +712,78 @@ const BlogCard = ({ post, t, currentLang, onUpdated, onPreviewImage }: { post: F
               <Link2 className={PS.ICON_3_5} />
             </Button>
           </div>
-          <div className={TS.BRAND_MEDIA_ACTIONS}>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogCopyTitle} disabled={!post.blogTitle} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === titleCopyKey && S.BTN_ACTIVE)} onClick={() => copy(post.blogTitle, titleCopyKey)}>
-              {copiedKey === titleCopyKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{t.blogCopyTitle}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogCopySlug} disabled={!post.blogSlug} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === slugCopyKey && S.BTN_ACTIVE)} onClick={() => copy(post.blogSlug, slugCopyKey)}>
-              {copiedKey === slugCopyKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{t.blogCopySlug}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogCopyMarkdown} disabled={!post.blogBody} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === mdCopyKey && S.BTN_ACTIVE)} onClick={() => copy(post.blogBody, mdCopyKey)}>
-              {copiedKey === mdCopyKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <FileText className={PS.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{t.blogCopyMarkdown}</span>
-            </Button>
-          </div>
+          <FacebookCollapsibleChips
+            t={t}
+            resetKey={post.id}
+            className={TS.BLOG_ACTIONS_ROW}
+            expandedClassName={TS.BLOG_ACTIONS_ROW_EXPANDED}
+            items={[
+              {
+                key: FB_VIA_UI.ACTION_KEY_COPY_TITLE,
+                node: (
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogCopyTitle} disabled={!post.blogTitle} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === titleCopyKey && S.BTN_ACTIVE)} onClick={() => copy(post.blogTitle, titleCopyKey)}>
+                    {copiedKey === titleCopyKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                    <span className={S.TRUNCATE}>{t.blogCopyTitle}</span>
+                  </Button>
+                ),
+              },
+              {
+                key: FB_VIA_UI.ACTION_KEY_COPY_SLUG,
+                node: (
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogCopySlug} disabled={!post.blogSlug} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === slugCopyKey && S.BTN_ACTIVE)} onClick={() => copy(post.blogSlug, slugCopyKey)}>
+                    {copiedKey === slugCopyKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                    <span className={S.TRUNCATE}>{t.blogCopySlug}</span>
+                  </Button>
+                ),
+              },
+              {
+                key: FB_VIA_UI.ACTION_KEY_COPY_MD,
+                node: (
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogCopyMarkdown} disabled={!post.blogBody} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === mdCopyKey && S.BTN_ACTIVE)} onClick={() => copy(post.blogBody, mdCopyKey)}>
+                    {copiedKey === mdCopyKey ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <FileText className={PS.ICON_3_5} />}
+                    <span className={S.TRUNCATE}>{t.blogCopyMarkdown}</span>
+                  </Button>
+                ),
+              },
+              {
+                key: FB_VIA_UI.ACTION_KEY_DELETE,
+                node: (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.deleteBlogSingleTitle}
+                    aria-label={t.deleteBlogSingleTitle}
+                    disabled={deleting}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onDeleteSingle(post)}
+                    className={PS.CARD_DELETE_ICON_BTN}>
+                    <Trash2 className={PS.ICON_3_5} />
+                  </Button>
+                ),
+              },
+            ]}
+          />
         </div>
       </div>
     </div>
   );
 };
-export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewImage }: { viaId: string; pageFolder: string; pageName?: string; currentLang: Lang; t: FbViaTextSet; onPreviewImage: (url: string) => void }) {
+export function FacebookBlogsTab({
+  viaId,
+  pageFolder,
+  currentLang,
+  t,
+  onPreviewImage,
+  onCountsChanged,
+}: {
+  viaId: string;
+  pageFolder: string;
+  pageName?: string;
+  currentLang: Lang;
+  t: FbViaTextSet;
+  onPreviewImage: (url: string) => void;
+  onCountsChanged?: () => void;
+}) {
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
   const [items, setItems] = useState<FacebookPost[]>([]);
   const [page, setPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
@@ -687,6 +792,12 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
   const [allTotalCount, setAllTotalCount] = useState(0);
   const [uploadedCount, setUploadedCount] = useState(0);
   const [notUploadedCount, setNotUploadedCount] = useState(0);
+  const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>([]);
+  const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>([]);
+  const [checkedFolders, setCheckedFolders] = useState<string[]>([]);
+  const [deleteTargets, setDeleteTargets] = useState<FacebookPostSummaryOption[]>([]);
+  const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
+  const [deletingBlogs, setDeletingBlogs] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingList, setRefreshingList] = useState(false);
@@ -704,6 +815,7 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
       try {
         const data = await requestFacebookViaApi<FacebookPaginatedPostsResult>(
           FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+            scope: FB_VIA_SCAN.SCOPE_BLOG,
             page,
             pageSize,
             blogFilter,
@@ -716,6 +828,8 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
         setAllTotalCount(data.allTotalCount);
         setUploadedCount(data.blogUploadedTotalCount);
         setNotUploadedCount(data.blogNotUploadedTotalCount);
+        setAllFilteredFolders(data.allFilteredFolderNames);
+        setAllItemsSummary(data.allItemsSummary);
         if (data.page !== page) setPage(data.page);
         setLoadedKey(targetKey);
       } catch (error) {
@@ -736,7 +850,15 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
     setBlogFilter(FB_VIA_UI.BLOG_FILTER_ALL);
     setQuery("");
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+    setCheckedFolders([]);
+    setDeleteTargets([]);
+    setOldCleanupOpen(false);
   }, [targetKey]);
+  useEffect(() => {
+    if (!allItemsSummary.length && loading) return;
+    const validSet = new Set(allItemsSummary.map((item) => item.folderName));
+    setCheckedFolders((current) => (current.every((name) => validSet.has(name)) ? current : current.filter((name) => validSet.has(name))));
+  }, [allItemsSummary, loading]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -760,6 +882,66 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
       void load(true);
     },
     [load],
+  );
+  const todayKey = getLocalTodayKey();
+  const summaryByFolder = useMemo(() => new Map(allItemsSummary.map((item) => [item.folderName, item] as const)), [allItemsSummary]);
+  const checkedSet = useMemo(() => new Set(checkedFolders), [checkedFolders]);
+  const allFilteredChecked = allFilteredFolders.length > 0 && allFilteredFolders.every((name) => checkedSet.has(name));
+  const oldBlogsCount = useMemo(() => filterOldBlogCandidates(allItemsSummary, FB_VIA_UI.OLD_BLOG_MODE_UPLOADED_ONLY, todayKey).length, [allItemsSummary, todayKey]);
+  const toggleCheckFolder = useCallback((folderName: string) => {
+    setCheckedFolders((current) => (current.includes(folderName) ? current.filter((item) => item !== folderName) : [...current, folderName]));
+  }, []);
+  const toggleSelectAllFiltered = useCallback(() => {
+    if (!allFilteredFolders.length) return;
+    if (allFilteredChecked) {
+      const removeSet = new Set(allFilteredFolders);
+      setCheckedFolders((current) => current.filter((item) => !removeSet.has(item)));
+      return;
+    }
+    setCheckedFolders((current) => Array.from(new Set([...current, ...allFilteredFolders])));
+  }, [allFilteredFolders, allFilteredChecked]);
+  const openDeleteSingle = useCallback(
+    (post: FacebookPost) => {
+      const existing = summaryByFolder.get(post.folderName) ?? {
+        folderName: post.folderName,
+        order: post.order,
+        title: post.blogTitle || post.folderName,
+        status: post.status,
+        blogStatus: post.blogStatus,
+        scheduledAt: post.scheduledAt,
+      };
+      setDeleteTargets([existing]);
+    },
+    [summaryByFolder],
+  );
+  const openBulkDeleteModal = useCallback(() => {
+    const targets = checkedFolders.map((name) => summaryByFolder.get(name)).filter((item): item is FacebookPostSummaryOption => Boolean(item));
+    if (targets.length) setDeleteTargets(targets);
+  }, [checkedFolders, summaryByFolder]);
+  const executeDeleteFolders = useCallback(
+    async (folderNames: string[], hardDelete: boolean) => {
+      if (!folderNames.length || deletingBlogs) return;
+      const removedSet = new Set(folderNames);
+      setDeletingBlogs(true);
+      try {
+        await requestFacebookViaApi<FacebookDeletePostsResult>(FB_VIA_ROUTES.postsBulkDelete(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
+          postFolders: folderNames,
+          scope: FB_VIA_SCAN.SCOPE_BLOG,
+          hardDelete,
+        });
+        await load(true);
+        onCountsChanged?.();
+        setCheckedFolders((current) => current.filter((name) => !removedSet.has(name)));
+        setDeleteTargets([]);
+        setOldCleanupOpen(false);
+        toast.success(hardDelete ? t.deleteBlogHardDoneToast : t.deleteBlogDoneToast);
+      } catch (error) {
+        toast.error(getErrorMessage(error, t.loadError));
+      } finally {
+        setDeletingBlogs(false);
+      }
+    },
+    [deletingBlogs, viaId, pageFolder, load, onCountsChanged, t.deleteBlogHardDoneToast, t.deleteBlogDoneToast, t.loadError],
   );
   if (loading || loadedKey !== targetKey) {
     return (
@@ -804,14 +986,64 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
               </Button>
             ))}
           </div>
+          {checkedFolders.length > 0 && (
+            <div className={PS.POST_BULK_ACTIONS}>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.clearSelection} className={PS.POST_BULK_CLEAR_BTN} disabled={deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={() => setCheckedFolders([])}>
+                <X className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.clearSelection, checkedFolders.length)}</span>
+              </Button>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedFolders.length)} className={PS.POST_BULK_DELETE_BTN} disabled={deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={openBulkDeleteModal}>
+                <Trash2 className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedFolders.length)}</span>
+              </Button>
+            </div>
+          )}
         </div>
-        <div className={PS.TOOLBAR_RIGHT}>
-          <StudioInput value={query} onChange={(event) => handleChangeQuery(event.target.value)} placeholder={t.blogSearchPlaceholder} className={PS.CONTROL} deferred />
-          <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={PS.BTN} disabled={refreshingList} onClick={() => void load()}>
-            {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.refresh}</span>
-          </Button>
-        </div>
+        <FacebookCollapsibleChips
+          t={t}
+          resetKey={targetKey}
+          className={PS.TOOLBAR_RIGHT}
+          expandedClassName={PS.TOOLBAR_RIGHT_EXPANDED}
+          items={[
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_SEARCH,
+              node: <StudioInput value={query} onChange={(event) => handleChangeQuery(event.target.value)} placeholder={t.blogSearchPlaceholder} className={PS.CONTROL} deferred />,
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
+              node: (
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                  <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
+                </Button>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_REFRESH,
+              node: (
+                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={PS.BTN} disabled={refreshingList || deletingBlogs} onClick={() => void load()}>
+                  {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
+                  <span className={S.TRUNCATE}>{t.refresh}</span>
+                </Button>
+              ),
+            },
+            {
+              key: FB_VIA_UI.TOOLBAR_KEY_DELETE_OLD,
+              node: (
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={oldBlogsCount > 0 ? FB_VIA_UI.deleteCountLabel(t.deleteOldBlogsBtn, oldBlogsCount) : t.deleteOldBlogsBtn}
+                  className={cn(PS.BTN, oldCleanupOpen && S.BTN_ACTIVE)}
+                  disabled={deletingBlogs}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => setOldCleanupOpen(true)}>
+                  <Trash2 className={S.ICON_3_5_ROSE_SHRINK} />
+                  <span className={S.TRUNCATE}>{oldBlogsCount > 0 ? FB_VIA_UI.deleteCountLabel(t.deleteOldBlogsBtn, oldBlogsCount) : t.deleteOldBlogsBtn}</span>
+                </Button>
+              ),
+            },
+          ]}
+        />
       </div>
       <div ref={scrollAreaRef} className={PS.SCROLL_AREA}>
         {!items.length ? (
@@ -824,12 +1056,25 @@ export function FacebookBlogsTab({ viaId, pageFolder, currentLang, t, onPreviewI
         ) : (
           <div className={TS.BLOG_GRID}>
             {items.map((post) => (
-              <BlogCard key={post.id} post={post} t={t} currentLang={currentLang} onUpdated={handleUpdated} onPreviewImage={onPreviewImage} />
+              <BlogCard
+                key={post.id}
+                post={post}
+                t={t}
+                currentLang={currentLang}
+                isChecked={checkedSet.has(post.folderName)}
+                deleting={deletingBlogs}
+                onToggleCheck={toggleCheckFolder}
+                onDeleteSingle={openDeleteSingle}
+                onUpdated={handleUpdated}
+                onPreviewImage={onPreviewImage}
+              />
             ))}
           </div>
         )}
       </div>
       <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={setPageSize} />
+      <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_BLOG} deleting={deletingBlogs} t={t} onClose={() => !deletingBlogs && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
+      <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_BLOG} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingBlogs} t={t} onClose={() => !deletingBlogs && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
     </div>
   );
 }

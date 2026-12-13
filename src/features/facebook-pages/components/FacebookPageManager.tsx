@@ -863,7 +863,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     {(
                       [
                         { key: FB_VIA_UI.TAB_POSTS, label: t.tabPosts, icon: Newspaper, count: selectedPage?.postCount },
-                        { key: FB_VIA_UI.TAB_BLOGS, label: t.tabBlogs, icon: BookOpen, count: selectedPage?.postCount },
+                        { key: FB_VIA_UI.TAB_BLOGS, label: t.tabBlogs, icon: BookOpen, count: selectedPage?.blogCount },
                         { key: FB_VIA_UI.TAB_RULES, label: t.tabWritingRules, icon: ShieldCheck, count: undefined },
                         { key: FB_VIA_UI.TAB_BRANDING, label: t.tabBranding, icon: Globe2, count: undefined },
                         { key: FB_VIA_UI.TAB_ADS, label: t.tabAds, icon: Megaphone, count: selectedPage?.adsCount },
@@ -885,7 +885,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
               </div>
               <div className={S.POSTS_BODY_WRAP}>
                 {activePageTab === FB_VIA_UI.TAB_BLOGS ? (
-                  <FacebookBlogsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
+                  <FacebookBlogsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
                 ) : activePageTab === FB_VIA_UI.TAB_RULES ? (
                   <FacebookWritingRulesTab currentLang={currentLang} t={t} />
                 ) : activePageTab === FB_VIA_UI.TAB_BRANDING && selectedPage ? (
@@ -893,7 +893,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 ) : activePageTab === FB_VIA_UI.TAB_ADS ? (
                   <FacebookAdsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
                 ) : (
-                  <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} onPreviewImage={setPreviewImageUrl} />
+                  <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} onPreviewImage={setPreviewImageUrl} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
                 )}
               </div>
             </div>
@@ -1384,7 +1384,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM, copiedKey === infoKey && S.BTN_ACTIVE)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
                                       {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
                                     </Button>
-                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([{ folderName: page.folderName, name: page.name, username: page.username, postCount: page.postCount }])}>
+                                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([{ folderName: page.folderName, name: page.name, username: page.username, postCount: page.postCount, blogCount: page.blogCount }])}>
                                       <Trash2 className={S.ICON_3_5} />
                                     </Button>
                                   </div>
