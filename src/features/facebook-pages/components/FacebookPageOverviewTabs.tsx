@@ -527,6 +527,7 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
   );
 }
 const resolveCoverBlogAsset = (assets: FacebookPostAsset[]): FacebookPostAsset | null => assets.find((item) => item.kind === FB_VIA_SCAN.KIND_COVER) || assets[0] || null;
+const hasPostBlogContent = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
 const resolveOpenableHttpUrl = (rawUrl: string): string | null => {
   const firstToken = rawUrl
     .split(/[|\s]+/)
@@ -849,7 +850,7 @@ export function FacebookBlogsTab({
           }),
         );
         if (seq !== seqRef.current) return;
-        setItems(data.items);
+        setItems(data.items.filter(hasPostBlogContent));
         setFilteredTotal(data.totalCount);
         setAllTotalCount(data.allTotalCount);
         setUploadedCount(data.blogUploadedTotalCount);
@@ -984,6 +985,18 @@ export function FacebookBlogsTab({
         <Button variant={FB_VIA_UI.UNSTYLED} title={t.retry} className={PS.BTN} onClick={() => void load()}>
           <span className={S.TRUNCATE}>{t.retry}</span>
         </Button>
+      </div>
+    );
+  }
+  if (!allTotalCount) {
+    return (
+      <div className={PS.ROOT}>
+        <div className={PS.EMPTY_BOX}>
+          <div className={PS.EMPTY_ICON_WRAP}>
+            <BookOpen className={PS.EMPTY_ICON} />
+          </div>
+          <p className={PS.EMPTY_TEXT}>{t.noBlogsFound}</p>
+        </div>
       </div>
     );
   }

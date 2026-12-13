@@ -585,9 +585,11 @@ export async function listFacebookPagePosts(viaId: string, pageFolder: string, s
   const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
   const schedule = branding?.schedule || defaultPageScheduleConfig();
   const nowIso = new Date().toISOString();
-  const activeEntries = scanned.filter((entry) => (scope === FB_VIA_SCAN.SCOPE_BLOG ? !entry.blogDeleted : !entry.postDeleted));
+  const activeEntries = scanned
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => (scope === FB_VIA_SCAN.SCOPE_BLOG ? !entry.blogDeleted && entry.hasBlogContent : !entry.postDeleted));
   const resolved = await Promise.all(
-    activeEntries.map(async (entry, index) => {
+    activeEntries.map(async ({ entry, index }) => {
       const { meta, dirty } = toDiskPostJson(entry, schedule, index, nowIso);
       if (dirty) await writePostJsonFile(entry.folderPath, meta).catch(() => undefined);
       return toFacebookPostDto(viaId, pageFolder, entry, meta);
@@ -700,7 +702,7 @@ export async function deleteFacebookPagePosts(
     const found = scannedByName.get(folderName);
     if (!found) continue;
     const { entry, idx } = found;
-    if (activeScope === FB_VIA_SCAN.SCOPE_BLOG && entry.blogDeleted) continue;
+    if (activeScope === FB_VIA_SCAN.SCOPE_BLOG && (entry.blogDeleted || !entry.hasBlogContent)) continue;
     if (activeScope === FB_VIA_SCAN.SCOPE_POST && entry.postDeleted) continue;
     const { meta } = toDiskPostJson(entry, schedule, idx, nowIso);
     const itemTrashDir = hardDelete ? "" : path.join(trashCategoryDir, `${folderName}_${stamp}`);

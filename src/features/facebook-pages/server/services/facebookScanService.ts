@@ -88,6 +88,7 @@ export interface ScannedPost {
   blogAssets: ScannedAsset[];
   contentKind: FacebookPostContentKind;
   assets: ScannedAsset[];
+  hasBlogContent: boolean;
   postDeleted: boolean;
   blogDeleted: boolean;
   diskMeta: DiskPostJson | null;
@@ -216,17 +217,11 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
 const countPostAndBlogFolders = async (postsRoot: string): Promise<{ postCount: number; blogCount: number }> => {
   const subs = (await listSubdirectories(postsRoot)).filter(isFacebookPostSubfolder);
   if (!subs.length) return { postCount: 0, blogCount: 0 };
-  const flags = await Promise.all(
-    subs.map(async (subName) => {
-      const raw = await readTextFile(path.join(postsRoot, subName, FB_VIA_SCAN.POST_JSON_FILE));
-      const meta = raw ? parseJson<DiskPostJson>(raw) : null;
-      return { postActive: meta?.postDeleted !== true, blogActive: meta?.blogDeleted !== true };
-    }),
-  );
-  return flags.reduce(
-    (acc, item) => ({
-      postCount: acc.postCount + (item.postActive ? 1 : 0),
-      blogCount: acc.blogCount + (item.blogActive ? 1 : 0),
+  const scannedEntries = await Promise.all(subs.map((subName, index) => scanPost(postsRoot, subName, index + 1)));
+  return scannedEntries.reduce(
+    (acc, entry) => ({
+      postCount: acc.postCount + (!entry.postDeleted ? 1 : 0),
+      blogCount: acc.blogCount + (!entry.blogDeleted && entry.hasBlogContent ? 1 : 0),
     }),
     { postCount: 0, blogCount: 0 },
   );
@@ -338,11 +333,14 @@ const scanMediaAssetsInDir = async (dirPath: string): Promise<ScannedAsset[]> =>
   );
   return [...rawAssets].sort((a, b) => ASSET_RANK[a.kind] - ASSET_RANK[b.kind] || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
 };
-const normalizeBlogStatus = (value?: string): FacebookPostBlogStatus => {
+const normalizeBlogStatus = (value: string | undefined, hasBlogContent: boolean): FacebookPostBlogStatus => {
+  if (!hasBlogContent || value === FB_VIA_SCAN.BLOG_NONE) return FB_VIA_SCAN.BLOG_UNKNOWN;
   if (value === FB_VIA_SCAN.BLOG_UPLOADED) return FB_VIA_SCAN.BLOG_UPLOADED;
-  if (value === FB_VIA_SCAN.BLOG_NOT_UPLOADED) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
-  return FB_VIA_SCAN.BLOG_UNKNOWN;
+  if (value === FB_VIA_SCAN.BLOG_NOT_UPLOADED || value === FB_VIA_SCAN.BLOG_READY) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
+  return FB_VIA_SCAN.BLOG_NOT_UPLOADED;
 };
+export const hasBlogArticleContent = (fields: { blogBody: string; blogAssetsCount: number; blogTitle: string; blogSlug: string; blogUrl: string }): boolean =>
+  Boolean(fields.blogBody.trim() || fields.blogAssetsCount > 0 || fields.blogTitle.trim() || fields.blogSlug.trim() || fields.blogUrl.trim());
 export async function writePostJsonFile(postFolderPath: string, payload: DiskPostJson): Promise<void> {
   const target = path.join(postFolderPath, FB_VIA_SCAN.POST_JSON_FILE);
   await performAtomicDiskWrite(target, `${stringifyJson(payload, null, 2)}\n`);
@@ -367,24 +365,31 @@ export async function scanPost(postsRootPath: string, postFolderName: string, fa
   const mdTitle = extractBlogTitle(blogRaw);
   const mdSlug = extractBlogField(blogRaw, /^\*\*Slug:\*\*/i);
   const mdMeta = extractBlogField(blogRaw, /^\*\*Meta Description:\*\*/i);
+  const resolvedBlogTitle = mdTitle || diskMeta?.blog?.title?.trim() || "";
+  const resolvedBlogSlug = mdSlug || diskMeta?.blog?.slug?.trim() || "";
+  const resolvedBlogMeta = mdMeta || diskMeta?.blog?.metaDescription?.trim() || "";
+  const resolvedBlogUrl = diskMeta?.blog?.url?.trim() || "";
+  const blogDeleted = diskMeta?.blogDeleted === true;
+  const hasBlogContent = !blogDeleted && hasBlogArticleContent({ blogBody: blogRaw, blogAssetsCount: blogAssets.length, blogTitle: resolvedBlogTitle, blogSlug: resolvedBlogSlug, blogUrl: resolvedBlogUrl });
   return {
     order: parsedOrder,
     folderName: postFolderName,
     folderPath,
     caption: extractBracketSection(captionRaw, /^\[CAPTION\]\s*$/i),
     comment: extractBracketSection(captionRaw, /^\[COMMENT[^\]]*\]\s*$/i),
-    blogTitle: mdTitle || diskMeta?.blog?.title?.trim() || "",
-    blogSlug: mdSlug || diskMeta?.blog?.slug?.trim() || "",
-    blogMeta: mdMeta || diskMeta?.blog?.metaDescription?.trim() || "",
+    blogTitle: resolvedBlogTitle,
+    blogSlug: resolvedBlogSlug,
+    blogMeta: resolvedBlogMeta,
     blogBody: blogRaw,
-    blogStatus: normalizeBlogStatus(diskMeta?.blog?.status),
-    blogUrl: diskMeta?.blog?.url?.trim() || "",
+    blogStatus: normalizeBlogStatus(diskMeta?.blog?.status, hasBlogContent),
+    blogUrl: resolvedBlogUrl,
     blogNote: diskMeta?.blog?.note?.trim() || "",
     blogAssets,
     contentKind: hasVideo || diskMeta?.contentKind === FB_VIA_SCAN.CONTENT_VIDEO ? FB_VIA_SCAN.CONTENT_VIDEO : FB_VIA_SCAN.CONTENT_PHOTO,
     assets,
+    hasBlogContent,
     postDeleted: diskMeta?.postDeleted === true,
-    blogDeleted: diskMeta?.blogDeleted === true,
+    blogDeleted,
     diskMeta,
   };
 }
