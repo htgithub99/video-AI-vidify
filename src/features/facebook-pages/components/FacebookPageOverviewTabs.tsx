@@ -239,7 +239,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
                     {copyingAssetKey === avatarCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === avatarCopyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
                     <span className={S.TRUNCATE}>{copiedAssetKey === avatarCopyKey ? t.imageCopiedShort : t.copyAvatarShort}</span>
                   </Button>
-                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadAvatarShort} aria-label={t.downloadAvatarShort} className={S.INLINE_COPY_BTN} onClick={() => void downloadAsset(avatarUrl, page.avatarFile)}>
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadAvatarShort} aria-label={t.downloadAvatarShort} className={cn(S.BTN, S.BTN_ICON_SM)} onClick={() => void downloadAsset(avatarUrl, page.avatarFile)}>
                     <Download className={S.ICON_3_5} />
                   </Button>
                 </div>
