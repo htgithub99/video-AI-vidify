@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
-import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
+import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
 import { Button } from "../../../components/ui/Button.js";
@@ -99,7 +99,7 @@ const PostCard = ({
   onToggleCheck: (folderName: string) => void;
   onDeleteSingle: (post: FacebookPost) => void;
   onUpdated: (updated: FacebookPost) => void;
-  onPreviewImage: (url: string) => void;
+  onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void;
 }) => {
   const [status, setStatus] = useState<FacebookPostStatus>(post.status);
   const [scheduledAt, setScheduledAt] = useState(() => toInputDateTime(post.scheduledAt));
@@ -226,6 +226,10 @@ const PostCard = ({
   const commentKey = FB_VIA_UI.commentCopyKey(post.id);
   const activeAssetUrl = activeAsset ? facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, activeAsset.fileName) : "";
   const isActiveImage = Boolean(activeAsset && activeAsset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO);
+  const postImageUrls = useMemo(
+    () => post.assets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName)),
+    [post.assets, post.viaId, post.pageFolder, post.folderName],
+  );
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
@@ -345,7 +349,7 @@ const PostCard = ({
         <div className={PS.MEDIA_WRAP}>
           {activeAsset ? (
             <div className={PS.MEDIA_STAGE}>
-              <div className={cn(PS.MEDIA_FRAME, isPosted && PS.MEDIA_FRAME_POSTED, isActiveImage && PS.ZOOMABLE)} title={isActiveImage ? t.zoomImage : isPosted ? t.postedActionLocked : undefined} onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl) : undefined}>
+              <div className={cn(PS.MEDIA_FRAME, isPosted && PS.MEDIA_FRAME_POSTED, isActiveImage && PS.ZOOMABLE)} title={isActiveImage ? t.zoomImage : isPosted ? t.postedActionLocked : undefined} onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl, postImageUrls) : undefined}>
                 {activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <StudioVideoPlayer src={activeAssetUrl} fit={FB_VIA_UI.FIT_CONTAIN} className={cn(PS.MEDIA_VIDEO_PLAYER, isPosted && PS.MEDIA_VIDEO_LOCKED)} /> : <img src={activeAssetUrl} alt={activeAsset.fileName} className={cn(PS.MEDIA_IMG, PS.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />}
               </div>
               {copyableImage && (
@@ -365,6 +369,34 @@ const PostCard = ({
                   <span>{imageCopied && !isPosted ? t.imageCopiedShort : t.copyImage}</span>
                 </Button>
               )}
+              {post.assets.length > 1 && (
+                <div className={activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? PS.MEDIA_FLOAT_THUMBS_TOP : PS.MEDIA_FLOAT_THUMBS} onClick={(event) => event.stopPropagation()}>
+                  {post.assets.map((asset) => {
+                    const selected = activeAsset.fileName === asset.fileName;
+                    const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
+                    const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
+                    return (
+                      <Button
+                        key={asset.fileName}
+                        variant={FB_VIA_UI.UNSTYLED}
+                        type={FB_VIA_UI.TYPE_BUTTON}
+                        role={FB_VIA_UI.ROLE_RADIO}
+                        aria-checked={selected}
+                        disabled={isPosted && !isThumbImage}
+                        title={isThumbImage ? t.zoomImage : isPosted ? t.postedActionLocked : asset.fileName}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          if (isPosted && !isThumbImage) return;
+                          setSelectedFile(asset.fileName);
+                          if (isThumbImage) onPreviewImage(thumbUrl, postImageUrls);
+                        }}
+                        className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE)}>
+                        {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <div className={PS.MEDIA_EMPTY}>
@@ -373,39 +405,19 @@ const PostCard = ({
             </div>
           )}
         </div>
-        {post.assets.length > 1 && (
-          <div className={PS.THUMB_STRIP}>
-            {post.assets.map((asset) => {
-              const selected = activeAsset?.fileName === asset.fileName;
-              const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
-              const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
-              return (
-                <Button
-                  key={asset.fileName}
-                  variant={FB_VIA_UI.UNSTYLED}
-                  type={FB_VIA_UI.TYPE_BUTTON}
-                  disabled={isPosted && !isThumbImage}
-                  title={isThumbImage ? t.zoomImage : isPosted ? t.postedActionLocked : asset.fileName}
-                  onClick={() => {
-                    if (isPosted && !isThumbImage) return;
-                    setSelectedFile(asset.fileName);
-                    if (isThumbImage) onPreviewImage(thumbUrl);
-                  }}
-                  className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE)}>
-                  {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
-                </Button>
-              );
-            })}
-          </div>
-        )}
-        {formattedComment && (
-          <div className={PS.COMMENT_AREA}>
+        <div className={PS.COMMENT_AREA}>
+          {formattedComment ? (
             <div className={PS.COMMENT_BOX} title={formattedComment}>
               <Link2 className={PS.ICON_3_5_CYAN_TOP} />
               <span className={PS.COMMENT_TEXT}>{formattedComment}</span>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className={PS.COMMENT_BOX_EMPTY} title={t.noCommentAttached}>
+              <MessageCircle className={PS.ICON_3_5_SLATE} />
+              <span className={S.TRUNCATE}>{t.noCommentAttached}</span>
+            </div>
+          )}
+        </div>
       </div>
       <FacebookCollapsibleChips
         t={t}
@@ -521,7 +533,7 @@ export function FacebookPostPanel({
   pageName: string;
   avatarUrl: string;
   currentLang: Lang;
-  onPreviewImage?: (url: string) => void;
+  onPreviewImage?: (url: string, galleryUrls?: readonly string[]) => void;
   onCountsChanged?: () => void;
 }) {
   const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
@@ -551,19 +563,19 @@ export function FacebookPostPanel({
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [syncingOverdue, setSyncingOverdue] = useState(false);
   const [syncCutoffLabel, setSyncCutoffLabel] = useState("");
-  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [localPreview, setLocalPreview] = useState<ImagePreviewState | null>(null);
   const dateNavRef = useRef<HTMLDivElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
   const mounted = useRef(false);
   const closeCalendar = useCallback(() => setCalendarOpen(false), []);
   const handlePreviewImage = useCallback(
-    (url: string) => {
+    (url: string, galleryUrls?: readonly string[]) => {
       if (onPreviewImage) {
-        onPreviewImage(url);
+        onPreviewImage(url, galleryUrls);
         return;
       }
-      setLocalPreviewUrl(url);
+      setLocalPreview({ url, urls: galleryUrls });
     },
     [onPreviewImage],
   );
@@ -972,7 +984,7 @@ export function FacebookPostPanel({
           </div>
         </div>
       </Modal>
-      {!onPreviewImage && <ImagePreviewModal imageUrl={localPreviewUrl} onClose={() => setLocalPreviewUrl(null)} />}
+      {!onPreviewImage && <ImagePreviewModal imageUrl={localPreview?.url ?? null} images={localPreview?.urls} currentLang={currentLang} onClose={() => setLocalPreview(null)} />}
     </div>
   );
 }

@@ -837,7 +837,12 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
     throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
   }
   const resolvedPostedAt = patch.postedAt !== undefined ? patch.postedAt : patch.status === FB_VIA_UI.STATUS_POSTED ? now : patch.status === FB_VIA_UI.STATUS_DRAFT ? null : current.postedAt;
-  const nextBlogStatus = patch.blogStatus ?? current.blog.status ?? entry.blogStatus;
+  const currentBlogStatus = current.blog.status ?? entry.blogStatus;
+  const nextBlogStatus = patch.blogStatus ?? currentBlogStatus;
+  const isUpdatingBlogFields = patch.blogUrl !== undefined || patch.blogNote !== undefined;
+  if (currentBlogStatus === FB_VIA_SCAN.BLOG_UPLOADED && nextBlogStatus === FB_VIA_SCAN.BLOG_UPLOADED && patch.blogStatus === undefined && isUpdatingBlogFields) {
+    throw new Error(FB_VIA_ERRORS.BLOG_LOCKED_WHEN_UPLOADED);
+  }
   const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
   const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
   const nextMeta: DiskPostJson = {

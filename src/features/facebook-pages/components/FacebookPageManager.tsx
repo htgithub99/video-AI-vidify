@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ArrowUpRight, BookOpen, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Megaphone, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
-import { ImagePreviewModal } from "../../../components/common/ImagePreviewModal.js";
+import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
@@ -79,7 +79,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const pagesCacheRef = useRef<Map<string, FacebookPaginatedPagesResult>>(new Map());
   const prefetchedPageKeysRef = useRef<Set<string>>(new Set());
   const pagesLoadSeqRef = useRef(0);
-  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<ImagePreviewState | null>(null);
+  const openImagePreview = useCallback((url: string, galleryUrls?: readonly string[]) => {
+    setPreviewImage({ url, urls: galleryUrls });
+  }, []);
   const [credentials, setCredentials] = useState<FacebookViaAccountFields>(emptyFacebookViaCredentials);
   const [detailLoading, setDetailLoading] = useState(false);
   const locks = useRef(new Set<string>());
@@ -839,7 +842,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.backToPages} onClick={backToPages}>
                     <span className={S.TRUNCATE}>{t.backToPages}</span>
                   </Button>
-                  <div className={cn(S.POSTS_PAGE_AVATAR, selectedAvatarUrl && S.ZOOMABLE)} title={selectedAvatarUrl ? t.zoomImage : undefined} onClick={selectedAvatarUrl ? () => setPreviewImageUrl(selectedAvatarUrl) : undefined}>
+                  <div className={cn(S.POSTS_PAGE_AVATAR, selectedAvatarUrl && S.ZOOMABLE)} title={selectedAvatarUrl ? t.zoomImage : undefined} onClick={selectedAvatarUrl ? () => openImagePreview(selectedAvatarUrl) : undefined}>
                     {selectedAvatarUrl ? (
                       <img src={selectedAvatarUrl} alt="" className={cn(S.AVATAR_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
                     ) : (
@@ -885,15 +888,15 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
               </div>
               <div className={S.POSTS_BODY_WRAP}>
                 {activePageTab === FB_VIA_UI.TAB_BLOGS ? (
-                  <FacebookBlogsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
+                  <FacebookBlogsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
                 ) : activePageTab === FB_VIA_UI.TAB_RULES ? (
                   <FacebookWritingRulesTab currentLang={currentLang} t={t} />
                 ) : activePageTab === FB_VIA_UI.TAB_BRANDING && selectedPage ? (
-                  <FacebookBrandingTab viaId={selectedVia.id} page={selectedPage} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
+                  <FacebookBrandingTab viaId={selectedVia.id} page={selectedPage} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} />
                 ) : activePageTab === FB_VIA_UI.TAB_ADS ? (
-                  <FacebookAdsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={setPreviewImageUrl} />
+                  <FacebookAdsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} />
                 ) : (
-                  <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} onPreviewImage={setPreviewImageUrl} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
+                  <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} onPreviewImage={openImagePreview} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
                 )}
               </div>
             </div>
@@ -1335,7 +1338,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                           return (
                             <div key={page.folderName} className={cn(S.PAGE_CARD, isPageChecked && S.PAGE_CARD_CHECKED)}>
                               <div className={S.PAGE_COVER_STAGE}>
-                                <div className={cn(S.PAGE_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => setPreviewImageUrl(coverUrl) : undefined}>
+                                <div className={cn(S.PAGE_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => openImagePreview(coverUrl) : undefined}>
                                   {coverUrl ? (
                                     <>
                                       <img src={coverUrl} alt={t.coverAlt} className={cn(S.PAGE_COVER_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
@@ -1364,7 +1367,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                 </Button>
                               </div>
                               <div className={S.PAGE_BODY}>
-                                <div className={cn(S.PAGE_AVATAR, pageAvatarUrl && S.ZOOMABLE)} title={pageAvatarUrl ? t.zoomImage : undefined} onClick={pageAvatarUrl ? () => setPreviewImageUrl(pageAvatarUrl) : undefined}>
+                                <div className={cn(S.PAGE_AVATAR, pageAvatarUrl && S.ZOOMABLE)} title={pageAvatarUrl ? t.zoomImage : undefined} onClick={pageAvatarUrl ? () => openImagePreview(pageAvatarUrl) : undefined}>
                                   {pageAvatarUrl ? (
                                     <img src={pageAvatarUrl} alt={t.avatarAlt} className={cn(S.AVATAR_IMG, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
                                   ) : (
@@ -1539,7 +1542,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           </div>
         </div>
       </Modal>
-      <ImagePreviewModal imageUrl={previewImageUrl} onClose={() => setPreviewImageUrl(null)} />
+      <ImagePreviewModal imageUrl={previewImage?.url ?? null} images={previewImage?.urls} currentLang={currentLang} onClose={() => setPreviewImage(null)} />
     </StudioPage>
   );
 }
