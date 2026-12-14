@@ -529,7 +529,10 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
     </div>
   );
 }
-const resolveCoverBlogAsset = (assets: FacebookPostAsset[]): FacebookPostAsset | null => assets.find((item) => item.kind === FB_VIA_SCAN.KIND_COVER) || assets[0] || null;
+const resolveCoverBlogAsset = (assets: FacebookPostAsset[]): FacebookPostAsset | null =>
+  assets.find((item) => item.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO && item.kind === FB_VIA_SCAN.KIND_COVER) ||
+  assets.find((item) => item.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO) ||
+  null;
 const hasPostBlogContent = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
 const resolveOpenableHttpUrl = (rawUrl: string): string | null => {
   const firstToken = rawUrl
@@ -583,11 +586,12 @@ const BlogCard = ({
   useEffect(() => () => clearTimeout(timerRef.current), []);
   const isUploaded = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED;
   const isFbPosted = post.status === FB_VIA_UI.STATUS_POSTED;
-  const coverAsset = resolveCoverBlogAsset(post.blogAssets);
+  const imageBlogAssets = useMemo(() => post.blogAssets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO), [post.blogAssets]);
+  const coverAsset = resolveCoverBlogAsset(imageBlogAssets);
   const coverUrl = coverAsset ? facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, coverAsset.fileName, post.updatedAt) : "";
   const blogGalleryUrls = useMemo(
-    () => post.blogAssets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt)),
-    [post.blogAssets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
+    () => imageBlogAssets.map((asset) => facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt)),
+    [imageBlogAssets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
   );
   const postLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   const copy = (value: string, key: string) => {
@@ -644,28 +648,27 @@ const BlogCard = ({
   const urlDirty = !isUploaded && trimmedBlogUrl !== post.blogUrl.trim();
   return (
     <div className={cn(PS.CARD_BASE, isUploaded ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
-      <div className={cn(TS.BLOG_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : undefined} onClick={coverUrl ? () => onPreviewImage(coverUrl, blogGalleryUrls) : undefined}>
+      <div className={cn(TS.BLOG_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : t.defaultImageAlt} onClick={coverUrl ? () => onPreviewImage(coverUrl, blogGalleryUrls) : undefined}>
         {coverUrl ? (
           <img src={coverUrl} alt={post.blogTitle || postLabel} className={cn(TS.BLOG_COVER_IMG, isUploaded && TS.BLOG_COVER_IMG_UPLOADED)} loading={FB_VIA_UI.LAZY} />
         ) : (
-          <BookOpen className={cn(S.ICON_6_SLATE, isUploaded && PS.POSTED_MUTED)} />
+          <img src={FB_VIA_UI.DEFAULT_PLACEHOLDER_IMAGE} alt={t.defaultImageAlt} className={cn(TS.BLOG_DEFAULT_COVER_IMG, isUploaded && PS.POSTED_MUTED)} loading={FB_VIA_UI.LAZY} />
         )}
-        {coverUrl && (
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            type={FB_VIA_UI.TYPE_BUTTON}
-            title={isUploaded ? t.blogUploadedActionLocked : t.copyImage}
-            disabled={isUploaded || copyingCover}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.stopPropagation();
-              void handleCopyCover();
-            }}
-            className={cn(PS.MEDIA_COPY_BTN, isUploaded && PS.POSTED_MUTED, coverCopied && !isUploaded && PS.MEDIA_COPY_BTN_COPIED, coverCopied && !isUploaded && S.BTN_ACTIVE)}>
-            {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{coverCopied && !isUploaded ? t.imageCopiedShort : t.copyImage}</span>
-          </Button>
-        )}
+        <Button
+          variant={FB_VIA_UI.UNSTYLED}
+          type={FB_VIA_UI.TYPE_BUTTON}
+          title={!coverUrl ? t.noImageToCopy : isUploaded ? t.blogUploadedActionLocked : t.copyImage}
+          aria-label={t.copyImage}
+          disabled={!coverUrl || isUploaded || copyingCover}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (coverUrl) void handleCopyCover();
+          }}
+          className={cn(PS.MEDIA_COPY_BTN, (isUploaded || !coverUrl) && PS.POSTED_MUTED, coverCopied && !isUploaded && Boolean(coverUrl) && PS.MEDIA_COPY_BTN_COPIED, coverCopied && !isUploaded && Boolean(coverUrl) && S.BTN_ACTIVE)}>
+          {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && !isUploaded && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+          <span className={S.TRUNCATE}>{coverCopied && !isUploaded && Boolean(coverUrl) ? t.imageCopiedShort : t.copyImage}</span>
+        </Button>
       </div>
       <div className={TS.BLOG_HEAD_BAR}>
         <div className={TS.BLOG_HEAD_LEFT}>
@@ -686,7 +689,7 @@ const BlogCard = ({
             <span className={cn(isUploaded ? PS.POST_TITLE_POSTED : PS.POST_TITLE_UNPOSTED, isUploaded && PS.POSTED_MUTED)} title={postLabel}>
               {postLabel}
             </span>
-            <span className={cn(S.COUNT_PILL, isUploaded && PS.POSTED_MUTED)}>{post.blogAssets.length}</span>
+            <span className={cn(S.COUNT_PILL, isUploaded && PS.POSTED_MUTED)}>{imageBlogAssets.length}</span>
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
@@ -723,8 +726,8 @@ const BlogCard = ({
         </p>
         <div className={TS.BLOG_BOTTOM_DOCK}>
           <div className={TS.BLOG_THUMBS_ROW}>
-            {post.blogAssets.length > 0 ? (
-              post.blogAssets.map((asset) => {
+            {imageBlogAssets.length > 0 ? (
+              imageBlogAssets.map((asset) => {
                 const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt);
                 return (
                   <Button key={asset.fileName} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.zoomImage} className={cn(TS.BLOG_THUMB_ITEM, isUploaded && PS.POSTED_INTERACTIVE)} onClick={() => onPreviewImage(thumbUrl, blogGalleryUrls)}>
@@ -733,7 +736,9 @@ const BlogCard = ({
                 );
               })
             ) : (
-              <span className={cn(TS.BLOG_THUMBS_EMPTY, isUploaded && PS.POSTED_MUTED)}>{t.noImage}</span>
+              <div className={cn(TS.BLOG_THUMB_DEFAULT, isUploaded && PS.POSTED_MUTED)} title={t.defaultImageAlt}>
+                <img src={FB_VIA_UI.DEFAULT_PLACEHOLDER_IMAGE} alt={t.defaultImageAlt} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />
+              </div>
             )}
           </div>
           <div className={TS.BLOG_URL_ROW}>

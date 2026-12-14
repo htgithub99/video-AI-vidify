@@ -387,66 +387,65 @@ const PostCard = ({
           </div>
         </div>
         <div className={PS.MEDIA_WRAP}>
-          {activeAsset ? (
-            <div className={PS.MEDIA_STAGE}>
+          <div className={PS.MEDIA_STAGE}>
+            {activeAsset ? (
               <div
                 className={cn(PS.MEDIA_FRAME, isActiveImage && PS.ZOOMABLE, isPosted && (isActiveImage ? PS.POSTED_MEDIA_INTERACTIVE : cn(PS.POSTED_MUTED, PS.MEDIA_FRAME_POSTED)))}
                 title={isActiveImage ? t.zoomImage : isPosted ? t.postedActionLocked : undefined}
                 onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl, postImageUrls) : undefined}>
                 {activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <StudioVideoPlayer src={activeAssetUrl} fit={FB_VIA_UI.FIT_CONTAIN} className={cn(PS.MEDIA_VIDEO_PLAYER, isPosted && PS.MEDIA_VIDEO_LOCKED)} /> : <img src={activeAssetUrl} alt={activeAsset.fileName} className={cn(PS.MEDIA_IMG, PS.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />}
               </div>
-              {copyableImage && (
-                <Button
-                  variant={FB_VIA_UI.UNSTYLED}
-                  type={FB_VIA_UI.TYPE_BUTTON}
-                  title={isPosted ? t.postedActionLocked : t.copyImage}
-                  aria-label={t.copyImage}
-                  disabled={isPosted || copyingImage}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleCopyImage();
-                  }}
-                  className={cn(PS.MEDIA_COPY_BTN, isPosted && PS.POSTED_MUTED, imageCopied && !isPosted && PS.MEDIA_COPY_BTN_COPIED, imageCopied && !isPosted && S.BTN_ACTIVE)}>
-                  {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-                  <span>{imageCopied && !isPosted ? t.imageCopiedShort : t.copyImage}</span>
-                </Button>
-              )}
-              {post.assets.length > 1 && (
-                <div className={activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? PS.MEDIA_FLOAT_THUMBS_TOP : PS.MEDIA_FLOAT_THUMBS} onClick={(event) => event.stopPropagation()}>
-                  {post.assets.map((asset) => {
-                    const selected = activeAsset.fileName === asset.fileName;
-                    const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
-                    const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
-                    return (
-                      <Button
-                        key={asset.fileName}
-                        variant={FB_VIA_UI.UNSTYLED}
-                        type={FB_VIA_UI.TYPE_BUTTON}
-                        role={FB_VIA_UI.ROLE_RADIO}
-                        aria-checked={selected}
-                        disabled={isPosted && !isThumbImage}
-                        title={isThumbImage ? t.zoomImage : isPosted ? t.postedActionLocked : asset.fileName}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          if (isPosted && !isThumbImage) return;
-                          setSelectedFile(asset.fileName);
-                          if (isThumbImage) onPreviewImage(thumbUrl, postImageUrls);
-                        }}
-                        className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE, isPosted && (isThumbImage ? PS.POSTED_INTERACTIVE : PS.POSTED_MUTED))}>
-                        {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
-                      </Button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className={cn(PS.MEDIA_EMPTY, isPosted && PS.POSTED_MUTED)}>
-              <ImageIcon className={PS.ICON_6_SLATE} />
-              <span>{t.noImage}</span>
-            </div>
-          )}
+            ) : (
+              <div className={cn(PS.MEDIA_FRAME, isPosted && cn(PS.POSTED_MUTED, PS.MEDIA_FRAME_POSTED))} title={t.defaultImageAlt}>
+                <img src={FB_VIA_UI.DEFAULT_PLACEHOLDER_IMAGE} alt={t.defaultImageAlt} className={PS.MEDIA_DEFAULT_IMG} loading={FB_VIA_UI.LAZY} />
+              </div>
+            )}
+            {(Boolean(copyableImage) || !activeAsset) && (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={!copyableImage ? t.noImageToCopy : isPosted ? t.postedActionLocked : t.copyImage}
+                aria-label={t.copyImage}
+                disabled={!copyableImage || isPosted || copyingImage}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (copyableImage) void handleCopyImage();
+                }}
+                className={cn(PS.MEDIA_COPY_BTN, (isPosted || !copyableImage) && PS.POSTED_MUTED, imageCopied && !isPosted && Boolean(copyableImage) && PS.MEDIA_COPY_BTN_COPIED, imageCopied && !isPosted && Boolean(copyableImage) && S.BTN_ACTIVE)}>
+                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                <span>{imageCopied && !isPosted && Boolean(copyableImage) ? t.imageCopiedShort : t.copyImage}</span>
+              </Button>
+            )}
+            {activeAsset && post.assets.length > 1 && (
+              <div className={activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? PS.MEDIA_FLOAT_THUMBS_TOP : PS.MEDIA_FLOAT_THUMBS} onClick={(event) => event.stopPropagation()}>
+                {post.assets.map((asset) => {
+                  const selected = activeAsset.fileName === asset.fileName;
+                  const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
+                  const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
+                  return (
+                    <Button
+                      key={asset.fileName}
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      role={FB_VIA_UI.ROLE_RADIO}
+                      aria-checked={selected}
+                      disabled={isPosted && !isThumbImage}
+                      title={isThumbImage ? t.zoomImage : isPosted ? t.postedActionLocked : asset.fileName}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        if (isPosted && !isThumbImage) return;
+                        setSelectedFile(asset.fileName);
+                        if (isThumbImage) onPreviewImage(thumbUrl, postImageUrls);
+                      }}
+                      className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE, isPosted && (isThumbImage ? PS.POSTED_INTERACTIVE : PS.POSTED_MUTED))}>
+                      {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
         <div className={cn(PS.COMMENT_AREA, isPosted && PS.POSTED_MUTED)}>
           {formattedComment ? (
