@@ -120,9 +120,15 @@
   border-radius: 12px;
   box-shadow: var(--studio-input-shadow) !important;
 }
-:root:is(.light, .dark) .studio-input::placeholder {
+:root:is(.light, .dark) .studio-input::placeholder,
+:root:is(.light, .dark) .studio-textarea::placeholder {
   color: var(--studio-text-muted);
   opacity: 1;
+}
+:root:is(.light, .dark) :is(.studio-input, .studio-textarea, .studio-select):disabled {
+  color: var(--studio-text-muted) !important;
+  opacity: 0.82;
+  cursor: default;
 }
 :root:is(.light, .dark) select.studio-select.bg-transparent {
   min-width: 0;
@@ -328,6 +334,24 @@
 :root:is(.light, .dark) [class*="focus-within:"]:has(> :is(input, select, textarea)) {
   transition: none !important;
   outline: none !important;
+}
+:root:is(.light, .dark) .fb-posted-interactive:not(:disabled) {
+  opacity: 0.65;
+  filter: saturate(0.65);
+  transition:
+    opacity 150ms ease,
+    filter 150ms ease,
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease !important;
+}
+:root:is(.light, .dark) .fb-posted-interactive.fb-posted-media:not(:disabled) {
+  filter: brightness(0.8) saturate(0.65);
+}
+:root:is(.light, .dark) .fb-posted-interactive:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"], .fb-action-btn-active, .fb-chip-toggle-active) {
+  opacity: 1 !important;
+  filter: brightness(1) saturate(1) !important;
 }
 :root:is(.light, .dark) [class*="focus-within:"]:has(> :is(input, select, textarea)),
 :root:is(.light, .dark) .studio-planning-extra-field,

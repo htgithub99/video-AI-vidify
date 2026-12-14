@@ -838,7 +838,15 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   if (isOnlyStatusUnchangedPosted && (isUpdatingFbFields || (patch.blogStatus === undefined && patch.blogUrl === undefined && patch.blogNote === undefined))) {
     throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
   }
-  const resolvedPostedAt = patch.postedAt !== undefined ? patch.postedAt : patch.status === FB_VIA_UI.STATUS_POSTED ? now : patch.status === FB_VIA_UI.STATUS_DRAFT ? null : current.postedAt;
+  const resolvedScheduledAt = patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt;
+  const hasExplicitPostedAt = typeof patch.postedAt === "string" && patch.postedAt.trim().length > 0;
+  const resolvedPostedAt = hasExplicitPostedAt
+    ? patch.postedAt!.trim()
+    : nextStatus === FB_VIA_UI.STATUS_POSTED
+      ? (patch.postedAt === null ? null : current.postedAt) || resolvedScheduledAt || now
+      : patch.postedAt === null || patch.status === FB_VIA_UI.STATUS_DRAFT
+        ? null
+        : current.postedAt;
   const currentBlogStatus = current.blog.status ?? entry.blogStatus;
   const nextBlogStatus = patch.blogStatus ?? currentBlogStatus;
   const isUpdatingBlogFields = patch.blogUrl !== undefined || patch.blogNote !== undefined;
@@ -850,7 +858,7 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   const nextMeta: DiskPostJson = {
     ...current,
     status: nextStatus,
-    scheduledAt: patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt,
+    scheduledAt: resolvedScheduledAt,
     postedAt: resolvedPostedAt,
     postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl,
     notes: patch.notes === undefined ? current.notes : patch.notes,

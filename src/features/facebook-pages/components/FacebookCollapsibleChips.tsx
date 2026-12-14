@@ -19,6 +19,7 @@ export function FacebookCollapsibleChips({
   overflowRowClassName,
   leading,
   trailing,
+  toggleButtonClassName,
   compact = false,
   stopPropagation = false,
 }: {
@@ -33,6 +34,7 @@ export function FacebookCollapsibleChips({
   overflowRowClassName?: string;
   leading?: ReactNode;
   trailing?: ReactNode;
+  toggleButtonClassName?: string;
   compact?: boolean;
   stopPropagation?: boolean;
 }) {
@@ -51,7 +53,7 @@ export function FacebookCollapsibleChips({
       aria-pressed={isExpanded}
       aria-label={toggleLabel}
       title={toggleLabel}
-      className={cn(compact ? S.CHIP_TOGGLE_BTN_COMPACT : S.CHIP_TOGGLE_BTN, isExpanded && S.CHIP_TOGGLE_ACTIVE)}
+      className={cn(compact ? S.CHIP_TOGGLE_BTN_COMPACT : S.CHIP_TOGGLE_BTN, isExpanded && S.CHIP_TOGGLE_ACTIVE, toggleButtonClassName)}
       onMouseDown={(event) => {
         event.preventDefault();
         if (stopPropagation) event.stopPropagation();

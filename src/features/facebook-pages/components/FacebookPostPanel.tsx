@@ -142,7 +142,6 @@ const PostCard = ({
   useEffect(() => {
     if (!isPosted) return;
     setExpanded(false);
-    setManage(false);
     setImageCopied(false);
   }, [isPosted]);
   const copy = (text: string, key: string) => {
@@ -186,15 +185,20 @@ const PostCard = ({
   };
   const handleToggleStatus = (targetStatus: "draft" | "posted") => {
     if (saving || status === targetStatus) return;
-    const nowIso = targetStatus === FB_VIA_UI.STATUS_POSTED ? new Date().toISOString() : null;
+    const enteredPostedIso = postedAt.trim() ? parseDateSafe(postedAt)?.toISOString() ?? null : null;
+    const currentScheduledIso = scheduledAt ? parseDateSafe(scheduledAt)?.toISOString() ?? post.scheduledAt : null;
+    const resolvedPostedIso = targetStatus === FB_VIA_UI.STATUS_POSTED ? enteredPostedIso || currentScheduledIso || new Date().toISOString() : null;
+    const patchPayload: FacebookPostPatch =
+      targetStatus === FB_VIA_UI.STATUS_POSTED && manage
+        ? { status: targetStatus, scheduledAt: currentScheduledIso, postedAt: resolvedPostedIso, postUrl, notes }
+        : { status: targetStatus, postedAt: resolvedPostedIso };
     if (targetStatus === FB_VIA_UI.STATUS_POSTED) {
       setExpanded(false);
-      setManage(false);
       setImageCopied(false);
     }
     setStatus(targetStatus);
-    setPostedAt(toInputDateTime(nowIso));
-    void persistPatch({ status: targetStatus, postedAt: nowIso });
+    setPostedAt(toInputDateTime(resolvedPostedIso));
+    void persistPatch(patchPayload);
   };
   const handleSaveDetails = () => {
     if (isPosted) return;
@@ -244,11 +248,11 @@ const PostCard = ({
           disabled={deleting}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onToggleCheck(post.folderName)}
-          className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF)}>
+          className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF, isPosted && !isChecked && PS.POSTED_INTERACTIVE)}>
           {isChecked ? <Check className={S.ICON_3} /> : null}
         </Button>
-        <div className={cn(PS.CARD_IDENTITY, isPosted && PS.POSTED_MUTED)}>
-          <div className={cn(PS.AVATAR_BOX, avatarUrl && PS.ZOOMABLE)} title={avatarUrl ? t.zoomImage : undefined} onClick={avatarUrl ? () => onPreviewImage(avatarUrl) : undefined}>
+        <div className={PS.CARD_IDENTITY}>
+          <div className={cn(PS.AVATAR_BOX, avatarUrl && PS.ZOOMABLE, isPosted && (avatarUrl ? PS.POSTED_INTERACTIVE : PS.POSTED_MUTED))} title={avatarUrl ? t.zoomImage : undefined} onClick={avatarUrl ? () => onPreviewImage(avatarUrl) : undefined}>
             {avatarUrl ? (
               <img src={avatarUrl} alt="" className={PS.AVATAR_IMG} loading={FB_VIA_UI.LAZY} />
             ) : (
@@ -257,7 +261,7 @@ const PostCard = ({
               </div>
             )}
           </div>
-          <div className={PS.IDENTITY_TEXT}>
+          <div className={cn(PS.IDENTITY_TEXT, isPosted && PS.POSTED_MUTED)}>
             <p className={isPosted ? PS.POST_TITLE_POSTED : PS.POST_TITLE_UNPOSTED} title={displayPostTitle}>
               {displayPostTitle}
             </p>
@@ -278,8 +282,8 @@ const PostCard = ({
           </Button>
         </div>
       </div>
-      <div className={cn(PS.CARD_BODY, isPosted && PS.POSTED_MUTED)}>
-        <div className={PS.BADGES_BAR}>
+      <div className={PS.CARD_BODY}>
+        <div className={cn(PS.BADGES_BAR, isPosted && PS.POSTED_MUTED)}>
           <FacebookCollapsibleChips
             t={t}
             compact
@@ -307,7 +311,7 @@ const PostCard = ({
             ]}
           />
         </div>
-        <div className={PS.SCHEDULE_BAR}>
+        <div className={cn(PS.SCHEDULE_BAR, isPosted && PS.POSTED_MUTED)}>
           {scheduledText && (
             <span className={PS.SCHEDULE_ITEM} title={scheduledText}>
               <Calendar className={PS.ICON_3_PURPLE} />
@@ -323,7 +327,7 @@ const PostCard = ({
             </span>
           )}
         </div>
-        <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
+        <div className={cn(expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED, isPosted && PS.POSTED_MUTED)}>
           <p ref={captionRef} className={cn(isPosted ? PS.CAPTION_TEXT_POSTED : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
             {post.caption || FB_VIA_UI.DASH}
           </p>
@@ -349,7 +353,10 @@ const PostCard = ({
         <div className={PS.MEDIA_WRAP}>
           {activeAsset ? (
             <div className={PS.MEDIA_STAGE}>
-              <div className={cn(PS.MEDIA_FRAME, isPosted && PS.MEDIA_FRAME_POSTED, isActiveImage && PS.ZOOMABLE)} title={isActiveImage ? t.zoomImage : isPosted ? t.postedActionLocked : undefined} onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl, postImageUrls) : undefined}>
+              <div
+                className={cn(PS.MEDIA_FRAME, isActiveImage && PS.ZOOMABLE, isPosted && (isActiveImage ? PS.POSTED_MEDIA_INTERACTIVE : cn(PS.POSTED_MUTED, PS.MEDIA_FRAME_POSTED)))}
+                title={isActiveImage ? t.zoomImage : isPosted ? t.postedActionLocked : undefined}
+                onClick={isActiveImage ? () => onPreviewImage(activeAssetUrl, postImageUrls) : undefined}>
                 {activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <StudioVideoPlayer src={activeAssetUrl} fit={FB_VIA_UI.FIT_CONTAIN} className={cn(PS.MEDIA_VIDEO_PLAYER, isPosted && PS.MEDIA_VIDEO_LOCKED)} /> : <img src={activeAssetUrl} alt={activeAsset.fileName} className={cn(PS.MEDIA_IMG, PS.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />}
               </div>
               {copyableImage && (
@@ -364,7 +371,7 @@ const PostCard = ({
                     event.stopPropagation();
                     void handleCopyImage();
                   }}
-                  className={cn(PS.MEDIA_COPY_BTN, imageCopied && !isPosted && PS.MEDIA_COPY_BTN_COPIED, imageCopied && !isPosted && S.BTN_ACTIVE)}>
+                  className={cn(PS.MEDIA_COPY_BTN, isPosted && PS.POSTED_MUTED, imageCopied && !isPosted && PS.MEDIA_COPY_BTN_COPIED, imageCopied && !isPosted && S.BTN_ACTIVE)}>
                   {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
                   <span>{imageCopied && !isPosted ? t.imageCopiedShort : t.copyImage}</span>
                 </Button>
@@ -390,7 +397,7 @@ const PostCard = ({
                           setSelectedFile(asset.fileName);
                           if (isThumbImage) onPreviewImage(thumbUrl, postImageUrls);
                         }}
-                        className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE)}>
+                        className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE, isPosted && (isThumbImage ? PS.POSTED_INTERACTIVE : PS.POSTED_MUTED))}>
                         {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
                       </Button>
                     );
@@ -399,13 +406,13 @@ const PostCard = ({
               )}
             </div>
           ) : (
-            <div className={PS.MEDIA_EMPTY}>
+            <div className={cn(PS.MEDIA_EMPTY, isPosted && PS.POSTED_MUTED)}>
               <ImageIcon className={PS.ICON_6_SLATE} />
               <span>{t.noImage}</span>
             </div>
           )}
         </div>
-        <div className={PS.COMMENT_AREA}>
+        <div className={cn(PS.COMMENT_AREA, isPosted && PS.POSTED_MUTED)}>
           {formattedComment ? (
             <div className={PS.COMMENT_BOX} title={formattedComment}>
               <Link2 className={PS.ICON_3_5_CYAN_TOP} />
@@ -424,6 +431,7 @@ const PostCard = ({
         resetKey={post.id}
         className={PS.ACTIONS_BAR}
         expandedClassName={PS.ACTIONS_BAR_EXPANDED}
+        toggleButtonClassName={isPosted ? PS.POSTED_INTERACTIVE : undefined}
         items={[
           {
             key: FB_VIA_UI.ACTION_KEY_COPY_CAPTION,
@@ -448,14 +456,12 @@ const PostCard = ({
             node: (
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
-                aria-pressed={manage && !isPosted}
-                className={cn(PS.BTN, PS.BTN_FLEX, manage && !isPosted && S.BTN_ACTIVE)}
-                title={isPosted ? t.postedActionLocked : t.editSchedule}
-                disabled={isPosted}
-                onClick={() => {
-                  if (isPosted) return;
-                  setManage((value) => !value);
-                }}>
+                type={FB_VIA_UI.TYPE_BUTTON}
+                aria-pressed={manage}
+                className={cn(PS.BTN, PS.BTN_FLEX, manage && S.BTN_ACTIVE, isPosted && !manage && PS.BTN_POSTED_VIEWABLE)}
+                title={isPosted ? t.viewScheduleReadOnly : t.editSchedule}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setManage((value) => !value)}>
                 <SlidersHorizontal className={PS.ICON_3_5} />
                 <span className={S.TRUNCATE}>{t.editSchedule}</span>
               </Button>
@@ -472,14 +478,14 @@ const PostCard = ({
                 disabled={deleting}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onDeleteSingle(post)}
-                className={PS.CARD_DELETE_ICON_BTN}>
+                className={cn(PS.CARD_DELETE_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
                 <Trash2 className={PS.ICON_3_5} />
               </Button>
             ),
           },
         ]}
       />
-      {manage && !isPosted && (
+      {manage && (
         <div className={PS.MANAGE_DRAWER}>
           <div className={PS.MANAGE_GRID}>
             <label className={PS.MANAGE_FIELD}>
@@ -487,14 +493,14 @@ const PostCard = ({
                 <Calendar className={PS.ICON_3} />
                 {t.scheduledAt}
               </span>
-              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} className={PS.CONTROL} />
+              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={scheduledAt} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setScheduledAt(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
             </label>
             <label className={PS.MANAGE_FIELD}>
               <span className={PS.MANAGE_LABEL_INLINE}>
                 <CheckCircle2 className={PS.ICON_3} />
                 {t.postedAt}
               </span>
-              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={postedAt} onChange={(event) => setPostedAt(event.target.value)} className={PS.CONTROL} />
+              <StudioInput type={FB_VIA_UI.TYPE_DATETIME_LOCAL} value={postedAt} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setPostedAt(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
             </label>
           </div>
           <label className={PS.MANAGE_FIELD}>
@@ -502,17 +508,21 @@ const PostCard = ({
               <Link2 className={PS.ICON_3} />
               {t.postUrl}
             </span>
-            <StudioInput value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder={FB_VIA_UI.PLACEHOLDER_POST_URL} className={PS.CONTROL} />
+            <StudioInput value={postUrl} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setPostUrl(event.target.value)} placeholder={isPosted ? FB_VIA_UI.DASH : FB_VIA_UI.PLACEHOLDER_POST_URL} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
           </label>
           <label className={PS.MANAGE_FIELD}>
             <span>{t.postNotes}</span>
-            <StudioTextarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className={PS.CONTROL} />
+            <StudioTextarea rows={2} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
           </label>
           <div className={PS.MANAGE_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
-              {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
-              <span className={S.TRUNCATE}>{saving ? t.working : t.saveStatus}</span>
-            </Button>
+            {isPosted ? (
+              <span className={PS.MANAGE_READONLY_HINT}>{t.scheduleReadOnlyBadge}</span>
+            ) : (
+              <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
+                {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
+                <span className={S.TRUNCATE}>{saving ? t.working : t.saveStatus}</span>
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -877,7 +887,7 @@ export function FacebookPostPanel({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_OVERDUE,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn} className={cn(PS.BTN, Boolean(syncCutoffLabel) && S.BTN_ACTIVE)} disabled={refreshingList || syncingOverdue || deletingPosts} onClick={openSyncOverdueModal}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn} className={cn(PS.BTN, PS.TOOLBAR_BTN, Boolean(syncCutoffLabel) && S.BTN_ACTIVE)} disabled={refreshingList || syncingOverdue || deletingPosts} onClick={openSyncOverdueModal}>
                   {syncingOverdue ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5_EMERALD} />}
                   <span className={S.TRUNCATE}>{overdueCount > 0 ? FB_VIA_UI.deleteCountLabel(t.syncOverdueBtn, overdueCount) : t.syncOverdueBtn}</span>
                 </Button>
@@ -886,7 +896,7 @@ export function FacebookPostPanel({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, PS.TOOLBAR_BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
                   <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
                 </Button>
               ),
@@ -898,7 +908,7 @@ export function FacebookPostPanel({
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}
                   title={oldCandidatesCount > 0 ? FB_VIA_UI.deleteCountLabel(t.deleteOldPostsBtn, oldCandidatesCount) : t.deleteOldPostsBtn}
-                  className={cn(PS.BTN, oldCleanupOpen && S.BTN_ACTIVE)}
+                  className={cn(PS.BTN, PS.TOOLBAR_BTN, oldCleanupOpen && S.BTN_ACTIVE)}
                   disabled={deletingPosts}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setOldCleanupOpen(true)}>
@@ -910,7 +920,7 @@ export function FacebookPostPanel({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_REFRESH,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={PS.BTN} disabled={refreshingList || deletingPosts} onClick={() => void load()}>
+                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={cn(PS.BTN, PS.TOOLBAR_BTN)} disabled={refreshingList || deletingPosts} onClick={() => void load()}>
                   {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.refresh}</span>
                 </Button>

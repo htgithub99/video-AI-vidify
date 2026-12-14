@@ -671,7 +671,7 @@ const BlogCard = ({
             disabled={deleting}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onToggleCheck(post.folderName)}
-            className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF)}>
+            className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF, isUploaded && !isChecked && PS.POSTED_INTERACTIVE)}>
             {isChecked ? <Check className={S.ICON_3} /> : null}
           </Button>
           <div className={cn(TS.BLOG_IDENTITY_GROUP, isUploaded && PS.POSTED_MUTED)}>
@@ -692,14 +692,14 @@ const BlogCard = ({
           </Button>
         </div>
       </div>
-      <div className={cn(TS.BLOG_BODY_BOX, isUploaded && PS.POSTED_MUTED)}>
-        <h4 className={isUploaded ? TS.BLOG_TITLE_UPLOADED : TS.BLOG_TITLE} title={post.blogTitle || postLabel}>
+      <div className={TS.BLOG_BODY_BOX}>
+        <h4 className={cn(isUploaded ? TS.BLOG_TITLE_UPLOADED : TS.BLOG_TITLE, isUploaded && PS.POSTED_MUTED)} title={post.blogTitle || postLabel}>
           {post.blogTitle || postLabel}
         </h4>
-        <div className={cn(TS.BLOG_SLUG_BOX, !post.blogSlug && TS.BLOG_SLUG_MUTED)} title={post.blogSlug || t.blogNoSlugLabel}>
+        <div className={cn(TS.BLOG_SLUG_BOX, !post.blogSlug && TS.BLOG_SLUG_MUTED, isUploaded && PS.POSTED_MUTED)} title={post.blogSlug || t.blogNoSlugLabel}>
           {post.blogSlug || t.blogNoSlugLabel}
         </div>
-        <p className={TS.BLOG_META_TEXT} title={post.blogMeta || post.blogNote}>
+        <p className={cn(TS.BLOG_META_TEXT, isUploaded && PS.POSTED_MUTED)} title={post.blogMeta || post.blogNote}>
           {post.blogMeta || post.blogNote || FB_VIA_UI.DASH}
         </p>
         <div className={TS.BLOG_BOTTOM_DOCK}>
@@ -708,19 +708,19 @@ const BlogCard = ({
               post.blogAssets.map((asset) => {
                 const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
                 return (
-                  <Button key={asset.fileName} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.zoomImage} className={TS.BLOG_THUMB_ITEM} onClick={() => onPreviewImage(thumbUrl, blogGalleryUrls)}>
+                  <Button key={asset.fileName} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.zoomImage} className={cn(TS.BLOG_THUMB_ITEM, isUploaded && PS.POSTED_INTERACTIVE)} onClick={() => onPreviewImage(thumbUrl, blogGalleryUrls)}>
                     <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />
                   </Button>
                 );
               })
             ) : (
-              <span className={TS.BLOG_THUMBS_EMPTY}>{t.noImage}</span>
+              <span className={cn(TS.BLOG_THUMBS_EMPTY, isUploaded && PS.POSTED_MUTED)}>{t.noImage}</span>
             )}
           </div>
           <div className={TS.BLOG_URL_ROW}>
-            <StudioInput value={blogUrl} disabled={isUploaded} title={isUploaded ? t.blogUploadedActionLocked : undefined} onChange={(event) => !isUploaded && setBlogUrl(event.target.value)} placeholder={t.blogUrlPlaceholder} className={cn(PS.CONTROL, S.CONTROL_FLEX)} />
+            <StudioInput value={blogUrl} disabled={isUploaded} title={isUploaded ? t.blogUploadedActionLocked : undefined} onChange={(event) => !isUploaded && setBlogUrl(event.target.value)} placeholder={t.blogUrlPlaceholder} className={cn(PS.CONTROL, S.CONTROL_FLEX, isUploaded && PS.CONTROL_READONLY)} />
             {urlDirty && (
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogSaveUrl} disabled={saving} className={cn(PS.BTN, PS.BTN_PRIMARY)} onClick={() => void saveBlogPatch({ blogUrl, ...(trimmedBlogUrl ? { blogStatus: FB_VIA_SCAN.BLOG_UPLOADED } : {}) })}>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogSaveUrl} disabled={saving} className={cn(PS.BTN, PS.BTN_PRIMARY, S.BTN_SHRINK_0)} onClick={() => void saveBlogPatch({ blogUrl, ...(trimmedBlogUrl ? { blogStatus: FB_VIA_SCAN.BLOG_UPLOADED } : {}) })}>
                 {saving ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Check className={PS.ICON_3_5} />}
                 <span className={S.TRUNCATE}>{t.blogSaveUrl}</span>
               </Button>
@@ -735,7 +735,7 @@ const BlogCard = ({
               onClick={() => !isUploaded && copy(trimmedBlogUrl, urlCopyKey)}>
               {copiedKey === urlCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} disabled={!openableUrl} className={TS.BLOG_URL_ICON_BTN} onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} disabled={!openableUrl} className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && Boolean(openableUrl) && PS.POSTED_INTERACTIVE)} onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
               <Link2 className={PS.ICON_3_5} />
             </Button>
           </div>
@@ -746,6 +746,7 @@ const BlogCard = ({
         resetKey={post.id}
         className={PS.ACTIONS_BAR}
         expandedClassName={PS.ACTIONS_BAR_EXPANDED}
+        toggleButtonClassName={isUploaded ? PS.POSTED_INTERACTIVE : undefined}
         items={[
           {
             key: FB_VIA_UI.ACTION_KEY_COPY_TITLE,
@@ -785,7 +786,7 @@ const BlogCard = ({
                 disabled={deleting}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onDeleteSingle(post)}
-                className={PS.CARD_DELETE_ICON_BTN}>
+                className={cn(PS.CARD_DELETE_ICON_BTN, isUploaded && PS.POSTED_INTERACTIVE)}>
                 <Trash2 className={PS.ICON_3_5} />
               </Button>
             ),
@@ -1046,12 +1047,12 @@ export function FacebookBlogsTab({
           items={[
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SEARCH,
-              node: <StudioInput value={query} onChange={(event) => handleChangeQuery(event.target.value)} placeholder={t.blogSearchPlaceholder} className={PS.CONTROL} deferred />,
+              node: <StudioInput value={query} onChange={(event) => handleChangeQuery(event.target.value)} placeholder={t.blogSearchPlaceholder} className={TS.BLOG_SEARCH_INPUT} deferred />,
             },
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, PS.TOOLBAR_BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
                   <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
                 </Button>
               ),
@@ -1059,7 +1060,7 @@ export function FacebookBlogsTab({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_REFRESH,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={PS.BTN} disabled={refreshingList || deletingBlogs} onClick={() => void load()}>
+                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={cn(PS.BTN, PS.TOOLBAR_BTN)} disabled={refreshingList || deletingBlogs} onClick={() => void load()}>
                   {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.refresh}</span>
                 </Button>
@@ -1072,7 +1073,7 @@ export function FacebookBlogsTab({
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}
                   title={oldBlogsCount > 0 ? FB_VIA_UI.deleteCountLabel(t.deleteOldBlogsBtn, oldBlogsCount) : t.deleteOldBlogsBtn}
-                  className={cn(PS.BTN, oldCleanupOpen && S.BTN_ACTIVE)}
+                  className={cn(PS.BTN, PS.TOOLBAR_BTN, oldCleanupOpen && S.BTN_ACTIVE)}
                   disabled={deletingBlogs}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => setOldCleanupOpen(true)}>
