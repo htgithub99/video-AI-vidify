@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -12,13 +12,15 @@ import { FB_POST_STYLES as PS, FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookDeletePostsResult, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookSyncOverdueResult } from "../../../types/facebookVia";
+import type { FacebookDeletePostsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookDatePopover } from "./FacebookDatePopover";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldPostCandidates } from "./FacebookPostDeleteModals.js";
+import { FacebookPostReorderModal } from "./FacebookPostReorderModal.js";
+const hasPostWebArticle = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
 const getLocalDateKey = (date = new Date()): string => FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const formatDateKeyLabel = (dateKey: string): string => {
   const parts = dateKey.split(FB_VIA_UI.HYPHEN).map(Number);
@@ -85,7 +87,10 @@ const PostCard = ({
   avatarUrl,
   isChecked,
   deleting,
+  reordering,
   onToggleCheck,
+  onOpenReorder,
+  onOpenInWebTab,
   onDeleteSingle,
   onUpdated,
   onPreviewImage,
@@ -96,7 +101,10 @@ const PostCard = ({
   avatarUrl: string;
   isChecked: boolean;
   deleting: boolean;
+  reordering: boolean;
   onToggleCheck: (folderName: string) => void;
+  onOpenReorder: (post: FacebookPost) => void;
+  onOpenInWebTab?: (post: FacebookPost) => void;
   onDeleteSingle: (post: FacebookPost) => void;
   onUpdated: (updated: FacebookPost) => void;
   onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void;
@@ -208,7 +216,7 @@ const PostCard = ({
     if (isPosted || !copyableImage || copyingImage) return;
     setCopyingImage(true);
     try {
-      const url = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, copyableImage.fileName);
+      const url = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, copyableImage.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
       const response = await fetch(url);
       if (!response.ok) throw new Error(t.imageCopyError);
       const blob = await response.blob();
@@ -228,12 +236,13 @@ const PostCard = ({
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
   const commentKey = FB_VIA_UI.commentCopyKey(post.id);
-  const activeAssetUrl = activeAsset ? facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, activeAsset.fileName) : "";
+  const activeAssetUrl = activeAsset ? facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, activeAsset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt) : "";
   const isActiveImage = Boolean(activeAsset && activeAsset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO);
   const postImageUrls = useMemo(
-    () => post.assets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName)),
-    [post.assets, post.viaId, post.pageFolder, post.folderName],
+    () => post.assets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt)),
+    [post.assets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
   );
+  const hasWebArticle = useMemo(() => hasPostWebArticle(post), [post]);
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
@@ -261,11 +270,24 @@ const PostCard = ({
               </div>
             )}
           </div>
-          <div className={cn(PS.IDENTITY_TEXT, isPosted && PS.POSTED_MUTED)}>
-            <p className={isPosted ? PS.POST_TITLE_POSTED : PS.POST_TITLE_UNPOSTED} title={displayPostTitle}>
-              {displayPostTitle}
-            </p>
-            <p className={PS.PAGE_SUBTITLE}>
+          <div className={PS.IDENTITY_TEXT}>
+            <div className={PS.IDENTITY_TITLE_ROW}>
+              <p className={cn(isPosted ? PS.POST_TITLE_POSTED : PS.POST_TITLE_UNPOSTED, isPosted && PS.POSTED_MUTED)} title={displayPostTitle}>
+                {displayPostTitle}
+              </p>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                disabled={isPosted || deleting || reordering}
+                title={isPosted ? t.reorderLockedPostedTitle : t.reorderBtnTitle}
+                aria-label={t.reorderBtnTitle}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => !isPosted && onOpenReorder(post)}
+                className={PS.REORDER_INLINE_BTN}>
+                <ArrowLeftRight className={PS.ICON_3_5} />
+              </Button>
+            </div>
+            <p className={cn(PS.PAGE_SUBTITLE, isPosted && PS.POSTED_MUTED)}>
               <Globe className={PS.ICON_3} />
               <span>{pageName}</span>
             </p>
@@ -283,33 +305,47 @@ const PostCard = ({
         </div>
       </div>
       <div className={PS.CARD_BODY}>
-        <div className={cn(PS.BADGES_BAR, isPosted && PS.POSTED_MUTED)}>
-          <FacebookCollapsibleChips
-            t={t}
-            compact
-            className={PS.BADGES_LEFT}
-            expandedClassName={PS.BADGES_LEFT_EXPANDED}
-            items={[
-              {
-                key: FB_VIA_UI.CHIP_KEY_MEDIA,
-                node: (
-                  <span className={isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO}>
-                    {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
-                    <span>{isVideoPost ? t.mediaVideo : t.mediaPhoto}</span>
-                  </span>
-                ),
-              },
-              {
-                key: FB_VIA_UI.CHIP_KEY_BLOG,
-                node: (
-                  <span className={blogBadgeClass} title={post.blogNote || post.blogUrl || blogBadgeText}>
-                    {post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? <CheckCircle2 className={PS.ICON_3_5} /> : <Globe className={PS.ICON_3_5} />}
-                    <span>{blogBadgeText}</span>
-                  </span>
-                ),
-              },
-            ]}
-          />
+        <div className={PS.BADGES_BAR}>
+          <div className={cn(S.MIN_W_0_FLEX_1, isPosted && PS.POSTED_MUTED)}>
+            <FacebookCollapsibleChips
+              t={t}
+              compact
+              className={PS.BADGES_LEFT}
+              expandedClassName={PS.BADGES_LEFT_EXPANDED}
+              items={[
+                {
+                  key: FB_VIA_UI.CHIP_KEY_MEDIA,
+                  node: (
+                    <span className={isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO}>
+                      {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
+                      <span>{isVideoPost ? t.mediaVideo : t.mediaPhoto}</span>
+                    </span>
+                  ),
+                },
+                {
+                  key: FB_VIA_UI.CHIP_KEY_BLOG,
+                  node: (
+                    <span className={blogBadgeClass} title={post.blogNote || post.blogUrl || blogBadgeText}>
+                      {post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? <CheckCircle2 className={PS.ICON_3_5} /> : <Globe className={PS.ICON_3_5} />}
+                      <span>{blogBadgeText}</span>
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+          {hasWebArticle && onOpenInWebTab && (
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.openInWebTabTitle}
+              aria-label={t.openInWebTabTitle}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onOpenInWebTab(post)}
+              className={cn(PS.JUMP_WEB_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
+              <BookOpen className={PS.ICON_3_5} />
+            </Button>
+          )}
         </div>
         <div className={cn(PS.SCHEDULE_BAR, isPosted && PS.POSTED_MUTED)}>
           {scheduledText && (
@@ -380,7 +416,7 @@ const PostCard = ({
                 <div className={activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? PS.MEDIA_FLOAT_THUMBS_TOP : PS.MEDIA_FLOAT_THUMBS} onClick={(event) => event.stopPropagation()}>
                   {post.assets.map((asset) => {
                     const selected = activeAsset.fileName === asset.fileName;
-                    const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
+                    const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
                     const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
                     return (
                       <Button
@@ -468,6 +504,22 @@ const PostCard = ({
             ),
           },
           {
+            key: FB_VIA_UI.ACTION_KEY_REORDER,
+            node: (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={isPosted ? t.reorderLockedPostedTitle : t.reorderBtnTitle}
+                aria-label={t.reorderBtnTitle}
+                disabled={isPosted || deleting || reordering}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => !isPosted && onOpenReorder(post)}
+                className={PS.CARD_REORDER_ICON_BTN}>
+                <ArrowLeftRight className={PS.ICON_3_5} />
+              </Button>
+            ),
+          },
+          {
             key: FB_VIA_UI.ACTION_KEY_DELETE,
             node: (
               <Button
@@ -534,16 +586,20 @@ export function FacebookPostPanel({
   pageFolder,
   pageName,
   avatarUrl,
+  schedule,
   currentLang,
   onPreviewImage,
+  onOpenInWebTab,
   onCountsChanged,
 }: {
   viaId: string;
   pageFolder: string;
   pageName: string;
   avatarUrl: string;
+  schedule?: FacebookPageScheduleConfig;
   currentLang: Lang;
   onPreviewImage?: (url: string, galleryUrls?: readonly string[]) => void;
+  onOpenInWebTab?: (post: FacebookPost) => void;
   onCountsChanged?: () => void;
 }) {
   const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
@@ -564,6 +620,8 @@ export function FacebookPostPanel({
   const [deleteTargets, setDeleteTargets] = useState<FacebookPostSummaryOption[]>([]);
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
   const [deletingPosts, setDeletingPosts] = useState(false);
+  const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
+  const [reordering, setReordering] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingList, setRefreshingList] = useState(false);
@@ -646,6 +704,7 @@ export function FacebookPostPanel({
     setCheckedFolders([]);
     setDeleteTargets([]);
     setOldCleanupOpen(false);
+    setReorderTarget(null);
   }, [targetKey]);
   useEffect(() => {
     if (!allItemsSummary.length && loading) return;
@@ -711,6 +770,48 @@ export function FacebookPostPanel({
       setDeleteTargets([existing]);
     },
     [summaryByFolder],
+  );
+  const openReorderSingle = useCallback(
+    (post: FacebookPost) => {
+      if (post.status === FB_VIA_UI.STATUS_POSTED) return;
+      const existing = summaryByFolder.get(post.folderName) ?? {
+        folderName: post.folderName,
+        order: post.order,
+        title: (post.caption.split(/\r?\n/)[0] || "").trim().slice(0, 100) || post.folderName,
+        status: post.status,
+        blogStatus: post.blogStatus,
+        scheduledAt: post.scheduledAt,
+      };
+      setReorderTarget(existing);
+    },
+    [summaryByFolder],
+  );
+  const executeReorderPost = useCallback(
+    async (sourceFolder: string, targetOrder: number) => {
+      if (reordering) return;
+      setReordering(true);
+      try {
+        const result = await requestFacebookViaApi<FacebookReorderPostResult>(FB_VIA_ROUTES.postsReorder(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
+          sourceFolder,
+          targetOrder,
+        });
+        await load(true);
+        onCountsChanged?.();
+        if (mounted.current) {
+          const affected = new Set([result.sourceOldFolder, result.sourceNewFolder, result.swappedFolder || ""].filter(Boolean));
+          setCheckedFolders((current) => current.filter((name) => !affected.has(name)));
+          setReorderTarget(null);
+          const fromLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, result.sourceOldOrder, result.sourceOldFolder);
+          const toLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, result.sourceNewOrder, result.sourceNewFolder);
+          toast.success(FB_VIA_UI.withReorderTokens(result.mode === FB_VIA_SCAN.REORDER_MODE_SWAP ? t.reorderDoneSwapToast : t.reorderDoneMoveToast, fromLabel, toLabel));
+        }
+      } catch (error) {
+        if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
+      } finally {
+        if (mounted.current) setReordering(false);
+      }
+    },
+    [reordering, viaId, pageFolder, load, onCountsChanged, t.postUnitPrefix, t.reorderDoneSwapToast, t.reorderDoneMoveToast, t.loadError],
   );
   const openBulkDeleteModal = useCallback(() => {
     const targets = checkedFolders.map((name) => summaryByFolder.get(name)).filter((item): item is FacebookPostSummaryOption => Boolean(item));
@@ -961,7 +1062,10 @@ export function FacebookPostPanel({
                 avatarUrl={avatarUrl}
                 isChecked={checkedSet.has(post.folderName)}
                 deleting={deletingPosts}
+                reordering={reordering}
                 onToggleCheck={toggleCheckFolder}
+                onOpenReorder={openReorderSingle}
+                onOpenInWebTab={onOpenInWebTab}
                 onDeleteSingle={openDeleteSingle}
                 onUpdated={handlePostUpdated}
                 onPreviewImage={handlePreviewImage}
@@ -973,6 +1077,7 @@ export function FacebookPostPanel({
       <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={setPageSize} />
       <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_POST} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_POST} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
+      <FacebookPostReorderModal target={reorderTarget} allSlots={allItemsSummary} schedule={schedule} reordering={reordering} t={t} onClose={() => !reordering && setReorderTarget(null)} onConfirm={(sourceFolder, targetOrder) => void executeReorderPost(sourceFolder, targetOrder)} />
       <Modal isOpen={Boolean(syncCutoffLabel)} onClose={closeSyncOverdueModal} title={t.syncOverdueModalTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_INFO_BOX}>

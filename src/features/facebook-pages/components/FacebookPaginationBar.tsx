@@ -25,7 +25,8 @@ export function FacebookPaginationBar({
 }) {
   const safeSize = pageSize >= 1 ? pageSize : FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE;
   const { page: safePage, pageCount, start, end, pages } = getPagination(totalCount, page, safeSize);
-  const shouldRender = totalCount > FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE || pageCount > FB_VIA_PAGINATION.FIRST_PAGE;
+  const hasSizePicker = Boolean(!compact && !hidePageSize && onPageSizeChange);
+  const shouldRender = pageCount > FB_VIA_PAGINATION.FIRST_PAGE || (hasSizePicker && totalCount > FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
   if (!shouldRender || totalCount <= 0) return null;
   const displayStart = totalCount === 0 ? 0 : start + 1;
   const summaryText = FB_VIA_PAGINATION.formatRange(compact ? t.paginationCompactSummary : t.paginationRangeSummary, displayStart, end, totalCount);

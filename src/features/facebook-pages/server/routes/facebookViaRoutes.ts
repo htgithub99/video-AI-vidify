@@ -24,6 +24,7 @@ import {
   removeFacebookVia,
   removeFacebookViaPages,
   removeFacebookVias,
+  reorderFacebookPagePost,
   resolveFacebookAdsAsset,
   resolveFacebookBrandingAsset,
   resolveFacebookCatalogBrandingAsset,
@@ -195,6 +196,10 @@ router.post(
     const scope: FacebookAssetScope = req.body?.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
     return deleteFacebookPagePosts(req.params.id, req.params.pageFolder, req.body?.postFolders, scope, req.body?.hardDelete === true);
   }),
+);
+router.post(
+  FB_VIA_ROUTES.POSTS_REORDER_BY_PAGE,
+  handle((req) => reorderFacebookPagePost(req.params.id, req.params.pageFolder, req.body)),
 );
 router.get(
   FB_VIA_ROUTES.ADS_BY_PAGE,

@@ -12,7 +12,7 @@ import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookPage, FacebookPageDetailTab, FacebookPageSummaryOption, FacebookPaginatedPagesResult, FacebookPaginatedViasResult, FacebookSyncOverdueResult, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile, FacebookViasGlobalSummary } from "../../../types/facebookVia";
+import type { FacebookPage, FacebookPageDetailTab, FacebookPageSummaryOption, FacebookPaginatedPagesResult, FacebookPaginatedViasResult, FacebookPost, FacebookSyncOverdueResult, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile, FacebookViasGlobalSummary } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
@@ -80,9 +80,11 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const prefetchedPageKeysRef = useRef<Set<string>>(new Set());
   const pagesLoadSeqRef = useRef(0);
   const [previewImage, setPreviewImage] = useState<ImagePreviewState | null>(null);
+  const [blogJumpRequest, setBlogJumpRequest] = useState<{ query: string; nonce: number } | null>(null);
   const openImagePreview = useCallback((url: string, galleryUrls?: readonly string[]) => {
     setPreviewImage({ url, urls: galleryUrls });
   }, []);
+  const clearBlogJumpRequest = useCallback(() => setBlogJumpRequest(null), []);
   const [credentials, setCredentials] = useState<FacebookViaAccountFields>(emptyFacebookViaCredentials);
   const [detailLoading, setDetailLoading] = useState(false);
   const locks = useRef(new Set<string>());
@@ -661,15 +663,25 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     setCheckedViaIds((current) => Array.from(new Set([...current, ...allFilteredViaIds])));
   };
   const openPosts = (page: FacebookPage) => {
+    setBlogJumpRequest(null);
     setActiveSelectedPage(page);
     setSelectedPageFolder(page.folderName);
     setActivePageTab(FB_VIA_UI.TAB_POSTS);
     setActiveView(FB_VIA_UI.VIEW_POSTS);
   };
   const backToPages = () => {
+    setBlogJumpRequest(null);
     setActiveView(FB_VIA_UI.VIEW_PAGES);
     setSelectedPageFolder(null);
   };
+  const handleOpenPostInWebTab = useCallback(
+    (post: FacebookPost) => {
+      const codeQuery = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
+      setBlogJumpRequest({ query: codeQuery, nonce: Date.now() });
+      setActivePageTab(FB_VIA_UI.TAB_BLOGS);
+    },
+    [t.postUnitPrefix, setActivePageTab],
+  );
   const handleSelectVia = useCallback(
     (via: FacebookViaProfile) => {
       knownViasMapRef.current.set(via.id, via);
@@ -875,7 +887,18 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       const active = activePageTab === tab.key;
                       const tabTitle = tab.count !== undefined ? FB_VIA_UI.filterCountLabel(tab.label, tab.count) : tab.label;
                       return (
-                        <Button key={tab.key} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={active} title={tabTitle} onMouseDown={(event) => event.preventDefault()} onClick={() => setActivePageTab(tab.key)} className={cn(TS.TAB_BTN, active ? TS.TAB_ACTIVE : TS.TAB_IDLE)}>
+                        <Button
+                          key={tab.key}
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          aria-pressed={active}
+                          title={tabTitle}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            if (tab.key !== FB_VIA_UI.TAB_BLOGS) setBlogJumpRequest(null);
+                            setActivePageTab(tab.key);
+                          }}
+                          className={cn(TS.TAB_BTN, active ? TS.TAB_ACTIVE : TS.TAB_IDLE)}>
                           <tab.icon className={S.ICON_3_5_SHRINK} />
                           <span className={S.TRUNCATE}>{tab.label}</span>
                           {tab.count !== undefined && <span className={TS.TAB_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>}
@@ -888,7 +911,18 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
               </div>
               <div className={S.POSTS_BODY_WRAP}>
                 {activePageTab === FB_VIA_UI.TAB_BLOGS ? (
-                  <FacebookBlogsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
+                  <FacebookBlogsTab
+                    viaId={selectedVia.id}
+                    pageFolder={selectedPageFolder}
+                    pageName={selectedPage?.name || selectedPageFolder}
+                    schedule={selectedPage?.schedule}
+                    jumpSearchRequest={blogJumpRequest}
+                    currentLang={currentLang}
+                    t={t}
+                    onPreviewImage={openImagePreview}
+                    onConsumeJumpSearch={clearBlogJumpRequest}
+                    onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)}
+                  />
                 ) : activePageTab === FB_VIA_UI.TAB_RULES ? (
                   <FacebookWritingRulesTab currentLang={currentLang} t={t} />
                 ) : activePageTab === FB_VIA_UI.TAB_BRANDING && selectedPage ? (
@@ -896,7 +930,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 ) : activePageTab === FB_VIA_UI.TAB_ADS ? (
                   <FacebookAdsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} />
                 ) : (
-                  <FacebookPostPanel viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} avatarUrl={selectedAvatarUrl} currentLang={currentLang} onPreviewImage={openImagePreview} onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)} />
+                  <FacebookPostPanel
+                    viaId={selectedVia.id}
+                    pageFolder={selectedPageFolder}
+                    pageName={selectedPage?.name || selectedPageFolder}
+                    avatarUrl={selectedAvatarUrl}
+                    schedule={selectedPage?.schedule}
+                    currentLang={currentLang}
+                    onPreviewImage={openImagePreview}
+                    onOpenInWebTab={handleOpenPostInWebTab}
+                    onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)}
+                  />
                 )}
               </div>
             </div>

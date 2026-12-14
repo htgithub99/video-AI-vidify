@@ -7,11 +7,11 @@ export async function requestFacebookViaApi<T>(suffix: string = "", method: stri
   if (!response.ok || !result.success) throw new Error(result.error || FB_VIA_ERRORS.DEFAULT_API);
   return result.data;
 }
-export function facebookPostAssetUrl(viaId: string, pageFolder: string, postFolder: string, fileName: string, scope: FacebookAssetScope = FB_VIA_SCAN.SCOPE_POST): string {
-  return FB_VIA_ROUTES.postAssetUrl(viaId, pageFolder, postFolder, fileName, scope);
+export function facebookPostAssetUrl(viaId: string, pageFolder: string, postFolder: string, fileName: string, scope: FacebookAssetScope = FB_VIA_SCAN.SCOPE_POST, version = ""): string {
+  return FB_VIA_ROUTES.postAssetUrl(viaId, pageFolder, postFolder, fileName, scope, version);
 }
-export function facebookBlogAssetUrl(viaId: string, pageFolder: string, postFolder: string, fileName: string): string {
-  return FB_VIA_ROUTES.postAssetUrl(viaId, pageFolder, postFolder, fileName, FB_VIA_SCAN.SCOPE_BLOG);
+export function facebookBlogAssetUrl(viaId: string, pageFolder: string, postFolder: string, fileName: string, version = ""): string {
+  return FB_VIA_ROUTES.postAssetUrl(viaId, pageFolder, postFolder, fileName, FB_VIA_SCAN.SCOPE_BLOG, version);
 }
 export function facebookBrandingUrl(viaId: string, pageFolder: string, fileName: string): string {
   return FB_VIA_ROUTES.brandingAssetUrl(viaId, pageFolder, fileName);

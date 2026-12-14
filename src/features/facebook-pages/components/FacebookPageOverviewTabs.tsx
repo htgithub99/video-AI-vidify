@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
@@ -14,12 +14,14 @@ import type {
   FacebookDeletePostsResult,
   FacebookPage,
   FacebookPageAdsOverview,
+  FacebookPageScheduleConfig,
   FacebookPaginatedPostsResult,
   FacebookPost,
   FacebookPostAsset,
   FacebookPostBlogStatus,
   FacebookPostPatch,
   FacebookPostSummaryOption,
+  FacebookReorderPostResult,
   FacebookWebWritingRules,
 } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
@@ -27,6 +29,7 @@ import { facebookAdsAssetUrl, facebookBlogAssetUrl, facebookBrandingUrl, request
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldBlogCandidates } from "./FacebookPostDeleteModals.js";
+import { FacebookPostReorderModal } from "./FacebookPostReorderModal.js";
 const getLocalTodayKey = (date = new Date()): string => FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const convertBlobToPng = async (blob: Blob): Promise<Blob> => {
   if (blob.type === FB_VIA_UI.MIME_PNG) return blob;
@@ -549,7 +552,9 @@ const BlogCard = ({
   currentLang,
   isChecked,
   deleting,
+  reordering,
   onToggleCheck,
+  onOpenReorder,
   onDeleteSingle,
   onUpdated,
   onPreviewImage,
@@ -559,7 +564,9 @@ const BlogCard = ({
   currentLang: Lang;
   isChecked: boolean;
   deleting: boolean;
+  reordering: boolean;
   onToggleCheck: (folderName: string) => void;
+  onOpenReorder: (post: FacebookPost) => void;
   onDeleteSingle: (post: FacebookPost) => void;
   onUpdated: (next: FacebookPost) => void;
   onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void;
@@ -575,11 +582,12 @@ const BlogCard = ({
   }, [post.blogUrl]);
   useEffect(() => () => clearTimeout(timerRef.current), []);
   const isUploaded = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED;
+  const isFbPosted = post.status === FB_VIA_UI.STATUS_POSTED;
   const coverAsset = resolveCoverBlogAsset(post.blogAssets);
-  const coverUrl = coverAsset ? facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, coverAsset.fileName) : "";
+  const coverUrl = coverAsset ? facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, coverAsset.fileName, post.updatedAt) : "";
   const blogGalleryUrls = useMemo(
-    () => post.blogAssets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName)),
-    [post.blogAssets, post.viaId, post.pageFolder, post.folderName],
+    () => post.blogAssets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt)),
+    [post.blogAssets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
   );
   const postLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   const copy = (value: string, key: string) => {
@@ -674,11 +682,22 @@ const BlogCard = ({
             className={cn(PS.POST_CHECKBOX_BTN, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF, isUploaded && !isChecked && PS.POSTED_INTERACTIVE)}>
             {isChecked ? <Check className={S.ICON_3} /> : null}
           </Button>
-          <div className={cn(TS.BLOG_IDENTITY_GROUP, isUploaded && PS.POSTED_MUTED)}>
-            <span className={isUploaded ? PS.POST_TITLE_POSTED : PS.POST_TITLE_UNPOSTED} title={postLabel}>
+          <div className={TS.BLOG_IDENTITY_GROUP}>
+            <span className={cn(isUploaded ? PS.POST_TITLE_POSTED : PS.POST_TITLE_UNPOSTED, isUploaded && PS.POSTED_MUTED)} title={postLabel}>
               {postLabel}
             </span>
-            <span className={S.COUNT_PILL}>{post.blogAssets.length}</span>
+            <span className={cn(S.COUNT_PILL, isUploaded && PS.POSTED_MUTED)}>{post.blogAssets.length}</span>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              disabled={isFbPosted || deleting || reordering}
+              title={isFbPosted ? t.reorderLockedPostedTitle : t.reorderBtnTitle}
+              aria-label={t.reorderBtnTitle}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => !isFbPosted && onOpenReorder(post)}
+              className={cn(PS.REORDER_INLINE_BTN, isUploaded && !isFbPosted && PS.POSTED_INTERACTIVE)}>
+              <ArrowLeftRight className={PS.ICON_3_5} />
+            </Button>
           </div>
         </div>
         <div className={cn(PS.TOGGLE_GROUP, isUploaded ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS}>
@@ -706,7 +725,7 @@ const BlogCard = ({
           <div className={TS.BLOG_THUMBS_ROW}>
             {post.blogAssets.length > 0 ? (
               post.blogAssets.map((asset) => {
-                const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName);
+                const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt);
                 return (
                   <Button key={asset.fileName} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.zoomImage} className={cn(TS.BLOG_THUMB_ITEM, isUploaded && PS.POSTED_INTERACTIVE)} onClick={() => onPreviewImage(thumbUrl, blogGalleryUrls)}>
                     <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />
@@ -776,6 +795,22 @@ const BlogCard = ({
             ),
           },
           {
+            key: FB_VIA_UI.ACTION_KEY_REORDER,
+            node: (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={isFbPosted ? t.reorderLockedPostedTitle : t.reorderBtnTitle}
+                aria-label={t.reorderBtnTitle}
+                disabled={isFbPosted || deleting || reordering}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => !isFbPosted && onOpenReorder(post)}
+                className={cn(PS.CARD_REORDER_ICON_BTN, isUploaded && !isFbPosted && PS.POSTED_INTERACTIVE)}>
+                <ArrowLeftRight className={PS.ICON_3_5} />
+              </Button>
+            ),
+          },
+          {
             key: FB_VIA_UI.ACTION_KEY_DELETE,
             node: (
               <Button
@@ -799,17 +834,23 @@ const BlogCard = ({
 export function FacebookBlogsTab({
   viaId,
   pageFolder,
+  schedule,
+  jumpSearchRequest,
   currentLang,
   t,
   onPreviewImage,
+  onConsumeJumpSearch,
   onCountsChanged,
 }: {
   viaId: string;
   pageFolder: string;
   pageName?: string;
+  schedule?: FacebookPageScheduleConfig;
+  jumpSearchRequest?: { query: string; nonce: number } | null;
   currentLang: Lang;
   t: FbViaTextSet;
   onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void;
+  onConsumeJumpSearch?: () => void;
   onCountsChanged?: () => void;
 }) {
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
@@ -822,16 +863,22 @@ export function FacebookBlogsTab({
   const [notUploadedCount, setNotUploadedCount] = useState(0);
   const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>([]);
   const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>([]);
+  const [allPostSlots, setAllPostSlots] = useState<FacebookPostSummaryOption[]>([]);
   const [checkedFolders, setCheckedFolders] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<FacebookPostSummaryOption[]>([]);
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
   const [deletingBlogs, setDeletingBlogs] = useState(false);
+  const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
+  const [reordering, setReordering] = useState(false);
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingList, setRefreshingList] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [blogFilter, setBlogFilter] = useState<"all" | FacebookPostBlogStatus>(FB_VIA_UI.BLOG_FILTER_ALL);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState<string>(() => jumpSearchRequest?.query || "");
+  const [searchInputEpoch, setSearchInputEpoch] = useState(0);
+  const prevTargetKeyRef = useRef(targetKey);
+  const appliedJumpNonceRef = useRef(jumpSearchRequest?.nonce ?? 0);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
   const load = useCallback(
@@ -875,13 +922,49 @@ export function FacebookBlogsTab({
     [viaId, pageFolder, page, pageSize, blogFilter, query, targetKey, loadedKey, t.loadError],
   );
   useEffect(() => {
+    if (prevTargetKeyRef.current === targetKey) return;
+    prevTargetKeyRef.current = targetKey;
     setBlogFilter(FB_VIA_UI.BLOG_FILTER_ALL);
     setQuery("");
+    setSearchInputEpoch((value) => value + 1);
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     setCheckedFolders([]);
     setDeleteTargets([]);
     setOldCleanupOpen(false);
-  }, [targetKey]);
+    setReorderTarget(null);
+    setAllPostSlots([]);
+    onConsumeJumpSearch?.();
+  }, [targetKey, onConsumeJumpSearch]);
+  useEffect(() => {
+    if (!jumpSearchRequest || jumpSearchRequest.nonce === appliedJumpNonceRef.current) return;
+    appliedJumpNonceRef.current = jumpSearchRequest.nonce;
+    setBlogFilter(FB_VIA_UI.BLOG_FILTER_ALL);
+    setQuery(jumpSearchRequest.query);
+    setSearchInputEpoch((value) => value + 1);
+    setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+    scrollAreaRef.current?.scrollTo({ top: 0 });
+  }, [jumpSearchRequest]);
+  useEffect(() => {
+    if (!reorderTarget) return;
+    let active = true;
+    void requestFacebookViaApi<FacebookPaginatedPostsResult>(
+      FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+        scope: FB_VIA_SCAN.SCOPE_POST,
+        page: FB_VIA_PAGINATION.FIRST_PAGE,
+        pageSize: FB_VIA_PAGINATION.FIRST_PAGE,
+        dateFilter: FB_VIA_UI.FILTER_ALL,
+      }),
+    )
+      .then((res) => {
+        if (active) setAllPostSlots(res.allItemsSummary);
+      })
+      .catch(() => {
+        if (active) setAllPostSlots(allItemsSummary);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reorderTarget, viaId, pageFolder, allItemsSummary]);
   useEffect(() => {
     if (!allItemsSummary.length && loading) return;
     const validSet = new Set(allItemsSummary.map((item) => item.folderName));
@@ -895,11 +978,22 @@ export function FacebookBlogsTab({
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     scrollAreaRef.current?.scrollTo({ top: 0 });
   }, []);
-  const handleChangeQuery = useCallback((nextQuery: string) => {
-    setQuery(nextQuery);
+  const handleChangeQuery = useCallback(
+    (nextQuery: string) => {
+      setQuery(nextQuery);
+      setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+      scrollAreaRef.current?.scrollTo({ top: 0 });
+      onConsumeJumpSearch?.();
+    },
+    [onConsumeJumpSearch],
+  );
+  const handleClearQuery = useCallback(() => {
+    setQuery("");
+    setSearchInputEpoch((value) => value + 1);
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     scrollAreaRef.current?.scrollTo({ top: 0 });
-  }, []);
+    onConsumeJumpSearch?.();
+  }, [onConsumeJumpSearch]);
   const handlePageChange = useCallback((nextPage: number) => {
     setPage(nextPage);
     scrollAreaRef.current?.scrollTo({ top: 0 });
@@ -941,6 +1035,47 @@ export function FacebookBlogsTab({
       setDeleteTargets([existing]);
     },
     [summaryByFolder],
+  );
+  const openReorderSingle = useCallback(
+    (post: FacebookPost) => {
+      if (post.status === FB_VIA_UI.STATUS_POSTED) return;
+      const existing = summaryByFolder.get(post.folderName) ?? {
+        folderName: post.folderName,
+        order: post.order,
+        title: post.blogTitle || post.folderName,
+        status: post.status,
+        blogStatus: post.blogStatus,
+        scheduledAt: post.scheduledAt,
+      };
+      setAllPostSlots(allItemsSummary);
+      setReorderTarget(existing);
+    },
+    [summaryByFolder, allItemsSummary],
+  );
+  const executeReorderBlog = useCallback(
+    async (sourceFolder: string, targetOrder: number) => {
+      if (reordering) return;
+      setReordering(true);
+      try {
+        const result = await requestFacebookViaApi<FacebookReorderPostResult>(FB_VIA_ROUTES.postsReorder(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
+          sourceFolder,
+          targetOrder,
+        });
+        await load(true);
+        onCountsChanged?.();
+        const affected = new Set([result.sourceOldFolder, result.sourceNewFolder, result.swappedFolder || ""].filter(Boolean));
+        setCheckedFolders((current) => current.filter((name) => !affected.has(name)));
+        setReorderTarget(null);
+        const fromLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, result.sourceOldOrder, result.sourceOldFolder);
+        const toLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, result.sourceNewOrder, result.sourceNewFolder);
+        toast.success(FB_VIA_UI.withReorderTokens(result.mode === FB_VIA_SCAN.REORDER_MODE_SWAP ? t.reorderDoneSwapToast : t.reorderDoneMoveToast, fromLabel, toLabel));
+      } catch (error) {
+        toast.error(getErrorMessage(error, t.loadError));
+      } finally {
+        setReordering(false);
+      }
+    },
+    [reordering, viaId, pageFolder, load, onCountsChanged, t.postUnitPrefix, t.reorderDoneSwapToast, t.reorderDoneMoveToast, t.loadError],
   );
   const openBulkDeleteModal = useCallback(() => {
     const targets = checkedFolders.map((name) => summaryByFolder.get(name)).filter((item): item is FacebookPostSummaryOption => Boolean(item));
@@ -1047,7 +1182,16 @@ export function FacebookBlogsTab({
           items={[
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SEARCH,
-              node: <StudioInput value={query} onChange={(event) => handleChangeQuery(event.target.value)} placeholder={t.blogSearchPlaceholder} className={TS.BLOG_SEARCH_INPUT} deferred />,
+              node: (
+                <div className={TS.BLOG_SEARCH_WRAP}>
+                  <StudioInput key={searchInputEpoch} value={query} onChange={(event) => handleChangeQuery(event.target.value)} placeholder={t.blogSearchPlaceholder} className={TS.BLOG_SEARCH_INPUT} deferred />
+                  {query.trim() && (
+                    <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.clearSearchTitle} aria-label={t.clearSearchTitle} onMouseDown={(event) => event.preventDefault()} onClick={handleClearQuery} className={TS.BLOG_SEARCH_CLEAR_BTN}>
+                      <X className={PS.ICON_3_5} />
+                    </Button>
+                  )}
+                </div>
+              ),
             },
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
@@ -1103,7 +1247,9 @@ export function FacebookBlogsTab({
                 currentLang={currentLang}
                 isChecked={checkedSet.has(post.folderName)}
                 deleting={deletingBlogs}
+                reordering={reordering}
                 onToggleCheck={toggleCheckFolder}
+                onOpenReorder={openReorderSingle}
                 onDeleteSingle={openDeleteSingle}
                 onUpdated={handleUpdated}
                 onPreviewImage={onPreviewImage}
@@ -1115,6 +1261,7 @@ export function FacebookBlogsTab({
       <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={setPageSize} />
       <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_BLOG} deleting={deletingBlogs} t={t} onClose={() => !deletingBlogs && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_BLOG} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingBlogs} t={t} onClose={() => !deletingBlogs && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
+      <FacebookPostReorderModal target={reorderTarget} allSlots={allPostSlots.length ? allPostSlots : allItemsSummary} schedule={schedule} reordering={reordering} t={t} onClose={() => !reordering && setReorderTarget(null)} onConfirm={(sourceFolder, targetOrder) => void executeReorderBlog(sourceFolder, targetOrder)} />
     </div>
   );
 }

@@ -21,6 +21,8 @@ import type {
   FacebookPostPatch,
   FacebookPostsQueryOptions,
   FacebookPostSummaryOption,
+  FacebookReorderPostInput,
+  FacebookReorderPostResult,
   FacebookSyncOverdueResult,
   FacebookViaDetail,
   FacebookViaInput,
@@ -625,12 +627,17 @@ export async function queryFacebookPagePosts(viaId: string, pageFolder: string, 
   const activeStatus = (options.statusFilter || FB_VIA_UI.STATUS_FILTER_ALL).trim();
   const activeBlog = (options.blogFilter || FB_VIA_UI.BLOG_FILTER_ALL).trim();
   const needle = normalizeSearchText((options.query || "").trim());
+  const postCodeMatch = /^(?:bai\s*viet|post)\s*#?0*(\d+)$/i.exec(needle);
+  const exactOrderNeedle = postCodeMatch ? Number(postCodeMatch[1]) : null;
   const filtered = dateScoped.filter((post) => {
     if (activeStatus === FB_VIA_UI.STATUS_FILTER_POSTED && post.status !== FB_VIA_UI.STATUS_POSTED) return false;
     if (activeStatus === FB_VIA_UI.STATUS_FILTER_UNPOSTED && post.status === FB_VIA_UI.STATUS_POSTED) return false;
     if (activeBlog === FB_VIA_UI.BLOG_FILTER_UPLOADED && post.blogStatus !== FB_VIA_SCAN.BLOG_UPLOADED) return false;
     if (activeBlog === FB_VIA_UI.BLOG_FILTER_NOT_UPLOADED && post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED) return false;
     if (!needle) return true;
+    if (exactOrderNeedle !== null && Number.isFinite(exactOrderNeedle) && exactOrderNeedle > 0) {
+      return post.order === exactOrderNeedle;
+    }
     return [post.blogTitle, post.blogSlug, post.blogMeta, post.blogBody, post.caption, post.folderName].some((field) => normalizeSearchText(field).includes(needle));
   });
   const allItemsSummary: FacebookPostSummaryOption[] = sorted.map((post) => ({
@@ -762,6 +769,104 @@ export async function deleteFacebookPagePosts(
     deletedCount++;
   }
   return { deletedCount, hardDelete, trashDir: trashCategoryDir };
+}
+const resolveNumericFolderPadWidth = (folderNames: readonly string[]): number => {
+  const numericLengths = folderNames.filter((name) => /^\d+$/.test(name)).map((name) => name.length);
+  return numericLengths.length ? Math.max(FB_VIA_SCAN.REORDER_PAD_DIGITS, ...numericLengths) : FB_VIA_SCAN.REORDER_PAD_DIGITS;
+};
+export async function reorderFacebookPagePost(viaId: string, pageFolder: string, rawInput: FacebookReorderPostInput): Promise<FacebookReorderPostResult> {
+  const sourceFolder = String(rawInput?.sourceFolder || "").trim();
+  if (!sourceFolder || sourceFolder.startsWith(FB_VIA_SCAN.UNDERSCORE_PREFIX) || !isFacebookPostSubfolder(sourceFolder)) {
+    throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  }
+  const targetOrder = Number(rawInput?.targetOrder);
+  if (!Number.isInteger(targetOrder) || targetOrder < FB_VIA_SCAN.REORDER_MIN_ORDER || targetOrder > FB_VIA_SCAN.REORDER_MAX_ORDER) {
+    throw new Error(FB_VIA_ERRORS.REORDER_INVALID_ORDER);
+  }
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+  const sourceIndex = scannedList.findIndex((item) => item.folderName === sourceFolder);
+  if (sourceIndex === -1) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const sourceEntry = scannedList[sourceIndex];
+  if (sourceEntry.order === targetOrder) throw new Error(FB_VIA_ERRORS.REORDER_SAME_ORDER);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
+  const nowIso = new Date().toISOString();
+  const { meta: sourceMeta } = toDiskPostJson(sourceEntry, schedule, sourceIndex, nowIso);
+  if (!sourceEntry.postDeleted && sourceMeta.status === FB_VIA_UI.STATUS_POSTED) {
+    throw new Error(FB_VIA_ERRORS.REORDER_SOURCE_POSTED);
+  }
+  const padWidth = resolveNumericFolderPadWidth(scannedList.map((item) => item.folderName));
+  const formattedTargetFolder = String(targetOrder).padStart(padWidth, "0");
+  const formattedSourceFolder = String(sourceEntry.order).padStart(padWidth, "0");
+  const targetIndex = scannedList.findIndex((item) => item.folderName !== sourceEntry.folderName && (item.order === targetOrder || item.folderName === formattedTargetFolder));
+  if (targetIndex >= 0) {
+    const targetEntry = scannedList[targetIndex];
+    const { meta: targetMeta } = toDiskPostJson(targetEntry, schedule, targetIndex, nowIso);
+    if (!targetEntry.postDeleted && targetMeta.status === FB_VIA_UI.STATUS_POSTED) {
+      throw new Error(FB_VIA_ERRORS.REORDER_TARGET_POSTED);
+    }
+    const destForSource = /^\d+$/.test(targetEntry.folderName) ? targetEntry.folderName : formattedTargetFolder;
+    const destForTarget = /^\d+$/.test(sourceEntry.folderName) ? sourceEntry.folderName : formattedSourceFolder;
+    const destSourcePath = containedPath(postsRoot, destForSource);
+    const destTargetPath = containedPath(postsRoot, destForTarget);
+    const tempSwapPath = containedPath(postsRoot, `${FB_VIA_SCAN.SWAP_TEMP_PREFIX}${Date.now()}`);
+    await moveDiskPathSafe(sourceEntry.folderPath, tempSwapPath);
+    try {
+      await moveDiskPathSafe(targetEntry.folderPath, destTargetPath);
+      try {
+        await moveDiskPathSafe(tempSwapPath, destSourcePath);
+      } catch (stepCError) {
+        await moveDiskPathSafe(destTargetPath, targetEntry.folderPath).catch(() => undefined);
+        await moveDiskPathSafe(tempSwapPath, sourceEntry.folderPath).catch(() => undefined);
+        throw stepCError;
+      }
+    } catch (stepBError) {
+      if (await fs.promises.stat(tempSwapPath).then(() => true).catch(() => false)) {
+        await moveDiskPathSafe(tempSwapPath, sourceEntry.folderPath).catch(() => undefined);
+      }
+      throw stepBError;
+    }
+    const nextSourceMeta: DiskPostJson = {
+      ...sourceMeta,
+      order: targetOrder,
+      scheduledAt: buildScheduledSlotFromConfig(schedule, targetOrder - 1),
+      updatedAt: nowIso,
+    };
+    const nextTargetMeta: DiskPostJson = {
+      ...targetMeta,
+      order: sourceEntry.order,
+      scheduledAt: buildScheduledSlotFromConfig(schedule, Math.max(0, sourceEntry.order - 1)),
+      updatedAt: nowIso,
+    };
+    await Promise.all([writePostJsonFile(destSourcePath, nextSourceMeta), writePostJsonFile(destTargetPath, nextTargetMeta)]);
+    return {
+      mode: FB_VIA_SCAN.REORDER_MODE_SWAP,
+      sourceOldOrder: sourceEntry.order,
+      sourceNewOrder: targetOrder,
+      sourceOldFolder: sourceEntry.folderName,
+      sourceNewFolder: destForSource,
+      swappedFolder: targetEntry.folderName,
+    };
+  }
+  const destPath = containedPath(postsRoot, formattedTargetFolder);
+  await moveDiskPathSafe(sourceEntry.folderPath, destPath);
+  const nextSourceMeta: DiskPostJson = {
+    ...sourceMeta,
+    order: targetOrder,
+    scheduledAt: buildScheduledSlotFromConfig(schedule, targetOrder - 1),
+    updatedAt: nowIso,
+  };
+  await writePostJsonFile(destPath, nextSourceMeta);
+  return {
+    mode: FB_VIA_SCAN.REORDER_MODE_MOVE,
+    sourceOldOrder: sourceEntry.order,
+    sourceNewOrder: targetOrder,
+    sourceOldFolder: sourceEntry.folderName,
+    sourceNewFolder: formattedTargetFolder,
+    swappedFolder: null,
+  };
 }
 export async function getFacebookPageAds(viaId: string, pageFolder: string): Promise<FacebookPageAdsOverview> {
   const pagesRoot = await resolveViaPagesRoot(viaId);

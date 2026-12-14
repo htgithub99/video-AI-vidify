@@ -215,6 +215,18 @@ export interface FacebookPostSummaryOption {
   blogStatus: FacebookPostBlogStatus;
   scheduledAt: string | null;
 }
+export interface FacebookReorderPostInput {
+  sourceFolder: string;
+  targetOrder: number;
+}
+export interface FacebookReorderPostResult {
+  mode: "swap" | "move";
+  sourceOldOrder: number;
+  sourceNewOrder: number;
+  sourceOldFolder: string;
+  sourceNewFolder: string;
+  swappedFolder: string | null;
+}
 export interface FacebookDeletePostsResult {
   deletedCount: number;
   hardDelete: boolean;
