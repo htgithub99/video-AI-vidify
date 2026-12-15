@@ -214,6 +214,8 @@ export interface FacebookPostSummaryOption {
   status: FacebookPostStatus;
   blogStatus: FacebookPostBlogStatus;
   scheduledAt: string | null;
+  hasBlog?: boolean;
+  blogTitle?: string;
 }
 export interface FacebookReorderPostInput {
   sourceFolder: string;

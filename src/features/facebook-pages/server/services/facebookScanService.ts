@@ -35,8 +35,9 @@ export interface ScannedAsset {
   mediaType: FacebookPostMediaType;
   sizeBytes: number;
 }
+export type DiskPostBlogStatus = FacebookPostBlogStatus | "ready" | "none";
 export interface DiskPostBlogMeta {
-  status?: FacebookPostBlogStatus;
+  status?: DiskPostBlogStatus;
   title?: string;
   slug?: string;
   metaDescription?: string;
@@ -333,7 +334,7 @@ const scanMediaAssetsInDir = async (dirPath: string): Promise<ScannedAsset[]> =>
   );
   return [...rawAssets].sort((a, b) => ASSET_RANK[a.kind] - ASSET_RANK[b.kind] || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
 };
-const normalizeBlogStatus = (value: string | undefined, hasBlogContent: boolean): FacebookPostBlogStatus => {
+export const normalizeBlogStatus = (value: string | undefined, hasBlogContent: boolean): FacebookPostBlogStatus => {
   if (!hasBlogContent || value === FB_VIA_SCAN.BLOG_NONE) return FB_VIA_SCAN.BLOG_UNKNOWN;
   if (value === FB_VIA_SCAN.BLOG_UPLOADED) return FB_VIA_SCAN.BLOG_UPLOADED;
   if (value === FB_VIA_SCAN.BLOG_NOT_UPLOADED || value === FB_VIA_SCAN.BLOG_READY) return FB_VIA_SCAN.BLOG_NOT_UPLOADED;

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { AlertTriangle, ArrowLeftRight, ArrowRight, Lock } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AlertTriangle, ArrowLeftRight, ArrowRight, BookOpen, Check, Clock, Lock, Minus, Plus } from "lucide-react";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
@@ -40,6 +40,12 @@ const computeSlotDisplaySchedule = (rawSchedule: FacebookPageScheduleConfig | un
   const computedIso = new Date(baseYear, baseMonthIndex, baseDay + dayOffset, targetClock.hour, targetClock.minute, 0, 0).toISOString();
   return formatIsoDisplayDateTime(computedIso);
 };
+const formatOrderCode = (order: number): string => String(order).padStart(FB_VIA_SCAN.REORDER_PAD_DIGITS, "0");
+const resolveSlotHasBlog = (slot: FacebookPostSummaryOption | null | undefined): boolean => {
+  if (!slot) return false;
+  if (typeof slot.hasBlog === "boolean") return slot.hasBlog;
+  return Boolean(slot.blogTitle?.trim() || slot.blogStatus !== FB_VIA_SCAN.BLOG_UNKNOWN);
+};
 const suggestDefaultTargetOrder = (currentOrder: number, allSlots: readonly FacebookPostSummaryOption[]): string => {
   const nextDraft = allSlots.find((item) => item.order > currentOrder && item.status !== FB_VIA_UI.STATUS_POSTED);
   if (nextDraft) return String(nextDraft.order);
@@ -73,6 +79,8 @@ export function FacebookPostReorderModal({
   const [orderText, setOrderText] = useState("");
   const [showLocked, setShowLocked] = useState(false);
   const [slotPage, setSlotPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
+  const lastTargetKeyRef = useRef("");
+  const userEditedOrderRef = useRef(false);
   const currentOrder = target?.order ?? 0;
   const lockedCount = useMemo(() => allSlots.filter((slot) => slot.order !== currentOrder && slot.status === FB_VIA_UI.STATUS_POSTED).length, [allSlots, currentOrder]);
   const visibleSlots = useMemo(
@@ -81,29 +89,73 @@ export function FacebookPostReorderModal({
   );
   const selectableDraftCount = useMemo(() => allSlots.filter((slot) => slot.order !== currentOrder && slot.status !== FB_VIA_UI.STATUS_POSTED).length, [allSlots, currentOrder]);
   useEffect(() => {
-    if (!target) return;
+    if (!target) {
+      lastTargetKeyRef.current = "";
+      userEditedOrderRef.current = false;
+      return;
+    }
+    const targetIdentity = `${target.folderName}:${target.order}`;
+    const isNewTarget = lastTargetKeyRef.current !== targetIdentity;
+    if (isNewTarget) {
+      lastTargetKeyRef.current = targetIdentity;
+      userEditedOrderRef.current = false;
+      setShowLocked(false);
+    }
+    if (!isNewTarget && userEditedOrderRef.current) return;
     const suggested = suggestDefaultTargetOrder(target.order, allSlots);
     setOrderText(suggested);
-    setShowLocked(false);
     const initialList = allSlots.filter((slot) => slot.order === target.order || slot.status !== FB_VIA_UI.STATUS_POSTED);
     setSlotPage(findPageForOrder(initialList, Number(suggested) || target.order));
   }, [target, allSlots]);
   const slotByOrder = useMemo(() => new Map(allSlots.map((slot) => [slot.order, slot] as const)), [allSlots]);
   if (!target) return null;
-  const fromLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, currentOrder, target.folderName);
+  const currentSummary = slotByOrder.get(currentOrder) ?? target;
+  const sourceHasBlog = resolveSlotHasBlog(currentSummary);
+  const currentCode = formatOrderCode(currentOrder);
   const trimmed = orderText.trim();
-  const parsedNumber = trimmed ? Number(trimmed) : NaN;
+  const parsedNumber = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
   const isValidOrder = Number.isInteger(parsedNumber) && parsedNumber >= FB_VIA_SCAN.REORDER_MIN_ORDER && parsedNumber <= FB_VIA_SCAN.REORDER_MAX_ORDER;
   const isSameOrder = isValidOrder && parsedNumber === currentOrder;
   const occupiedSlot = isValidOrder && !isSameOrder ? slotByOrder.get(parsedNumber) ?? null : null;
+  const targetHasBlog = resolveSlotHasBlog(occupiedSlot);
   const isTargetPosted = Boolean(occupiedSlot && occupiedSlot.status === FB_VIA_UI.STATUS_POSTED);
   const isSwap = Boolean(occupiedSlot && !isTargetPosted);
   const canSubmit = isValidOrder && !isSameOrder && !isTargetPosted && !reordering;
+  const targetCode = isValidOrder ? formatOrderCode(parsedNumber) : "";
   const toLabel = isValidOrder ? FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, parsedNumber, String(parsedNumber)) : "";
-  const sourceNewSchedule = isValidOrder ? computeSlotDisplaySchedule(schedule, parsedNumber) : "";
-  const swappedNewSchedule = isSwap ? computeSlotDisplaySchedule(schedule, currentOrder) : "";
+  const fromLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, currentOrder, target.folderName);
+  const sourceNewSchedule = isValidOrder
+    ? isSwap && occupiedSlot?.scheduledAt
+      ? formatIsoDisplayDateTime(occupiedSlot.scheduledAt)
+      : computeSlotDisplaySchedule(schedule, parsedNumber)
+    : "";
+  const swappedNewSchedule = isSwap
+    ? currentSummary.scheduledAt
+      ? formatIsoDisplayDateTime(currentSummary.scheduledAt)
+      : computeSlotDisplaySchedule(schedule, currentOrder)
+    : "";
   const { page: safeSlotPage, start: slotStart, end: slotEnd } = getPagination(visibleSlots.length, slotPage, FB_VIA_SCAN.REORDER_QUICK_PAGE_SIZE);
   const pagedSlots = visibleSlots.slice(slotStart, slotEnd);
+  const applyOrderNumber = (nextOrder: number) => {
+    const clamped = Math.min(FB_VIA_SCAN.REORDER_MAX_ORDER, Math.max(FB_VIA_SCAN.REORDER_MIN_ORDER, nextOrder));
+    userEditedOrderRef.current = true;
+    setOrderText(String(clamped));
+    if (visibleSlots.some((slot) => slot.order === clamped)) {
+      setSlotPage(findPageForOrder(visibleSlots, clamped));
+    }
+  };
+  const handleStepDelta = (delta: number) => {
+    const base = isValidOrder ? parsedNumber : currentOrder;
+    let candidate = Math.min(FB_VIA_SCAN.REORDER_MAX_ORDER, Math.max(FB_VIA_SCAN.REORDER_MIN_ORDER, base + delta));
+    while (candidate > FB_VIA_SCAN.REORDER_MIN_ORDER && candidate < FB_VIA_SCAN.REORDER_MAX_ORDER) {
+      const slot = slotByOrder.get(candidate);
+      if (candidate !== currentOrder && (!slot || showLocked || slot.status !== FB_VIA_UI.STATUS_POSTED)) break;
+      const nextTry = candidate + delta;
+      if (nextTry < FB_VIA_SCAN.REORDER_MIN_ORDER || nextTry > FB_VIA_SCAN.REORDER_MAX_ORDER) break;
+      candidate = nextTry;
+    }
+    applyOrderNumber(candidate);
+  };
   const handleToggleShowLocked = () => {
     const nextShow = !showLocked;
     setShowLocked(nextShow);
@@ -112,8 +164,10 @@ export function FacebookPostReorderModal({
     setSlotPage(findPageForOrder(nextList, anchorOrder));
   };
   const handleChangeOrderInput = (value: string) => {
-    setOrderText(value);
-    const num = Number(value.trim());
+    const digitsOnly = value.replace(/[^\d]/g, "").slice(0, 3);
+    userEditedOrderRef.current = true;
+    setOrderText(digitsOnly);
+    const num = digitsOnly ? Number(digitsOnly) : NaN;
     if (Number.isInteger(num) && visibleSlots.some((slot) => slot.order === num)) {
       setSlotPage(findPageForOrder(visibleSlots, num));
     }
@@ -125,119 +179,261 @@ export function FacebookPostReorderModal({
   };
   const toggleLockedLabel = FB_VIA_UI.withCountToken(showLocked ? t.reorderHideLockedBtn : t.reorderShowLockedBtn, lockedCount);
   return (
-    <Modal isOpen={Boolean(target)} onClose={reordering ? () => undefined : onClose} title={t.reorderModalTitle} maxWidth={FB_VIA_UI.MODAL_XL}>
-      <form onSubmit={handleSubmit} className={S.SPACE_Y_4}>
-        <div className={S.DELETE_INFO_BOX}>
-          <div className={S.DELETE_ROW_TOP}>
-            <p className={S.DELETE_NAME}>{FB_VIA_UI.specChip(t.reorderCurrentLabel, fromLabel)}</p>
-            <span className={S.COUNT_PILL}>{formatIsoDisplayDateTime(target.scheduledAt)}</span>
+    <Modal
+      isOpen={Boolean(target)}
+      onClose={reordering ? () => undefined : onClose}
+      maxWidth={FB_VIA_UI.MODAL_2XL}
+      title={
+        <div className={S.MODAL_TITLE_WRAP}>
+          <div className={S.MODAL_TITLE_ICON}>
+            <ArrowLeftRight className={S.ICON_4} />
           </div>
-          <p className={cn(S.DELETE_EMAIL, S.TRUNCATE)} title={target.title}>
-            {target.title}
-          </p>
+          <div className={S.MIN_W_0_LEFT}>
+            <span className={S.MODAL_TITLE_TEXT}>{t.reorderModalTitle}</span>
+            <p className={S.MODAL_TITLE_SUB}>{t.reorderModalSubtitle}</p>
+          </div>
         </div>
-        <label className={S.FIELD}>
-          <span className={S.FIELD_HEAD}>{t.reorderTargetFieldLabel}</span>
-          <StudioInput
-            type={FB_VIA_UI.TYPE_NUMBER}
-            min={FB_VIA_SCAN.REORDER_MIN_ORDER}
-            max={FB_VIA_SCAN.REORDER_MAX_ORDER}
-            autoFocus
-            disabled={reordering}
-            value={orderText}
-            onChange={(event) => handleChangeOrderInput(event.target.value)}
-            placeholder={t.reorderTargetPlaceholder}
-            className={PS.CONTROL}
-          />
-        </label>
-        {allSlots.length > 0 && (
-          <div className={S.FIELD}>
-            <div className={S.FIELD_ROW_BETWEEN}>
-              <span className={S.FIELD_HEAD}>{t.reorderQuickPickLabel}</span>
-              {lockedCount > 0 && (
-                <Button
-                  variant={FB_VIA_UI.UNSTYLED}
-                  type={FB_VIA_UI.TYPE_BUTTON}
-                  aria-pressed={showLocked}
-                  title={toggleLockedLabel}
-                  disabled={reordering}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={handleToggleShowLocked}
-                  className={cn(S.SIDEBAR_SELECT_ALL_BTN, showLocked && S.BTN_ACTIVE)}>
-                  <Lock className={S.ICON_3} />
-                  <span className={S.TRUNCATE}>{toggleLockedLabel}</span>
-                </Button>
-              )}
+      }>
+      <form onSubmit={handleSubmit} className={S.MODAL_FORM_SHELL}>
+        <div className={S.MODAL_SCROLL_BODY}>
+          <div className={PS.REORDER_COMPARE_GRID}>
+            <div className={PS.REORDER_COMPARE_CARD_SOURCE}>
+              <div className={PS.REORDER_CARD_HEAD}>
+                <div className={PS.REORDER_CARD_BADGES}>
+                  <span className={PS.REORDER_BADGE_SOURCE}>{`#${currentCode} · ${t.reorderCurrentTag}`}</span>
+                  {sourceHasBlog ? (
+                    <span className={PS.REORDER_BADGE_WEB}>
+                      <BookOpen className={S.ICON_3} />
+                      <span>{t.reorderHasWebTag}</span>
+                    </span>
+                  ) : (
+                    <span className={PS.REORDER_BADGE_NO_LINK}>{t.reorderNoWebTag}</span>
+                  )}
+                </div>
+                <span className={PS.REORDER_TIME_META}>
+                  <Clock className={S.ICON_3} />
+                  <span>{formatIsoDisplayDateTime(currentSummary.scheduledAt)}</span>
+                </span>
+              </div>
+              <p className={PS.REORDER_CARD_TITLE} title={currentSummary.title}>
+                {currentSummary.title}
+              </p>
+              <div className={PS.REORDER_NEXT_BAR_SOURCE}>
+                {canSubmit ? (
+                  <>
+                    <span>{FB_VIA_UI.withReorderScheduleTokens(t.reorderMoveToShort, targetCode, sourceNewSchedule)}</span>
+                    <span className={S.TRUNCATE}>{FB_VIA_UI.withReorderScheduleTokens(t.reorderNewTimeShort, targetCode, sourceNewSchedule)}</span>
+                  </>
+                ) : (
+                  <span className={S.TRUNCATE}>{t.reorderKeepingCurrentHint}</span>
+                )}
+              </div>
             </div>
-            <div className={PS.REORDER_QUICK_BOX}>
-              <div className={PS.REORDER_SLOTS_GRID}>
+            <div className={PS.REORDER_COMPARE_CONNECTOR}>
+              <div className={PS.REORDER_COMPARE_ICON_PILL}>{isSwap || !canSubmit ? <ArrowLeftRight className={S.ICON_3_5} /> : <ArrowRight className={S.ICON_3_5} />}</div>
+            </div>
+            {!trimmed || isSameOrder ? (
+              <div className={PS.REORDER_COMPARE_CARD_IDLE}>
+                <p className={PS.REORDER_CARD_HINT}>{t.reorderSameOrderHint}</p>
+              </div>
+            ) : !isValidOrder ? (
+              <div className={PS.REORDER_COMPARE_CARD_WARN}>
+                <div className={PS.REORDER_CARD_BADGES}>
+                  <AlertTriangle className={S.ICON_4_ROSE} />
+                  <span className={PS.REORDER_WARN_TEXT}>{t.reorderInvalidOrderWarn}</span>
+                </div>
+              </div>
+            ) : isTargetPosted && occupiedSlot ? (
+              <div className={PS.REORDER_COMPARE_CARD_WARN}>
+                <div className={PS.REORDER_CARD_HEAD}>
+                  <span className={PS.REORDER_SLOT_CODE_LOCKED}>{`#${targetCode}`}</span>
+                  <span className={PS.REORDER_TIME_META}>
+                    <Lock className={S.ICON_3} />
+                    <span>{t.statusPosted}</span>
+                  </span>
+                </div>
+                <p className={PS.REORDER_WARN_TEXT}>{FB_VIA_UI.withReorderTokens(t.reorderTargetPostedWarn, fromLabel, toLabel)}</p>
+              </div>
+            ) : isSwap && occupiedSlot ? (
+              <div className={PS.REORDER_COMPARE_CARD_TARGET_SWAP}>
+                <div className={PS.REORDER_CARD_HEAD}>
+                  <div className={PS.REORDER_CARD_BADGES}>
+                    <span className={PS.REORDER_BADGE_TARGET}>{`#${targetCode} · ${t.reorderSwapBadgeTag}`}</span>
+                    {targetHasBlog ? (
+                      <span className={PS.REORDER_BADGE_WEB}>
+                        <BookOpen className={S.ICON_3} />
+                        <span>{t.reorderHasWebTag}</span>
+                      </span>
+                    ) : (
+                      <span className={PS.REORDER_BADGE_NO_LINK}>{t.reorderNoWebTag}</span>
+                    )}
+                  </div>
+                  <span className={PS.REORDER_TIME_META}>
+                    <Clock className={S.ICON_3} />
+                    <span>{formatIsoDisplayDateTime(occupiedSlot.scheduledAt)}</span>
+                  </span>
+                </div>
+                <p className={PS.REORDER_CARD_TITLE} title={occupiedSlot.title}>
+                  {occupiedSlot.title}
+                </p>
+                <div className={PS.REORDER_NEXT_BAR_TARGET}>
+                  <span>{FB_VIA_UI.withReorderScheduleTokens(t.reorderSwapBackShort, currentCode, swappedNewSchedule)}</span>
+                  <span className={S.TRUNCATE}>{FB_VIA_UI.withReorderScheduleTokens(t.reorderNewTimeShort, currentCode, swappedNewSchedule)}</span>
+                </div>
+              </div>
+            ) : (
+              <div className={PS.REORDER_COMPARE_CARD_TARGET_MOVE}>
+                <div className={PS.REORDER_CARD_HEAD}>
+                  <span className={PS.REORDER_BADGE_MOVE}>{`#${targetCode} · ${t.reorderEmptySlotTag}`}</span>
+                </div>
+                <p className={PS.REORDER_CARD_HINT}>{t.reorderEmptySlotDesc}</p>
+                <div className={PS.REORDER_NEXT_BAR_TARGET}>
+                  <span className={S.TRUNCATE}>{FB_VIA_UI.withReorderScheduleTokens(t.reorderNewTimeShort, targetCode, sourceNewSchedule)}</span>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className={PS.REORDER_SYNC_STRIP}>
+            <BookOpen className={S.ICON_3_5_PURPLE_SHRINK} />
+            <span>{t.reorderSyncStripText}</span>
+          </div>
+          <div className={PS.REORDER_QUICK_BOX}>
+            <div className={PS.REORDER_TOOLBAR_ROW}>
+              <div className={PS.REORDER_TOOLBAR_LEFT}>
+                <span className={S.FIELD_HEAD}>{t.reorderQuickPickLabel}</span>
+                <span className={S.COUNT_PILL}>{selectableDraftCount}</span>
+              </div>
+              <div className={PS.REORDER_TOOLBAR_RIGHT}>
+                {lockedCount > 0 && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    aria-pressed={showLocked}
+                    title={toggleLockedLabel}
+                    disabled={reordering}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={handleToggleShowLocked}
+                    className={cn(S.SIDEBAR_SELECT_ALL_BTN, showLocked && S.BTN_ACTIVE)}>
+                    <Lock className={S.ICON_3} />
+                    <span className={S.TRUNCATE}>{toggleLockedLabel}</span>
+                  </Button>
+                )}
+                <div className={PS.REORDER_STEPPER_WRAP}>
+                  <span className={PS.REORDER_STEPPER_LABEL}>{FB_VIA_UI.withColon(t.reorderTargetCompactLabel)}</span>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.reorderStepDownAria}
+                    aria-label={t.reorderStepDownAria}
+                    disabled={reordering || (isValidOrder && parsedNumber <= FB_VIA_SCAN.REORDER_MIN_ORDER)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleStepDelta(-1)}
+                    className={PS.REORDER_STEPPER_BTN}>
+                    <Minus className={S.ICON_3} />
+                  </Button>
+                  <StudioInput
+                    type={FB_VIA_UI.TYPE_TEXT}
+                    inputMode={FB_VIA_UI.INPUT_MODE_NUMERIC}
+                    aria-label={t.reorderTargetFieldLabel}
+                    disabled={reordering}
+                    value={orderText}
+                    onChange={(event) => handleChangeOrderInput(event.target.value)}
+                    placeholder={t.reorderTargetPlaceholder}
+                    className={PS.REORDER_STEPPER_INPUT}
+                  />
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.reorderStepUpAria}
+                    aria-label={t.reorderStepUpAria}
+                    disabled={reordering || (isValidOrder && parsedNumber >= FB_VIA_SCAN.REORDER_MAX_ORDER)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleStepDelta(1)}
+                    className={PS.REORDER_STEPPER_BTN}>
+                    <Plus className={S.ICON_3} />
+                  </Button>
+                </div>
+              </div>
+            </div>
+            {pagedSlots.length > 0 ? (
+              <div className={PS.REORDER_CARDS_GRID}>
                 {pagedSlots.map((slot) => {
                   const isCurrent = slot.order === currentOrder;
                   const isLocked = slot.status === FB_VIA_UI.STATUS_POSTED;
                   const isSelected = !isCurrent && !isLocked && isValidOrder && parsedNumber === slot.order;
-                  const codeShort = String(slot.order).padStart(FB_VIA_SCAN.REORDER_PAD_DIGITS, "0");
-                  const chipTitle = isCurrent
+                  const codeShort = formatOrderCode(slot.order);
+                  const slotHasBlog = resolveSlotHasBlog(slot);
+                  const slotTitle = isCurrent
                     ? FB_VIA_UI.specChip(codeShort, t.reorderCurrentTag)
                     : isLocked
                       ? t.reorderLockedPostedTitle
                       : FB_VIA_UI.specChip(FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, slot.order, slot.folderName), slot.title);
+                  const slotDisabled = reordering || isCurrent || isLocked;
                   return (
-                    <Button
+                    <div
                       key={slot.folderName}
-                      variant={FB_VIA_UI.UNSTYLED}
-                      type={FB_VIA_UI.TYPE_BUTTON}
-                      disabled={reordering || isCurrent || isLocked}
-                      aria-pressed={isSelected}
-                      title={chipTitle}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => setOrderText(String(slot.order))}
+                      role={FB_VIA_UI.ROLE_RADIO}
+                      aria-checked={isSelected}
+                      aria-disabled={slotDisabled}
+                      tabIndex={slotDisabled ? -1 : 0}
+                      title={slotTitle}
+                      onClick={() => {
+                        if (!slotDisabled) applyOrderNumber(slot.order);
+                      }}
+                      onKeyDown={(event) => {
+                        if (!slotDisabled && (event.key === FB_VIA_UI.KEY_ENTER || event.key === FB_VIA_UI.KEY_SPACE)) {
+                          event.preventDefault();
+                          applyOrderNumber(slot.order);
+                        }
+                      }}
                       className={cn(
-                        PS.REORDER_SLOT_CHIP,
-                        isSelected ? PS.REORDER_SLOT_ACTIVE : isCurrent ? PS.REORDER_SLOT_CURRENT : isLocked ? PS.REORDER_SLOT_LOCKED : PS.REORDER_SLOT_IDLE,
+                        PS.REORDER_SLOT_CARD_BASE,
+                        slotDisabled && PS.REORDER_SLOT_CARD_DISABLED,
+                        isSelected ? PS.REORDER_SLOT_CARD_ACTIVE : isCurrent ? PS.REORDER_SLOT_CARD_CURRENT : isLocked ? PS.REORDER_SLOT_CARD_LOCKED : PS.REORDER_SLOT_CARD_IDLE,
                       )}>
-                      {isLocked ? <Lock className={S.ICON_3} /> : null}
-                      <span>{isCurrent ? `${codeShort} · ${t.reorderCurrentTag}` : codeShort}</span>
-                    </Button>
+                      <span
+                        className={cn(
+                          PS.REORDER_SLOT_CODE_BASE,
+                          isSelected ? PS.REORDER_SLOT_CODE_ACTIVE : isCurrent ? PS.REORDER_SLOT_CODE_CURRENT : isLocked ? PS.REORDER_SLOT_CODE_LOCKED : PS.REORDER_SLOT_CODE_IDLE,
+                        )}>
+                        {codeShort}
+                      </span>
+                      <div className={PS.REORDER_SLOT_MAIN}>
+                        <div className={PS.REORDER_SLOT_TOP}>
+                          <span className={isLocked ? PS.REORDER_SLOT_TITLE_LOCKED : PS.REORDER_SLOT_TITLE}>{slot.title}</span>
+                          {isCurrent ? (
+                            <span className={PS.REORDER_SLOT_TAG_CURRENT}>{t.reorderCurrentTag}</span>
+                          ) : isLocked ? (
+                            <Lock className={S.ICON_3_SLATE} />
+                          ) : isSelected ? (
+                            <Check className={S.ICON_3_5_COPIED} />
+                          ) : null}
+                        </div>
+                        <div className={PS.REORDER_SLOT_SUB}>
+                          <span className={PS.REORDER_TIME_META}>
+                            <Clock className={S.ICON_3} />
+                            <span>{formatIsoDisplayDateTime(slot.scheduledAt)}</span>
+                          </span>
+                          {slotHasBlog ? (
+                            <span className={PS.REORDER_BADGE_WEB}>
+                              <BookOpen className={S.ICON_3} />
+                              <span>{t.reorderHasWebTag}</span>
+                            </span>
+                          ) : (
+                            <span className={PS.REORDER_BADGE_NO_LINK}>{t.reorderNoWebTag}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
-              {!showLocked && selectableDraftCount === 0 && <p className={PS.REORDER_PREVIEW_NOTE}>{t.reorderNoOtherDraftsHint}</p>}
-              <FacebookPaginationBar page={safeSlotPage} pageSize={FB_VIA_SCAN.REORDER_QUICK_PAGE_SIZE} totalCount={visibleSlots.length} t={t} compact onPageChange={setSlotPage} />
-            </div>
+            ) : null}
+            {!showLocked && selectableDraftCount === 0 && <p className={PS.REORDER_PREVIEW_NOTE}>{t.reorderNoOtherDraftsHint}</p>}
+            <FacebookPaginationBar page={safeSlotPage} pageSize={FB_VIA_SCAN.REORDER_QUICK_PAGE_SIZE} totalCount={visibleSlots.length} t={t} compact onPageChange={setSlotPage} />
           </div>
-        )}
-        {!trimmed || isSameOrder ? (
-          <p className={S.DELETE_HINT}>{t.reorderSameOrderHint}</p>
-        ) : !isValidOrder ? (
-          <div className={PS.REORDER_WARN_CARD}>
-            <AlertTriangle className={S.ICON_4_ROSE} />
-            <span>{t.reorderInvalidOrderWarn}</span>
-          </div>
-        ) : isTargetPosted ? (
-          <div className={PS.REORDER_WARN_CARD}>
-            <AlertTriangle className={S.ICON_4_ROSE} />
-            <span>{FB_VIA_UI.withReorderTokens(t.reorderTargetPostedWarn, fromLabel, toLabel)}</span>
-          </div>
-        ) : (
-          <div className={PS.REORDER_PREVIEW_CARD}>
-            <p className={PS.REORDER_PREVIEW_HEAD}>
-              {isSwap ? <ArrowLeftRight className={S.ICON_3_5_PURPLE} /> : <ArrowRight className={S.ICON_3_5_PURPLE} />}
-              <span>{FB_VIA_UI.withReorderTokens(isSwap ? t.reorderSwapTitle : t.reorderMoveTitle, fromLabel, toLabel)}</span>
-            </p>
-            <div className={PS.REORDER_PREVIEW_LINE}>
-              <span>{`${fromLabel} ➔ ${toLabel}`}</span>
-              <span>{FB_VIA_UI.withReorderScheduleTokens(t.reorderNewScheduleItem, toLabel, sourceNewSchedule)}</span>
-            </div>
-            {isSwap && (
-              <div className={PS.REORDER_PREVIEW_LINE}>
-                <span>{`${toLabel} ➔ ${fromLabel}`}</span>
-                <span>{FB_VIA_UI.withReorderScheduleTokens(t.reorderNewScheduleItem, fromLabel, swappedNewSchedule)}</span>
-              </div>
-            )}
-            <p className={PS.REORDER_PREVIEW_NOTE}>{t.reorderSyncBothTabsHint}</p>
-          </div>
-        )}
-        <div className={S.MODAL_FOOTER}>
+        </div>
+        <div className={S.MODAL_PINNED_FOOTER}>
           <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={reordering} onClick={onClose}>
             <span className={S.TRUNCATE}>{t.cancel}</span>
           </Button>
@@ -245,7 +441,7 @@ export function FacebookPostReorderModal({
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_SUBMIT}
             title={reordering ? t.working : isSwap ? t.reorderConfirmSwapBtn : t.reorderConfirmMoveBtn}
-            className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)}
+            className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_SAVE_MODAL)}
             disabled={!canSubmit}>
             {reordering ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <ArrowLeftRight className={S.ICON_3_5} />}
             <span className={S.TRUNCATE}>{reordering ? t.working : isSwap ? t.reorderConfirmSwapBtn : t.reorderConfirmMoveBtn}</span>

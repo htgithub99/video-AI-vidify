@@ -131,6 +131,9 @@ const PostCard = ({
     setPostUrl(post.postUrl);
     setNotes(post.notes);
   }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes]);
+  useEffect(() => {
+    setSelectedFile((current) => (current && post.assets.some((asset) => asset.fileName === current) ? current : resolvePrimaryAsset(post)?.fileName || ""));
+  }, [post]);
   useEffect(() => () => clearTimeout(imageTimer.current), []);
   useLayoutEffect(() => {
     const node = captionRef.current;
@@ -621,6 +624,7 @@ export function FacebookPostPanel({
   const [deletingPosts, setDeletingPosts] = useState(false);
   const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [reorderEpoch, setReorderEpoch] = useState(0);
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingList, setRefreshingList] = useState(false);
@@ -765,6 +769,8 @@ export function FacebookPostPanel({
         status: post.status,
         blogStatus: post.blogStatus,
         scheduledAt: post.scheduledAt,
+        hasBlog: hasPostWebArticle(post),
+        blogTitle: post.blogTitle || "",
       };
       setDeleteTargets([existing]);
     },
@@ -780,6 +786,8 @@ export function FacebookPostPanel({
         status: post.status,
         blogStatus: post.blogStatus,
         scheduledAt: post.scheduledAt,
+        hasBlog: hasPostWebArticle(post),
+        blogTitle: post.blogTitle || "",
       };
       setReorderTarget(existing);
     },
@@ -797,6 +805,7 @@ export function FacebookPostPanel({
         await load(true);
         onCountsChanged?.();
         if (mounted.current) {
+          setReorderEpoch((value) => value + 1);
           const affected = new Set([result.sourceOldFolder, result.sourceNewFolder, result.swappedFolder || ""].filter(Boolean));
           setCheckedFolders((current) => current.filter((name) => !affected.has(name)));
           setReorderTarget(null);
@@ -1054,7 +1063,7 @@ export function FacebookPostPanel({
           <div className={PS.GRID}>
             {items.map((post) => (
               <PostCard
-                key={post.id}
+                key={`${post.id}::${reorderEpoch}`}
                 post={post}
                 t={t}
                 pageName={pageName}

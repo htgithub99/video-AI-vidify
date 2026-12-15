@@ -875,6 +875,7 @@ export function FacebookBlogsTab({
   const [deletingBlogs, setDeletingBlogs] = useState(false);
   const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [reorderEpoch, setReorderEpoch] = useState(0);
   const [loadedKey, setLoadedKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshingList, setRefreshingList] = useState(false);
@@ -893,15 +894,25 @@ export function FacebookBlogsTab({
       else if (!silent) setRefreshingList(true);
       setLoadError("");
       try {
-        const data = await requestFacebookViaApi<FacebookPaginatedPostsResult>(
-          FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
-            scope: FB_VIA_SCAN.SCOPE_BLOG,
-            page,
-            pageSize,
-            blogFilter,
-            query,
-          }),
-        );
+        const [data, postScopeSummary] = await Promise.all([
+          requestFacebookViaApi<FacebookPaginatedPostsResult>(
+            FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+              scope: FB_VIA_SCAN.SCOPE_BLOG,
+              page,
+              pageSize,
+              blogFilter,
+              query,
+            }),
+          ),
+          requestFacebookViaApi<FacebookPaginatedPostsResult>(
+            FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+              scope: FB_VIA_SCAN.SCOPE_POST,
+              page: FB_VIA_PAGINATION.FIRST_PAGE,
+              pageSize: FB_VIA_PAGINATION.FIRST_PAGE,
+              dateFilter: FB_VIA_UI.FILTER_ALL,
+            }),
+          ).catch(() => null),
+        ]);
         if (seq !== seqRef.current) return;
         setItems(data.items.filter(hasPostBlogContent));
         setFilteredTotal(data.totalCount);
@@ -910,6 +921,7 @@ export function FacebookBlogsTab({
         setNotUploadedCount(data.blogNotUploadedTotalCount);
         setAllFilteredFolders(data.allFilteredFolderNames);
         setAllItemsSummary(data.allItemsSummary);
+        setAllPostSlots(postScopeSummary ? postScopeSummary.allItemsSummary : data.allItemsSummary);
         if (data.page !== page) setPage(data.page);
         setLoadedKey(targetKey);
       } catch (error) {
@@ -949,27 +961,6 @@ export function FacebookBlogsTab({
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     scrollAreaRef.current?.scrollTo({ top: 0 });
   }, [jumpSearchRequest]);
-  useEffect(() => {
-    if (!reorderTarget) return;
-    let active = true;
-    void requestFacebookViaApi<FacebookPaginatedPostsResult>(
-      FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
-        scope: FB_VIA_SCAN.SCOPE_POST,
-        page: FB_VIA_PAGINATION.FIRST_PAGE,
-        pageSize: FB_VIA_PAGINATION.FIRST_PAGE,
-        dateFilter: FB_VIA_UI.FILTER_ALL,
-      }),
-    )
-      .then((res) => {
-        if (active) setAllPostSlots(res.allItemsSummary);
-      })
-      .catch(() => {
-        if (active) setAllPostSlots(allItemsSummary);
-      });
-    return () => {
-      active = false;
-    };
-  }, [reorderTarget, viaId, pageFolder, allItemsSummary]);
   useEffect(() => {
     if (!allItemsSummary.length && loading) return;
     const validSet = new Set(allItemsSummary.map((item) => item.folderName));
@@ -1051,11 +1042,13 @@ export function FacebookBlogsTab({
         status: post.status,
         blogStatus: post.blogStatus,
         scheduledAt: post.scheduledAt,
+        hasBlog: hasPostBlogContent(post),
+        blogTitle: post.blogTitle || "",
       };
-      setAllPostSlots(allItemsSummary);
+      if (!allPostSlots.length) setAllPostSlots(allItemsSummary);
       setReorderTarget(existing);
     },
-    [summaryByFolder, allItemsSummary],
+    [summaryByFolder, allPostSlots.length, allItemsSummary],
   );
   const executeReorderBlog = useCallback(
     async (sourceFolder: string, targetOrder: number) => {
@@ -1068,6 +1061,7 @@ export function FacebookBlogsTab({
         });
         await load(true);
         onCountsChanged?.();
+        setReorderEpoch((value) => value + 1);
         const affected = new Set([result.sourceOldFolder, result.sourceNewFolder, result.swappedFolder || ""].filter(Boolean));
         setCheckedFolders((current) => current.filter((name) => !affected.has(name)));
         setReorderTarget(null);
@@ -1246,7 +1240,7 @@ export function FacebookBlogsTab({
           <div className={TS.BLOG_GRID}>
             {items.map((post) => (
               <BlogCard
-                key={post.id}
+                key={`${post.id}::${reorderEpoch}`}
                 post={post}
                 t={t}
                 currentLang={currentLang}
