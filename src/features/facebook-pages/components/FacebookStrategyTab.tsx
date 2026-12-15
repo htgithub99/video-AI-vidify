@@ -13,6 +13,7 @@ import {
   FileText,
   Flame,
   Heart,
+  HelpCircle,
   Image as ImageIcon,
   KeyRound,
   Link2,
@@ -94,6 +95,158 @@ const resolveHttpUrl = (rawUrl: string): string => {
 };
 
 const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPostMetrics(metrics);
+
+function FacebookLinkMilestonesGuideModal({
+  isOpen,
+  breakoutPostsCount,
+  t,
+  onClose,
+}: {
+  isOpen: boolean;
+  breakoutPostsCount: number;
+  t: FbViaTextSet;
+  onClose: () => void;
+}) {
+  const stages = [
+    {
+      step: 1,
+      code: t.strategyGuideStep1Code,
+      windowLabel: t.strategyGuideStep1Window,
+      hero: t.strategyGuideStep1Hero,
+      desc: t.strategyGuideStep1Desc,
+      actionTitle: t.strategyGuideStep1Action,
+      opensLink: false,
+      done: breakoutPostsCount >= 1,
+      current: breakoutPostsCount === 0,
+    },
+    {
+      step: 2,
+      code: t.strategyGuideStep2Code,
+      windowLabel: t.strategyGuideStep2Window,
+      hero: t.strategyGuideStep2Hero,
+      desc: t.strategyGuideStep2Desc,
+      actionTitle: t.strategyGuideStep2Action,
+      opensLink: true,
+      done: breakoutPostsCount >= 2,
+      current: breakoutPostsCount === 1,
+    },
+    {
+      step: 3,
+      code: t.strategyGuideStep3Code,
+      windowLabel: t.strategyGuideStep3Window,
+      hero: t.strategyGuideStep3Hero,
+      desc: t.strategyGuideStep3Desc,
+      actionTitle: t.strategyGuideStep3Action,
+      opensLink: true,
+      done: breakoutPostsCount >= 3,
+      current: breakoutPostsCount === 2,
+    },
+  ];
+
+  const rules = [
+    { key: "cumulative", icon: <Clock className={PS.ICON_3_5_CYAN} />, title: t.strategyGuideRule1Title, desc: t.strategyGuideRule1Desc },
+    { key: "gap", icon: <AlertTriangle className={PS.ICON_3_5_AMBER} />, title: t.strategyGuideRule2Title, desc: t.strategyGuideRule2Desc },
+    { key: "cooldown", icon: <RefreshCw className={PS.ICON_3_5_EMERALD_SHRINK} />, title: t.strategyGuideRule3Title, desc: t.strategyGuideRule3Desc },
+  ];
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidth={FB_VIA_UI.MODAL_3XL}
+      title={
+        <div className={S.MODAL_TITLE_WRAP}>
+          <div className={S.MODAL_TITLE_ICON}>
+            <Sparkles className={S.ICON_4} />
+          </div>
+          <div className={S.MIN_W_0_LEFT}>
+            <span className={S.MODAL_TITLE_TEXT}>{t.strategyGuideModalTitle}</span>
+            <p className={S.MODAL_TITLE_SUB}>{t.strategyGuideModalSubtitle}</p>
+          </div>
+        </div>
+      }>
+      <div className={S.MODAL_FORM_SHELL}>
+        <div className={SS.GUIDE_MODAL_BODY}>
+          <div className={SS.GUIDE_GRID_3}>
+            {stages.map((stage) => {
+              const cardCls = stage.done ? SS.GUIDE_CARD_DONE : stage.current ? SS.GUIDE_CARD_CURRENT : SS.GUIDE_CARD_IDLE;
+              return (
+                <div key={stage.step} className={cardCls}>
+                  <div className={SS.GUIDE_CARD_TOP}>
+                    <div className={SS.GUIDE_CARD_HEAD}>
+                      <div className={SS.GUIDE_CARD_BADGES}>
+                        <span className={SS.GUIDE_STEP_BADGE}>{stage.code}</span>
+                        <span className={SS.GUIDE_WINDOW_TAG}>{stage.windowLabel}</span>
+                      </div>
+                      {stage.done ? (
+                        <span className={SS.GUIDE_STAGE_STATUS_DONE}>{t.strategyGuideStatusDone}</span>
+                      ) : stage.current ? (
+                        <span className={SS.GUIDE_STAGE_STATUS_NEXT}>{t.strategyGuideStatusTarget}</span>
+                      ) : null}
+                    </div>
+                    <p className={SS.GUIDE_METRIC_HERO}>{stage.hero}</p>
+                    <p className={SS.GUIDE_MEANING_TEXT}>{stage.desc}</p>
+                  </div>
+
+                  <div className={stage.opensLink ? SS.GUIDE_ACTION_BOX_LINK : SS.GUIDE_ACTION_BOX_LOCKED}>
+                    <div className={stage.opensLink ? SS.GUIDE_ACTION_TITLE_LINK : SS.GUIDE_ACTION_TITLE_LOCKED}>
+                      {stage.opensLink ? <Unlock className={PS.ICON_3_5} /> : <Lock className={PS.ICON_3_5} />}
+                      <span className={S.TRUNCATE}>{stage.actionTitle}</span>
+                    </div>
+                    <div className={SS.GUIDE_SLOTS_MINI_GRID}>
+                      <span className={SS.GUIDE_SLOT_CHIP_0LINK} title={t.strategyGuideSlotMorning0Link}>
+                        {t.strategyGuideSlotMorning0Link}
+                      </span>
+                      <span
+                        className={stage.opensLink ? SS.GUIDE_SLOT_CHIP_LINK : SS.GUIDE_SLOT_CHIP_0LINK}
+                        title={stage.opensLink ? t.strategyGuideSlotMiddayLink : t.strategyGuideSlotMidday0Link}>
+                        {stage.opensLink ? t.strategyGuideSlotMiddayLink : t.strategyGuideSlotMidday0Link}
+                      </span>
+                      <span className={SS.GUIDE_SLOT_CHIP_0LINK} title={t.strategyGuideSlotNight0Link}>
+                        {t.strategyGuideSlotNight0Link}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className={SS.GUIDE_RULES_GRID}>
+            {rules.map((rule) => (
+              <div key={rule.key} className={SS.GUIDE_RULE_TILE}>
+                <div className={SS.GUIDE_RULE_HEAD}>
+                  {rule.icon}
+                  <span className={S.TRUNCATE}>{rule.title}</span>
+                </div>
+                <p className={SS.GUIDE_RULE_DESC}>{rule.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className={SS.SCAN_FOOTER_BETWEEN}>
+          <div className={SS.SCAN_FOOTER_STATUS}>
+            <span className={SS.SCAN_FOOTER_LINKED_TAG}>
+              {FB_VIA_UI.withCountToken(t.strategyGuideProgressBadge, breakoutPostsCount)}
+            </span>
+          </div>
+          <div className={SS.SCAN_FOOTER_ACTIONS}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.strategyGuideCloseBtn}
+              onClick={onClose}
+              className={cn(S.BTN, S.BTN_PRIMARY)}>
+              <Check className={S.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategyGuideCloseBtn}</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 const formatShortDayMonth = (iso: string | null): string => {
   if (!iso) return FB_VIA_UI.DASH;
@@ -739,6 +892,7 @@ export function FacebookStrategyTab({
   const [activeSubview, setActiveSubview] = useState<StrategySubview>(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
   const [syncFilter, setSyncFilter] = useState<MetricsSyncFilter>(FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED);
   const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [followersDraft, setFollowersDraft] = useState<string>(() => (page.followersCount > 0 ? String(page.followersCount) : ""));
   const [savingFollowers, setSavingFollowers] = useState(false);
@@ -906,13 +1060,37 @@ export function FacebookStrategyTab({
   const verdictIconClass = isReady ? SS.VERDICT_ICON_READY : isWarming ? SS.VERDICT_ICON_WARMING : SS.VERDICT_ICON_LOCKED;
   const verdictBadgeClass = isReady ? SS.VERDICT_BADGE_READY : isWarming ? SS.VERDICT_BADGE_WARMING : SS.VERDICT_BADGE_LOCKED;
   const verdictBadgeLabel = isReady ? t.strategyGateReadyBadge : isWarming ? t.strategyGateWarmingBadge : t.strategyGateLockedBadge;
-  const verdictTitle = isReady ? t.strategyGateReadyTitle : isWarming ? t.strategyGateWarmingTitle : t.strategyGateLockedTitle;
+  const verdictTitle = report.isReachStalledCooldown
+    ? t.strategyGateCooldownTitle
+    : isReady
+      ? t.strategyGateReadyTitle
+      : isWarming
+        ? t.strategyGateWarmingTitle
+        : t.strategyGateLockedTitle;
   const strategyPromptCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "full-prompt");
 
   const milestones = [
-    { step: 1, label: t.strategyMilestone1, done: report.breakoutPostsCount >= 1, active: report.breakoutPostsCount === 0 },
-    { step: 2, label: t.strategyMilestone2, done: report.breakoutPostsCount >= 2, active: report.breakoutPostsCount === 1 },
-    { step: 3, label: t.strategyMilestone3, done: report.breakoutPostsCount >= 3, active: report.breakoutPostsCount === 2 },
+    {
+      step: 1,
+      label: t.strategyMilestone1,
+      tooltip: `${t.strategyGuideStep1Code} (${t.strategyGuideStep1Window}): ${t.strategyGuideStep1Hero} → ${t.strategyGuideStep1Action}`,
+      done: report.breakoutPostsCount >= 1,
+      active: report.breakoutPostsCount === 0,
+    },
+    {
+      step: 2,
+      label: t.strategyMilestone2,
+      tooltip: `${t.strategyGuideStep2Code} (${t.strategyGuideStep2Window}): ${t.strategyGuideStep2Hero} → ${t.strategyGuideStep2Action}`,
+      done: report.breakoutPostsCount >= 2,
+      active: report.breakoutPostsCount === 1,
+    },
+    {
+      step: 3,
+      label: t.strategyMilestone3,
+      tooltip: `${t.strategyGuideStep3Code} (${t.strategyGuideStep3Window}): ${t.strategyGuideStep3Hero} → ${t.strategyGuideStep3Action}`,
+      done: report.breakoutPostsCount >= 3,
+      active: report.breakoutPostsCount === 2,
+    },
   ];
 
   return (
@@ -926,19 +1104,34 @@ export function FacebookStrategyTab({
             <div className={SS.VERDICT_MAIN}>
               <div className={SS.VERDICT_HEAD_ROW}>
                 <h3 className={SS.VERDICT_TITLE}>{verdictTitle}</h3>
-                <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
+                <div className={SS.VERDICT_HEAD_RIGHT}>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.strategyRollingRuleInline}
+                    onClick={() => setGuideModalOpen(true)}
+                    className={SS.VERDICT_GUIDE_TRIGGER}>
+                    <HelpCircle className={PS.ICON_3_5_CYAN} />
+                    <span className={S.TRUNCATE}>{t.strategyGuideTriggerBtn}</span>
+                  </Button>
+                  <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
+                </div>
               </div>
               <p className={SS.VERDICT_DESC}>{report.linkReadinessSummary}</p>
             </div>
           </div>
           <div className={SS.MILESTONE_GRID}>
             {milestones.map((m) => (
-              <div key={m.step} className={m.done ? SS.MILESTONE_DONE : m.active ? SS.MILESTONE_ACTIVE : SS.MILESTONE_IDLE}>
-                {m.done ? <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} /> : <Clock className={PS.ICON_3_5_SLATE} />}
-                <span className={S.TRUNCATE} title={m.label}>
-                  {m.label}
-                </span>
-              </div>
+              <Button
+                key={m.step}
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={m.tooltip}
+                onClick={() => setGuideModalOpen(true)}
+                className={m.done ? SS.MILESTONE_DONE : m.active ? SS.MILESTONE_ACTIVE : SS.MILESTONE_IDLE}>
+                {m.done ? <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} /> : <Clock className={m.active ? PS.ICON_3_5_AMBER : PS.ICON_3_5_SLATE} />}
+                <span className={S.TRUNCATE}>{m.label}</span>
+              </Button>
             ))}
           </div>
         </div>
@@ -1414,6 +1607,13 @@ export function FacebookStrategyTab({
         onClose={() => setScanModalOpen(false)}
         onPostUpdated={handlePostUpdated}
         onConfirmScan={(input) => void handleExecuteBatchScan(input)}
+      />
+
+      <FacebookLinkMilestonesGuideModal
+        isOpen={guideModalOpen}
+        breakoutPostsCount={report.breakoutPostsCount}
+        t={t}
+        onClose={() => setGuideModalOpen(false)}
       />
     </div>
   );
