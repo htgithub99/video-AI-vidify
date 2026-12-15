@@ -614,7 +614,7 @@ const BlogCard = ({
     }
   };
   const handleCopyCover = async () => {
-    if (isUploaded || !coverUrl || copyingCover) return;
+    if (!coverUrl || copyingCover) return;
     setCopyingCover(true);
     try {
       const response = await fetch(coverUrl);
@@ -634,7 +634,6 @@ const BlogCard = ({
   const handleToggleBlogStatus = (targetStatus: FacebookPostBlogStatus) => {
     if (saving || post.blogStatus === targetStatus) return;
     if (targetStatus === FB_VIA_SCAN.BLOG_UPLOADED) {
-      setCoverCopied(false);
       setBlogUrl(post.blogUrl);
     }
     void saveBlogPatch({ blogStatus: targetStatus });
@@ -670,16 +669,20 @@ const BlogCard = ({
         <Button
           variant={FB_VIA_UI.UNSTYLED}
           type={FB_VIA_UI.TYPE_BUTTON}
-          title={!coverUrl ? t.noImageToCopy : isUploaded ? t.blogUploadedActionLocked : t.copyImage}
+          title={!coverUrl ? t.noImageToCopy : t.copyImage}
           aria-label={t.copyImage}
-          disabled={!coverUrl || isUploaded || copyingCover}
+          disabled={!coverUrl || copyingCover}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
             event.stopPropagation();
             if (coverUrl) void handleCopyCover();
           }}
-          className={cn(PS.MEDIA_FLOAT_ICON_BTN, (isUploaded || !coverUrl) && PS.POSTED_MUTED, coverCopied && !isUploaded && Boolean(coverUrl) && S.BTN_ACTIVE)}>
-          {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && !isUploaded && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+          className={cn(
+            PS.MEDIA_FLOAT_ICON_BTN,
+            !coverUrl ? PS.POSTED_MUTED : isUploaded && PS.POSTED_INTERACTIVE,
+            coverCopied && Boolean(coverUrl) && S.BTN_ACTIVE,
+          )}>
+          {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
         </Button>
       </div>
       <div className={TS.BLOG_HEAD_BAR}>
@@ -740,38 +743,38 @@ const BlogCard = ({
         </div>
       </div>
       <div className={TS.BLOG_BODY_BOX}>
-        <div className={cn(TS.BLOG_TITLE_ROW, isUploaded && PS.POSTED_MUTED)}>
-          <h4 className={isUploaded ? TS.BLOG_TITLE_TEXT_UPLOADED : TS.BLOG_TITLE_TEXT} title={post.blogTitle || postLabel}>
+        <div className={TS.BLOG_TITLE_ROW}>
+          <h4 className={cn(isUploaded ? TS.BLOG_TITLE_TEXT_UPLOADED : TS.BLOG_TITLE_TEXT, isUploaded && PS.POSTED_MUTED)} title={post.blogTitle || postLabel}>
             {post.blogTitle || postLabel}
           </h4>
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
-            title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyTitle}
+            title={t.blogCopyTitle}
             aria-label={t.blogCopyTitle}
-            disabled={isUploaded || !post.blogTitle}
+            disabled={!post.blogTitle}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => !isUploaded && copy(post.blogTitle, titleCopyKey)}
-            className={PS.INLINE_ROW_ICON_BTN}>
-            {copiedKey === titleCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+            onClick={() => copy(post.blogTitle, titleCopyKey)}
+            className={cn(PS.INLINE_ROW_ICON_BTN, isUploaded && Boolean(post.blogTitle) && PS.POSTED_INTERACTIVE, copiedKey === titleCopyKey && S.BTN_ACTIVE)}>
+            {copiedKey === titleCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
           </Button>
         </div>
-        <div className={cn(TS.BLOG_SLUG_ROW, isUploaded && PS.POSTED_MUTED)} title={post.blogSlug || t.blogNoSlugLabel}>
-          <span className={cn(TS.BLOG_SLUG_TEXT, !post.blogSlug && TS.BLOG_SLUG_MUTED)}>{post.blogSlug || t.blogNoSlugLabel}</span>
+        <div className={TS.BLOG_SLUG_ROW} title={post.blogSlug || t.blogNoSlugLabel}>
+          <span className={cn(TS.BLOG_SLUG_TEXT, !post.blogSlug && TS.BLOG_SLUG_MUTED, isUploaded && PS.POSTED_MUTED)}>{post.blogSlug || t.blogNoSlugLabel}</span>
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
-            title={isUploaded ? t.blogUploadedActionLocked : t.blogCopySlug}
+            title={t.blogCopySlug}
             aria-label={t.blogCopySlug}
-            disabled={isUploaded || !post.blogSlug}
+            disabled={!post.blogSlug}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => !isUploaded && copy(post.blogSlug, slugCopyKey)}
-            className={PS.INLINE_ROW_ICON_BTN}>
-            {copiedKey === slugCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+            onClick={() => copy(post.blogSlug, slugCopyKey)}
+            className={cn(PS.INLINE_ROW_ICON_BTN, isUploaded && Boolean(post.blogSlug) && PS.POSTED_INTERACTIVE, copiedKey === slugCopyKey && S.BTN_ACTIVE)}>
+            {copiedKey === slugCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
           </Button>
         </div>
-        <div className={cn(TS.BLOG_MD_BOX, isUploaded && PS.POSTED_MUTED)} title={markdownPreviewText}>
-          <div className={TS.BLOG_MD_LEFT}>
+        <div className={TS.BLOG_MD_BOX} title={markdownPreviewText}>
+          <div className={cn(TS.BLOG_MD_LEFT, isUploaded && PS.POSTED_MUTED)}>
             <FileText className={PS.ICON_3_5_PURPLE_TOP} />
             <span className={TS.BLOG_MD_TEXT}>{markdownPreviewText}</span>
             {blogWordCount > 0 && <span className={TS.BLOG_WORD_PILL}>{`${blogWordCount} ${t.blogWordUnit}`}</span>}
@@ -779,13 +782,13 @@ const BlogCard = ({
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
-            title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyMarkdown}
+            title={t.blogCopyMarkdown}
             aria-label={t.blogCopyMarkdown}
-            disabled={isUploaded || !post.blogBody}
+            disabled={!post.blogBody}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => !isUploaded && copy(post.blogBody, mdCopyKey)}
-            className={PS.INLINE_ROW_ICON_BTN}>
-            {copiedKey === mdCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+            onClick={() => copy(post.blogBody, mdCopyKey)}
+            className={cn(PS.INLINE_ROW_ICON_BTN, isUploaded && Boolean(post.blogBody) && PS.POSTED_INTERACTIVE, copiedKey === mdCopyKey && S.BTN_ACTIVE)}>
+            {copiedKey === mdCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
           </Button>
         </div>
         <div className={TS.BLOG_BOTTOM_DOCK}>
@@ -816,12 +819,12 @@ const BlogCard = ({
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
-              title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyUrl}
+              title={t.blogCopyUrl}
               aria-label={t.blogCopyUrl}
-              disabled={isUploaded || !trimmedBlogUrl}
-              className={cn(TS.BLOG_URL_ICON_BTN, copiedKey === urlCopyKey && !isUploaded && S.BTN_ACTIVE)}
-              onClick={() => !isUploaded && copy(trimmedBlogUrl, urlCopyKey)}>
-              {copiedKey === urlCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+              disabled={!trimmedBlogUrl}
+              className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && Boolean(trimmedBlogUrl) && PS.POSTED_INTERACTIVE, copiedKey === urlCopyKey && S.BTN_ACTIVE)}
+              onClick={() => copy(trimmedBlogUrl, urlCopyKey)}>
+              {copiedKey === urlCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} disabled={!openableUrl} className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && Boolean(openableUrl) && PS.POSTED_INTERACTIVE)} onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
               <ArrowUpRight className={PS.ICON_3_5} />

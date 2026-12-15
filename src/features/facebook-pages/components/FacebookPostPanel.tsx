@@ -235,10 +235,9 @@ const PostCard = ({
   useEffect(() => {
     if (!isPosted) return;
     setExpanded(false);
-    setImageCopied(false);
   }, [isPosted]);
   const copy = (text: string, key: string) => {
-    if (isPosted) return;
+    if (!text.trim()) return;
     void copyText(text, key, t.copied);
   };
   const activeAsset = post.assets.find((asset) => asset.fileName === selectedFile) || resolvePrimaryAsset(post);
@@ -350,7 +349,7 @@ const PostCard = ({
     }
   };
   const handleCopyImage = async () => {
-    if (isPosted || !copyableImage || copyingImage) return;
+    if (!copyableImage || copyingImage) return;
     setCopyingImage(true);
     try {
       const url = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, copyableImage.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
@@ -525,24 +524,24 @@ const PostCard = ({
             </span>
           )}
         </div>
-        <div className={cn(expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED, isPosted && PS.POSTED_MUTED)}>
+        <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
           <div className={PS.CAPTION_TOP_ROW}>
-            <p ref={captionRef} className={cn(PS.CAPTION_TEXT_FLEX, isPosted ? PS.CAPTION_TEXT_POSTED : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
+            <p ref={captionRef} className={cn(PS.CAPTION_TEXT_FLEX, isPosted ? cn(PS.CAPTION_TEXT_POSTED, PS.POSTED_MUTED) : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
               {post.caption || FB_VIA_UI.DASH}
             </p>
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
-              title={isPosted ? t.postedActionLocked : t.copyCaption}
+              title={t.copyCaption}
               aria-label={t.copyCaption}
-              disabled={isPosted || !post.caption}
+              disabled={!post.caption}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => copy(post.caption, captionKey)}
-              className={PS.INLINE_ROW_ICON_BTN}>
-              {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+              className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && Boolean(post.caption) && PS.POSTED_INTERACTIVE, copiedKey === captionKey && S.BTN_ACTIVE)}>
+              {copiedKey === captionKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
           </div>
-          <div className={PS.CAPTION_MORE_ROW}>
+          <div className={cn(PS.CAPTION_MORE_ROW, isPosted && PS.POSTED_MUTED)}>
             <div>
               {post.caption && canExpand && (
                 <Button
@@ -587,16 +586,20 @@ const PostCard = ({
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
-                title={!copyableImage ? t.noImageToCopy : isPosted ? t.postedActionLocked : t.copyImage}
+                title={!copyableImage ? t.noImageToCopy : t.copyImage}
                 aria-label={t.copyImage}
-                disabled={!copyableImage || isPosted || copyingImage}
+                disabled={!copyableImage || copyingImage}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (copyableImage) void handleCopyImage();
                 }}
-                className={cn(PS.MEDIA_FLOAT_ICON_BTN, (isPosted || !copyableImage) && PS.POSTED_MUTED, imageCopied && !isPosted && Boolean(copyableImage) && S.BTN_ACTIVE)}>
-                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                className={cn(
+                  PS.MEDIA_FLOAT_ICON_BTN,
+                  !copyableImage ? PS.POSTED_MUTED : isPosted && PS.POSTED_INTERACTIVE,
+                  imageCopied && Boolean(copyableImage) && S.BTN_ACTIVE,
+                )}>
+                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
               </Button>
             )}
             {activeAsset && post.assets.length > 1 && (
@@ -631,21 +634,20 @@ const PostCard = ({
         </div>
         <div className={PS.COMMENT_LINK_STACK}>
           {parsedCommentAndLink.seedComment ? (
-            <div className={cn(PS.COMMENT_ROW_BOX, isPosted && PS.POSTED_MUTED)} title={parsedCommentAndLink.seedComment}>
-              <div className={PS.COMMENT_ROW_LEFT}>
+            <div className={PS.COMMENT_ROW_BOX} title={parsedCommentAndLink.seedComment}>
+              <div className={cn(PS.COMMENT_ROW_LEFT, isPosted && PS.POSTED_MUTED)}>
                 <MessageCircle className={PS.ICON_3_5_PURPLE_TOP} />
                 <span className={PS.COMMENT_TEXT}>{parsedCommentAndLink.seedComment}</span>
               </div>
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
-                title={isPosted ? t.postedActionLocked : t.copySeedCommentOnly}
+                title={t.copySeedCommentOnly}
                 aria-label={t.copySeedCommentOnly}
-                disabled={isPosted}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => copy(parsedCommentAndLink.seedComment, seedCommentOnlyKey)}
-                className={PS.INLINE_ROW_ICON_BTN}>
-                {copiedKey === seedCommentOnlyKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE, copiedKey === seedCommentOnlyKey && S.BTN_ACTIVE)}>
+                {copiedKey === seedCommentOnlyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
               </Button>
             </div>
           ) : (
@@ -667,13 +669,12 @@ const PostCard = ({
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}
-                  title={isPosted ? t.postedActionLocked : t.copyWebLinkComment}
+                  title={t.copyWebLinkComment}
                   aria-label={t.copyWebLinkComment}
-                  disabled={isPosted}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => copy(parsedCommentAndLink.copyableLinkBlock, linkCopyKey)}
-                  className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && PS.POSTED_MUTED)}>
-                  {copiedKey === linkCopyKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                  className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE, copiedKey === linkCopyKey && S.BTN_ACTIVE)}>
+                  {copiedKey === linkCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                 </Button>
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}
