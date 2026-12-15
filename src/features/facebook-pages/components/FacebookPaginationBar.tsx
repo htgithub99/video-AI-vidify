@@ -30,7 +30,8 @@ export function FacebookPaginationBar({
   if (!shouldRender || totalCount <= 0) return null;
   const displayStart = totalCount === 0 ? 0 : start + 1;
   const summaryText = FB_VIA_PAGINATION.formatRange(compact ? t.paginationCompactSummary : t.paginationRangeSummary, displayStart, end, totalCount);
-  const btnBase = compact ? TS.PAGINATION_BTN_COMPACT : TS.PAGINATION_BTN;
+  const numBtnBase = compact ? TS.PAGINATION_BTN_COMPACT : TS.PAGINATION_BTN;
+  const arrowBtnBase = compact ? TS.PAGINATION_BTN_ARROW_COMPACT : TS.PAGINATION_BTN_ARROW;
   return (
     <nav aria-label={t.paginationAriaLabel} className={compact ? TS.PAGINATION_BAR_COMPACT : TS.PAGINATION_BAR}>
       <div className={TS.PAGINATION_LEFT}>
@@ -64,7 +65,7 @@ export function FacebookPaginationBar({
           disabled={safePage <= FB_VIA_PAGINATION.FIRST_PAGE}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => safePage > FB_VIA_PAGINATION.FIRST_PAGE && onPageChange(safePage - 1)}
-          className={btnBase}>
+          className={arrowBtnBase}>
           <ChevronLeft className={S.ICON_3_5} />
         </Button>
         {pages.map((pageNumber) => {
@@ -78,7 +79,7 @@ export function FacebookPaginationBar({
               title={String(pageNumber)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pageNumber !== safePage && onPageChange(pageNumber)}
-              className={cn(btnBase, isCurrent && TS.PAGINATION_BTN_ACTIVE)}>
+              className={cn(numBtnBase, isCurrent && TS.PAGINATION_BTN_ACTIVE)}>
               <span>{pageNumber}</span>
             </Button>
           );
@@ -91,7 +92,7 @@ export function FacebookPaginationBar({
           disabled={safePage >= pageCount}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => safePage < pageCount && onPageChange(safePage + 1)}
-          className={btnBase}>
+          className={arrowBtnBase}>
           <ChevronRight className={S.ICON_3_5} />
         </Button>
       </div>

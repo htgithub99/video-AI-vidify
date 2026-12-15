@@ -79,6 +79,7 @@ export function FacebookPostReorderModal({
   const [orderText, setOrderText] = useState("");
   const [showLocked, setShowLocked] = useState(false);
   const [slotPage, setSlotPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
+  const cardsScrollRef = useRef<HTMLDivElement | null>(null);
   const lastTargetKeyRef = useRef("");
   const userEditedOrderRef = useRef(false);
   const currentOrder = target?.order ?? 0;
@@ -356,7 +357,8 @@ export function FacebookPostReorderModal({
               </div>
             </div>
             {pagedSlots.length > 0 ? (
-              <div className={PS.REORDER_CARDS_GRID}>
+              <div ref={cardsScrollRef} className={PS.REORDER_CARDS_SCROLL}>
+                <div className={PS.REORDER_CARDS_GRID}>
                 {pagedSlots.map((slot) => {
                   const isCurrent = slot.order === currentOrder;
                   const isLocked = slot.status === FB_VIA_UI.STATUS_POSTED;
@@ -427,10 +429,21 @@ export function FacebookPostReorderModal({
                     </div>
                   );
                 })}
+                </div>
               </div>
             ) : null}
             {!showLocked && selectableDraftCount === 0 && <p className={PS.REORDER_PREVIEW_NOTE}>{t.reorderNoOtherDraftsHint}</p>}
-            <FacebookPaginationBar page={safeSlotPage} pageSize={FB_VIA_SCAN.REORDER_QUICK_PAGE_SIZE} totalCount={visibleSlots.length} t={t} compact onPageChange={setSlotPage} />
+            <FacebookPaginationBar
+              page={safeSlotPage}
+              pageSize={FB_VIA_SCAN.REORDER_QUICK_PAGE_SIZE}
+              totalCount={visibleSlots.length}
+              t={t}
+              compact
+              onPageChange={(nextPage) => {
+                setSlotPage(nextPage);
+                cardsScrollRef.current?.scrollTo({ top: 0 });
+              }}
+            />
           </div>
         </div>
         <div className={S.MODAL_PINNED_FOOTER}>

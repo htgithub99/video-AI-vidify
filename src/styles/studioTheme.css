@@ -252,8 +252,20 @@
   overflow: hidden !important;
   max-width: 100%;
 }
-:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger):not([data-icon-only="true"]) {
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger):not([data-icon-only="true"]):not(.fb-pagination-num):not(.fb-pagination-num-compact) {
   min-width: 0;
+}
+:root:is(.light, .dark) button.studio-button.fb-pagination-num {
+  min-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
+}
+:root:is(.light, .dark) button.studio-button.fb-pagination-num-compact {
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
 }
 :root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) > svg {
   flex-shrink: 0;
