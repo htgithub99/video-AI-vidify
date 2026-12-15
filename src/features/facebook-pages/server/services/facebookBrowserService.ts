@@ -10,7 +10,7 @@ import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { findNativeChrome, startProxyRelay, stopNativeChrome } from "../../../../server/services/nativeProxyBrowser.js";
 import type { FacebookViaOpenOptions, FacebookViaOpenResult } from "../../../../types/facebookVia";
 import { facebookCookieStringToEntries, type FacebookCookieEntry } from "./facebookAccountParser.js";
-import { facebookViaProfileDir, type StoredFacebookAccount, type StoredProxyConfig } from "./facebookViaStore.js";
+import { facebookIsolatedScannerProfileDir, facebookViaProfileDir, type StoredFacebookAccount, type StoredProxyConfig } from "./facebookViaStore.js";
 interface OpenSession {
   cdpPort: number;
   profilePath: string;
@@ -470,4 +470,69 @@ export async function closeFacebookViaBrowser(viaId: string): Promise<void> {
 }
 export async function closeAllFacebookViaBrowsers(): Promise<void> {
   await Promise.all(Array.from(openSessions.keys()).map((id) => closeFacebookViaBrowser(id)));
+}
+const scannerQueue: { current: Promise<unknown> } = { current: Promise.resolve() };
+export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<{ html: string; text: string } | null> {
+  const runTask = async (): Promise<{ html: string; text: string } | null> => {
+    let executablePath = "";
+    try {
+      executablePath = resolveBrowserExecutable();
+    } catch {
+      return null;
+    }
+    const cdpPort = await checkFreeTcpPort(0);
+    if (!cdpPort) return null;
+    const scannerProfile = facebookIsolatedScannerProfileDir();
+    await fs.promises.mkdir(scannerProfile, { recursive: true });
+    const launchArgs = [
+      FB_VIA_BROWSER.argUserDataDir(scannerProfile),
+      FB_VIA_BROWSER.argDebugPort(cdpPort),
+      ...FB_VIA_BROWSER.HEADLESS_SCANNER_FLAGS,
+      targetUrl,
+    ];
+    const child = spawn(executablePath, launchArgs, { windowsHide: true, stdio: FB_VIA_BROWSER.STDIO_IGNORE });
+    child.once(FB_VIA_BROWSER.HTTP_EVENT_ERROR, () => undefined);
+    try {
+      let booted = false;
+      for (let poll = 0; poll < FB_VIA_BROWSER.CDP_BOOT_MAX_POLLS; poll++) {
+        const probe = await probeCdpPort(cdpPort);
+        if (probe.running) {
+          booted = true;
+          break;
+        }
+        await delayAsync(FB_VIA_BROWSER.CDP_BOOT_POLL_MS);
+      }
+      if (!booted) return null;
+      return await cdpCallOnPort(cdpPort, async (send) => {
+        const probe = await probeCdpPort(cdpPort);
+        const tab = probe.fbTab || probe.tabs[0];
+        const targetId = tab ? tab.id : String(((await send(FB_VIA_BROWSER.CDP_TARGET_CREATE, { url: targetUrl })) as { targetId?: string }).targetId || "");
+        if (!targetId) return null;
+        const attached = (await send(FB_VIA_BROWSER.CDP_TARGET_ATTACH, { targetId, flatten: true })) as { sessionId?: string };
+        const sessionId = attached.sessionId || null;
+        if (!sessionId) return null;
+        await delayAsync(FB_VIA_BROWSER.CDP_METRICS_SETTLE_MS);
+        const evaluated = (await send(
+          FB_VIA_BROWSER.CDP_RUNTIME_EVALUATE,
+          { expression: FB_VIA_BROWSER.CDP_EVAL_DOM_EXPR, returnByValue: true },
+          sessionId,
+        )) as { result?: { value?: unknown } };
+        const rawJson = typeof evaluated?.result?.value === "string" ? evaluated.result.value : "";
+        const parsed = rawJson ? parseJson<{ html?: string; text?: string }>(rawJson) : null;
+        if (!parsed) return null;
+        return { html: String(parsed.html || ""), text: String(parsed.text || "") };
+      });
+    } catch {
+      return null;
+    } finally {
+      await cdpCallOnPort(cdpPort, async (send) => {
+        await send(FB_VIA_BROWSER.CDP_BROWSER_CLOSE, {});
+      }).catch(() => undefined);
+      await delayAsync(FB_VIA_BROWSER.CDP_CLOSE_SETTLE_MS);
+      await stopNativeChrome(child).catch(() => undefined);
+    }
+  };
+  const queued = scannerQueue.current.catch(() => undefined).then(runTask);
+  scannerQueue.current = queued;
+  return queued;
 }

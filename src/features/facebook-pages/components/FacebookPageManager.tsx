@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ArrowUpRight, BookOpen, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Megaphone, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowUpRight, BookOpen, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Megaphone, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, TrendingUp, Users } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
@@ -22,6 +22,7 @@ import { FacebookCollapsibleChips, type FacebookChipEntry } from "./FacebookColl
 import { FacebookAdsTab, FacebookBlogsTab, FacebookBrandingTab, FacebookWritingRulesTab } from "./FacebookPageOverviewTabs.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookPostPanel } from "./FacebookPostPanel.js";
+import { FacebookStrategyTab } from "./FacebookStrategyTab.js";
 import { FacebookViaBulkImportModal } from "./FacebookViaBulkImportModal.js";
 import { FacebookViaFormModal } from "./FacebookViaFormModal.js";
 const SessionPill = ({ session, t }: { session: FacebookViaProfile["session"]; t: FbViaTextSet }) => {
@@ -879,6 +880,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       [
                         { key: FB_VIA_UI.TAB_POSTS, label: t.tabPosts, icon: Newspaper, count: selectedPage?.postCount },
                         { key: FB_VIA_UI.TAB_BLOGS, label: t.tabBlogs, icon: BookOpen, count: selectedPage?.blogCount },
+                        { key: FB_VIA_UI.TAB_STRATEGY, label: t.tabStrategy, icon: TrendingUp, count: undefined },
                         { key: FB_VIA_UI.TAB_RULES, label: t.tabWritingRules, icon: ShieldCheck, count: undefined },
                         { key: FB_VIA_UI.TAB_BRANDING, label: t.tabBranding, icon: Globe2, count: undefined },
                         { key: FB_VIA_UI.TAB_ADS, label: t.tabAds, icon: Megaphone, count: selectedPage?.adsCount },
@@ -922,6 +924,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     onPreviewImage={openImagePreview}
                     onConsumeJumpSearch={clearBlogJumpRequest}
                     onCountsChanged={() => void loadPages(selectedVia.id, selectedVia.parentFolder, selectedVia.assignedPageFolders, pagesPage, pagesPageSize, true)}
+                  />
+                ) : activePageTab === FB_VIA_UI.TAB_STRATEGY && selectedPage ? (
+                  <FacebookStrategyTab
+                    viaId={selectedVia.id}
+                    page={selectedPage}
+                    currentLang={currentLang}
+                    t={t}
+                    onPageUpdated={(updatedPage) => {
+                      setPages((prev) => prev.map((item) => (item.folderName === updatedPage.folderName ? updatedPage : item)));
+                      setActiveSelectedPage((prev) => (prev?.folderName === updatedPage.folderName ? updatedPage : prev));
+                    }}
                   />
                 ) : activePageTab === FB_VIA_UI.TAB_RULES ? (
                   <FacebookWritingRulesTab currentLang={currentLang} t={t} />

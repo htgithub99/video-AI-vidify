@@ -7,10 +7,14 @@ import { getPagination } from "../../../../lib/pagination.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
 import type {
   FacebookAssetScope,
+  FacebookBatchFetchMetricsInput,
+  FacebookBatchFetchMetricsResult,
   FacebookCatalogPage,
   FacebookDeletePostsResult,
+  FacebookFetchPostMetricsResult,
   FacebookPage,
   FacebookPageAdsOverview,
+  FacebookPageMetaPatch,
   FacebookPageScheduleConfig,
   FacebookPaginatedCatalogResult,
   FacebookPaginatedPagesResult,
@@ -18,6 +22,7 @@ import type {
   FacebookPaginatedResult,
   FacebookPaginatedViasResult,
   FacebookPost,
+  FacebookPostMetrics,
   FacebookPostPatch,
   FacebookPostsQueryOptions,
   FacebookPostSummaryOption,
@@ -34,22 +39,33 @@ import type {
   FacebookWebWritingRulesInput,
 } from "../../../../types/facebookVia";
 import { getErrorMessage } from "../../../../utils/errorUtils.js";
+import {
+  analyzeFacebookPageStrategy,
+  buildFacebookStrategyMarkdown,
+  filterPostsByMetricsScanRange,
+  hasTrackedPostMetrics,
+  normalizeMetricsScanRange,
+} from "../../lib/facebookPageStrategyEngine.js";
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
-import { defaultPageScheduleConfig, hasBlogArticleContent, isFacebookPostSubfolder, normalizeBlogStatus, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
+import { fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
+import { defaultPageScheduleConfig, hasBlogArticleContent, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
 import {
   createFacebookViaId,
   decryptFacebookAccount,
   decryptFacebookSecret,
   decryptProxyConfig,
   encryptFacebookAccount,
+  encryptFacebookSecret,
   encryptProxyConfig,
   facebookViaProfileDir,
+  loadEncryptedPageGraphTokens,
   loadFacebookPostStatuses,
   loadFacebookViaWorkspace,
   loadFacebookVias,
   loadFacebookWebWritingRules,
   performAtomicDiskWrite,
+  saveEncryptedPageGraphTokens,
   saveFacebookPostStatuses,
   saveFacebookViaWorkspace,
   saveFacebookVias,
@@ -407,7 +423,7 @@ export async function pickParentFolder(): Promise<string> {
     });
   });
 }
-const toFacebookPageDto = (viaId: string, page: ScannedPage): FacebookPage => ({
+const toFacebookPageDto = (viaId: string, page: ScannedPage, hasGraphToken = false): FacebookPage => ({
   viaId,
   folderName: page.folderName,
   folderPath: page.folderPath,
@@ -420,6 +436,8 @@ const toFacebookPageDto = (viaId: string, page: ScannedPage): FacebookPage => ({
   websiteAdminUrl: page.branding?.websiteAdminUrl || FB_VIA_SCAN.DEFAULT_WEBSITE_ADMIN_URL,
   email: page.branding?.email || "",
   niche: page.branding?.niche || "",
+  followersCount: page.branding?.followersCount ?? 0,
+  hasGraphToken,
   postCount: page.postCount,
   blogCount: page.blogCount,
   adsCount: page.adsCount,
@@ -434,14 +452,16 @@ export async function listFacebookViaPages(viaId: string): Promise<FacebookPage[
   if (!via) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
   const pagesRoot = await resolvePagesRootPath(via.parentFolder || FB_VIA_DEFAULT_PAGES_ROOT);
   if (!pagesRoot) return [];
-  const allScanned = await scanPages(pagesRoot);
+  const [allScanned, encryptedTokens] = await Promise.all([scanPages(pagesRoot), loadEncryptedPageGraphTokens()]);
   const activeNames = new Set(
     resolveActiveAssignedFolders(
       via,
       allScanned.map((item) => item.folderName),
     ),
   );
-  return allScanned.filter((page) => activeNames.has(page.folderName)).map((page) => toFacebookPageDto(viaId, page));
+  return allScanned
+    .filter((page) => activeNames.has(page.folderName))
+    .map((page) => toFacebookPageDto(viaId, page, Boolean(encryptedTokens[page.folderName])));
 }
 export async function queryFacebookViaPages(viaId: string, options: { page?: number; pageSize?: number; selectedPageFolder?: string }): Promise<FacebookPaginatedPagesResult> {
   const allPages = await listFacebookViaPages(viaId);
@@ -535,6 +555,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     postedAt,
     postUrl: existing?.postUrl || "",
     notes: existing?.notes || "",
+    metrics: normalizePostMetrics(existing?.metrics),
     blog: { status: preservedDiskBlogStatus, title: entry.blogTitle, slug: entry.blogSlug, metaDescription: entry.blogMeta, url: entry.blogUrl, note: entry.blogNote },
     ...(existing?.postDeleted ? { postDeleted: true } : {}),
     ...(existing?.blogDeleted ? { blogDeleted: true } : {}),
@@ -569,6 +590,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     postedAt: meta.postedAt,
     postUrl: meta.postUrl,
     notes: meta.notes,
+    metrics: normalizePostMetrics(meta.metrics),
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
   };
@@ -1055,9 +1077,15 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   const now = new Date().toISOString();
   const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
   const nextStatus = patch.status ?? current.status;
-  const isUpdatingFbFields = patch.scheduledAt !== undefined || patch.postUrl !== undefined || patch.notes !== undefined;
+  const isUpdatingLockedFbFields = patch.scheduledAt !== undefined || patch.notes !== undefined;
+  const hasUnlockedPatchFields =
+    patch.postUrl !== undefined ||
+    patch.metrics !== undefined ||
+    patch.blogStatus !== undefined ||
+    patch.blogUrl !== undefined ||
+    patch.blogNote !== undefined;
   const isOnlyStatusUnchangedPosted = current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED;
-  if (isOnlyStatusUnchangedPosted && (isUpdatingFbFields || (patch.blogStatus === undefined && patch.blogUrl === undefined && patch.blogNote === undefined))) {
+  if (isOnlyStatusUnchangedPosted && (isUpdatingLockedFbFields || !hasUnlockedPatchFields)) {
     throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
   }
   const resolvedScheduledAt = patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt;
@@ -1077,18 +1105,202 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   }
   const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
   const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
+  const currentMetrics = normalizePostMetrics(current.metrics);
+  const nextMetrics: FacebookPostMetrics =
+    patch.metrics !== undefined
+      ? normalizePostMetrics({
+          ...currentMetrics,
+          ...patch.metrics,
+          fetchedAt: patch.metrics.fetchedAt !== undefined ? patch.metrics.fetchedAt : now,
+          source: patch.metrics.source ?? FB_VIA_UI.METRICS_SOURCE_MANUAL,
+        })
+      : currentMetrics;
   const nextMeta: DiskPostJson = {
     ...current,
     status: nextStatus,
     scheduledAt: resolvedScheduledAt,
     postedAt: resolvedPostedAt,
-    postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl,
+    postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl.trim(),
     notes: patch.notes === undefined ? current.notes : patch.notes,
+    metrics: nextMetrics,
     blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
     updatedAt: now,
   };
   await writePostJsonFile(entry.folderPath, nextMeta);
+  if (patch.metrics !== undefined || patch.postUrl !== undefined) {
+    await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
+  }
   return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
+}
+async function syncPageStrategySnapshotFile(viaId: string, pageFolder: string): Promise<void> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const [pages, posts] = await Promise.all([listFacebookViaPages(viaId), listFacebookPagePosts(viaId, pageFolder, FB_VIA_SCAN.SCOPE_POST)]);
+  const pageDto = pages.find((item) => item.folderName === pageFolder);
+  if (!pageDto) return;
+  const report = analyzeFacebookPageStrategy(pageDto, posts);
+  const markdown = buildFacebookStrategyMarkdown(pageDto, report);
+  await performAtomicDiskWrite(path.join(pageFolderPath, FB_VIA_SCAN.STRATEGY_SNAPSHOT_FILE), markdown);
+}
+async function resolveDecryptedPageGraphToken(pageFolder: string): Promise<string> {
+  const tokens = await loadEncryptedPageGraphTokens();
+  const cipher = tokens[pageFolder];
+  if (!cipher) return "";
+  return decryptFacebookSecret(cipher).catch(() => "");
+}
+export async function updateFacebookPageMeta(viaId: string, pageFolder: string, patch: FacebookPageMetaPatch): Promise<FacebookPage> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  if (patch?.followersCount !== undefined) {
+    await writePageMetaJsonFile(pageFolderPath, { followersCount: Number(patch.followersCount) });
+  }
+  if (patch?.clearGraphToken === true || typeof patch?.graphAccessToken === "string") {
+    const tokens = await loadEncryptedPageGraphTokens();
+    const nextTokens = { ...tokens };
+    const cleanToken = typeof patch?.graphAccessToken === "string" ? patch.graphAccessToken.trim() : "";
+    if (patch?.clearGraphToken === true || !cleanToken) {
+      delete nextTokens[pageFolder];
+    } else {
+      nextTokens[pageFolder] = await encryptFacebookSecret(cleanToken);
+    }
+    await saveEncryptedPageGraphTokens(nextTokens);
+  }
+  await syncPageStrategySnapshotFile(viaId, pageFolder).catch(() => undefined);
+  const pages = await listFacebookViaPages(viaId);
+  const updated = pages.find((item) => item.folderName === pageFolder);
+  if (!updated) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  return updated;
+}
+export async function fetchFacebookPagePostMetrics(viaId: string, postId: string, rawPostUrl?: string): Promise<FacebookFetchPostMetricsResult> {
+  const parsedId = parsePagePostId(postId);
+  if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, parsedId.pageFolder);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
+  const stat = await fs.promises.stat(postFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const [branding, scannedList, graphToken] = await Promise.all([
+    scanBranding(pageFolderPath),
+    scanPosts(pageFolderPath),
+    resolveDecryptedPageGraphToken(parsedId.pageFolder),
+  ]);
+  const index = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+  const entry = index >= 0 ? scannedList[index] : await scanPost(postsRoot, parsedId.postFolder, 1);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
+  const now = new Date().toISOString();
+  const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
+  const candidateUrl = (typeof rawPostUrl === "string" && rawPostUrl.trim() ? rawPostUrl.trim() : current.postUrl).trim();
+  const fetched = await fetchFacebookPostMetricsByUrl(candidateUrl, graphToken);
+  const prevMetrics = normalizePostMetrics(current.metrics);
+  const mergedMetrics: FacebookPostMetrics = {
+    reach: fetched.metrics.reach > 0 ? fetched.metrics.reach : prevMetrics.reach,
+    reactions: fetched.metrics.reactions,
+    comments: fetched.metrics.comments,
+    shares: fetched.metrics.shares,
+    linkClicks: fetched.metrics.linkClicks > 0 ? fetched.metrics.linkClicks : prevMetrics.linkClicks,
+    fetchedAt: fetched.metrics.fetchedAt,
+    source: fetched.source,
+  };
+  const nextMeta: DiskPostJson = {
+    ...current,
+    postUrl: fetched.normalizedUrl,
+    metrics: mergedMetrics,
+    updatedAt: now,
+  };
+  await writePostJsonFile(entry.folderPath, nextMeta);
+  await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
+  return {
+    post: toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta),
+    source: fetched.source,
+  };
+}
+export async function fetchAllFacebookPagePostMetrics(
+  viaId: string,
+  pageFolder: string,
+  rawInput?: FacebookBatchFetchMetricsInput,
+): Promise<FacebookBatchFetchMetricsResult> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const [branding, scannedList, graphToken] = await Promise.all([
+    scanBranding(pageFolderPath),
+    scanPosts(pageFolderPath),
+    resolveDecryptedPageGraphToken(pageFolder),
+  ]);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
+  const range = normalizeMetricsScanRange(rawInput?.range);
+  const onlyUnscanned = rawInput?.onlyUnscanned === true;
+  const requestedFolderSet = Array.isArray(rawInput?.postFolders) && rawInput.postFolders.length > 0
+    ? new Set(rawInput.postFolders.map((item) => String(item || "").trim()).filter(Boolean))
+    : null;
+  const urlOverrides = rawInput?.urlOverrides && typeof rawInput.urlOverrides === "object" ? rawInput.urlOverrides : null;
+
+  const initialNow = new Date().toISOString();
+  const hydratedEntries = scannedList
+    .map((entry, index) => {
+      const { meta } = toDiskPostJson(entry, schedule, index, initialNow);
+      const overrideRaw = urlOverrides && typeof urlOverrides[entry.folderName] === "string" ? urlOverrides[entry.folderName].trim() : null;
+      const effectiveUrl = overrideRaw !== null ? overrideRaw : meta.postUrl.trim();
+      return {
+        entry,
+        index,
+        meta: overrideRaw !== null ? { ...meta, postUrl: overrideRaw } : meta,
+        folderName: entry.folderName,
+        order: entry.order,
+        postUrl: effectiveUrl,
+        postedAt: meta.postedAt,
+        scheduledAt: meta.scheduledAt,
+        metrics: normalizePostMetrics(meta.metrics),
+      };
+    })
+    .filter((item) => !item.entry.postDeleted);
+
+  const matchedTargets = requestedFolderSet
+    ? hydratedEntries
+        .filter(
+          (item) =>
+            requestedFolderSet.has(item.folderName) &&
+            Boolean(item.postUrl) &&
+            (!onlyUnscanned || !hasTrackedPostMetrics(item.metrics)),
+        )
+        .sort((a, b) => b.order - a.order)
+    : filterPostsByMetricsScanRange(hydratedEntries, range, { onlyUnscanned });
+
+  const skippedCount = Math.max(0, hydratedEntries.length - matchedTargets.length);
+  let updatedCount = 0;
+  let failedCount = 0;
+
+  for (const target of matchedTargets) {
+    const now = new Date().toISOString();
+    try {
+      const fetched = await fetchFacebookPostMetricsByUrl(target.postUrl, graphToken);
+      const prevMetrics = target.metrics;
+      const nextMeta: DiskPostJson = {
+        ...target.meta,
+        postUrl: fetched.normalizedUrl,
+        metrics: {
+          reach: fetched.metrics.reach > 0 ? fetched.metrics.reach : prevMetrics.reach,
+          reactions: fetched.metrics.reactions,
+          comments: fetched.metrics.comments,
+          shares: fetched.metrics.shares,
+          linkClicks: fetched.metrics.linkClicks > 0 ? fetched.metrics.linkClicks : prevMetrics.linkClicks,
+          fetchedAt: fetched.metrics.fetchedAt,
+          source: fetched.source,
+        },
+        updatedAt: now,
+      };
+      await writePostJsonFile(target.entry.folderPath, nextMeta);
+      updatedCount++;
+    } catch {
+      failedCount++;
+    }
+  }
+  if (updatedCount > 0) {
+    await syncPageStrategySnapshotFile(viaId, pageFolder).catch(() => undefined);
+  }
+  return { updatedCount, failedCount, skippedCount, matchedCount: matchedTargets.length, range };
 }
 async function validatedAssetFile(filePath: string, allowedExtensions: Set<string>): Promise<string> {
   if (!allowedExtensions.has(path.extname(filePath).toLowerCase())) throw new Error(FB_VIA_ERRORS.INVALID_FILE_TYPE);

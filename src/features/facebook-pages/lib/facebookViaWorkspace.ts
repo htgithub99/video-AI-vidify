@@ -3,7 +3,7 @@ import { SOURCE_TEXT_FUNCTION, SOURCE_TEXT_OBJECT, SOURCE_TEXT_STRING } from "..
 import type { FacebookPageDetailTab, FacebookViaWorkspaceSnapshot, FacebookViaWorkspaceState } from "../../../types/facebookVia";
 export const FB_VIA_WORKSPACE_MARKER_KEY = FB_VIA_WORKSPACE_MARKER;
 export const FB_VIA_TYPE_FUNCTION = SOURCE_TEXT_FUNCTION;
-const VALID_PAGE_TABS = new Set<FacebookPageDetailTab>([FB_VIA_UI.TAB_POSTS, FB_VIA_UI.TAB_BLOGS, FB_VIA_UI.TAB_RULES, FB_VIA_UI.TAB_BRANDING, FB_VIA_UI.TAB_ADS]);
+const VALID_PAGE_TABS = new Set<FacebookPageDetailTab>([FB_VIA_UI.TAB_POSTS, FB_VIA_UI.TAB_BLOGS, FB_VIA_UI.TAB_STRATEGY, FB_VIA_UI.TAB_RULES, FB_VIA_UI.TAB_BRANDING, FB_VIA_UI.TAB_ADS]);
 export const emptyFacebookViaWorkspace = (): FacebookViaWorkspaceState => ({ selectedViaId: null, query: "", form: emptyFacebookViaForm(), editor: null, importOpen: false, importText: "", importParentFolder: FB_VIA_DEFAULT_PAGES_ROOT, activeView: FB_VIA_UI.VIEW_PAGES, activePageTab: FB_VIA_UI.TAB_POSTS, selectedPageFolder: null });
 export function restoreFacebookViaWorkspace(value: unknown): FacebookViaWorkspaceState {
   const fallback = emptyFacebookViaWorkspace();

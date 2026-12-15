@@ -4,8 +4,9 @@ export type FacebookPostAssetKind = "cover" | "inline" | "post" | "video" | "oth
 export type FacebookPostMediaType = "image" | "video";
 export type FacebookPostContentKind = "photo" | "video";
 export type FacebookPostBlogStatus = "uploaded" | "not_uploaded" | "unknown";
-export type FacebookPageDetailTab = "posts" | "blogs" | "rules" | "branding" | "ads";
+export type FacebookPageDetailTab = "posts" | "blogs" | "strategy" | "rules" | "branding" | "ads";
 export type FacebookAssetScope = "post" | "blog";
+export type FacebookPostMetricsSource = "graph_api" | "scanner_chrome" | "public" | "manual" | "cdp";
 export type FacebookOldPostCleanupMode = "posted_or_before_today" | "posted_only" | "before_today";
 export type FacebookOldBlogCleanupMode = "uploaded_only" | "before_today" | "uploaded_or_before_today";
 export interface FacebookPageScheduleConfig {
@@ -103,6 +104,8 @@ export interface FacebookPage {
   websiteAdminUrl: string;
   email: string;
   niche: string;
+  followersCount: number;
+  hasGraphToken?: boolean;
   postCount: number;
   blogCount: number;
   adsCount: number;
@@ -131,6 +134,15 @@ export interface FacebookPostAsset {
   mediaType: FacebookPostMediaType;
   sizeBytes: number;
 }
+export interface FacebookPostMetrics {
+  reach: number;
+  reactions: number;
+  comments: number;
+  shares: number;
+  linkClicks: number;
+  fetchedAt: string | null;
+  source: FacebookPostMetricsSource | null;
+}
 export interface FacebookPost {
   id: string;
   order: number;
@@ -155,6 +167,7 @@ export interface FacebookPost {
   postedAt: string | null;
   postUrl: string;
   notes: string;
+  metrics: FacebookPostMetrics;
   createdAt: string;
   updatedAt: string;
 }
@@ -168,9 +181,35 @@ export interface FacebookPostPatch {
   postedAt?: string | null;
   postUrl?: string;
   notes?: string;
+  metrics?: Partial<FacebookPostMetrics>;
   blogStatus?: FacebookPostBlogStatus;
   blogUrl?: string;
   blogNote?: string;
+}
+export interface FacebookPageMetaPatch {
+  followersCount?: number;
+  graphAccessToken?: string;
+  clearGraphToken?: boolean;
+}
+export interface FacebookFetchPostMetricsResult {
+  post: FacebookPost;
+  source: "graph_api" | "scanner_chrome" | "public";
+  warning?: string;
+}
+export type FacebookMetricsScanRange = "3d" | "5d" | "7d" | "14d" | "30d" | "all";
+export interface FacebookBatchFetchMetricsInput {
+  range?: FacebookMetricsScanRange;
+  onlyUnscanned?: boolean;
+  postFolders?: string[];
+  urlOverrides?: Record<string, string>;
+}
+export interface FacebookBatchFetchMetricsResult {
+  updatedCount: number;
+  failedCount: number;
+  skippedCount: number;
+  matchedCount?: number;
+  range?: FacebookMetricsScanRange;
+  warning?: string;
 }
 export interface FacebookPaginationMeta {
   page: number;

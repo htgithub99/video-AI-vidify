@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -12,7 +12,7 @@ import { FB_POST_STYLES as PS, FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookDeletePostsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
+import type { FacebookDeletePostsResult, FacebookFetchPostMetricsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostMetrics, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
@@ -56,7 +56,86 @@ const formatShortDate = (value: string | null): string => {
 export const formatFacebookCommentForCopy = (raw: string): string => {
   const trimmed = raw.trim();
   if (!trimmed) return "";
-  return trimmed.replace(/(read\s+more\s*:?)[ \t]+(https?:\/\/\S+)/gi, (_, prefix: string, url: string) => FB_VIA_UI.twoLineComment(prefix.trim(), url.trim())).replace(/(https?:\/\/\S+)[ \t]+(read\s+more\s*:?)/gi, (_, url: string, suffix: string) => FB_VIA_UI.twoLineComment(url.trim(), suffix.trim()));
+  return trimmed
+    .replace(/(read\s+(?:more|the\s+full\s+story)\s*:?)[ \t]+(\S+)/gi, (_, prefix: string, url: string) => FB_VIA_UI.twoLineComment(prefix.trim(), url.trim()))
+    .replace(/(https?:\/\/\S+)[ \t]+(read\s+(?:more|the\s+full\s+story)\s*:?)/gi, (_, url: string, suffix: string) => FB_VIA_UI.twoLineComment(url.trim(), suffix.trim()));
+};
+const resolveFirstHttpUrl = (rawUrl: string): string => {
+  const firstToken = rawUrl
+    .split(/[|\s]+/)
+    .map((part) => part.trim())
+    .find(Boolean);
+  if (!firstToken) return "";
+  const candidate = /^https?:\/\//i.test(firstToken) ? firstToken : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(firstToken) ? `https://${firstToken}` : "";
+  if (!candidate) return "";
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+};
+const isLinkPlaceholderToken = (token: string): boolean => /^(\{\{?BLOG_URL\}?\}|\[LINK_BLOG[^\]]*\]|<LINK_BLOG[^>]*>)$/i.test(token.trim());
+export interface SplitPostCommentAndLink {
+  seedComment: string;
+  linkPrefix: string;
+  linkUrl: string;
+  openableLinkUrl: string;
+  copyableLinkBlock: string;
+  copyableFullComment: string;
+  isLinkPending: boolean;
+}
+export const splitFacebookPostCommentAndLink = (rawComment: string, rawBlogUrl: string, hasWebArticle: boolean): SplitPostCommentAndLink => {
+  const formatted = formatFacebookCommentForCopy(rawComment);
+  const rawLines = formatted
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const seedLines: string[] = [];
+  let detectedPrefix = "";
+  let commentUrl = "";
+  let sawPlaceholder = false;
+  for (const line of rawLines) {
+    if (/^read\s+(?:more|the\s+full\s+story)\s*:?$/i.test(line)) {
+      detectedPrefix = line.endsWith(":") ? line : `${line}:`;
+      continue;
+    }
+    if (isLinkPlaceholderToken(line)) {
+      sawPlaceholder = true;
+      continue;
+    }
+    if (/^https?:\/\/\S+$/i.test(line)) {
+      if (!commentUrl) commentUrl = line;
+      continue;
+    }
+    const inlineReadMore = /^(read\s+(?:more|the\s+full\s+story)\s*:?)\s*(\S+)$/i.exec(line);
+    if (inlineReadMore) {
+      const pfx = inlineReadMore[1].trim();
+      detectedPrefix = pfx.endsWith(":") ? pfx : `${pfx}:`;
+      const targetToken = inlineReadMore[2].trim();
+      if (isLinkPlaceholderToken(targetToken)) sawPlaceholder = true;
+      else if (/^https?:\/\/\S+$/i.test(targetToken) && !commentUrl) commentUrl = targetToken;
+      continue;
+    }
+    seedLines.push(line);
+  }
+  const explicitUrl = resolveFirstHttpUrl(rawBlogUrl);
+  const parsedCommentHttpUrl = commentUrl ? resolveFirstHttpUrl(commentUrl) : "";
+  const effectiveUrl = explicitUrl || parsedCommentHttpUrl;
+  const linkPrefix = detectedPrefix || FB_VIA_UI.DEFAULT_READ_MORE_PREFIX;
+  const seedComment = seedLines.join("\n").trim();
+  const copyableLinkBlock = effectiveUrl ? FB_VIA_UI.twoLineComment(linkPrefix, effectiveUrl) : "";
+  const copyableFullComment = [seedComment, copyableLinkBlock].filter(Boolean).join("\n\n");
+  const isLinkPending = !effectiveUrl && (hasWebArticle || sawPlaceholder);
+  return {
+    seedComment,
+    linkPrefix,
+    linkUrl: effectiveUrl,
+    openableLinkUrl: effectiveUrl,
+    copyableLinkBlock,
+    copyableFullComment,
+    isLinkPending,
+  };
 };
 const resolvePrimaryAsset = (post: FacebookPost): FacebookPostAsset | null => post.assets.find((asset) => asset.kind === FB_VIA_SCAN.KIND_VIDEO) || post.assets.find((asset) => asset.kind === FB_VIA_SCAN.KIND_POST) || post.assets.find((asset) => asset.kind === FB_VIA_SCAN.KIND_COVER) || post.assets[0] || null;
 const resolveImageAsset = (post: FacebookPost, activeAsset: FacebookPostAsset | null): FacebookPostAsset | null => {
@@ -114,7 +193,9 @@ const PostCard = ({
   const [postedAt, setPostedAt] = useState(() => toInputDateTime(post.postedAt));
   const [postUrl, setPostUrl] = useState(post.postUrl);
   const [notes, setNotes] = useState(post.notes);
+  const [metricsDraft, setMetricsDraft] = useState<FacebookPostMetrics>(post.metrics);
   const [saving, setSaving] = useState(false);
+  const [fetchingMetrics, setFetchingMetrics] = useState(false);
   const [copyingImage, setCopyingImage] = useState(false);
   const [imageCopied, setImageCopied] = useState(false);
   const [manage, setManage] = useState(false);
@@ -130,7 +211,8 @@ const PostCard = ({
     setPostedAt(toInputDateTime(post.postedAt));
     setPostUrl(post.postUrl);
     setNotes(post.notes);
-  }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes]);
+    setMetricsDraft(post.metrics);
+  }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes, post.metrics]);
   useEffect(() => {
     setSelectedFile((current) => (current && post.assets.some((asset) => asset.fileName === current) ? current : resolvePrimaryAsset(post)?.fileName || ""));
   }, [post]);
@@ -162,7 +244,8 @@ const PostCard = ({
   const activeAsset = post.assets.find((asset) => asset.fileName === selectedFile) || resolvePrimaryAsset(post);
   const copyableImage = resolveImageAsset(post, activeAsset);
   const isVideoPost = post.contentKind === FB_VIA_SCAN.CONTENT_VIDEO || activeAsset?.mediaType === FB_VIA_SCAN.MEDIA_VIDEO;
-  const formattedComment = useMemo(() => formatFacebookCommentForCopy(post.comment), [post.comment]);
+  const hasWebArticle = useMemo(() => hasPostWebArticle(post), [post]);
+  const parsedCommentAndLink = useMemo(() => splitFacebookPostCommentAndLink(post.comment, post.blogUrl, hasWebArticle), [post.comment, post.blogUrl, hasWebArticle]);
   const scheduledIso = scheduledAt ? new Date(scheduledAt).toISOString() : post.scheduledAt;
   const postedIso = postedAt ? new Date(postedAt).toISOString() : post.postedAt;
   const scheduledText = formatDisplayDate(scheduledIso);
@@ -212,8 +295,59 @@ const PostCard = ({
     void persistPatch(patchPayload);
   };
   const handleSaveDetails = () => {
-    if (isPosted) return;
-    void persistPatch({ status, scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null, postedAt: postedAt ? new Date(postedAt).toISOString() : null, postUrl, notes });
+    if (isPosted) {
+      void persistPatch({
+        postUrl: postUrl.trim(),
+        metrics: {
+          reach: metricsDraft.reach,
+          reactions: metricsDraft.reactions,
+          comments: metricsDraft.comments,
+          shares: metricsDraft.shares,
+          linkClicks: metricsDraft.linkClicks,
+        },
+      });
+      return;
+    }
+    void persistPatch({
+      status,
+      scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+      postedAt: postedAt ? new Date(postedAt).toISOString() : null,
+      postUrl: postUrl.trim(),
+      notes,
+      metrics: {
+        reach: metricsDraft.reach,
+        reactions: metricsDraft.reactions,
+        comments: metricsDraft.comments,
+        shares: metricsDraft.shares,
+        linkClicks: metricsDraft.linkClicks,
+      },
+    });
+  };
+  const handleFetchMetrics = async () => {
+    if (fetchingMetrics || saving) return;
+    if (!postUrl.trim()) {
+      toast.error(t.strategyPostUrlPlaceholder);
+      return;
+    }
+    setFetchingMetrics(true);
+    try {
+      const result = await requestFacebookViaApi<FacebookFetchPostMetricsResult>(FB_VIA_ROUTES.postFetchMetrics(post.viaId, post.id), FB_VIA_ROUTES.METHOD_POST, { postUrl: postUrl.trim() });
+      setPostUrl(result.post.postUrl);
+      setMetricsDraft(result.post.metrics);
+      onUpdated(result.post);
+      toast.success(
+        result.source === FB_VIA_UI.METRICS_SOURCE_GRAPH_API
+          ? t.fetchMetricsSuccessGraph
+          : result.source === FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME
+            ? t.fetchMetricsSuccessCdp
+            : t.fetchMetricsSuccessPublic,
+      );
+      if (result.warning) toast.message(result.warning);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setFetchingMetrics(false);
+    }
   };
   const handleCopyImage = async () => {
     if (isPosted || !copyableImage || copyingImage) return;
@@ -239,13 +373,14 @@ const PostCard = ({
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
   const commentKey = FB_VIA_UI.commentCopyKey(post.id);
+  const seedCommentOnlyKey = `${commentKey}-seed`;
+  const linkCopyKey = FB_VIA_UI.linkCopyKey(post.id);
   const activeAssetUrl = activeAsset ? facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, activeAsset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt) : "";
   const isActiveImage = Boolean(activeAsset && activeAsset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO);
   const postImageUrls = useMemo(
     () => post.assets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt)),
     [post.assets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
   );
-  const hasWebArticle = useMemo(() => hasPostWebArticle(post), [post]);
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
@@ -337,18 +472,42 @@ const PostCard = ({
               ]}
             />
           </div>
-          {hasWebArticle && onOpenInWebTab && (
+          <div className={PS.BADGES_RIGHT_ACTIONS}>
+            {hasWebArticle && onOpenInWebTab && (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.openInWebTabTitle}
+                aria-label={t.openInWebTabTitle}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onOpenInWebTab(post)}
+                className={cn(PS.JUMP_WEB_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
+                <BookOpen className={PS.ICON_3_5} />
+              </Button>
+            )}
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
-              title={t.openInWebTabTitle}
-              aria-label={t.openInWebTabTitle}
+              aria-pressed={manage}
+              title={isPosted ? t.viewScheduleReadOnly : t.editSchedule}
+              aria-label={isPosted ? t.viewScheduleReadOnly : t.editSchedule}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onOpenInWebTab(post)}
-              className={cn(PS.JUMP_WEB_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
-              <BookOpen className={PS.ICON_3_5} />
+              onClick={() => setManage((value) => !value)}
+              className={cn(PS.CARD_HEADER_ICON_BTN, manage && S.BTN_ACTIVE, isPosted && !manage && PS.POSTED_INTERACTIVE)}>
+              <SlidersHorizontal className={PS.ICON_3_5} />
             </Button>
-          )}
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.deletePostSingleTitle}
+              aria-label={t.deletePostSingleTitle}
+              disabled={deleting}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onDeleteSingle(post)}
+              className={cn(PS.CARD_HEADER_DELETE_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
+              <Trash2 className={PS.ICON_3_5} />
+            </Button>
+          </div>
         </div>
         <div className={cn(PS.SCHEDULE_BAR, isPosted && PS.POSTED_MUTED)}>
           {scheduledText && (
@@ -367,25 +526,46 @@ const PostCard = ({
           )}
         </div>
         <div className={cn(expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED, isPosted && PS.POSTED_MUTED)}>
-          <p ref={captionRef} className={cn(isPosted ? PS.CAPTION_TEXT_POSTED : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
-            {post.caption || FB_VIA_UI.DASH}
-          </p>
+          <div className={PS.CAPTION_TOP_ROW}>
+            <p ref={captionRef} className={cn(PS.CAPTION_TEXT_FLEX, isPosted ? PS.CAPTION_TEXT_POSTED : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
+              {post.caption || FB_VIA_UI.DASH}
+            </p>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={isPosted ? t.postedActionLocked : t.copyCaption}
+              aria-label={t.copyCaption}
+              disabled={isPosted || !post.caption}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => copy(post.caption, captionKey)}
+              className={PS.INLINE_ROW_ICON_BTN}>
+              {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+            </Button>
+          </div>
           <div className={PS.CAPTION_MORE_ROW}>
-            {post.caption && canExpand && (
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                disabled={isPosted}
-                title={isPosted ? t.postedActionLocked : expanded ? t.seeLess : t.seeMore}
-                className={PS.SEE_MORE_BTN}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (isPosted) return;
-                  setExpanded((value) => !value);
-                }}>
-                <span className={S.TRUNCATE}>{expanded ? t.seeLess : t.seeMore}</span>
-                {expanded ? <ChevronUp className={PS.ICON_3_5} /> : <ChevronDown className={PS.ICON_3_5} />}
-              </Button>
+            <div>
+              {post.caption && canExpand && (
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  disabled={isPosted}
+                  title={isPosted ? t.postedActionLocked : expanded ? t.seeLess : t.seeMore}
+                  className={PS.SEE_MORE_BTN}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (isPosted) return;
+                    setExpanded((value) => !value);
+                  }}>
+                  <span className={S.TRUNCATE}>{expanded ? t.seeLess : t.seeMore}</span>
+                  {expanded ? <ChevronUp className={PS.ICON_3_5} /> : <ChevronDown className={PS.ICON_3_5} />}
+                </Button>
+              )}
+            </div>
+            {post.metrics.reactions > 0 && (
+              <span className={PS.METRICS_MINI_STRIP} title={`${t.metricReactions}: ${post.metrics.reactions.toLocaleString("en-US")} · ${t.metricComments}: ${post.metrics.comments.toLocaleString("en-US")} · ${t.metricShares}: ${post.metrics.shares.toLocaleString("en-US")}`}>
+                <Heart className={PS.ICON_3_EMERALD} />
+                <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+              </span>
             )}
           </div>
         </div>
@@ -415,9 +595,8 @@ const PostCard = ({
                   event.stopPropagation();
                   if (copyableImage) void handleCopyImage();
                 }}
-                className={cn(PS.MEDIA_COPY_BTN, (isPosted || !copyableImage) && PS.POSTED_MUTED, imageCopied && !isPosted && Boolean(copyableImage) && S.BTN_ACTIVE)}>
+                className={cn(PS.MEDIA_FLOAT_ICON_BTN, (isPosted || !copyableImage) && PS.POSTED_MUTED, imageCopied && !isPosted && Boolean(copyableImage) && S.BTN_ACTIVE)}>
                 {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.copyImage}</span>
               </Button>
             )}
             {activeAsset && post.assets.length > 1 && (
@@ -450,95 +629,83 @@ const PostCard = ({
             )}
           </div>
         </div>
-        <div className={cn(PS.COMMENT_AREA, isPosted && PS.POSTED_MUTED)}>
-          {formattedComment ? (
-            <div className={PS.COMMENT_BOX} title={formattedComment}>
-              <Link2 className={PS.ICON_3_5_CYAN_TOP} />
-              <span className={PS.COMMENT_TEXT}>{formattedComment}</span>
+        <div className={PS.COMMENT_LINK_STACK}>
+          {parsedCommentAndLink.seedComment ? (
+            <div className={cn(PS.COMMENT_ROW_BOX, isPosted && PS.POSTED_MUTED)} title={parsedCommentAndLink.seedComment}>
+              <div className={PS.COMMENT_ROW_LEFT}>
+                <MessageCircle className={PS.ICON_3_5_PURPLE_TOP} />
+                <span className={PS.COMMENT_TEXT}>{parsedCommentAndLink.seedComment}</span>
+              </div>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={isPosted ? t.postedActionLocked : t.copySeedCommentOnly}
+                aria-label={t.copySeedCommentOnly}
+                disabled={isPosted}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => copy(parsedCommentAndLink.seedComment, seedCommentOnlyKey)}
+                className={PS.INLINE_ROW_ICON_BTN}>
+                {copiedKey === seedCommentOnlyKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+              </Button>
             </div>
           ) : (
-            <div className={PS.COMMENT_BOX_EMPTY} title={t.noCommentAttached}>
-              <MessageCircle className={PS.ICON_3_5_SLATE} />
-              <span className={S.TRUNCATE}>{t.noCommentAttached}</span>
+            <div className={cn(PS.COMMENT_ROW_EMPTY, isPosted && PS.POSTED_MUTED)} title={parsedCommentAndLink.linkUrl ? t.noSeedComment : t.noCommentAttached}>
+              <div className={PS.COMMENT_ROW_LEFT_CENTER}>
+                <MessageCircle className={PS.ICON_3_5_SLATE} />
+                <span className={PS.ITALIC_TRUNCATE}>{parsedCommentAndLink.linkUrl ? t.noSeedComment : t.noCommentAttached}</span>
+              </div>
+            </div>
+          )}
+          {parsedCommentAndLink.linkUrl ? (
+            <div className={PS.LINK_ROW_BOX} title={parsedCommentAndLink.copyableLinkBlock}>
+              <div className={cn(PS.LINK_ROW_LEFT, isPosted && PS.POSTED_MUTED)}>
+                <Link2 className={PS.ICON_3_5_CYAN} />
+                <span className={PS.LINK_READ_MORE_TAG}>{t.webLinkReadMoreBadge}</span>
+                <span className={PS.LINK_URL_TEXT}>{parsedCommentAndLink.linkUrl}</span>
+              </div>
+              <div className={PS.LINK_ROW_ACTIONS}>
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={isPosted ? t.postedActionLocked : t.copyWebLinkComment}
+                  aria-label={t.copyWebLinkComment}
+                  disabled={isPosted}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => copy(parsedCommentAndLink.copyableLinkBlock, linkCopyKey)}
+                  className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && PS.POSTED_MUTED)}>
+                  {copiedKey === linkCopyKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                </Button>
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={t.openWebLinkTitle}
+                  aria-label={t.openWebLinkTitle}
+                  disabled={!parsedCommentAndLink.openableLinkUrl}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => parsedCommentAndLink.openableLinkUrl && window.open(parsedCommentAndLink.openableLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                  className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && Boolean(parsedCommentAndLink.openableLinkUrl) && PS.POSTED_INTERACTIVE)}>
+                  <ArrowUpRight className={PS.ICON_3_5} />
+                </Button>
+              </div>
+            </div>
+          ) : parsedCommentAndLink.isLinkPending ? (
+            <div className={cn(PS.LINK_ROW_PENDING, isPosted && PS.POSTED_MUTED)} title={t.webLinkPendingHint}>
+              <div className={PS.LINK_ROW_LEFT}>
+                <Link2 className={PS.ICON_3_5_AMBER} />
+                <span className={PS.LINK_PENDING_TAG}>{t.webLinkPendingBadge}</span>
+                <span className={PS.LINK_PENDING_TEXT}>{t.webLinkPendingHint}</span>
+              </div>
+            </div>
+          ) : (
+            <div className={cn(PS.LINK_ROW_EMPTY, isPosted && PS.POSTED_MUTED)} title={t.webLinkNoneHint}>
+              <div className={PS.LINK_ROW_LEFT}>
+                <Link2 className={PS.ICON_3_5_SLATE} />
+                <span className={PS.ITALIC_TRUNCATE}>{t.webLinkNoneHint}</span>
+              </div>
             </div>
           )}
         </div>
       </div>
-      <FacebookCollapsibleChips
-        t={t}
-        resetKey={post.id}
-        className={PS.ACTIONS_BAR}
-        expandedClassName={PS.ACTIONS_BAR_EXPANDED}
-        toggleButtonClassName={isPosted ? PS.POSTED_INTERACTIVE : undefined}
-        items={[
-          {
-            key: FB_VIA_UI.ACTION_KEY_COPY_CAPTION,
-            node: (
-              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === captionKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyCaption} onClick={() => copy(post.caption, captionKey)} disabled={isPosted || !post.caption}>
-                {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.copyCaption}</span>
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_COPY_COMMENT,
-            node: (
-              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === commentKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyComment} onClick={() => copy(formattedComment, commentKey)} disabled={isPosted || !formattedComment}>
-                {copiedKey === commentKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <MessageCircle className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.copyComment}</span>
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_SCHEDULE,
-            node: (
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                aria-pressed={manage}
-                className={cn(PS.BTN, PS.BTN_FLEX, manage && S.BTN_ACTIVE, isPosted && !manage && PS.BTN_POSTED_VIEWABLE)}
-                title={isPosted ? t.viewScheduleReadOnly : t.editSchedule}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => setManage((value) => !value)}>
-                <SlidersHorizontal className={PS.ICON_3_5} />
-                <span className={S.TRUNCATE}>{t.editSchedule}</span>
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_REORDER,
-            node: (
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                title={isPosted ? t.reorderLockedPostedTitle : t.reorderBtnTitle}
-                aria-label={t.reorderBtnTitle}
-                disabled={isPosted || deleting || reordering}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => !isPosted && onOpenReorder(post)}
-                className={PS.CARD_REORDER_ICON_BTN}>
-                <ArrowLeftRight className={PS.ICON_3_5} />
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_DELETE,
-            node: (
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                title={t.deletePostSingleTitle}
-                aria-label={t.deletePostSingleTitle}
-                disabled={deleting}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onDeleteSingle(post)}
-                className={cn(PS.CARD_DELETE_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
-                <Trash2 className={PS.ICON_3_5} />
-              </Button>
-            ),
-          },
-        ]}
-      />
       {manage && (
         <div className={PS.MANAGE_DRAWER}>
           <div className={PS.MANAGE_GRID}>
@@ -562,21 +729,71 @@ const PostCard = ({
               <Link2 className={PS.ICON_3} />
               {t.postUrl}
             </span>
-            <StudioInput value={postUrl} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setPostUrl(event.target.value)} placeholder={isPosted ? FB_VIA_UI.DASH : FB_VIA_UI.PLACEHOLDER_POST_URL} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
+            <div className={PS.MANAGE_URL_ROW}>
+              <StudioInput value={postUrl} onChange={(event) => setPostUrl(event.target.value)} placeholder={FB_VIA_UI.PLACEHOLDER_POST_URL} className={cn(PS.CONTROL, S.CONTROL_FLEX)} />
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.fetchMetricsTitle}
+                aria-label={t.fetchMetricsBtn}
+                disabled={fetchingMetrics || saving || !postUrl.trim()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void handleFetchMetrics()}
+                className={PS.INLINE_ROW_ICON_BTN}>
+                {fetchingMetrics ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
+              </Button>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.openLiveFbPostTitle}
+                aria-label={t.openLiveFbPostTitle}
+                disabled={!resolveFirstHttpUrl(postUrl)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  const target = resolveFirstHttpUrl(postUrl);
+                  if (target) window.open(target, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER);
+                }}
+                className={PS.INLINE_ROW_ICON_BTN}>
+                <ArrowUpRight className={PS.ICON_3_5} />
+              </Button>
+            </div>
           </label>
+          <div className={PS.MANAGE_METRICS_GRID}>
+            {(
+              [
+                { key: "reach", label: t.metricReach },
+                { key: "reactions", label: t.metricReactions },
+                { key: "comments", label: t.metricComments },
+                { key: "shares", label: t.metricShares },
+                { key: "linkClicks", label: t.metricLinkClicks },
+              ] as const
+            ).map((field) => (
+              <label key={field.key} className={PS.MANAGE_FIELD}>
+                <span>{field.label}</span>
+                <StudioInput
+                  type={FB_VIA_UI.TYPE_NUMBER}
+                  min={0}
+                  value={metricsDraft[field.key] > 0 ? String(metricsDraft[field.key]) : ""}
+                  placeholder="0"
+                  onChange={(event) => {
+                    const parsed = Math.max(0, Math.round(Number(event.target.value) || 0));
+                    setMetricsDraft((prev) => ({ ...prev, [field.key]: parsed }));
+                  }}
+                  className={PS.CONTROL}
+                />
+              </label>
+            ))}
+          </div>
           <label className={PS.MANAGE_FIELD}>
             <span>{t.postNotes}</span>
             <StudioTextarea rows={2} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
           </label>
-          <div className={PS.MANAGE_FOOTER}>
-            {isPosted ? (
-              <span className={PS.MANAGE_READONLY_HINT}>{t.scheduleReadOnlyBadge}</span>
-            ) : (
-              <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving}>
-                {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
-                <span className={S.TRUNCATE}>{saving ? t.working : t.saveStatus}</span>
-              </Button>
-            )}
+          <div className={PS.MANAGE_FOOTER_BETWEEN}>
+            {isPosted ? <span className={PS.MANAGE_READONLY_HINT}>{t.scheduleReadOnlyBadge}</span> : <span />}
+            <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : isPosted ? t.saveLinkAndMetricsBtn : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving || fetchingMetrics}>
+              {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
+              <span className={S.TRUNCATE}>{saving ? t.working : isPosted ? t.saveLinkAndMetricsBtn : t.saveStatus}</span>
+            </Button>
           </div>
         </div>
       )}

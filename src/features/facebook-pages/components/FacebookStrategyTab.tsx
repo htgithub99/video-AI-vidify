@@ -1,0 +1,1420 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Eye,
+  FileText,
+  Flame,
+  Heart,
+  Image as ImageIcon,
+  KeyRound,
+  Link2,
+  Lock,
+  MessageCircle,
+  Pencil,
+  RefreshCw,
+  Share2,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Unlock,
+  Users,
+} from "lucide-react";
+import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
+import { Button } from "../../../components/ui/Button.js";
+import { Modal } from "../../../components/ui/Modal.js";
+import { StudioInput } from "../../../components/ui/Studio.js";
+import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
+import {
+  FB_POST_STYLES as PS,
+  FB_STRATEGY_CONSTANTS,
+  FB_STRATEGY_STYLES as SS,
+  FB_VIA_PAGINATION,
+  FB_VIA_ROUTES,
+  FB_VIA_SCAN,
+  FB_VIA_STYLES as S,
+  FB_VIA_UI,
+  type FbViaTextSet,
+} from "../../../constants/facebookVia.js";
+import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
+import type { Lang } from "../../../lib/lang.js";
+import { getPagination } from "../../../lib/pagination.js";
+import { cn } from "../../../lib/utils.js";
+import type {
+  FacebookBatchFetchMetricsInput,
+  FacebookBatchFetchMetricsResult,
+  FacebookFetchPostMetricsResult,
+  FacebookMetricsScanRange,
+  FacebookPage,
+  FacebookPost,
+  FacebookPostMetrics,
+} from "../../../types/facebookVia";
+import { getErrorMessage } from "../../../utils/errorUtils.js";
+import {
+  analyzeFacebookPageStrategy,
+  buildFacebookStrategyMarkdown,
+  buildSingleSlotStrategyMarkdown,
+  filterPeriodPostsForScanModal,
+  hasTrackedPostMetrics,
+  resolveDefaultMetricsScanRange,
+  type FacebookPageStrategyReport,
+} from "../lib/facebookPageStrategyEngine.js";
+import { requestFacebookViaApi } from "../services/facebookViaApi";
+import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
+
+type StrategySubview =
+  | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN
+  | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS
+  | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_INSIGHTS;
+
+type MetricsSyncFilter =
+  | typeof FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL
+  | typeof FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED
+  | typeof FB_STRATEGY_CONSTANTS.SYNC_FILTER_MISSING;
+
+const resolveHttpUrl = (rawUrl: string): string => {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : /^[a-z0-9.-]+\.[a-z]{2,}\//i.test(trimmed) ? `https://${trimmed}` : "";
+  if (!withScheme) return "";
+  try {
+    const parsed = new URL(withScheme);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "";
+  } catch {
+    return "";
+  }
+};
+
+const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPostMetrics(metrics);
+
+const formatShortDayMonth = (iso: string | null): string => {
+  if (!iso) return FB_VIA_UI.DASH;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return FB_VIA_UI.DASH;
+  return FB_VIA_UI.shortDayLabel(FB_VIA_UI.pad2(parsed.getDate()), FB_VIA_UI.pad2(parsed.getMonth() + 1));
+};
+
+function FacebookBatchMetricsScanModal({
+  isOpen,
+  posts,
+  postWeaponsByFolder,
+  hasGraphToken,
+  scanning,
+  t,
+  onClose,
+  onPostUpdated,
+  onConfirmScan,
+}: {
+  isOpen: boolean;
+  posts: readonly FacebookPost[];
+  postWeaponsByFolder: FacebookPageStrategyReport["postWeaponsByFolder"];
+  hasGraphToken: boolean;
+  scanning: boolean;
+  t: FbViaTextSet;
+  onClose: () => void;
+  onPostUpdated: (updated: FacebookPost) => void;
+  onConfirmScan: (input: FacebookBatchFetchMetricsInput) => void;
+}) {
+  const [selectedRange, setSelectedRange] = useState<FacebookMetricsScanRange>(FB_STRATEGY_CONSTANTS.SCAN_RANGE_3D);
+  const [onlyUnscanned, setOnlyUnscanned] = useState(false);
+  const [modalPage, setModalPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
+  const [draftUrls, setDraftUrls] = useState<Record<string, string>>({});
+  const [rowBusyFolder, setRowBusyFolder] = useState<string>("");
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      setSelectedRange(resolveDefaultMetricsScanRange(posts));
+      setOnlyUnscanned(false);
+      setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+      setDraftUrls({});
+      setRowBusyFolder("");
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, posts]);
+
+  const postsWithDrafts = useMemo(
+    () =>
+      posts.map((post) =>
+        Object.prototype.hasOwnProperty.call(draftUrls, post.folderName)
+          ? { ...post, postUrl: draftUrls[post.folderName] }
+          : post,
+      ),
+    [posts, draftUrls],
+  );
+
+  const rangeTabs = useMemo(
+    () =>
+      (
+        [
+          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_3D, label: t.scanRange3dTitle, tip: t.scanRange3dSub },
+          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_5D, label: t.scanRange5dTitle, tip: t.scanRange5dSub },
+          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_7D, label: t.scanRange7dTitle, tip: t.scanRange7dSub },
+          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_14D, label: t.scanRange14dTitle, tip: t.scanRange14dSub },
+          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D, label: t.scanRange30dTitle, tip: t.scanRange30dSub },
+          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_ALL, label: t.scanRangeAllTitle, tip: t.scanRangeAllSub },
+        ] as const
+      ).map((tab) => ({
+        ...tab,
+        count: filterPeriodPostsForScanModal(postsWithDrafts, tab.key, { onlyUnscanned: false }).length,
+      })),
+    [
+      postsWithDrafts,
+      t.scanRange3dTitle,
+      t.scanRange3dSub,
+      t.scanRange5dTitle,
+      t.scanRange5dSub,
+      t.scanRange7dTitle,
+      t.scanRange7dSub,
+      t.scanRange14dTitle,
+      t.scanRange14dSub,
+      t.scanRange30dTitle,
+      t.scanRange30dSub,
+      t.scanRangeAllTitle,
+      t.scanRangeAllSub,
+    ],
+  );
+
+  const allPeriodPosts = useMemo(
+    () => filterPeriodPostsForScanModal(postsWithDrafts, selectedRange, { onlyUnscanned: false }),
+    [postsWithDrafts, selectedRange],
+  );
+  const unscannedPeriodCount = useMemo(
+    () => allPeriodPosts.filter((post) => !hasTrackedPostMetrics(post.metrics)).length,
+    [allPeriodPosts],
+  );
+  const visiblePeriodPosts = useMemo(
+    () => filterPeriodPostsForScanModal(postsWithDrafts, selectedRange, { onlyUnscanned }),
+    [postsWithDrafts, selectedRange, onlyUnscanned],
+  );
+  const readyToScanPosts = useMemo(
+    () => visiblePeriodPosts.filter((post) => Boolean(post.postUrl.trim())),
+    [visiblePeriodPosts],
+  );
+
+  const { page: safeModalPage, start: rowStart, end: rowEnd } = getPagination(
+    visiblePeriodPosts.length,
+    modalPage,
+    FB_STRATEGY_CONSTANTS.SCAN_MODAL_PAGE_SIZE,
+  );
+  const pagedPeriodPosts = visiblePeriodPosts.slice(rowStart, rowEnd);
+
+  const handleRowBlurSave = async (post: FacebookPost) => {
+    if (scanning || rowBusyFolder) return;
+    if (!Object.prototype.hasOwnProperty.call(draftUrls, post.folderName)) return;
+    const cleanUrl = draftUrls[post.folderName].trim();
+    const originalPost = posts.find((item) => item.folderName === post.folderName);
+    if (!originalPost || cleanUrl === originalPost.postUrl.trim()) return;
+    try {
+      const updated = await requestFacebookViaApi<FacebookPost>(
+        FB_VIA_ROUTES.postItem(post.viaId, post.id),
+        FB_VIA_ROUTES.METHOD_PUT,
+        { postUrl: cleanUrl },
+      );
+      onPostUpdated(updated);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    }
+  };
+
+  const handleRowSingleScan = async (post: FacebookPost) => {
+    const cleanUrl = post.postUrl.trim();
+    if (!cleanUrl || scanning || Boolean(rowBusyFolder)) return;
+    setRowBusyFolder(post.folderName);
+    try {
+      const result = await requestFacebookViaApi<FacebookFetchPostMetricsResult>(
+        FB_VIA_ROUTES.postFetchMetrics(post.viaId, post.id),
+        FB_VIA_ROUTES.METHOD_POST,
+        { postUrl: cleanUrl },
+      );
+      onPostUpdated(result.post);
+      setDraftUrls((prev) => {
+        const next = { ...prev };
+        delete next[post.folderName];
+        return next;
+      });
+      toast.success(
+        result.source === FB_VIA_UI.METRICS_SOURCE_GRAPH_API
+          ? t.fetchMetricsSuccessGraph
+          : result.source === FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME
+            ? t.fetchMetricsSuccessCdp
+            : t.fetchMetricsSuccessPublic,
+      );
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setRowBusyFolder("");
+    }
+  };
+
+  const isBusy = scanning || Boolean(rowBusyFolder);
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={() => !isBusy && onClose()}
+      maxWidth={FB_VIA_UI.MODAL_2XL}
+      title={
+        <div className={S.MODAL_TITLE_WRAP}>
+          <div className={S.MODAL_TITLE_ICON}>
+            <RefreshCw className={S.ICON_4} />
+          </div>
+          <div className={S.MIN_W_0_LEFT}>
+            <span className={S.MODAL_TITLE_TEXT}>{t.scanModalTitle}</span>
+            <p className={S.MODAL_TITLE_SUB}>{t.scanModalSubtitle}</p>
+          </div>
+        </div>
+      }>
+      <div className={S.MODAL_FORM_SHELL}>
+        <div className={SS.SCAN_MODAL_BODY}>
+          <div className={SS.SCAN_TOOLBAR_ROW}>
+            <div className={PS.FILTER_GROUP}>
+              {rangeTabs.map((tab) => {
+                const active = selectedRange === tab.key;
+                return (
+                  <Button
+                    key={tab.key}
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    aria-pressed={active}
+                    disabled={isBusy}
+                    title={tab.tip}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setSelectedRange(tab.key);
+                      setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                    }}
+                    className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                    <span className={S.TRUNCATE}>{tab.label}</span>
+                    <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>
+                  </Button>
+                );
+              })}
+            </div>
+
+            <div className={PS.FILTER_GROUP}>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                aria-pressed={!onlyUnscanned}
+                disabled={isBusy}
+                title={t.scanModeRefreshAllDesc}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setOnlyUnscanned(false);
+                  setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                }}
+                className={cn(PS.FILTER_SEG_BASE, !onlyUnscanned ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                <span className={S.TRUNCATE}>{t.scanModeRefreshAllTitle}</span>
+                <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(allPeriodPosts.length)}</span>
+              </Button>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                aria-pressed={onlyUnscanned}
+                disabled={isBusy}
+                title={t.scanModeOnlyMissingDesc}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setOnlyUnscanned(true);
+                  setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                }}
+                className={cn(PS.FILTER_SEG_BASE, onlyUnscanned ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                <span className={S.TRUNCATE}>{t.scanModeOnlyMissingTitle}</span>
+                <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(unscannedPeriodCount)}</span>
+              </Button>
+            </div>
+          </div>
+
+          <div className={SS.SCAN_LIST_BOX}>
+            {pagedPeriodPosts.length === 0 ? (
+              <div className={SS.SCAN_EMPTY_BOX}>
+                <p className={S.DELETE_HINT}>{t.scanPreviewEmptyRange}</p>
+                {selectedRange !== FB_STRATEGY_CONSTANTS.SCAN_RANGE_ALL && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.scanJumpPasteLinkBtn}
+                    disabled={isBusy}
+                    onClick={() => {
+                      setSelectedRange(FB_STRATEGY_CONSTANTS.SCAN_RANGE_ALL);
+                      setOnlyUnscanned(false);
+                      setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                    }}
+                    className={SS.STAT_JUMP_BTN}>
+                    <span>{t.scanJumpPasteLinkBtn}</span>
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className={SS.SCAN_ROWS_STACK}>
+                {pagedPeriodPosts.map((post) => {
+                  const codeStr = String(post.order).padStart(FB_VIA_SCAN.REORDER_PAD_DIGITS, "0");
+                  const weapon = postWeaponsByFolder[post.folderName];
+                  const dateShort = formatShortDayMonth(post.postedAt || post.scheduledAt);
+                  const hasStats = hasTrackedPostMetrics(post.metrics);
+                  const hasUrl = Boolean(post.postUrl.trim());
+                  const isRowScanning = rowBusyFolder === post.folderName;
+                  return (
+                    <div key={post.id} className={cn(SS.SCAN_ROW, hasUrl && SS.SCAN_ROW_HAS_LINK)}>
+                      <div className={SS.SCAN_ROW_META} title={post.caption || post.blogTitle}>
+                        <span className={SS.SCAN_ROW_CODE}>{`#${codeStr}`}</span>
+                        <span className={SS.SCAN_ROW_DATE}>{dateShort}</span>
+                        {weapon && <span className={cn(SS.SYNC_WEAPON_TAG, S.TRUNCATE)}>{weapon.shortTag}</span>}
+                      </div>
+
+                      <StudioInput
+                        value={post.postUrl}
+                        disabled={isBusy}
+                        placeholder={FB_VIA_UI.withCodeToken(t.scanRowUrlPlaceholder, codeStr)}
+                        onChange={(event) => {
+                          const val = event.target.value;
+                          setDraftUrls((prev) => ({ ...prev, [post.folderName]: val }));
+                        }}
+                        onBlur={() => void handleRowBlurSave(post)}
+                        onKeyDown={(event) =>
+                          event.key === FB_VIA_UI.KEY_ENTER && hasUrl ? void handleRowSingleScan(post) : undefined
+                        }
+                        className={SS.SCAN_ROW_INPUT}
+                      />
+
+                      <div className={SS.SCAN_ROW_RIGHT}>
+                        {hasStats ? (
+                          <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
+                            <Heart className={PS.ICON_3} />
+                            <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+                          </span>
+                        ) : (
+                          <span className={SS.METRIC_EMPTY_TEXT}>{t.scanNoStatsShort}</span>
+                        )}
+                        <Button
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          title={t.fetchMetricsTitle}
+                          aria-label={t.fetchMetricsBtn}
+                          disabled={isBusy || !hasUrl}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => void handleRowSingleScan(post)}
+                          className={PS.INLINE_ROW_ICON_BTN}>
+                          {isRowScanning ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {visiblePeriodPosts.length > FB_STRATEGY_CONSTANTS.SCAN_MODAL_PAGE_SIZE && (
+              <FacebookPaginationBar
+                page={safeModalPage}
+                pageSize={FB_STRATEGY_CONSTANTS.SCAN_MODAL_PAGE_SIZE}
+                totalCount={visiblePeriodPosts.length}
+                t={t}
+                compact
+                onPageChange={(nextPage) => setModalPage(nextPage)}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className={SS.SCAN_FOOTER_BETWEEN}>
+          <div className={SS.SCAN_FOOTER_STATUS}>
+            <span className={SS.SCAN_FOOTER_LINKED_TAG}>
+              {FB_VIA_UI.withCountToken(t.scanPreviewTitle, readyToScanPosts.length)}
+            </span>
+            <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
+            <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>
+              {hasGraphToken ? t.scanEngineGraphNote : t.scanEngineIsolatedNote}
+            </span>
+          </div>
+
+          <div className={SS.SCAN_FOOTER_ACTIONS}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.cancel}
+              disabled={isBusy}
+              onClick={onClose}
+              className={S.BTN}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={FB_VIA_UI.withCountToken(t.scanConfirmBtn, readyToScanPosts.length)}
+              disabled={isBusy || readyToScanPosts.length === 0}
+              onClick={() => {
+                const overridesPayload: Record<string, string> = {};
+                readyToScanPosts.forEach((item) => {
+                  overridesPayload[item.folderName] = item.postUrl.trim();
+                });
+                onConfirmScan({
+                  range: selectedRange,
+                  onlyUnscanned,
+                  postFolders: readyToScanPosts.map((item) => item.folderName),
+                  urlOverrides: overridesPayload,
+                });
+              }}
+              className={cn(S.BTN, S.BTN_PRIMARY)}>
+              {scanning ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>
+                {scanning
+                  ? FB_VIA_UI.withCountToken(t.scanRunningBtn, readyToScanPosts.length)
+                  : FB_VIA_UI.withCountToken(t.scanConfirmBtn, readyToScanPosts.length)}
+              </span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function PostSyncCompactRow({
+  post,
+  weaponTag,
+  weaponName,
+  t,
+  onPostUpdated,
+}: {
+  post: FacebookPost;
+  weaponTag: string;
+  weaponName: string;
+  t: FbViaTextSet;
+  onPostUpdated: (updated: FacebookPost) => void;
+}) {
+  const [urlDraft, setUrlDraft] = useState(post.postUrl);
+  const [metricsDraft, setMetricsDraft] = useState<FacebookPostMetrics>(post.metrics);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [fetching, setFetching] = useState(false);
+
+  useEffect(() => {
+    setUrlDraft(post.postUrl);
+    setMetricsDraft(post.metrics);
+  }, [post.postUrl, post.metrics]);
+
+  const handleAutoSaveUrlOnBlur = async () => {
+    const cleanUrl = urlDraft.trim();
+    if (saving || fetching || cleanUrl === post.postUrl.trim()) return;
+    setSaving(true);
+    try {
+      const updated = await requestFacebookViaApi<FacebookPost>(FB_VIA_ROUTES.postItem(post.viaId, post.id), FB_VIA_ROUTES.METHOD_PUT, {
+        postUrl: cleanUrl,
+      });
+      onPostUpdated(updated);
+      if (cleanUrl) toast.success(t.linkAutoSavedToast);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveManual = async () => {
+    if (saving || fetching) return;
+    setSaving(true);
+    try {
+      const updated = await requestFacebookViaApi<FacebookPost>(FB_VIA_ROUTES.postItem(post.viaId, post.id), FB_VIA_ROUTES.METHOD_PUT, {
+        postUrl: urlDraft.trim(),
+        metrics: {
+          reach: metricsDraft.reach,
+          reactions: metricsDraft.reactions,
+          comments: metricsDraft.comments,
+          shares: metricsDraft.shares,
+          linkClicks: metricsDraft.linkClicks,
+        },
+      });
+      onPostUpdated(updated);
+      setManualOpen(false);
+      toast.success(t.metricsSavedToast);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleFetchFromLink = async () => {
+    if (fetching || saving) return;
+    if (!urlDraft.trim()) {
+      toast.error(t.strategyPostUrlPlaceholder);
+      return;
+    }
+    setFetching(true);
+    try {
+      const result = await requestFacebookViaApi<FacebookFetchPostMetricsResult>(FB_VIA_ROUTES.postFetchMetrics(post.viaId, post.id), FB_VIA_ROUTES.METHOD_POST, {
+        postUrl: urlDraft.trim(),
+      });
+      onPostUpdated(result.post);
+      toast.success(
+        result.source === FB_VIA_UI.METRICS_SOURCE_GRAPH_API
+          ? t.fetchMetricsSuccessGraph
+          : result.source === FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME
+            ? t.fetchMetricsSuccessCdp
+            : t.fetchMetricsSuccessPublic,
+      );
+      if (result.warning) toast.message(result.warning);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  const postLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
+  const isPosted = post.status === FB_VIA_UI.STATUS_POSTED;
+  const openableUrl = resolveHttpUrl(urlDraft);
+  const hasStats = hasAnyPostMetric(post.metrics);
+  const sourceBadge =
+    post.metrics.source === FB_VIA_UI.METRICS_SOURCE_GRAPH_API
+      ? { label: t.metricSourceGraphApi, cls: SS.SOURCE_TAG_CDP }
+      : post.metrics.source === FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME || post.metrics.source === FB_VIA_UI.METRICS_SOURCE_CDP
+        ? { label: t.metricSourceScannerChrome, cls: SS.SOURCE_TAG_CDP }
+        : post.metrics.source === FB_VIA_UI.METRICS_SOURCE_PUBLIC
+          ? { label: t.metricSourcePublic, cls: SS.SOURCE_TAG_PUBLIC }
+          : post.metrics.source === FB_VIA_UI.METRICS_SOURCE_MANUAL
+            ? { label: t.metricSourceManual, cls: SS.SOURCE_TAG_MANUAL }
+            : null;
+
+  return (
+    <div className={SS.SYNC_ROW}>
+      <div className={SS.SYNC_MAIN_LINE}>
+        <div className={SS.SYNC_POST_COL}>
+          <div className={SS.SYNC_POST_BADGES}>
+            <span className={SS.SYNC_POST_CODE}>{postLabel}</span>
+            <span className={isPosted ? PS.BLOG_BADGE_UPLOADED : PS.BLOG_BADGE_NOT_UPLOADED}>
+              {isPosted ? <CheckCircle2 className={PS.ICON_3} /> : <Clock className={PS.ICON_3} />}
+              <span>{isPosted ? t.statusPosted : t.statusUnposted}</span>
+            </span>
+            <span className={SS.SYNC_WEAPON_TAG} title={weaponName}>
+              {weaponTag}
+            </span>
+            {sourceBadge && <span className={sourceBadge.cls}>{sourceBadge.label}</span>}
+          </div>
+          <span className={SS.SYNC_CAPTION} title={post.caption || post.blogTitle}>
+            {(post.caption.split(/\r?\n/)[0] || post.blogTitle || FB_VIA_UI.DASH).trim()}
+          </span>
+        </div>
+
+        <div className={SS.SYNC_URL_COL}>
+          <StudioInput
+            value={urlDraft}
+            onChange={(event) => setUrlDraft(event.target.value)}
+            onBlur={() => void handleAutoSaveUrlOnBlur()}
+            onKeyDown={(event) => (event.key === FB_VIA_UI.KEY_ENTER && urlDraft.trim() ? void handleFetchFromLink() : undefined)}
+            placeholder={t.strategyPostUrlPlaceholder}
+            className={SS.SYNC_URL_INPUT}
+          />
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.fetchMetricsTitle}
+            disabled={fetching || saving || !urlDraft.trim()}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void handleFetchFromLink()}
+            className={cn(PS.BTN, Boolean(urlDraft.trim()) && PS.BTN_PRIMARY)}>
+            {fetching ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
+            <span className={S.TRUNCATE}>{t.fetchMetricsBtn}</span>
+          </Button>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.openLiveFbPostTitle}
+            aria-label={t.openLiveFbPostTitle}
+            disabled={!openableUrl}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+            className={PS.INLINE_ROW_ICON_BTN}>
+            <ArrowUpRight className={PS.ICON_3_5} />
+          </Button>
+        </div>
+
+        <div className={SS.SYNC_METRICS_COL}>
+          {hasStats ? (
+            <>
+              <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
+                <Heart className={PS.ICON_3} />
+                <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+              </span>
+              <span className={SS.METRIC_CHIP_CMT} title={t.metricComments}>
+                <MessageCircle className={PS.ICON_3} />
+                <span>{post.metrics.comments.toLocaleString("en-US")}</span>
+              </span>
+              <span className={SS.METRIC_CHIP_SHARE} title={t.metricShares}>
+                <Share2 className={PS.ICON_3} />
+                <span>{post.metrics.shares.toLocaleString("en-US")}</span>
+              </span>
+              {post.metrics.reach > 0 && (
+                <span className={SS.METRIC_CHIP_REACH} title={t.metricReach}>
+                  <Eye className={PS.ICON_3} />
+                  <span>{post.metrics.reach.toLocaleString("en-US")}</span>
+                </span>
+              )}
+            </>
+          ) : (
+            <span className={SS.METRIC_EMPTY_TEXT}>{t.strategyNoMetricsYet}</span>
+          )}
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            aria-pressed={manualOpen}
+            title={t.strategyManualEditTitle}
+            aria-label={t.strategyManualEditTitle}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setManualOpen((prev) => !prev)}
+            className={cn(PS.INLINE_ROW_ICON_BTN, manualOpen && S.BTN_ACTIVE)}>
+            <Pencil className={PS.ICON_3_5} />
+          </Button>
+        </div>
+      </div>
+
+      {manualOpen && (
+        <div className={SS.MANUAL_DRAWER}>
+          {(
+            [
+              { key: "reactions", label: t.metricReactions },
+              { key: "comments", label: t.metricComments },
+              { key: "shares", label: t.metricShares },
+              { key: "reach", label: t.metricReach },
+              { key: "linkClicks", label: t.metricLinkClicks },
+            ] as const
+          ).map((field) => (
+            <label key={field.key} className={SS.MANUAL_FIELD}>
+              <span className={SS.MANUAL_LABEL}>{field.label}</span>
+              <StudioInput
+                type={FB_VIA_UI.TYPE_NUMBER}
+                min={0}
+                placeholder="0"
+                value={metricsDraft[field.key] > 0 ? String(metricsDraft[field.key]) : ""}
+                onChange={(event) => {
+                  const parsed = Math.max(0, Math.round(Number(event.target.value) || 0));
+                  setMetricsDraft((prev) => ({ ...prev, [field.key]: parsed }));
+                }}
+                className={SS.MANUAL_INPUT}
+              />
+            </label>
+          ))}
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.saveLinkAndMetricsBtn}
+            disabled={saving || fetching}
+            onClick={() => void handleSaveManual()}
+            className={cn(PS.BTN, PS.BTN_PRIMARY)}>
+            {saving ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Check className={PS.ICON_3_5} />}
+            <span className={S.TRUNCATE}>{t.saveLinkAndMetricsBtn}</span>
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FacebookStrategyTab({
+  viaId,
+  page,
+  currentLang,
+  t,
+  onPageUpdated,
+}: {
+  viaId: string;
+  page: FacebookPage;
+  currentLang: Lang;
+  t: FbViaTextSet;
+  onPageUpdated?: (updatedPage: FacebookPage) => void;
+}) {
+  const [posts, setPosts] = useState<FacebookPost[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [activeSubview, setActiveSubview] = useState<StrategySubview>(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
+  const [syncFilter, setSyncFilter] = useState<MetricsSyncFilter>(FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED);
+  const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [followersDraft, setFollowersDraft] = useState<string>(() => (page.followersCount > 0 ? String(page.followersCount) : ""));
+  const [savingFollowers, setSavingFollowers] = useState(false);
+  const [graphModalOpen, setGraphModalOpen] = useState(false);
+  const [graphTokenInput, setGraphTokenInput] = useState("");
+  const [savingGraphToken, setSavingGraphToken] = useState(false);
+  const [metricsPage, setMetricsPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
+  const [metricsPageSize, setMetricsPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
+  const seqRef = useRef(0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
+
+  useEffect(() => {
+    setFollowersDraft(page.followersCount > 0 ? String(page.followersCount) : "");
+  }, [page.folderName, page.followersCount]);
+
+  const loadPosts = useCallback(
+    async (silent = false) => {
+      const seq = ++seqRef.current;
+      if (!silent) setLoading(true);
+      setLoadError("");
+      try {
+        const list = await requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, page.folderName, FB_VIA_SCAN.SCOPE_POST));
+        if (seq === seqRef.current) {
+          setPosts(list);
+          if (!list.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)) {
+            setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL);
+          }
+        }
+      } catch (error) {
+        if (seq === seqRef.current) setLoadError(getErrorMessage(error, t.loadError));
+      } finally {
+        if (seq === seqRef.current && !silent) setLoading(false);
+      }
+    },
+    [viaId, page.folderName, t.loadError],
+  );
+
+  useEffect(() => {
+    setMetricsPage(FB_VIA_PAGINATION.FIRST_PAGE);
+    void loadPosts();
+  }, [loadPosts]);
+
+  const effectiveFollowers = useMemo(() => {
+    const parsed = Math.max(0, Math.round(Number(followersDraft) || 0));
+    return Number.isFinite(parsed) ? parsed : page.followersCount;
+  }, [followersDraft, page.followersCount]);
+
+  const pageWithFollowers = useMemo(() => ({ ...page, followersCount: effectiveFollowers }), [page, effectiveFollowers]);
+  const report = useMemo(() => analyzeFacebookPageStrategy(pageWithFollowers, posts), [pageWithFollowers, posts]);
+  const strategyMarkdown = useMemo(() => buildFacebookStrategyMarkdown(pageWithFollowers, report), [pageWithFollowers, report]);
+
+  const handleSaveFollowers = async () => {
+    const nextVal = Math.max(0, Math.round(Number(followersDraft) || 0));
+    if (savingFollowers || nextVal === page.followersCount) return;
+    setSavingFollowers(true);
+    try {
+      const updatedPage = await requestFacebookViaApi<FacebookPage>(FB_VIA_ROUTES.pageMeta(viaId, page.folderName), FB_VIA_ROUTES.METHOD_PUT, { followersCount: nextVal });
+      onPageUpdated?.(updatedPage);
+      toast.success(t.followersSavedToast);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setSavingFollowers(false);
+    }
+  };
+
+  const handleSaveGraphToken = async (clear = false) => {
+    if (savingGraphToken) return;
+    setSavingGraphToken(true);
+    try {
+      const updatedPage = await requestFacebookViaApi<FacebookPage>(
+        FB_VIA_ROUTES.pageMeta(viaId, page.folderName),
+        FB_VIA_ROUTES.METHOD_PUT,
+        clear ? { clearGraphToken: true } : { graphAccessToken: graphTokenInput.trim() },
+      );
+      onPageUpdated?.(updatedPage);
+      setGraphTokenInput("");
+      setGraphModalOpen(false);
+      toast.success(clear || !updatedPage.hasGraphToken ? t.graphTokenClearedToast : t.graphTokenSavedToast);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setSavingGraphToken(false);
+    }
+  };
+
+  const handleExecuteBatchScan = async (input: FacebookBatchFetchMetricsInput) => {
+    if (syncingAll) return;
+    setSyncingAll(true);
+    try {
+      const result = await requestFacebookViaApi<FacebookBatchFetchMetricsResult>(
+        FB_VIA_ROUTES.pageFetchAllMetrics(viaId, page.folderName),
+        FB_VIA_ROUTES.METHOD_POST,
+        input,
+      );
+      await loadPosts(true);
+      setScanModalOpen(false);
+      if (result.updatedCount > 0) {
+        toast.success(FB_VIA_UI.withCountToken(t.fetchAllMetricsDoneToast, result.updatedCount));
+      } else {
+        toast.error(t.loadError);
+      }
+      if (result.warning) toast.message(result.warning);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setSyncingAll(false);
+    }
+  };
+
+  const handlePostUpdated = useCallback((updated: FacebookPost) => {
+    setPosts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+  }, []);
+
+  const filteredSyncPosts = useMemo(() => {
+    const sorted = [...posts].sort((a, b) => b.order - a.order);
+    if (syncFilter === FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED) {
+      return sorted.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED);
+    }
+    if (syncFilter === FB_STRATEGY_CONSTANTS.SYNC_FILTER_MISSING) {
+      return sorted.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED && !hasAnyPostMetric(post.metrics));
+    }
+    return sorted;
+  }, [posts, syncFilter]);
+
+  const { page: safeMetricsPage, start: rowStart, end: rowEnd } = getPagination(filteredSyncPosts.length, metricsPage, metricsPageSize);
+  const visibleSyncRows = filteredSyncPosts.slice(rowStart, rowEnd);
+
+  const visibleFormatRows = useMemo(
+    () => report.weaponRows.filter((row) => row.isEngagementWeapon || row.totalPosts > 0),
+    [report.weaponRows],
+  );
+  const maxFormatAvgLikes = useMemo(
+    () => Math.max(1, ...visibleFormatRows.map((row) => row.avgReactions)),
+    [visibleFormatRows],
+  );
+  const alertFindingsCount = useMemo(
+    () => report.auditFindings.filter((item) => item.severity !== "ok").length,
+    [report.auditFindings],
+  );
+
+  if (loading) {
+    return (
+      <div className={PS.LOADING_BOX}>
+        <LoadingIcon className={PS.LOADING_ICON} />
+        <p className={PS.LOADING_TEXT}>{t.working}</p>
+      </div>
+    );
+  }
+  if (loadError) {
+    return (
+      <div className={PS.ERROR_BOX}>
+        <span>{loadError}</span>
+        <Button variant={FB_VIA_UI.UNSTYLED} title={t.retry} className={PS.BTN} onClick={() => void loadPosts()}>
+          <span className={S.TRUNCATE}>{t.retry}</span>
+        </Button>
+      </div>
+    );
+  }
+
+  const isReady = report.linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_READY;
+  const isWarming = report.linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_WARMING;
+  const verdictCardClass = isReady ? SS.VERDICT_CARD_READY : isWarming ? SS.VERDICT_CARD_WARMING : SS.VERDICT_CARD_LOCKED;
+  const verdictIconClass = isReady ? SS.VERDICT_ICON_READY : isWarming ? SS.VERDICT_ICON_WARMING : SS.VERDICT_ICON_LOCKED;
+  const verdictBadgeClass = isReady ? SS.VERDICT_BADGE_READY : isWarming ? SS.VERDICT_BADGE_WARMING : SS.VERDICT_BADGE_LOCKED;
+  const verdictBadgeLabel = isReady ? t.strategyGateReadyBadge : isWarming ? t.strategyGateWarmingBadge : t.strategyGateLockedBadge;
+  const verdictTitle = isReady ? t.strategyGateReadyTitle : isWarming ? t.strategyGateWarmingTitle : t.strategyGateLockedTitle;
+  const strategyPromptCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "full-prompt");
+
+  const milestones = [
+    { step: 1, label: t.strategyMilestone1, done: report.breakoutPostsCount >= 1, active: report.breakoutPostsCount === 0 },
+    { step: 2, label: t.strategyMilestone2, done: report.breakoutPostsCount >= 2, active: report.breakoutPostsCount === 1 },
+    { step: 3, label: t.strategyMilestone3, done: report.breakoutPostsCount >= 3, active: report.breakoutPostsCount === 2 },
+  ];
+
+  return (
+    <div className={SS.ROOT}>
+      <div className={SS.SUMMARY_GRID}>
+        <div className={verdictCardClass}>
+          <div className={SS.VERDICT_TOP}>
+            <div className={verdictIconClass}>
+              {isReady ? <Unlock className={S.ICON_5} /> : isWarming ? <Flame className={S.ICON_5} /> : <Lock className={S.ICON_5} />}
+            </div>
+            <div className={SS.VERDICT_MAIN}>
+              <div className={SS.VERDICT_HEAD_ROW}>
+                <h3 className={SS.VERDICT_TITLE}>{verdictTitle}</h3>
+                <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
+              </div>
+              <p className={SS.VERDICT_DESC}>{report.linkReadinessSummary}</p>
+            </div>
+          </div>
+          <div className={SS.MILESTONE_GRID}>
+            {milestones.map((m) => (
+              <div key={m.step} className={m.done ? SS.MILESTONE_DONE : m.active ? SS.MILESTONE_ACTIVE : SS.MILESTONE_IDLE}>
+                {m.done ? <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} /> : <Clock className={PS.ICON_3_5_SLATE} />}
+                <span className={S.TRUNCATE} title={m.label}>
+                  {m.label}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className={SS.STATS_CARD}>
+          <div className={SS.STAT_BOX}>
+            <span className={SS.STAT_BOX_HEAD}>
+              <span>{t.followersLabel}</span>
+              {savingFollowers ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Users className={PS.ICON_3_PURPLE} />}
+            </span>
+            <div className={SS.FOLLOWER_INLINE_ROW}>
+              <StudioInput
+                type={FB_VIA_UI.TYPE_NUMBER}
+                min={0}
+                value={followersDraft}
+                placeholder={t.followersPlaceholder}
+                onChange={(event) => setFollowersDraft(event.target.value)}
+                onBlur={() => void handleSaveFollowers()}
+                onKeyDown={(event) => (event.key === FB_VIA_UI.KEY_ENTER ? void handleSaveFollowers() : undefined)}
+                className={SS.FOLLOWER_INPUT}
+              />
+            </div>
+          </div>
+
+          <div className={SS.STAT_BOX}>
+            <span className={SS.STAT_BOX_HEAD}>
+              <span className={S.TRUNCATE}>{t.strategyStatTracked}</span>
+              <Link2 className={PS.ICON_3_PURPLE} />
+            </span>
+            <p className={SS.STAT_BOX_VALUE}>{`${report.trackedPostsCount} / ${report.postedCount}`}</p>
+            {report.untrackedPostedCount > 0 ? (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.strategyStatJumpInput}
+                onClick={() => {
+                  setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS);
+                  setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_MISSING);
+                  setMetricsPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                }}
+                className={SS.STAT_JUMP_BTN}>
+                <span>{t.strategyStatJumpInput}</span>
+              </Button>
+            ) : (
+              <span className={SS.STAT_BOX_SUB}>{FB_VIA_UI.withCountToken(t.strategyStatPostedTotal, report.postedCount)}</span>
+            )}
+          </div>
+
+          <div className={SS.STAT_BOX}>
+            <span className={SS.STAT_BOX_HEAD}>
+              <span className={S.TRUNCATE}>{t.strategyStatAvgLikes}</span>
+              <Heart className={PS.ICON_3_EMERALD} />
+            </span>
+            <p className={SS.STAT_BOX_VALUE}>{report.avgReactions.toLocaleString("en-US")}</p>
+            <span className={SS.STAT_BOX_SUB}>{FB_VIA_UI.withCountToken(t.strategyStatPeakLikes, report.maxReactions)}</span>
+          </div>
+
+          <div className={SS.STAT_BOX}>
+            <span className={SS.STAT_BOX_HEAD}>
+              <span className={S.TRUNCATE}>{t.strategyStatBreakout}</span>
+              <Flame className={PS.ICON_3_PURPLE} />
+            </span>
+            <p className={SS.STAT_BOX_VALUE}>{report.breakoutPostsCount}</p>
+            <span className={SS.STAT_BOX_SUB}>{t.strategyStatBreakoutGoal}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className={SS.SUBNAV_BAR}>
+        <div className={SS.SUBNAV_LEFT}>
+          <div className={PS.FILTER_GROUP}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN}
+              title={t.strategySubviewPlan}
+              onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN)}
+              className={cn(PS.FILTER_SEG_BASE, activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+              <Sparkles className={PS.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategySubviewPlan}</span>
+            </Button>
+
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS}
+              title={t.strategySubviewMetrics}
+              onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS)}
+              className={cn(PS.FILTER_SEG_BASE, activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+              <Link2 className={PS.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategySubviewMetrics}</span>
+              <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(report.postedCount)}</span>
+            </Button>
+
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_INSIGHTS}
+              title={t.strategySubviewInsights}
+              onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_INSIGHTS)}
+              className={cn(PS.FILTER_SEG_BASE, activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_INSIGHTS ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+              <BarChart3 className={PS.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategySubviewInsights}</span>
+              {alertFindingsCount > 0 && <span className={SS.SUBNAV_ALERT_COUNT}>{alertFindingsCount}</span>}
+            </Button>
+          </div>
+        </div>
+
+        <div className={SS.SUBNAV_RIGHT}>
+          {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS && (
+            <>
+              <div className={PS.FILTER_GROUP}>
+                {(
+                  [
+                    { key: FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED, label: t.strategyFilterPostedOnly, count: report.postedCount },
+                    { key: FB_STRATEGY_CONSTANTS.SYNC_FILTER_MISSING, label: t.strategyFilterMissingMetrics, count: report.untrackedPostedCount },
+                    { key: FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL, label: t.strategyFilterAllPosts, count: report.totalPosts },
+                  ] as const
+                ).map((tab) => {
+                  const active = syncFilter === tab.key;
+                  return (
+                    <Button
+                      key={tab.key}
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      aria-pressed={active}
+                      title={tab.label}
+                      onClick={() => {
+                        setSyncFilter(tab.key);
+                        setMetricsPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                      }}
+                      className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                      <span className={S.TRUNCATE}>{tab.label}</span>
+                      <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.graphModalTitle}
+                onClick={() => setGraphModalOpen(true)}
+                className={cn(PS.BTN, page.hasGraphToken && PS.BTN_OVERDUE, graphModalOpen && S.BTN_ACTIVE)}>
+                <KeyRound className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{page.hasGraphToken ? t.graphApiActiveBtn : t.graphApiBtn}</span>
+              </Button>
+            </>
+          )}
+
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.fetchAllMetricsTitle}
+            disabled={syncingAll}
+            onClick={() => setScanModalOpen(true)}
+            className={cn(PS.BTN, report.linkedUrlPostsCount > 0 && PS.BTN_PRIMARY, scanModalOpen && S.BTN_ACTIVE)}>
+            {syncingAll ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
+            <span className={S.TRUNCATE}>
+              {report.linkedUrlPostsCount > 0 ? `${t.fetchAllMetricsBtn} (${report.linkedUrlPostsCount})` : t.fetchAllMetricsBtn}
+            </span>
+          </Button>
+
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.copyStrategyPromptBtn}
+            onClick={() => void copyText(strategyMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
+            className={cn(PS.BTN, PS.BTN_PRIMARY, copiedKey === strategyPromptCopyKey && S.BTN_ACTIVE)}>
+            {copiedKey === strategyPromptCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+            <span className={S.TRUNCATE}>{t.copyStrategyPromptBtn}</span>
+          </Button>
+
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.refresh} aria-label={t.refresh} onClick={() => void loadPosts()} className={S.PAGES_REFRESH_BTN}>
+            <RefreshCw className={S.ICON_3_5} />
+          </Button>
+        </div>
+      </div>
+
+      {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
+        <div className={SS.PLAN_GRID}>
+          {report.nextDaySlots.map((slot) => {
+            const timeLabel = slot.slotNumber === 1 ? t.strategyTimeMorning : slot.slotNumber === 2 ? t.strategyTimeEvening : t.strategyTimeNight;
+            const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-cmt`);
+            const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-full`);
+            const slotMarkdown = buildSingleSlotStrategyMarkdown(pageWithFollowers, slot);
+            return (
+              <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
+                <div className={SS.PLAN_TOP_STACK}>
+                  <div className={SS.PLAN_HEAD}>
+                    <span className={SS.PLAN_TIME_PILL}>
+                      <Clock className={PS.ICON_3_5} />
+                      <span>{timeLabel}</span>
+                    </span>
+                    <span className={slot.isLinkSlot ? SS.PLAN_LINK_PILL : SS.PLAN_NOLINK_PILL}>
+                      {slot.isLinkSlot ? <Link2 className={PS.ICON_3} /> : <CheckCircle2 className={PS.ICON_3} />}
+                      <span>{slot.isLinkSlot ? t.strategyBadgeLinkComment : t.strategyBadgeNoLink}</span>
+                    </span>
+                  </div>
+                  <h4 className={SS.PLAN_TITLE}>{slot.weaponTitle}</h4>
+                  <p className={slot.isLinkSlot ? SS.PLAN_WHY_TEXT_LINK : SS.PLAN_WHY_TEXT}>{slot.rationale}</p>
+                </div>
+
+                <div className={SS.PLAN_STEPS}>
+                  <div className={SS.PLAN_STEP_BOX}>
+                    <div className={SS.PLAN_STEP_HEAD}>
+                      <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                        <ImageIcon className={PS.ICON_3_5_CYAN} />
+                        <span>{t.strategyStepImage}</span>
+                      </span>
+                    </div>
+                    <p className={SS.PLAN_STEP_BODY}>{slot.visualSpec}</p>
+                  </div>
+
+                  <div className={SS.PLAN_STEP_BOX}>
+                    <div className={SS.PLAN_STEP_HEAD}>
+                      <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                        <FileText className={PS.ICON_3_5_AMBER} />
+                        <span>{t.strategyStepCaption}</span>
+                      </span>
+                    </div>
+                    <p className={SS.PLAN_STEP_BODY}>{slot.captionSpec}</p>
+                  </div>
+
+                  <div className={SS.PLAN_STEP_BOX}>
+                    <div className={SS.PLAN_STEP_HEAD}>
+                      <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                        <MessageCircle className={PS.ICON_3_5_EMERALD} />
+                        <span>{t.strategyStepComment}</span>
+                      </span>
+                      <Button
+                        variant={FB_VIA_UI.UNSTYLED}
+                        type={FB_VIA_UI.TYPE_BUTTON}
+                        title={t.copy}
+                        aria-label={t.copy}
+                        onClick={() => void copyText(slot.comment1Spec, slotCmtCopyKey, t.copied)}
+                        className={PS.INLINE_ROW_ICON_BTN}>
+                        {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                      </Button>
+                    </div>
+                    <p className={SS.PLAN_STEP_COMMENT}>{slot.comment1Spec}</p>
+                  </div>
+                </div>
+
+                <div className={SS.PLAN_FOOTER}>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.copySlotPlanBtn}
+                    onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
+                    className={cn(PS.BTN, copiedKey === slotCardCopyKey && S.BTN_ACTIVE)}>
+                    {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                    <span className={S.TRUNCATE}>{t.copySlotPlanBtn}</span>
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS && (
+        <>
+          <div className={SS.HOWTO_STRIP}>
+            <div className={SS.HOWTO_STEPS}>
+              <span className={SS.HOWTO_STEP_CHIP}>
+                <span className={SS.HOWTO_NUM}>1</span>
+                <span>{t.strategyHowtoStep1}</span>
+              </span>
+              <ArrowRight className={PS.ICON_3_5_SLATE} />
+              <span className={SS.HOWTO_STEP_CHIP}>
+                <span className={SS.HOWTO_NUM}>2</span>
+                <span>{t.strategyHowtoStep2}</span>
+              </span>
+              <ArrowRight className={PS.ICON_3_5_SLATE} />
+              <span className={SS.HOWTO_STEP_CHIP}>
+                <span className={SS.HOWTO_NUM}>3</span>
+                <span>{t.strategyHowtoStep3}</span>
+              </span>
+            </div>
+          </div>
+
+          <div ref={scrollRef} className={SS.SCROLL}>
+            {visibleSyncRows.length === 0 ? (
+              <p className={PS.OLD_CLEANUP_EMPTY}>{t.noPostsOnDate}</p>
+            ) : (
+              <div className={SS.SYNC_LIST}>
+                {visibleSyncRows.map((post) => {
+                  const weapon = report.postWeaponsByFolder[post.folderName];
+                  return (
+                    <PostSyncCompactRow
+                      key={post.id}
+                      post={post}
+                      weaponTag={weapon?.shortTag || t.mediaPhoto}
+                      weaponName={weapon?.name || ""}
+                      t={t}
+                      onPostUpdated={handlePostUpdated}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <FacebookPaginationBar
+            page={safeMetricsPage}
+            pageSize={metricsPageSize}
+            totalCount={filteredSyncPosts.length}
+            t={t}
+            onPageChange={(nextPage) => {
+              setMetricsPage(nextPage);
+              scrollRef.current?.scrollTo({ top: 0 });
+            }}
+            onPageSizeChange={(nextSize) => {
+              setMetricsPageSize(nextSize);
+              setMetricsPage(FB_VIA_PAGINATION.FIRST_PAGE);
+              scrollRef.current?.scrollTo({ top: 0 });
+            }}
+          />
+        </>
+      )}
+
+      {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_INSIGHTS && (
+        <div className={SS.INSIGHTS_GRID}>
+          <div className={SS.SECTION_CARD}>
+            <div className={SS.SECTION_HEAD}>
+              <div>
+                <h4 className={SS.SECTION_TITLE}>
+                  <Flame className={S.ICON_4_PURPLE} />
+                  <span>{t.strategyWeaponsTitle}</span>
+                </h4>
+                <p className={SS.SECTION_SUB}>{t.strategyWeaponsSub}</p>
+              </div>
+            </div>
+            <div className={SS.FORMAT_LIST}>
+              {visibleFormatRows.map((row, idx) => {
+                const isTopPerformer = idx === 0 && row.avgReactions > 0;
+                const barWidth = row.avgReactions > 0 ? Math.max(8, Math.round((row.avgReactions / maxFormatAvgLikes) * 100)) : 0;
+                return (
+                  <div key={row.code} className={cn(SS.FORMAT_CARD, isTopPerformer && SS.FORMAT_CARD_BEST)}>
+                    <div className={SS.FORMAT_TOP}>
+                      <div className={SS.FORMAT_TITLE_GROUP}>
+                        <span className={SS.FORMAT_TITLE} title={row.name}>
+                          {row.name}
+                        </span>
+                        {isTopPerformer && <span className={SS.FORMAT_BEST_BADGE}>{t.strategyBestFormatBadge}</span>}
+                      </div>
+                      <div className={SS.FORMAT_NUMS}>
+                        <span className={SS.FORMAT_COUNT_TAG}>{`${row.totalPosts} ${t.strategyWeaponPostsUnit}`}</span>
+                        <span className={SS.FORMAT_AVG_TAG}>{FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, row.avgReactions)}</span>
+                      </div>
+                    </div>
+                    <div className={SS.FORMAT_BAR_TRACK}>
+                      <div className={isTopPerformer ? SS.FORMAT_BAR_FILL_BEST : SS.FORMAT_BAR_FILL} style={{ width: `${barWidth}%` }} />
+                    </div>
+                    <p className={SS.FORMAT_HINT}>{row.benchmarkLabel}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={SS.SECTION_CARD}>
+            <div className={SS.SECTION_HEAD}>
+              <div>
+                <h4 className={SS.SECTION_TITLE}>
+                  <ShieldAlert className={S.ICON_4_ROSE} />
+                  <span>{t.strategyAuditTitle}</span>
+                </h4>
+                <p className={SS.SECTION_SUB}>{t.strategyAuditSub}</p>
+              </div>
+            </div>
+            <div className={SS.AUDIT_LIST}>
+              {report.auditFindings.map((finding) => {
+                const itemCls = finding.severity === "critical" ? SS.AUDIT_ITEM_CRITICAL : finding.severity === "warn" ? SS.AUDIT_ITEM_WARN : SS.AUDIT_ITEM_OK;
+                return (
+                  <div key={finding.id} className={itemCls}>
+                    {finding.severity === "critical" ? (
+                      <ShieldAlert className={PS.ICON_3_5_ROSE_SHRINK} />
+                    ) : finding.severity === "warn" ? (
+                      <AlertTriangle className={PS.ICON_3_5_AMBER} />
+                    ) : (
+                      <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} />
+                    )}
+                    <div className={S.MIN_W_0_FLEX_1}>
+                      <p className={S.CLEAR_TITLE_BASE}>{finding.title}</p>
+                      <p className={S.HUB_STEP_DESC}>{finding.detail}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        isOpen={graphModalOpen}
+        onClose={() => !savingGraphToken && setGraphModalOpen(false)}
+        maxWidth={FB_VIA_UI.MODAL_XL}
+        title={
+          <div className={S.MODAL_TITLE_WRAP}>
+            <div className={S.MODAL_TITLE_ICON}>
+              <KeyRound className={S.ICON_4} />
+            </div>
+            <div>
+              <div className={S.MODAL_TITLE_TEXT}>{t.graphModalTitle}</div>
+            </div>
+          </div>
+        }>
+        <div className={S.SPACE_Y_4}>
+          <p className={S.DELETE_HINT}>{t.graphModalDesc}</p>
+          {page.hasGraphToken && (
+            <div className={PS.BLOG_BADGE_UPLOADED}>
+              <ShieldCheck className={PS.ICON_3_5} />
+              <span>{t.graphTokenSavedBadge}</span>
+            </div>
+          )}
+          <label className={S.FIELD}>
+            <span className={S.FIELD_HEAD}>{t.graphTokenFieldLabel}</span>
+            <StudioInput
+              type={FB_VIA_UI.TYPE_PASSWORD}
+              value={graphTokenInput}
+              onChange={(event) => setGraphTokenInput(event.target.value)}
+              placeholder={t.graphTokenPlaceholder}
+              autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
+              className={cn(S.CONTROL, S.CONTROL_MONO)}
+            />
+          </label>
+          <div className={S.MODAL_FOOTER}>
+            {page.hasGraphToken && (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.graphTokenClearBtn}
+                disabled={savingGraphToken}
+                onClick={() => void handleSaveGraphToken(true)}
+                className={cn(S.BTN, S.BTN_DANGER)}>
+                <Trash2 className={S.ICON_3_5} />
+                <span className={S.TRUNCATE}>{t.graphTokenClearBtn}</span>
+              </Button>
+            )}
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.cancel}
+              disabled={savingGraphToken}
+              onClick={() => setGraphModalOpen(false)}
+              className={S.BTN}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.graphTokenSaveBtn}
+              disabled={savingGraphToken || !graphTokenInput.trim()}
+              onClick={() => void handleSaveGraphToken(false)}
+              className={cn(S.BTN, S.BTN_PRIMARY)}>
+              {savingGraphToken ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{t.graphTokenSaveBtn}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <FacebookBatchMetricsScanModal
+        isOpen={scanModalOpen}
+        posts={posts}
+        postWeaponsByFolder={report.postWeaponsByFolder}
+        hasGraphToken={Boolean(page.hasGraphToken)}
+        scanning={syncingAll}
+        t={t}
+        onClose={() => setScanModalOpen(false)}
+        onPostUpdated={handlePostUpdated}
+        onConfirmScan={(input) => void handleExecuteBatchScan(input)}
+      />
+    </div>
+  );
+}

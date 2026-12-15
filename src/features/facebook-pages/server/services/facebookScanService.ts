@@ -1,8 +1,8 @@
 import fs from "fs";
 import path from "path";
-import { FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE } from "../../../../constants/facebookVia.js";
+import { emptyFacebookPostMetrics, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
-import type { FacebookPageAdAsset, FacebookPageAdSection, FacebookPageAdsOverview, FacebookPageScheduleConfig, FacebookPostAssetKind, FacebookPostBlogStatus, FacebookPostContentKind, FacebookPostMediaType, FacebookPostStatus } from "../../../../types/facebookVia";
+import type { FacebookPageAdAsset, FacebookPageAdSection, FacebookPageAdsOverview, FacebookPageScheduleConfig, FacebookPostAssetKind, FacebookPostBlogStatus, FacebookPostContentKind, FacebookPostMediaType, FacebookPostMetrics, FacebookPostMetricsSource, FacebookPostStatus } from "../../../../types/facebookVia";
 import { performAtomicDiskWrite } from "./facebookViaStore.js";
 export interface ScannedBranding {
   name: string;
@@ -14,6 +14,7 @@ export interface ScannedBranding {
   websiteAdminUrl: string;
   email: string;
   niche: string;
+  followersCount: number;
   schedule: FacebookPageScheduleConfig;
 }
 export interface ScannedPage {
@@ -54,6 +55,7 @@ export interface DiskPostJson {
   postedAt: string | null;
   postUrl: string;
   notes: string;
+  metrics?: Partial<FacebookPostMetrics>;
   blog: DiskPostBlogMeta;
   postDeleted?: boolean;
   blogDeleted?: boolean;
@@ -71,6 +73,7 @@ interface DiskPageJson {
   websiteAdminUrl?: string;
   email?: string;
   niche?: string;
+  followersCount?: number;
   schedule?: Partial<FacebookPageScheduleConfig>;
 }
 export interface ScannedPost {
@@ -114,6 +117,31 @@ const stripDiacritics = (value: string): string =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[đĐ]/g, FB_VIA_SCAN.LETTER_D);
 export const defaultPageScheduleConfig = (): FacebookPageScheduleConfig => ({ startDate: FB_VIA_SCHEDULE.DEFAULT_START_DATE, firstDayEveningOnly: FB_VIA_SCHEDULE.DEFAULT_FIRST_DAY_EVENING_ONLY, morningTime: FB_VIA_SCHEDULE.DEFAULT_MORNING_TIME, eveningTime: FB_VIA_SCHEDULE.DEFAULT_EVENING_TIME });
+const clampMetricInt = (value: unknown): number => {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.round(num) : 0;
+};
+const VALID_METRIC_SOURCES = new Set<FacebookPostMetricsSource>([
+  FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
+  FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
+  FB_VIA_UI.METRICS_SOURCE_CDP,
+  FB_VIA_UI.METRICS_SOURCE_PUBLIC,
+  FB_VIA_UI.METRICS_SOURCE_MANUAL,
+]);
+export const normalizePostMetrics = (raw?: Partial<FacebookPostMetrics> | null): FacebookPostMetrics => {
+  if (!raw) return emptyFacebookPostMetrics();
+  const source = typeof raw.source === "string" && VALID_METRIC_SOURCES.has(raw.source as FacebookPostMetricsSource) ? (raw.source as FacebookPostMetricsSource) : null;
+  const fetchedAt = typeof raw.fetchedAt === "string" && raw.fetchedAt.trim() ? raw.fetchedAt.trim() : null;
+  return {
+    reach: clampMetricInt(raw.reach),
+    reactions: clampMetricInt(raw.reactions),
+    comments: clampMetricInt(raw.comments),
+    shares: clampMetricInt(raw.shares),
+    linkClicks: clampMetricInt(raw.linkClicks),
+    fetchedAt,
+    source,
+  };
+};
 export const normalizePageScheduleConfig = (raw?: Partial<FacebookPageScheduleConfig> | null): FacebookPageScheduleConfig => {
   const defaults = defaultPageScheduleConfig();
   if (!raw) return defaults;
@@ -212,8 +240,19 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     websiteAdminUrl: parsedJson?.websiteAdminUrl?.trim() || FB_VIA_SCAN.DEFAULT_WEBSITE_ADMIN_URL,
     email: parsedJson?.email?.trim() || txtFields.email || "",
     niche: parsedJson?.niche?.trim() || txtFields.niche || "",
+    followersCount: clampMetricInt(parsedJson?.followersCount),
     schedule: normalizePageScheduleConfig(parsedJson?.schedule),
   };
+}
+export async function writePageMetaJsonFile(pageFolderPath: string, patch: { followersCount?: number }): Promise<void> {
+  const pageJsonPath = path.join(pageFolderPath, FB_VIA_SCAN.PAGE_JSON_FILE);
+  const existingRaw = await readTextFile(pageJsonPath);
+  const existing = (existingRaw ? parseJson<Record<string, unknown>>(existingRaw) : null) ?? { schemaVersion: 1 };
+  const nextPayload: Record<string, unknown> = {
+    ...existing,
+    ...(patch.followersCount !== undefined ? { followersCount: clampMetricInt(patch.followersCount) } : {}),
+  };
+  await performAtomicDiskWrite(pageJsonPath, `${stringifyJson(nextPayload, null, 2)}\n`);
 }
 const countPostAndBlogFolders = async (postsRoot: string): Promise<{ postCount: number; blogCount: number }> => {
   const subs = (await listSubdirectories(postsRoot)).filter(isFacebookPostSubfolder);
@@ -366,10 +405,12 @@ export async function scanPost(postsRootPath: string, postFolderName: string, fa
   const mdTitle = extractBlogTitle(blogRaw);
   const mdSlug = extractBlogField(blogRaw, /^\*\*Slug:\*\*/i);
   const mdMeta = extractBlogField(blogRaw, /^\*\*Meta Description:\*\*/i);
+  const explicitLinkSection = extractBracketSection(captionRaw, /^\[LINK[^\]]*\]\s*$/i);
+  const explicitLinkMatch = /https?:\/\/\S+/i.exec(explicitLinkSection);
   const resolvedBlogTitle = mdTitle || diskMeta?.blog?.title?.trim() || "";
   const resolvedBlogSlug = mdSlug || diskMeta?.blog?.slug?.trim() || "";
   const resolvedBlogMeta = mdMeta || diskMeta?.blog?.metaDescription?.trim() || "";
-  const resolvedBlogUrl = diskMeta?.blog?.url?.trim() || "";
+  const resolvedBlogUrl = diskMeta?.blog?.url?.trim() || (explicitLinkMatch ? explicitLinkMatch[0].trim() : "");
   const blogDeleted = diskMeta?.blogDeleted === true;
   const hasBlogContent = !blogDeleted && hasBlogArticleContent({ blogBody: blogRaw, blogAssetsCount: blogAssets.length, blogTitle: resolvedBlogTitle, blogSlug: resolvedBlogSlug, blogUrl: resolvedBlogUrl });
   return {

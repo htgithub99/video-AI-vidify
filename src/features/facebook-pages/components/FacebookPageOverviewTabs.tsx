@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
@@ -646,6 +646,19 @@ const BlogCard = ({
   const trimmedBlogUrl = blogUrl.trim();
   const openableUrl = resolveOpenableHttpUrl(trimmedBlogUrl);
   const urlDirty = !isUploaded && trimmedBlogUrl !== post.blogUrl.trim();
+  const blogWordCount = useMemo(() => {
+    const clean = post.blogBody.trim();
+    return clean ? clean.split(/\s+/).filter(Boolean).length : 0;
+  }, [post.blogBody]);
+  const markdownPreviewText = useMemo(() => {
+    const meta = (post.blogMeta || post.blogNote || "").trim();
+    if (meta) return meta;
+    const firstBodyLine = post.blogBody
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => Boolean(line) && !line.startsWith("#") && !/^\*\*(?:Slug|Meta Description):/i.test(line));
+    return firstBodyLine || FB_VIA_UI.DASH;
+  }, [post.blogMeta, post.blogNote, post.blogBody]);
   return (
     <div className={cn(PS.CARD_BASE, isUploaded ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
       <div className={cn(TS.BLOG_COVER_WRAP, coverUrl && S.ZOOMABLE)} title={coverUrl ? t.zoomImage : t.defaultImageAlt} onClick={coverUrl ? () => onPreviewImage(coverUrl, blogGalleryUrls) : undefined}>
@@ -665,9 +678,8 @@ const BlogCard = ({
             event.stopPropagation();
             if (coverUrl) void handleCopyCover();
           }}
-          className={cn(PS.MEDIA_COPY_BTN, (isUploaded || !coverUrl) && PS.POSTED_MUTED, coverCopied && !isUploaded && Boolean(coverUrl) && S.BTN_ACTIVE)}>
+          className={cn(PS.MEDIA_FLOAT_ICON_BTN, (isUploaded || !coverUrl) && PS.POSTED_MUTED, coverCopied && !isUploaded && Boolean(coverUrl) && S.BTN_ACTIVE)}>
           {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && !isUploaded && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-          <span className={S.TRUNCATE}>{t.copyImage}</span>
         </Button>
       </div>
       <div className={TS.BLOG_HEAD_BAR}>
@@ -703,27 +715,79 @@ const BlogCard = ({
             </Button>
           </div>
         </div>
-        <div className={cn(PS.TOGGLE_GROUP, isUploaded ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleNotUploaded} disabled={saving} aria-pressed={!isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_NOT_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
-            {saving && !isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.blogToggleNotUploaded}</span>
-          </Button>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleUploaded} disabled={saving} aria-pressed={isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, isUploaded ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
-            {saving && isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.blogToggleUploaded}</span>
+        <div className={TS.BLOG_HEAD_RIGHT}>
+          <div className={cn(PS.TOGGLE_GROUP, isUploaded ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS}>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleNotUploaded} disabled={saving} aria-pressed={!isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_NOT_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
+              {saving && !isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{t.blogToggleNotUploaded}</span>
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleUploaded} disabled={saving} aria-pressed={isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, isUploaded ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
+              {saving && isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{t.blogToggleUploaded}</span>
+            </Button>
+          </div>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.deleteBlogSingleTitle}
+            aria-label={t.deleteBlogSingleTitle}
+            disabled={deleting}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onDeleteSingle(post)}
+            className={cn(PS.CARD_HEADER_DELETE_ICON_BTN, isUploaded && PS.POSTED_INTERACTIVE)}>
+            <Trash2 className={PS.ICON_3_5} />
           </Button>
         </div>
       </div>
       <div className={TS.BLOG_BODY_BOX}>
-        <h4 className={cn(isUploaded ? TS.BLOG_TITLE_UPLOADED : TS.BLOG_TITLE, isUploaded && PS.POSTED_MUTED)} title={post.blogTitle || postLabel}>
-          {post.blogTitle || postLabel}
-        </h4>
-        <div className={cn(TS.BLOG_SLUG_BOX, !post.blogSlug && TS.BLOG_SLUG_MUTED, isUploaded && PS.POSTED_MUTED)} title={post.blogSlug || t.blogNoSlugLabel}>
-          {post.blogSlug || t.blogNoSlugLabel}
+        <div className={cn(TS.BLOG_TITLE_ROW, isUploaded && PS.POSTED_MUTED)}>
+          <h4 className={isUploaded ? TS.BLOG_TITLE_TEXT_UPLOADED : TS.BLOG_TITLE_TEXT} title={post.blogTitle || postLabel}>
+            {post.blogTitle || postLabel}
+          </h4>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyTitle}
+            aria-label={t.blogCopyTitle}
+            disabled={isUploaded || !post.blogTitle}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => !isUploaded && copy(post.blogTitle, titleCopyKey)}
+            className={PS.INLINE_ROW_ICON_BTN}>
+            {copiedKey === titleCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+          </Button>
         </div>
-        <p className={cn(TS.BLOG_META_TEXT, isUploaded && PS.POSTED_MUTED)} title={post.blogMeta || post.blogNote}>
-          {post.blogMeta || post.blogNote || FB_VIA_UI.DASH}
-        </p>
+        <div className={cn(TS.BLOG_SLUG_ROW, isUploaded && PS.POSTED_MUTED)} title={post.blogSlug || t.blogNoSlugLabel}>
+          <span className={cn(TS.BLOG_SLUG_TEXT, !post.blogSlug && TS.BLOG_SLUG_MUTED)}>{post.blogSlug || t.blogNoSlugLabel}</span>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={isUploaded ? t.blogUploadedActionLocked : t.blogCopySlug}
+            aria-label={t.blogCopySlug}
+            disabled={isUploaded || !post.blogSlug}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => !isUploaded && copy(post.blogSlug, slugCopyKey)}
+            className={PS.INLINE_ROW_ICON_BTN}>
+            {copiedKey === slugCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+          </Button>
+        </div>
+        <div className={cn(TS.BLOG_MD_BOX, isUploaded && PS.POSTED_MUTED)} title={markdownPreviewText}>
+          <div className={TS.BLOG_MD_LEFT}>
+            <FileText className={PS.ICON_3_5_PURPLE_TOP} />
+            <span className={TS.BLOG_MD_TEXT}>{markdownPreviewText}</span>
+            {blogWordCount > 0 && <span className={TS.BLOG_WORD_PILL}>{`${blogWordCount} ${t.blogWordUnit}`}</span>}
+          </div>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyMarkdown}
+            aria-label={t.blogCopyMarkdown}
+            disabled={isUploaded || !post.blogBody}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => !isUploaded && copy(post.blogBody, mdCopyKey)}
+            className={PS.INLINE_ROW_ICON_BTN}>
+            {copiedKey === mdCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+          </Button>
+        </div>
         <div className={TS.BLOG_BOTTOM_DOCK}>
           <div className={TS.BLOG_THUMBS_ROW}>
             {imageBlogAssets.length > 0 ? (
@@ -760,79 +824,11 @@ const BlogCard = ({
               {copiedKey === urlCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} disabled={!openableUrl} className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && Boolean(openableUrl) && PS.POSTED_INTERACTIVE)} onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
-              <Link2 className={PS.ICON_3_5} />
+              <ArrowUpRight className={PS.ICON_3_5} />
             </Button>
           </div>
         </div>
       </div>
-      <FacebookCollapsibleChips
-        t={t}
-        resetKey={post.id}
-        className={PS.ACTIONS_BAR}
-        expandedClassName={PS.ACTIONS_BAR_EXPANDED}
-        toggleButtonClassName={isUploaded ? PS.POSTED_INTERACTIVE : undefined}
-        items={[
-          {
-            key: FB_VIA_UI.ACTION_KEY_COPY_TITLE,
-            node: (
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyTitle} disabled={isUploaded || !post.blogTitle} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === titleCopyKey && !isUploaded && S.BTN_ACTIVE)} onClick={() => !isUploaded && copy(post.blogTitle, titleCopyKey)}>
-                {copiedKey === titleCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.blogCopyTitle}</span>
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_COPY_SLUG,
-            node: (
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={isUploaded ? t.blogUploadedActionLocked : t.blogCopySlug} disabled={isUploaded || !post.blogSlug} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === slugCopyKey && !isUploaded && S.BTN_ACTIVE)} onClick={() => !isUploaded && copy(post.blogSlug, slugCopyKey)}>
-                {copiedKey === slugCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.blogCopySlug}</span>
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_COPY_MD,
-            node: (
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyMarkdown} disabled={isUploaded || !post.blogBody} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === mdCopyKey && !isUploaded && S.BTN_ACTIVE)} onClick={() => !isUploaded && copy(post.blogBody, mdCopyKey)}>
-                {copiedKey === mdCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <FileText className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.blogCopyMarkdown}</span>
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_REORDER,
-            node: (
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                title={isFbPosted ? t.reorderLockedPostedTitle : t.reorderBtnTitle}
-                aria-label={t.reorderBtnTitle}
-                disabled={isFbPosted || deleting || reordering}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => !isFbPosted && onOpenReorder(post)}
-                className={cn(PS.CARD_REORDER_ICON_BTN, isUploaded && !isFbPosted && PS.POSTED_INTERACTIVE)}>
-                <ArrowLeftRight className={PS.ICON_3_5} />
-              </Button>
-            ),
-          },
-          {
-            key: FB_VIA_UI.ACTION_KEY_DELETE,
-            node: (
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                title={t.deleteBlogSingleTitle}
-                aria-label={t.deleteBlogSingleTitle}
-                disabled={deleting}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onDeleteSingle(post)}
-                className={cn(PS.CARD_DELETE_ICON_BTN, isUploaded && PS.POSTED_INTERACTIVE)}>
-                <Trash2 className={PS.ICON_3_5} />
-              </Button>
-            ),
-          },
-        ]}
-      />
     </div>
   );
 };

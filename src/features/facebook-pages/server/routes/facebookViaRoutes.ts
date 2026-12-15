@@ -6,6 +6,8 @@ import {
   assignFacebookViaPages,
   closeFacebookViaSession,
   deleteFacebookPagePosts,
+  fetchAllFacebookPagePostMetrics,
+  fetchFacebookPagePostMetrics,
   getFacebookPageAds,
   getFacebookViaDetail,
   getFacebookWebWritingRules,
@@ -34,6 +36,7 @@ import {
   saveFacebookViaWorkspaceSnapshot,
   syncOverduePagePosts,
   syncOverdueViaPosts,
+  updateFacebookPageMeta,
   updateFacebookPagePost,
   updateFacebookWebWritingRules,
 } from "../services/facebookViaService.js";
@@ -201,6 +204,14 @@ router.post(
   FB_VIA_ROUTES.POSTS_REORDER_BY_PAGE,
   handle((req) => reorderFacebookPagePost(req.params.id, req.params.pageFolder, req.body)),
 );
+router.put(
+  FB_VIA_ROUTES.PAGE_META_BY_FOLDER,
+  handle((req) => updateFacebookPageMeta(req.params.id, req.params.pageFolder, req.body)),
+);
+router.post(
+  FB_VIA_ROUTES.PAGE_FETCH_ALL_METRICS,
+  handle((req) => fetchAllFacebookPagePostMetrics(req.params.id, req.params.pageFolder, req.body)),
+);
 router.get(
   FB_VIA_ROUTES.ADS_BY_PAGE,
   handle((req) => getFacebookPageAds(req.params.id, req.params.pageFolder)),
@@ -216,6 +227,10 @@ router.post(
 router.put(
   FB_VIA_ROUTES.POST_BY_ID,
   handle((req) => updateFacebookPagePost(req.params.id, req.params.postId, req.body)),
+);
+router.post(
+  FB_VIA_ROUTES.POST_FETCH_METRICS_BY_ID,
+  handle((req) => fetchFacebookPagePostMetrics(req.params.id, req.params.postId, req.body?.postUrl)),
 );
 router.get(FB_VIA_ROUTES.ASSETS_BY_ID, (req: ExpressRequest, res: ExpressResponse) => {
   const page = String(req.query.page || "");

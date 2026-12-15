@@ -63,6 +63,9 @@ interface WorkspaceFile {
 interface WebWritingRulesFile {
   rules: FacebookWebWritingRules | null;
 }
+interface PageTokensFile {
+  tokens: Record<string, string>;
+}
 const WIN_LOCK_SET = new Set<string>(FB_VIA_STORE.WIN_LOCK_CODES);
 const writeQueues = new Map<string, Promise<void>>();
 const filePath = (name: string): string => path.join(getDataDirectory(), name);
@@ -114,6 +117,7 @@ async function writeJsonFile<T>(name: string, value: T): Promise<void> {
   }
 }
 export const facebookViaProfileDir = (id: string): string => path.join(getDataDirectory(), FB_VIA_STORE.PROFILES_DIR, id);
+export const facebookIsolatedScannerProfileDir = (): string => path.join(getDataDirectory(), FB_VIA_STORE.SCANNER_PROFILE_DIR);
 export const createFacebookViaId = (): string => randomUUID();
 export const facebookPostStatusKey = (viaId: string, pageFolder: string, postFolder: string): string => [viaId, pageFolder, postFolder].join(FB_VIA_STORE.KEY_SEPARATOR);
 const viasMutationQueue: { current: Promise<unknown> } = { current: Promise.resolve() };
@@ -149,6 +153,13 @@ export async function loadFacebookWebWritingRules(): Promise<FacebookWebWritingR
 }
 export async function saveFacebookWebWritingRules(rules: FacebookWebWritingRules): Promise<void> {
   await writeJsonFile<WebWritingRulesFile>(FB_VIA_STORE.WEB_WRITING_RULES_FILE, { rules });
+}
+export async function loadEncryptedPageGraphTokens(): Promise<Record<string, string>> {
+  const data = await readJsonFile<PageTokensFile>(FB_VIA_STORE.PAGE_TOKENS_FILE, { tokens: {} });
+  return data.tokens && typeof data.tokens === "object" ? data.tokens : {};
+}
+export async function saveEncryptedPageGraphTokens(tokens: Record<string, string>): Promise<void> {
+  await writeJsonFile<PageTokensFile>(FB_VIA_STORE.PAGE_TOKENS_FILE, { tokens });
 }
 const decryptCache = new Map<string, string>();
 const masterKeyPromises = new Map<string, Promise<Buffer>>();
