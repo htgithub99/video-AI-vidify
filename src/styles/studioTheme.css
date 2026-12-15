@@ -278,7 +278,7 @@
   color: var(--studio-on-primary) !important;
   border-color: transparent !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is(.fb-action-btn-active, :hover, :active):not(:disabled) :is(span, svg) {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is(.fb-action-btn-active, :hover, :active):not(:disabled) :is(span, svg:not(.fb-copied-icon)) {
   color: var(--studio-on-primary) !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is(.fb-action-btn-active, :hover, :active):not(:disabled) .fb-cal-dot {
@@ -307,8 +307,11 @@
 :root:is(.light, .dark) button.studio-button.fb-action-btn-danger[data-icon-only="true"]:is(:hover, :active, :focus-visible):not(:disabled) {
   color: #f43f5e !important;
 }
-:root:is(.light, .dark) button.studio-button[data-icon-only="true"] svg.text-emerald-400 {
-  color: #34d399 !important;
+:root:is(.light, .dark) button.studio-button svg.fb-copied-icon,
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is(.fb-action-btn-active, :hover, :active, :focus-visible):not(:disabled) svg.fb-copied-icon,
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"] :is(svg.fb-copied-icon, svg.text-emerald-400) {
+  color: #4ade80 !important;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.32));
 }
 :root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn {
   background: transparent !important;

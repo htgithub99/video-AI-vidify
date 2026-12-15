@@ -216,8 +216,8 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
             {coverUrl && (
               <div className={TS.BRAND_FLOAT_ACTIONS} onClick={(event) => event.stopPropagation()}>
                 <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyCoverShort} disabled={copyingAssetKey === coverCopyKey} className={cn(TS.BRAND_FLOAT_BTN, copiedAssetKey === coverCopyKey && S.BTN_ACTIVE)} onClick={() => void copyImageFromUrl(coverUrl, coverCopyKey)}>
-                  {copyingAssetKey === coverCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === coverCopyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3} />}
-                  <span className={S.TRUNCATE}>{copiedAssetKey === coverCopyKey ? t.imageCopiedShort : t.copyCoverShort}</span>
+                  {copyingAssetKey === coverCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === coverCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+                  <span className={S.TRUNCATE}>{t.copyCoverShort}</span>
                 </Button>
                 <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadImage} aria-label={t.downloadImage} className={TS.BRAND_FLOAT_ICON_BTN} onClick={() => void downloadAsset(coverUrl, page.coverFile)}>
                   <Download className={S.ICON_3_5} />
@@ -239,8 +239,8 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
               {avatarUrl && (
                 <div className={TS.BRAND_AVATAR_BTNS}>
                   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyAvatarShort} disabled={copyingAssetKey === avatarCopyKey} className={cn(S.INLINE_COPY_BTN, copiedAssetKey === avatarCopyKey && S.BTN_ACTIVE)} onClick={() => void copyImageFromUrl(avatarUrl, avatarCopyKey)}>
-                    {copyingAssetKey === avatarCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === avatarCopyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                    <span className={S.TRUNCATE}>{copiedAssetKey === avatarCopyKey ? t.imageCopiedShort : t.copyAvatarShort}</span>
+                    {copyingAssetKey === avatarCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === avatarCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+                    <span className={S.TRUNCATE}>{t.copyAvatarShort}</span>
                   </Button>
                   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadAvatarShort} aria-label={t.downloadAvatarShort} className={cn(S.BTN, S.BTN_ICON_SM)} onClick={() => void downloadAsset(avatarUrl, page.avatarFile)}>
                     <Download className={S.ICON_3_5} />
@@ -277,7 +277,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
               <span className={S.TRUNCATE}>{t.brandingInfoTitle}</span>
             </span>
             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyPageInfo} className={cn(S.INLINE_COPY_BTN, copiedKey === allCopyKey && S.BTN_ACTIVE)} onClick={() => copy(fullInfoBlock, allCopyKey)}>
-              {copiedKey === allCopyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+              {copiedKey === allCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
               <span className={S.TRUNCATE}>{t.copyPageInfo}</span>
             </Button>
           </div>
@@ -299,7 +299,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
                     <span className={TS.BRAND_FIELD_LABEL}>{field.label}</span>
                     <p className={cn(TS.BRAND_ROW_VALUE, field.mono && TS.BRAND_FIELD_MONO)}>{field.value || FB_VIA_UI.DASH}</p>
                   </div>
-                  {copyTarget && <span className={TS.BRAND_ROW_ICON}>{isCopied ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}</span>}
+                  {copyTarget && <span className={TS.BRAND_ROW_ICON}>{isCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}</span>}
                 </div>
               );
             })}
@@ -320,7 +320,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
                     <span className={TS.BRAND_FIELD_LABEL}>{field.label}</span>
                     <p className={TS.BRAND_FIELD_VALUE}>{field.value || FB_VIA_UI.DASH}</p>
                   </div>
-                  {copyTarget && <span className={TS.BRAND_ROW_ICON}>{isCopied ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}</span>}
+                  {copyTarget && <span className={TS.BRAND_ROW_ICON}>{isCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}</span>}
                 </div>
               );
             })}
@@ -462,7 +462,7 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
                   </div>
                 </div>
                 <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyAdBundle} className={cn(S.INLINE_COPY_BTN, copiedKey === bundleCopyKey && S.BTN_ACTIVE)} onClick={() => copy(bundleText, bundleCopyKey)}>
-                  {copiedKey === bundleCopyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                  {copiedKey === bundleCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.copyAdBundle}</span>
                 </Button>
               </div>
@@ -474,8 +474,8 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
                     </div>
                     <div className={TS.ADS_CREATIVE_BTNS}>
                       <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyImage} disabled={isImgCopying} className={cn(S.INLINE_COPY_BTN, isImgCopied && S.BTN_ACTIVE)} onClick={() => void copyAdImage(card.fileName)}>
-                        {isImgCopying ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : isImgCopied ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
-                        <span className={S.TRUNCATE}>{isImgCopied ? t.imageCopiedShort : t.copyImageShort}</span>
+                        {isImgCopying ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : isImgCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+                        <span className={S.TRUNCATE}>{t.copyImageShort}</span>
                       </Button>
                       <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadImage} className={S.INLINE_COPY_BTN} onClick={() => void downloadAdImage(card.fileName)}>
                         <Download className={S.ICON_3_5} />
@@ -502,7 +502,7 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
                         className={cn(TS.ADS_SECTION_CARD, block.grow && TS.ADS_SECTION_GROW, isBlockCopied && TS.BRAND_COPY_ROW_ACTIVE)}>
                         <div className={TS.BRAND_FIELD_TOP}>
                           <span className={TS.BRAND_FIELD_LABEL}>{block.label}</span>
-                          {isBlockCopied ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_SLATE} />}
+                          {isBlockCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_SLATE} />}
                         </div>
                         <p className={TS.ADS_SECTION_TEXT}>{block.value}</p>
                       </div>
@@ -665,9 +665,9 @@ const BlogCard = ({
             event.stopPropagation();
             if (coverUrl) void handleCopyCover();
           }}
-          className={cn(PS.MEDIA_COPY_BTN, (isUploaded || !coverUrl) && PS.POSTED_MUTED, coverCopied && !isUploaded && Boolean(coverUrl) && PS.MEDIA_COPY_BTN_COPIED, coverCopied && !isUploaded && Boolean(coverUrl) && S.BTN_ACTIVE)}>
-          {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && !isUploaded && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-          <span className={S.TRUNCATE}>{coverCopied && !isUploaded && Boolean(coverUrl) ? t.imageCopiedShort : t.copyImage}</span>
+          className={cn(PS.MEDIA_COPY_BTN, (isUploaded || !coverUrl) && PS.POSTED_MUTED, coverCopied && !isUploaded && Boolean(coverUrl) && S.BTN_ACTIVE)}>
+          {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && !isUploaded && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+          <span className={S.TRUNCATE}>{t.copyImage}</span>
         </Button>
       </div>
       <div className={TS.BLOG_HEAD_BAR}>
@@ -757,7 +757,7 @@ const BlogCard = ({
               disabled={isUploaded || !trimmedBlogUrl}
               className={cn(TS.BLOG_URL_ICON_BTN, copiedKey === urlCopyKey && !isUploaded && S.BTN_ACTIVE)}
               onClick={() => !isUploaded && copy(trimmedBlogUrl, urlCopyKey)}>
-              {copiedKey === urlCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+              {copiedKey === urlCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} disabled={!openableUrl} className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && Boolean(openableUrl) && PS.POSTED_INTERACTIVE)} onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
               <Link2 className={PS.ICON_3_5} />
@@ -776,7 +776,7 @@ const BlogCard = ({
             key: FB_VIA_UI.ACTION_KEY_COPY_TITLE,
             node: (
               <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyTitle} disabled={isUploaded || !post.blogTitle} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === titleCopyKey && !isUploaded && S.BTN_ACTIVE)} onClick={() => !isUploaded && copy(post.blogTitle, titleCopyKey)}>
-                {copiedKey === titleCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                {copiedKey === titleCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                 <span className={S.TRUNCATE}>{t.blogCopyTitle}</span>
               </Button>
             ),
@@ -785,7 +785,7 @@ const BlogCard = ({
             key: FB_VIA_UI.ACTION_KEY_COPY_SLUG,
             node: (
               <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={isUploaded ? t.blogUploadedActionLocked : t.blogCopySlug} disabled={isUploaded || !post.blogSlug} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === slugCopyKey && !isUploaded && S.BTN_ACTIVE)} onClick={() => !isUploaded && copy(post.blogSlug, slugCopyKey)}>
-                {copiedKey === slugCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                {copiedKey === slugCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                 <span className={S.TRUNCATE}>{t.blogCopySlug}</span>
               </Button>
             ),
@@ -794,7 +794,7 @@ const BlogCard = ({
             key: FB_VIA_UI.ACTION_KEY_COPY_MD,
             node: (
               <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={isUploaded ? t.blogUploadedActionLocked : t.blogCopyMarkdown} disabled={isUploaded || !post.blogBody} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === mdCopyKey && !isUploaded && S.BTN_ACTIVE)} onClick={() => !isUploaded && copy(post.blogBody, mdCopyKey)}>
-                {copiedKey === mdCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <FileText className={PS.ICON_3_5} />}
+                {copiedKey === mdCopyKey && !isUploaded ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <FileText className={PS.ICON_3_5} />}
                 <span className={S.TRUNCATE}>{t.blogCopyMarkdown}</span>
               </Button>
             ),
@@ -1381,7 +1381,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
               <p className={TS.RULES_CARD_SUB}>{t.rulesPreviewSub}</p>
             </div>
             <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.rulesCopyAllBtn} disabled={!fullCopyText} className={cn(S.INLINE_COPY_BTN, copiedKey === allCopyKey && S.BTN_ACTIVE)} onClick={() => copy(fullCopyText, allCopyKey)}>
-              {copiedKey === allCopyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+              {copiedKey === allCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
               <span className={S.TRUNCATE}>{t.rulesCopyAllBtn}</span>
             </Button>
           </div>
@@ -1403,7 +1403,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
                     <span className={TS.RULES_ITEM_NUM}>{FB_VIA_UI.pad2(index + 1)}</span>
                     <p className={TS.RULES_ITEM_TEXT}>{ruleItem}</p>
                   </div>
-                  {isItemCopied ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5_SLATE} />}
+                  {isItemCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5_SLATE} />}
                 </div>
               );
             })}

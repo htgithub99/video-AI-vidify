@@ -412,9 +412,9 @@ const PostCard = ({
                   event.stopPropagation();
                   if (copyableImage) void handleCopyImage();
                 }}
-                className={cn(PS.MEDIA_COPY_BTN, (isPosted || !copyableImage) && PS.POSTED_MUTED, imageCopied && !isPosted && Boolean(copyableImage) && PS.MEDIA_COPY_BTN_COPIED, imageCopied && !isPosted && Boolean(copyableImage) && S.BTN_ACTIVE)}>
-                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
-                <span>{imageCopied && !isPosted && Boolean(copyableImage) ? t.imageCopiedShort : t.copyImage}</span>
+                className={cn(PS.MEDIA_COPY_BTN, (isPosted || !copyableImage) && PS.POSTED_MUTED, imageCopied && !isPosted && Boolean(copyableImage) && S.BTN_ACTIVE)}>
+                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && !isPosted && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                <span className={S.TRUNCATE}>{t.copyImage}</span>
               </Button>
             )}
             {activeAsset && post.assets.length > 1 && (
@@ -472,7 +472,7 @@ const PostCard = ({
             key: FB_VIA_UI.ACTION_KEY_COPY_CAPTION,
             node: (
               <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === captionKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyCaption} onClick={() => copy(post.caption, captionKey)} disabled={isPosted || !post.caption}>
-                {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <Copy className={PS.ICON_3_5} />}
+                {copiedKey === captionKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                 <span className={S.TRUNCATE}>{t.copyCaption}</span>
               </Button>
             ),
@@ -481,7 +481,7 @@ const PostCard = ({
             key: FB_VIA_UI.ACTION_KEY_COPY_COMMENT,
             node: (
               <Button variant={FB_VIA_UI.UNSTYLED} className={cn(PS.BTN, PS.BTN_FLEX, copiedKey === commentKey && !isPosted && S.BTN_ACTIVE)} title={isPosted ? t.postedActionLocked : t.copyComment} onClick={() => copy(formattedComment, commentKey)} disabled={isPosted || !formattedComment}>
-                {copiedKey === commentKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_EMERALD} /> : <MessageCircle className={PS.ICON_3_5} />}
+                {copiedKey === commentKey && !isPosted ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <MessageCircle className={PS.ICON_3_5} />}
                 <span className={S.TRUNCATE}>{t.copyComment}</span>
               </Button>
             ),

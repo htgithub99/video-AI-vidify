@@ -12,7 +12,7 @@ import { formatFacebookAccountVia, parseFacebookAccountVia } from "../lib/facebo
 import { FacebookPageCatalogChecklist } from "./FacebookAssignPagesModal.js";
 const CopyIconButton = ({ value, copyKey, copiedKey, label, onCopy }: { value: string; copyKey: string; copiedKey: string | null; label: string; onCopy: (text: string, key: string) => void }) => (
   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={label} aria-label={label} disabled={!value.trim()} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(value, copyKey)} className={S.INPUT_ICON_BTN}>
-    {copiedKey === copyKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+    {copiedKey === copyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
   </Button>
 );
 const RevealPasswordButton = ({ visible, showLabel, hideLabel, onToggle }: { visible: boolean; showLabel: string; hideLabel: string; onToggle: () => void }) => {
@@ -129,7 +129,7 @@ export function FacebookViaFormModal({
                       event.stopPropagation();
                       onCopy(assembledViaString, FB_VIA_UI.COPY_KEY_RAW_VIA);
                     }}>
-                    {copiedKey === FB_VIA_UI.COPY_KEY_RAW_VIA ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                    {copiedKey === FB_VIA_UI.COPY_KEY_RAW_VIA ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                     <span className={S.TRUNCATE}>{t.copyViaString}</span>
                   </Button>
                   <Button
@@ -268,7 +268,7 @@ export function FacebookViaFormModal({
                     <span>{t.cookieLabel}</span>
                   </label>
                   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copy} disabled={!credentials.cookie.trim()} className={cn(S.INLINE_COPY_BTN, copiedKey === FB_VIA_UI.COPY_KEY_COOKIE && S.BTN_ACTIVE)} onMouseDown={(event) => event.preventDefault()} onClick={() => onCopy(credentials.cookie, FB_VIA_UI.COPY_KEY_COOKIE)}>
-                    {copiedKey === FB_VIA_UI.COPY_KEY_COOKIE ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                    {copiedKey === FB_VIA_UI.COPY_KEY_COOKIE ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                     <span className={S.TRUNCATE}>{t.copy}</span>
                   </Button>
                 </div>

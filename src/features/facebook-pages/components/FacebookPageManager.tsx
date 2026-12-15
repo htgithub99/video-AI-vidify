@@ -1220,7 +1220,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                   key: FB_VIA_UI.CHIP_KEY_UID,
                                   node: (
                                     <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)} onClick={() => copy(selectedVia.uid, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid))} className={cn(S.VIA_CHIP_COPYABLE, copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) && S.BTN_ACTIVE)}>
-                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
+                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.uid) ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5_SLATE} />}
                                       <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(t.uid, selectedVia.uidMasked)}</span>
                                     </Button>
                                   ),
@@ -1231,7 +1231,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                   key: FB_VIA_UI.CHIP_KEY_EMAIL,
                                   node: (
                                     <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.email} onClick={() => copy(selectedVia.email, FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email))} className={cn(S.VIA_CHIP_COPYABLE, copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) && S.BTN_ACTIVE)}>
-                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : null}
+                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, t.email) ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5_SLATE} />}
                                       <span className={S.VIA_CHIP_MONO}>{selectedVia.email}</span>
                                     </Button>
                                   ),
@@ -1242,7 +1242,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                   key: FB_VIA_UI.CHIP_KEY_SUBMAIL,
                                   node: (
                                     <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={selectedVia.secondaryMailLabel} onClick={() => copy(selectedVia.secondaryMailLabel, FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG))} className={cn(S.VIA_CHIP_COPYABLE, copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) && S.BTN_ACTIVE)}>
-                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Mail className={S.ICON_3_5_FILE} />}
+                                      {copiedKey === FB_VIA_UI.viaChipCopyKey(selectedVia.id, FB_VIA_UI.SUB_MAIL_TAG) ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Mail className={S.ICON_3_5_FILE} />}
                                       <span className={S.VIA_CHIP_MONO}>{FB_VIA_UI.specChip(FB_VIA_UI.SUB_MAIL_TAG, selectedVia.secondaryMailLabel)}</span>
                                     </Button>
                                   ),
@@ -1429,7 +1429,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                   </div>
                                   <div className={S.PAGE_TITLE_ACTIONS}>
                                     <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM, copiedKey === infoKey && S.BTN_ACTIVE)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
-                                      {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_EMERALD} /> : <Copy className={S.ICON_3_5} />}
+                                      {copiedKey === infoKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                                     </Button>
                                     <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} className={cn(S.BTN, S.BTN_ICON_SM, S.PAGE_DELETE_BTN)} title={t.remove} aria-label={t.remove} disabled={deletingPages} onClick={() => setDeletePageTargets([{ folderName: page.folderName, name: page.name, username: page.username, postCount: page.postCount, blogCount: page.blogCount }])}>
                                       <Trash2 className={S.ICON_3_5} />
