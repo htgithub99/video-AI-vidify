@@ -248,10 +248,13 @@ export interface FacebookAiMarketingSlotPlan {
   whyOrderAndTiming: string;
   visualDirection: string;
   captionDirection: string;
+  curiosityGapHook?: string;
   sampleEnglishCaption: string;
   firstCommentDirection: string;
   sampleFirstComment: string;
+  sampleSecondComment?: string;
   blogTopicAndAngle?: string;
+  blogReadNextSuggestion?: string;
 }
 export interface FacebookAiMarketingPlan {
   generatedAt: string;
@@ -259,9 +262,13 @@ export interface FacebookAiMarketingPlan {
   basedOnTrackedPosts: number;
   followersSnapshot: number;
   talkingAboutSnapshot: number;
+  talkingAboutRatioPct?: number;
+  avgLinkCtrPct?: number;
+  linkRetentionPct?: number;
   dailyMixSummary?: string;
   dailyMixRationale?: string;
   executiveDiagnosis: string;
+  conversionDiagnosis?: string;
   winningPatterns: string[];
   weaknessAndFixes: string[];
   linkStrategyDecision: string;

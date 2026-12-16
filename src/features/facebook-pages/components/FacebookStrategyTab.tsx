@@ -65,10 +65,10 @@ import { getErrorMessage } from "../../../utils/errorUtils.js";
 import {
   type AiPlanFreshnessDescriptor,
   analyzeFacebookPageStrategy,
-  buildFacebookStrategyMarkdown,
   buildSingleAiSlotBriefMarkdown,
-  buildSingleSlotStrategyMarkdown,
+  computeBlogFunnelKpis,
   describeAiPlanFreshness,
+  type FacebookBlogFunnelKpis,
   filterPeriodPostsForScanModal,
   hasTrackedPostMetrics,
   resolveDefaultMetricsScanRange,
@@ -102,11 +102,21 @@ const resolveHttpUrl = (rawUrl: string): string => {
   }
 };
 
+const extractOpenableHttpUrl = (rawText: string): string => {
+  if (!rawText) return "";
+  const match = /https?:\/\/[^\s"'<>[\]]+/i.exec(rawText);
+  if (!match?.[0]) return "";
+  const cleaned = match[0].replace(/[.,;:!?)]+$/, "");
+  if (cleaned.includes("...") || cleaned.includes("…")) return "";
+  return resolveHttpUrl(cleaned);
+};
+
 const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPostMetrics(metrics);
 
 function FacebookAiMarketingDiagnosisModal({
   isOpen,
   aiPlan,
+  funnelKpis,
   freshness,
   analyzing,
   syncingAll,
@@ -118,6 +128,7 @@ function FacebookAiMarketingDiagnosisModal({
 }: {
   isOpen: boolean;
   aiPlan: FacebookAiMarketingPlan | null;
+  funnelKpis: FacebookBlogFunnelKpis;
   freshness: AiPlanFreshnessDescriptor | null;
   analyzing: boolean;
   syncingAll: boolean;
@@ -136,6 +147,10 @@ function FacebookAiMarketingDiagnosisModal({
     linkUnit: t.aiMixLinkUnit,
     zeroLinkTag: t.aiMixZeroLinkTag,
   }).label;
+  const heatPct = aiPlan.talkingAboutRatioPct ?? funnelKpis.talkingAboutRatioPct;
+  const ctrPct = aiPlan.avgLinkCtrPct ?? funnelKpis.avgLinkCtrPct;
+  const retentionPct = aiPlan.linkRetentionPct ?? funnelKpis.linkRetentionPct;
+  const hasMeasuredLinkStats = funnelKpis.measuredLinkPostsCount > 0 || retentionPct > 0;
 
   return (
     <Modal
@@ -173,6 +188,50 @@ function FacebookAiMarketingDiagnosisModal({
               </div>
             </div>
             <p className={SS.AI_MODAL_HERO_TEXT}>{aiPlan.executiveDiagnosis}</p>
+
+            <div className={SS.AI_MODAL_KPIS_GRID}>
+              <div className={SS.AI_MODAL_KPI_TILE}>
+                <span className={SS.AI_MODAL_KPI_LABEL}>{t.aiKpiHeatTitle}</span>
+                <span className={heatPct >= 100 ? SS.AI_MODAL_KPI_VALUE_HOT : SS.AI_MODAL_KPI_VALUE_AMBER}>
+                  {heatPct > 0
+                    ? `${heatPct}% (${aiPlan.talkingAboutSnapshot.toLocaleString("en-US")} / ${aiPlan.followersSnapshot.toLocaleString("en-US")})`
+                    : FB_VIA_UI.DASH}
+                </span>
+                <span className={SS.AI_MODAL_KPI_SUB}>
+                  {heatPct >= 100 ? t.aiKpiHeatStrongSub : heatPct > 0 ? t.aiKpiHeatNormalSub : t.aiKpiHeatNoDataSub}
+                </span>
+              </div>
+
+              <div className={SS.AI_MODAL_KPI_TILE}>
+                <span className={SS.AI_MODAL_KPI_LABEL}>{t.aiKpiMixTitle}</span>
+                <span className={SS.AI_MODAL_KPI_VALUE_CYAN}>{mixSummaryLabel}</span>
+                <span className={SS.AI_MODAL_KPI_SUB}>{t.aiKpiMixSub}</span>
+              </div>
+
+              <div className={SS.AI_MODAL_KPI_TILE}>
+                <span className={SS.AI_MODAL_KPI_LABEL}>{t.aiKpiConversionTitle}</span>
+                {ctrPct > 0 ? (
+                  <>
+                    <span className={ctrPct >= 3 ? SS.AI_MODAL_KPI_VALUE_HOT : SS.AI_MODAL_KPI_VALUE_AMBER}>
+                      {FB_VIA_UI.withCountToken(t.aiKpiCtrValue, ctrPct)}
+                    </span>
+                    <span className={SS.AI_MODAL_KPI_SUB}>{t.aiKpiCtrSub}</span>
+                  </>
+                ) : hasMeasuredLinkStats ? (
+                  <>
+                    <span className={retentionPct >= 35 ? SS.AI_MODAL_KPI_VALUE_HOT : SS.AI_MODAL_KPI_VALUE_AMBER}>
+                      {FB_VIA_UI.withCountToken(t.aiKpiRetentionValue, retentionPct)}
+                    </span>
+                    <span className={SS.AI_MODAL_KPI_SUB}>{t.aiKpiRetentionSub}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className={SS.AI_MODAL_KPI_VALUE_CYAN}>{t.aiKpiNoLinkStatsValue}</span>
+                    <span className={SS.AI_MODAL_KPI_SUB}>{t.aiKpiNoLinkStatsSub}</span>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className={SS.AI_MODAL_GRID_2}>
@@ -218,6 +277,7 @@ function FacebookAiMarketingDiagnosisModal({
                 <Link2 className={PS.ICON_3_5} />
                 <span>{t.aiDirectorHijackTitle}</span>
               </div>
+              {aiPlan.conversionDiagnosis && <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.conversionDiagnosis}</p>}
               <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.linkStrategyDecision || FB_VIA_UI.DASH}</p>
               {aiPlan.freeTrafficHijackTip && <p className={SS.AI_DIRECTOR_MINI_TEXT}>{`• ${aiPlan.freeTrafficHijackTip}`}</p>}
             </div>
@@ -698,6 +758,7 @@ function FacebookBatchMetricsScanModal({
                   const dateShort = formatShortDayMonth(post.postedAt || post.scheduledAt);
                   const hasStats = hasTrackedPostMetrics(post.metrics);
                   const hasUrl = Boolean(post.postUrl.trim());
+                  const openableRowUrl = resolveHttpUrl(post.postUrl);
                   const isRowScanning = rowBusyFolder === post.folderName;
                   return (
                     <div key={post.id} className={cn(SS.SCAN_ROW, hasUrl && SS.SCAN_ROW_HAS_LINK)}>
@@ -742,6 +803,18 @@ function FacebookBatchMetricsScanModal({
                           className={PS.INLINE_ROW_ICON_BTN}>
                           {isRowScanning ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
                         </Button>
+                        {openableRowUrl && (
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.openLiveFbPostTitle}
+                            aria-label={t.openLiveFbPostTitle}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => window.open(openableRowUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                            className={PS.INLINE_ROW_ICON_BTN}>
+                            <ArrowUpRight className={PS.ICON_3_5} />
+                          </Button>
+                        )}
                       </div>
                     </div>
                   );
@@ -962,17 +1035,18 @@ function PostSyncCompactRow({
             {fetching ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>{t.fetchMetricsBtn}</span>
           </Button>
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            type={FB_VIA_UI.TYPE_BUTTON}
-            title={t.openLiveFbPostTitle}
-            aria-label={t.openLiveFbPostTitle}
-            disabled={!openableUrl}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
-            className={PS.INLINE_ROW_ICON_BTN}>
-            <ArrowUpRight className={PS.ICON_3_5} />
-          </Button>
+          {openableUrl && (
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.openLiveFbPostTitle}
+              aria-label={t.openLiveFbPostTitle}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+              className={PS.INLINE_ROW_ICON_BTN}>
+              <ArrowUpRight className={PS.ICON_3_5} />
+            </Button>
+          )}
         </div>
 
         <div className={SS.SYNC_METRICS_COL}>
@@ -1079,7 +1153,6 @@ export function FacebookStrategyTab({
   const [syncingAll, setSyncingAll] = useState(false);
   const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(null);
   const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
-  const [showAiPlan, setShowAiPlan] = useState(true);
   const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [scanningFollowers, setScanningFollowers] = useState(false);
@@ -1111,7 +1184,6 @@ export function FacebookStrategyTab({
         if (seq === seqRef.current) {
           setPosts(list);
           setAiPlan(savedPlan);
-          if (savedPlan) setShowAiPlan(true);
           if (!list.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)) {
             setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL);
           }
@@ -1131,11 +1203,9 @@ export function FacebookStrategyTab({
   }, [loadPosts]);
 
   const report = useMemo(() => analyzeFacebookPageStrategy(page, posts), [page, posts]);
-  const strategyMarkdown = useMemo(() => buildFacebookStrategyMarkdown(page, report), [page, report]);
-  const activePlanMarkdown = useMemo(
-    () => (showAiPlan && aiPlan?.productionBriefMarkdown ? aiPlan.productionBriefMarkdown : strategyMarkdown),
-    [showAiPlan, aiPlan, strategyMarkdown],
-  );
+  const funnelKpis = useMemo(() => computeBlogFunnelKpis(page, posts), [page, posts]);
+  const effectiveHeatPct = aiPlan?.talkingAboutRatioPct ?? funnelKpis.talkingAboutRatioPct;
+  const activePlanMarkdown = aiPlan?.productionBriefMarkdown || "";
 
   useEffect(() => {
     if (!aiPlan) return;
@@ -1192,7 +1262,6 @@ export function FacebookStrategyTab({
       );
       setNowTick(Date.now());
       setAiPlan(generated);
-      setShowAiPlan(true);
       setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
       toast.success(t.aiAnalyzeSuccessToast);
     } catch (error) {
@@ -1550,30 +1619,6 @@ export function FacebookStrategyTab({
             </>
           )}
 
-          {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && aiPlan && (
-            <div className={PS.FILTER_GROUP}>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                aria-pressed={showAiPlan}
-                title={t.aiModeToggleAi}
-                onClick={() => setShowAiPlan(true)}
-                className={cn(PS.FILTER_SEG_BASE, showAiPlan ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                <Sparkles className={PS.ICON_3_5} />
-                <span className={S.TRUNCATE}>{t.aiModeToggleAi}</span>
-              </Button>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                aria-pressed={!showAiPlan}
-                title={t.aiModeToggleRule}
-                onClick={() => setShowAiPlan(false)}
-                className={cn(PS.FILTER_SEG_BASE, !showAiPlan ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                <span className={S.TRUNCATE}>{t.aiModeToggleRule}</span>
-              </Button>
-            </div>
-          )}
-
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
@@ -1601,9 +1646,10 @@ export function FacebookStrategyTab({
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
-            title={t.copyStrategyPromptBtn}
-            onClick={() => void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
-            className={cn(PS.BTN, PS.BTN_PRIMARY, copiedKey === strategyPromptCopyKey && S.BTN_ACTIVE)}>
+            disabled={!aiPlan || analyzingAiPlan}
+            title={!aiPlan ? t.copyStrategyNeedAnalyzeHint : t.copyStrategyPromptBtn}
+            onClick={() => aiPlan && void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
+            className={cn(PS.BTN, Boolean(aiPlan) && PS.BTN_PRIMARY, copiedKey === strategyPromptCopyKey && S.BTN_ACTIVE)}>
             {copiedKey === strategyPromptCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>{t.copyStrategyPromptBtn}</span>
           </Button>
@@ -1615,7 +1661,7 @@ export function FacebookStrategyTab({
       </div>
 
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
-        showAiPlan && aiPlan ? (
+        aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
             <div className={SS.AI_DIRECTOR_BAR}>
               <div className={SS.AI_DIRECTOR_BAR_LEFT}>
@@ -1633,6 +1679,14 @@ export function FacebookStrategyTab({
                     zeroLinkTag: t.aiMixZeroLinkTag,
                   }).label}
                 </span>
+                {effectiveHeatPct > 0 && (
+                  <span
+                    className={effectiveHeatPct >= 100 ? SS.AI_HEAT_PILL_HOT : SS.AI_HEAT_PILL_WARM}
+                    title={FB_VIA_UI.withCountToken(t.aiBarHeatTooltip, effectiveHeatPct)}>
+                    <Flame className={PS.ICON_3} />
+                    <span>{FB_VIA_UI.withCountToken(t.aiBarHeatLabel, effectiveHeatPct)}</span>
+                  </span>
+                )}
                 <p className={SS.AI_DIRECTOR_BAR_SUMMARY} title={aiPlan.executiveDiagnosis}>
                   {aiPlan.executiveDiagnosis}
                 </p>
@@ -1703,9 +1757,16 @@ export function FacebookStrategyTab({
                 const slotSub = slot.slotNumber === 1 ? t.aiSlotSub1 : slot.slotNumber === 2 ? t.aiSlotSub2 : t.aiSlotSub3;
                 const slotCapCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cap`);
                 const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cmt`);
+                const slotCmt2CopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cmt2`);
                 const slotBlogCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-blog`);
                 const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-full`);
                 const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slot);
+                const fullBlogBriefText = [
+                  slot.blogTopicAndAngle || "",
+                  slot.blogReadNextSuggestion ? `${t.aiReadNextLabel} ${slot.blogReadNextSuggestion}` : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n\n");
                 const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
                   REAL_HD: { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
                   AI_GENERATED: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeAiBadge },
@@ -1723,6 +1784,9 @@ export function FacebookStrategyTab({
                   : postCategory === "POST"
                     ? t.strategyBadgePostNoLink
                     : t.strategyBadgeEngageNoLink;
+                const openableSlotLinkUrl = slot.isLinkSlot
+                  ? extractOpenableHttpUrl(slot.sampleFirstComment) || resolveHttpUrl(page.websiteUrl)
+                  : "";
                 return (
                   <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
                     <div className={SS.PLAN_TOP_STACK}>
@@ -1747,6 +1811,17 @@ export function FacebookStrategyTab({
                             )}
                             <span>{rolePillLabel}</span>
                           </span>
+                          {openableSlotLinkUrl && (
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={t.openWebLinkTitle}
+                              aria-label={t.openWebLinkTitle}
+                              onClick={() => window.open(openableSlotLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                              className={PS.INLINE_ROW_ICON_BTN}>
+                              <ArrowUpRight className={PS.ICON_3_5} />
+                            </Button>
+                          )}
                           <Button
                             variant={FB_VIA_UI.UNSTYLED}
                             type={FB_VIA_UI.TYPE_BUTTON}
@@ -1802,8 +1877,14 @@ export function FacebookStrategyTab({
                           )}
                         </div>
                         {slot.captionDirection && <p className={SS.SLOT_RULE_HINT}>{slot.captionDirection}</p>}
+                        {slot.curiosityGapHook && (
+                          <div className={SS.SLOT_CURIOSITY_BOX}>
+                            <span className={SS.SLOT_CURIOSITY_LABEL}>{t.aiCuriosityGapLabel}</span>
+                            <span>{slot.curiosityGapHook}</span>
+                          </div>
+                        )}
                         {slot.sampleEnglishCaption && (
-                          <div className={slot.captionDirection ? SS.SLOT_COPY_DIVIDER : undefined}>
+                          <div className={slot.captionDirection || slot.curiosityGapHook ? SS.SLOT_COPY_DIVIDER : undefined}>
                             <p className={SS.SLOT_ENGLISH_COPY}>{slot.sampleEnglishCaption}</p>
                           </div>
                         )}
@@ -1813,25 +1894,55 @@ export function FacebookStrategyTab({
                         <div className={SS.PLAN_STEP_HEAD}>
                           <span className={SS.PLAN_STEP_HEAD_LEFT}>
                             <MessageCircle className={PS.ICON_3_5_EMERALD} />
-                            <span>{t.strategyStepComment}</span>
+                            <span>{slot.isLinkSlot ? t.aiComment1LinkLabel : t.strategyStepComment}</span>
                           </span>
-                          {slot.sampleFirstComment && (
-                            <Button
-                              variant={FB_VIA_UI.UNSTYLED}
-                              type={FB_VIA_UI.TYPE_BUTTON}
-                              title={t.copy}
-                              aria-label={t.copy}
-                              onClick={() => void copyText(slot.sampleFirstComment, slotCmtCopyKey, t.copied)}
-                              className={PS.INLINE_ROW_ICON_BTN}>
-                              {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                            </Button>
-                          )}
+                          <span className={SS.SLOT_HEAD_RIGHT}>
+                            {openableSlotLinkUrl && (
+                              <Button
+                                variant={FB_VIA_UI.UNSTYLED}
+                                type={FB_VIA_UI.TYPE_BUTTON}
+                                title={t.openWebLinkTitle}
+                                aria-label={t.openWebLinkTitle}
+                                onClick={() => window.open(openableSlotLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                                className={PS.INLINE_ROW_ICON_BTN}>
+                                <ArrowUpRight className={PS.ICON_3_5} />
+                              </Button>
+                            )}
+                            {slot.sampleFirstComment && (
+                              <Button
+                                variant={FB_VIA_UI.UNSTYLED}
+                                type={FB_VIA_UI.TYPE_BUTTON}
+                                title={t.copy}
+                                aria-label={t.copy}
+                                onClick={() => void copyText(slot.sampleFirstComment, slotCmtCopyKey, t.copied)}
+                                className={PS.INLINE_ROW_ICON_BTN}>
+                                {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                              </Button>
+                            )}
+                          </span>
                         </div>
                         {slot.firstCommentDirection && <p className={SS.SLOT_RULE_HINT}>{slot.firstCommentDirection}</p>}
                         {slot.sampleFirstComment && (
                           <div className={slot.firstCommentDirection ? SS.SLOT_COPY_DIVIDER : undefined}>
                             <p className={SS.PLAN_STEP_COMMENT}>{slot.sampleFirstComment}</p>
                           </div>
+                        )}
+                        {slot.isLinkSlot && slot.sampleSecondComment && (
+                          <>
+                            <div className={SS.SLOT_SUB_COMMENT_HEAD}>
+                              <span>{t.aiComment2BoostLabel}</span>
+                              <Button
+                                variant={FB_VIA_UI.UNSTYLED}
+                                type={FB_VIA_UI.TYPE_BUTTON}
+                                title={t.aiCopyComment2Title}
+                                aria-label={t.aiCopyComment2Title}
+                                onClick={() => void copyText(slot.sampleSecondComment || "", slotCmt2CopyKey, t.copied)}
+                                className={PS.INLINE_ROW_ICON_BTN}>
+                                {copiedKey === slotCmt2CopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                              </Button>
+                            </div>
+                            <p className={SS.SLOT_SECOND_COMMENT_TEXT}>{slot.sampleSecondComment}</p>
+                          </>
                         )}
                       </div>
 
@@ -1847,12 +1958,18 @@ export function FacebookStrategyTab({
                               type={FB_VIA_UI.TYPE_BUTTON}
                               title={t.copy}
                               aria-label={t.copy}
-                              onClick={() => void copyText(slot.blogTopicAndAngle, slotBlogCopyKey, t.copied)}
+                              onClick={() => void copyText(fullBlogBriefText, slotBlogCopyKey, t.copied)}
                               className={PS.INLINE_ROW_ICON_BTN}>
                               {copiedKey === slotBlogCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                             </Button>
                           </div>
                           <p className={SS.PLAN_STEP_BODY}>{slot.blogTopicAndAngle}</p>
+                          {slot.blogReadNextSuggestion && (
+                            <div className={SS.SLOT_READ_NEXT_BOX}>
+                              <span className={SS.SLOT_READ_NEXT_LABEL}>{t.aiReadNextLabel}</span>
+                              <span>{slot.blogReadNextSuggestion}</span>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1873,133 +1990,66 @@ export function FacebookStrategyTab({
               })}
             </div>
           </div>
+        ) : analyzingAiPlan ? (
+          <div className={SS.AI_EMPTY_PANEL}>
+            <div className={SS.AI_EMPTY_ICON_BOX}>
+              <LoadingIcon className={S.ICON_6_SPIN_PURPLE} />
+            </div>
+            <h4 className={SS.AI_EMPTY_TITLE}>{t.aiAnalyzingFirstTitle}</h4>
+            <p className={SS.AI_EMPTY_DESC}>{t.aiAnalyzingFirstDesc}</p>
+          </div>
         ) : (
-          <div className={SS.PLAN_GRID}>
-            {report.nextDaySlots.map((slot) => {
-              const slotLabel = slot.slotNumber === 1 ? t.aiSlotLabel1 : slot.slotNumber === 2 ? t.aiSlotLabel2 : t.aiSlotLabel3;
-              const slotSub = slot.slotNumber === 1 ? t.aiSlotSub1 : slot.slotNumber === 2 ? t.aiSlotSub2 : t.aiSlotSub3;
-              const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-cmt`);
-              const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-full`);
-              const slotMarkdown = buildSingleSlotStrategyMarkdown(page, slot);
-              const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
-                REAL_HD: { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
-                AI_GENERATED: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeAiBadge },
-                FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
-              };
-              const imgBadge = imgBadgeMap[slot.imageSourceMode] ?? imgBadgeMap.REAL_HD;
-              const postCategory = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
-              const rolePillCls = slot.isLinkSlot
-                ? SS.PLAN_LINK_PILL
-                : postCategory === "POST"
-                  ? SS.PLAN_POST_NOLINK_PILL
-                  : SS.PLAN_NOLINK_PILL;
-              const rolePillLabel = slot.isLinkSlot
-                ? t.strategyBadgePostLink
-                : postCategory === "POST"
-                  ? t.strategyBadgePostNoLink
-                  : t.strategyBadgeEngageNoLink;
-              return (
-                <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
-                  <div className={SS.PLAN_TOP_STACK}>
-                    <div className={SS.SLOT_HEAD_ROW}>
-                      <div className={SS.SLOT_HEAD_LEFT}>
-                        <span className={SS.PLAN_TIME_PILL}>
-                          <Clock className={PS.ICON_3_5} />
-                          <span>{slotLabel}</span>
-                        </span>
-                        <span className={SS.SLOT_US_TIME_SUB} title={slot.postSequenceRole || slotSub}>
-                          {slotSub}
-                        </span>
-                      </div>
-                      <div className={SS.SLOT_HEAD_RIGHT}>
-                        <span className={rolePillCls}>
-                          {slot.isLinkSlot ? (
-                            <Link2 className={PS.ICON_3} />
-                          ) : postCategory === "POST" ? (
-                            <FileText className={PS.ICON_3} />
-                          ) : (
-                            <Flame className={PS.ICON_3} />
-                          )}
-                          <span>{rolePillLabel}</span>
-                        </span>
-                        <Button
-                          variant={FB_VIA_UI.UNSTYLED}
-                          type={FB_VIA_UI.TYPE_BUTTON}
-                          title={t.copySlotPlanBtn}
-                          aria-label={t.copySlotPlanBtn}
-                          onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
-                          className={PS.INLINE_ROW_ICON_BTN}>
-                          {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                        </Button>
-                      </div>
-                    </div>
-                    <h4 className={SS.PLAN_TITLE} title={slot.weaponTitle}>
-                      {slot.weaponTitle}
-                    </h4>
-                  </div>
-
-                  <div className={SS.PLAN_STEPS}>
-                    {slot.rationale && (
-                      <div className={slot.isLinkSlot ? SS.SLOT_ANGLE_STRIP_LINK : SS.SLOT_ANGLE_STRIP}>
-                        <p className={SS.SLOT_WHY_SUB}>{slot.rationale}</p>
-                      </div>
-                    )}
-
-                    <div className={SS.PLAN_STEP_BOX}>
-                      <div className={SS.PLAN_STEP_HEAD}>
-                        <span className={SS.PLAN_STEP_HEAD_LEFT}>
-                          <ImageIcon className={PS.ICON_3_5_CYAN} />
-                          <span>{t.strategyStepImage}</span>
-                        </span>
-                        <span className={imgBadge.cls}>{imgBadge.label}</span>
-                      </div>
-                      <p className={SS.PLAN_STEP_BODY}>{slot.visualSpec}</p>
-                    </div>
-
-                    <div className={SS.PLAN_STEP_BOX}>
-                      <div className={SS.PLAN_STEP_HEAD}>
-                        <span className={SS.PLAN_STEP_HEAD_LEFT}>
-                          <FileText className={PS.ICON_3_5_AMBER} />
-                          <span>{t.strategyStepCaption}</span>
-                        </span>
-                      </div>
-                      <p className={SS.PLAN_STEP_BODY}>{slot.captionSpec}</p>
-                    </div>
-
-                    <div className={SS.PLAN_STEP_BOX}>
-                      <div className={SS.PLAN_STEP_HEAD}>
-                        <span className={SS.PLAN_STEP_HEAD_LEFT}>
-                          <MessageCircle className={PS.ICON_3_5_EMERALD} />
-                          <span>{t.strategyStepComment}</span>
-                        </span>
-                        <Button
-                          variant={FB_VIA_UI.UNSTYLED}
-                          type={FB_VIA_UI.TYPE_BUTTON}
-                          title={t.copy}
-                          aria-label={t.copy}
-                          onClick={() => void copyText(slot.comment1Spec, slotCmtCopyKey, t.copied)}
-                          className={PS.INLINE_ROW_ICON_BTN}>
-                          {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                        </Button>
-                      </div>
-                      <p className={SS.PLAN_STEP_COMMENT}>{slot.comment1Spec}</p>
-                    </div>
-                  </div>
-
-                  <div className={SS.PLAN_FOOTER}>
-                    <Button
-                      variant={FB_VIA_UI.UNSTYLED}
-                      type={FB_VIA_UI.TYPE_BUTTON}
-                      title={t.copySlotPlanBtn}
-                      onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
-                      className={cn(PS.BTN, copiedKey === slotCardCopyKey && S.BTN_ACTIVE)}>
-                      {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                      <span className={S.TRUNCATE}>{t.copySlotPlanBtn}</span>
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
+          <div className={SS.AI_EMPTY_PANEL}>
+            <div className={SS.AI_EMPTY_ICON_BOX}>
+              <Sparkles className={S.ICON_5} />
+            </div>
+            <span className={SS.AI_UNANALYZED_BADGE}>
+              <Clock className={PS.ICON_3_5_AMBER} />
+              <span>{t.aiUnanalyzedBadge}</span>
+            </span>
+            <h4 className={SS.AI_EMPTY_TITLE}>{t.aiUnanalyzedTitle}</h4>
+            <p className={SS.AI_EMPTY_DESC}>
+              {report.trackedPostsCount > 0
+                ? FB_VIA_UI.withCountToken(t.aiUnanalyzedHasStatsDesc, report.trackedPostsCount)
+                : t.aiUnanalyzedNoStatsDesc}
+            </p>
+            <div className={SS.AI_EMPTY_STEPS_ROW}>
+              <span>{t.aiUnanalyzedFlow1}</span>
+              <ArrowRight className={PS.ICON_3_5_SLATE} />
+              <span>{t.aiUnanalyzedFlow2}</span>
+              <ArrowRight className={PS.ICON_3_5_SLATE} />
+              <span>{t.aiUnanalyzedFlow3}</span>
+            </div>
+            <div className={SS.AI_EMPTY_ACTIONS}>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                disabled={syncingAll}
+                title={t.fetchAllMetricsTitle}
+                onClick={() => setScanModalOpen(true)}
+                className={PS.BTN}>
+                <RefreshCw className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>
+                  {report.linkedUrlPostsCount > 0
+                    ? `${t.fetchAllMetricsBtn} (${report.linkedUrlPostsCount})`
+                    : t.fetchAllMetricsBtn}
+                </span>
+              </Button>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                disabled={syncingAll || analyzingAiPlan}
+                title={t.aiAnalyzeTitle}
+                onClick={() => void handleRunAiMarketingPlan()}
+                className={SS.BTN_AI_ANALYZE_HERO}>
+                <Sparkles className={S.ICON_4} />
+                <span className={S.TRUNCATE}>
+                  {report.trackedPostsCount > 0
+                    ? FB_VIA_UI.withCountToken(t.aiAnalyzeWithCountBtn, report.trackedPostsCount)
+                    : t.aiAnalyzeBtn}
+                </span>
+              </Button>
+            </div>
           </div>
         )
       )}
@@ -2286,6 +2336,7 @@ export function FacebookStrategyTab({
       <FacebookAiMarketingDiagnosisModal
         isOpen={aiDiagnosisModalOpen}
         aiPlan={aiPlan}
+        funnelKpis={funnelKpis}
         freshness={aiFreshness}
         analyzing={analyzingAiPlan}
         syncingAll={syncingAll}

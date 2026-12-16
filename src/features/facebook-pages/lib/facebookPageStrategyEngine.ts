@@ -397,6 +397,57 @@ export interface AiPlanFreshnessDescriptor {
   relativeShort: string;
 }
 
+export interface FacebookBlogFunnelKpis {
+  talkingAboutRatioPct: number;
+  avgLinkCtrPct: number;
+  linkRetentionPct: number;
+  zeroLinkAvgReactions: number;
+  linkPostAvgReactions: number;
+  measuredLinkPostsCount: number;
+  ctrMeasuredPostsCount: number;
+}
+
+export function computeBlogFunnelKpis(
+  page: Pick<FacebookPage, "followersCount" | "talkingAboutCount">,
+  posts: readonly FacebookPost[],
+): FacebookBlogFunnelKpis {
+  const followers = Math.max(0, Math.round(page.followersCount || 0));
+  const talkingAbout = Math.max(0, Math.round(page.talkingAboutCount || 0));
+  const talkingAboutRatioPct = followers > 0 && talkingAbout > 0 ? Math.round((talkingAbout / followers) * 100) : 0;
+
+  const tracked = posts.filter(hasTrackedMetrics);
+  const linkTracked = tracked.filter((p) => classifyFacebookPostWeapon(p) === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK);
+  const zeroLinkTracked = tracked.filter((p) => classifyFacebookPostWeapon(p) !== FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK);
+
+  const zeroLinkAvgReactions =
+    zeroLinkTracked.length > 0
+      ? Math.round(zeroLinkTracked.reduce((s, p) => s + p.metrics.reactions, 0) / zeroLinkTracked.length)
+      : 0;
+  const linkPostAvgReactions =
+    linkTracked.length > 0
+      ? Math.round(linkTracked.reduce((s, p) => s + p.metrics.reactions, 0) / linkTracked.length)
+      : 0;
+  const linkRetentionPct =
+    zeroLinkAvgReactions > 0 && linkTracked.length > 0
+      ? Math.round((linkPostAvgReactions / zeroLinkAvgReactions) * 100)
+      : 0;
+
+  const ctrCandidates = linkTracked.filter((p) => p.metrics.reach > 0 && p.metrics.linkClicks > 0);
+  const sumReach = ctrCandidates.reduce((s, p) => s + p.metrics.reach, 0);
+  const sumClicks = ctrCandidates.reduce((s, p) => s + p.metrics.linkClicks, 0);
+  const avgLinkCtrPct = sumReach > 0 ? round1((sumClicks / sumReach) * 100) : 0;
+
+  return {
+    talkingAboutRatioPct,
+    avgLinkCtrPct,
+    linkRetentionPct,
+    zeroLinkAvgReactions,
+    linkPostAvgReactions,
+    measuredLinkPostsCount: linkTracked.length,
+    ctrMeasuredPostsCount: ctrCandidates.length,
+  };
+}
+
 export function describeAiPlanFreshness(options: {
   generatedAt: string | null | undefined;
   basedOnTrackedPosts: number;
@@ -1089,13 +1140,23 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `- **Lý do xếp ở vị trí này:** ${slot.whyOrderAndTiming}`,
     `- **Chỉ đạo sản xuất Hình ảnh (1080×1350 · 4:5):** ${slot.visualDirection}`,
     `- **Chỉ đạo viết Caption thu hút:** ${slot.captionDirection}`,
+    ...(slot.curiosityGapHook ? [`- **Cầu nối Khoảng trống tò mò 70/30 (Curiosity Gap kéo bấm Link):** ${slot.curiosityGapHook}`] : []),
     `- **Caption tiếng Anh mẫu định hướng:**`,
     slot.sampleEnglishCaption,
-    `- **Chỉ đạo Comment #1 mở bát:** ${slot.firstCommentDirection}`,
+    `- **Chỉ đạo Comment #1${slot.isLinkSlot ? " (Link sạch 2 dòng)" : " mở bát"}:** ${slot.firstCommentDirection}`,
     `- **Comment #1 mẫu:**`,
     slot.sampleFirstComment,
+    ...(slot.isLinkSlot && slot.sampleSecondComment
+      ? [
+          `- **Comment #2 mẫu (Thả bồi @followers mồi tranh luận giữ Reach cho bài Link):**`,
+          slot.sampleSecondComment,
+        ]
+      : []),
     ...(slot.isLinkSlot && slot.blogTopicAndAngle
-      ? [`- **Đề tài & Dàn ý Bài Blog đi kèm (700–950 từ, mỗi đoạn đúng 1 câu ~70 từ/ads, 4 ảnh thật 1280×720):** ${slot.blogTopicAndAngle}`]
+      ? [`- **Cấu trúc Bài Blog 700–950 từ & Khớp kỳ vọng 3 giây đầu (Above-the-fold, ~70 từ/ads, 4 ảnh thật 1280×720):** ${slot.blogTopicAndAngle}`]
+      : []),
+    ...(slot.isLinkSlot && slot.blogReadNextSuggestion
+      ? [`- **Vòng lặp giữ chân đọc bài thứ 2 trên Web (Internal Recirculation / Read Next):** ${slot.blogReadNextSuggestion}`]
       : []),
   ];
   return `${lines.join("\n").trim()}\n`;
