@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, Link2, MessageCircle, RefreshCw, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -21,6 +21,8 @@ import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldPostCandidates } from "./FacebookPostDeleteModals.js";
 import { FacebookPostReorderModal } from "./FacebookPostReorderModal.js";
 const hasPostWebArticle = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
+const hasScannedPostMetrics = (metrics: FacebookPostMetrics): boolean =>
+  Boolean(metrics.fetchedAt || metrics.reactions > 0 || metrics.comments > 0 || metrics.shares > 0);
 const getLocalDateKey = (date = new Date()): string => FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const formatDateKeyLabel = (dateKey: string): string => {
   const parts = dateKey.split(FB_VIA_UI.HYPHEN).map(Number);
@@ -381,6 +383,8 @@ const PostCard = ({
     [post.assets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
   );
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
+  const openableLivePostUrl = useMemo(() => resolveFirstHttpUrl(postUrl || post.postUrl), [postUrl, post.postUrl]);
+  const hasMetrics = hasScannedPostMetrics(post.metrics);
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
       <div className={PS.CARD_TOP}>
@@ -525,7 +529,7 @@ const PostCard = ({
           )}
         </div>
         <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
-          <div className={PS.CAPTION_TOP_ROW}>
+          <div className={expanded ? PS.CAPTION_TOP_ROW : PS.CAPTION_TOP_ROW_COLLAPSED}>
             <p ref={captionRef} className={cn(PS.CAPTION_TEXT_FLEX, isPosted ? cn(PS.CAPTION_TEXT_POSTED, PS.POSTED_MUTED) : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
               {post.caption || FB_VIA_UI.DASH}
             </p>
@@ -541,8 +545,8 @@ const PostCard = ({
               {copiedKey === captionKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
           </div>
-          <div className={cn(PS.CAPTION_MORE_ROW, isPosted && PS.POSTED_MUTED)}>
-            <div>
+          <div className={PS.CAPTION_MORE_ROW}>
+            <div className={cn(S.BTN_SHRINK_0, isPosted && PS.POSTED_MUTED)}>
               {post.caption && canExpand && (
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}
@@ -560,11 +564,37 @@ const PostCard = ({
                 </Button>
               )}
             </div>
-            {post.metrics.reactions > 0 && (
-              <span className={PS.METRICS_MINI_STRIP} title={`${t.metricReactions}: ${post.metrics.reactions.toLocaleString("en-US")} · ${t.metricComments}: ${post.metrics.comments.toLocaleString("en-US")} · ${t.metricShares}: ${post.metrics.shares.toLocaleString("en-US")}`}>
-                <Heart className={PS.ICON_3_EMERALD} />
-                <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
-              </span>
+            {(hasMetrics || openableLivePostUrl) && (
+              <div className={PS.CARD_METRICS_LINE}>
+                {hasMetrics && (
+                  <>
+                    <span className={cn(PS.CARD_METRIC_LIKE, isPosted && PS.POSTED_MUTED)} title={FB_VIA_UI.specChip(t.metricReactions, post.metrics.reactions.toLocaleString(FB_VIA_UI.LOCALE_EN))}>
+                      <Heart className={PS.ICON_3} />
+                      <span>{post.metrics.reactions.toLocaleString(FB_VIA_UI.LOCALE_EN)}</span>
+                    </span>
+                    <span className={cn(PS.CARD_METRIC_CMT, isPosted && PS.POSTED_MUTED)} title={FB_VIA_UI.specChip(t.metricComments, post.metrics.comments.toLocaleString(FB_VIA_UI.LOCALE_EN))}>
+                      <MessageCircle className={PS.ICON_3} />
+                      <span>{post.metrics.comments.toLocaleString(FB_VIA_UI.LOCALE_EN)}</span>
+                    </span>
+                    <span className={cn(PS.CARD_METRIC_SHARE, isPosted && PS.POSTED_MUTED)} title={FB_VIA_UI.specChip(t.metricShares, post.metrics.shares.toLocaleString(FB_VIA_UI.LOCALE_EN))}>
+                      <Share2 className={PS.ICON_3} />
+                      <span>{post.metrics.shares.toLocaleString(FB_VIA_UI.LOCALE_EN)}</span>
+                    </span>
+                  </>
+                )}
+                {openableLivePostUrl && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.openLiveFbPostTitle}
+                    aria-label={t.openLiveFbPostTitle}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => window.open(openableLivePostUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                    className={cn(PS.CARD_METRIC_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
+                    <ArrowUpRight className={PS.ICON_3} />
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </div>
