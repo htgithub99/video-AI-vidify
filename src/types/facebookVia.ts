@@ -105,6 +105,9 @@ export interface FacebookPage {
   email: string;
   niche: string;
   followersCount: number;
+  talkingAboutCount?: number;
+  followersDelta?: number;
+  followersFetchedAt?: string | null;
   facebookPageUrl?: string;
   hasGraphToken?: boolean;
   postCount: number;
@@ -135,6 +138,32 @@ export interface FacebookPostAsset {
   mediaType: FacebookPostMediaType;
   sizeBytes: number;
 }
+export interface FacebookReactionBreakdown {
+  like: number;
+  love: number;
+  care: number;
+  haha: number;
+  wow: number;
+  sad: number;
+  angry: number;
+}
+export type FacebookDetectedAttachmentType = "photo" | "multi_photo" | "video" | "colored_text" | "link_card" | "unknown";
+export interface FacebookPostMetricsInsights {
+  fbPublishedAt?: string | null;
+  ageHoursAtScan?: number;
+  reactionsPerHour?: number;
+  commentsPerHour?: number;
+  commentToReactionPct?: number;
+  shareToReactionPct?: number;
+  fbAttachmentType?: FacebookDetectedAttachmentType;
+  reactionBreakdown?: Partial<FacebookReactionBreakdown>;
+  impressions?: number;
+  engagedUsers?: number;
+  photoViews?: number;
+  otherClicks?: number;
+  negativeFeedback?: number;
+  sampleComments?: string[];
+}
 export interface FacebookPostMetrics {
   reach: number;
   reactions: number;
@@ -143,6 +172,7 @@ export interface FacebookPostMetrics {
   linkClicks: number;
   fetchedAt: string | null;
   source: FacebookPostMetricsSource | null;
+  insights?: FacebookPostMetricsInsights;
 }
 export interface FacebookPost {
   id: string;
@@ -189,6 +219,7 @@ export interface FacebookPostPatch {
 }
 export interface FacebookPageMetaPatch {
   followersCount?: number;
+  talkingAboutCount?: number;
   facebookPageUrl?: string;
   graphAccessToken?: string;
   clearGraphToken?: boolean;
@@ -196,8 +227,44 @@ export interface FacebookPageMetaPatch {
 export interface FacebookFetchPageFollowersResult {
   page: FacebookPage;
   followersCount: number;
+  talkingAboutCount?: number;
+  followersDelta?: number;
   resolvedPageUrl: string;
   source: "graph_api" | "scanner_chrome" | "public";
+}
+export type FacebookAiImageSourceMode = "REAL_HD" | "AI_GENERATED" | "FB_NATIVE_COLOR";
+export interface FacebookAiMarketingSlotPlan {
+  slotNumber: 1 | 2 | 3;
+  postSequenceRole: string;
+  timeVn: string;
+  timeUtc: string;
+  isLinkSlot: boolean;
+  weaponCode: string;
+  weaponTitle: string;
+  imageSourceMode: FacebookAiImageSourceMode;
+  topicAndHookAngle: string;
+  whyOrderAndTiming: string;
+  visualDirection: string;
+  captionDirection: string;
+  sampleEnglishCaption: string;
+  firstCommentDirection: string;
+  sampleFirstComment: string;
+  blogTopicAndAngle?: string;
+}
+export interface FacebookAiMarketingPlan {
+  generatedAt: string;
+  providerModel: string;
+  basedOnTrackedPosts: number;
+  followersSnapshot: number;
+  talkingAboutSnapshot: number;
+  executiveDiagnosis: string;
+  winningPatterns: string[];
+  weaknessAndFixes: string[];
+  linkStrategyDecision: string;
+  freeTrafficHijackTip: string;
+  orderStrategyRationale: string;
+  slots: FacebookAiMarketingSlotPlan[];
+  productionBriefMarkdown: string;
 }
 export interface FacebookFetchPostMetricsResult {
   post: FacebookPost;

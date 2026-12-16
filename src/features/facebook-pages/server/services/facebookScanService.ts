@@ -2,7 +2,22 @@ import fs from "fs";
 import path from "path";
 import { emptyFacebookPostMetrics, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
-import type { FacebookPageAdAsset, FacebookPageAdSection, FacebookPageAdsOverview, FacebookPageScheduleConfig, FacebookPostAssetKind, FacebookPostBlogStatus, FacebookPostContentKind, FacebookPostMediaType, FacebookPostMetrics, FacebookPostMetricsSource, FacebookPostStatus } from "../../../../types/facebookVia";
+import type {
+  FacebookDetectedAttachmentType,
+  FacebookPageAdAsset,
+  FacebookPageAdSection,
+  FacebookPageAdsOverview,
+  FacebookPageScheduleConfig,
+  FacebookPostAssetKind,
+  FacebookPostBlogStatus,
+  FacebookPostContentKind,
+  FacebookPostMediaType,
+  FacebookPostMetrics,
+  FacebookPostMetricsInsights,
+  FacebookPostMetricsSource,
+  FacebookPostStatus,
+  FacebookReactionBreakdown,
+} from "../../../../types/facebookVia";
 import { performAtomicDiskWrite } from "./facebookViaStore.js";
 export interface ScannedBranding {
   name: string;
@@ -15,6 +30,9 @@ export interface ScannedBranding {
   email: string;
   niche: string;
   followersCount: number;
+  talkingAboutCount: number;
+  followersDelta: number;
+  followersFetchedAt: string | null;
   facebookPageUrl: string;
   schedule: FacebookPageScheduleConfig;
 }
@@ -75,6 +93,9 @@ interface DiskPageJson {
   email?: string;
   niche?: string;
   followersCount?: number;
+  talkingAboutCount?: number;
+  followersDelta?: number;
+  followersFetchedAt?: string | null;
   facebookPageUrl?: string;
   schedule?: Partial<FacebookPageScheduleConfig>;
 }
@@ -130,10 +151,51 @@ const VALID_METRIC_SOURCES = new Set<FacebookPostMetricsSource>([
   FB_VIA_UI.METRICS_SOURCE_PUBLIC,
   FB_VIA_UI.METRICS_SOURCE_MANUAL,
 ]);
+const clampMetricFloat = (value: unknown): number => {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? Math.round(num * 10) / 10 : 0;
+};
+const VALID_ATTACHMENT_TYPES = new Set<FacebookDetectedAttachmentType>(["photo", "multi_photo", "video", "colored_text", "link_card", "unknown"]);
+const REACTION_KEYS: readonly (keyof FacebookReactionBreakdown)[] = ["like", "love", "care", "haha", "wow", "sad", "angry"];
+const normalizeMetricsInsights = (raw?: FacebookPostMetricsInsights | null): FacebookPostMetricsInsights | undefined => {
+  if (!raw || typeof raw !== "object") return undefined;
+  const next: FacebookPostMetricsInsights = {};
+  if (typeof raw.fbPublishedAt === "string" && raw.fbPublishedAt.trim()) next.fbPublishedAt = raw.fbPublishedAt.trim();
+  if (clampMetricFloat(raw.ageHoursAtScan) > 0) next.ageHoursAtScan = clampMetricFloat(raw.ageHoursAtScan);
+  if (clampMetricFloat(raw.reactionsPerHour) > 0) next.reactionsPerHour = clampMetricFloat(raw.reactionsPerHour);
+  if (clampMetricFloat(raw.commentsPerHour) > 0) next.commentsPerHour = clampMetricFloat(raw.commentsPerHour);
+  if (clampMetricFloat(raw.commentToReactionPct) > 0) next.commentToReactionPct = clampMetricFloat(raw.commentToReactionPct);
+  if (clampMetricFloat(raw.shareToReactionPct) > 0) next.shareToReactionPct = clampMetricFloat(raw.shareToReactionPct);
+  if (typeof raw.fbAttachmentType === "string" && VALID_ATTACHMENT_TYPES.has(raw.fbAttachmentType as FacebookDetectedAttachmentType)) {
+    next.fbAttachmentType = raw.fbAttachmentType as FacebookDetectedAttachmentType;
+  }
+  if (raw.reactionBreakdown && typeof raw.reactionBreakdown === "object") {
+    const breakdown: Partial<FacebookReactionBreakdown> = {};
+    REACTION_KEYS.forEach((key) => {
+      const val = clampMetricInt(raw.reactionBreakdown?.[key]);
+      if (val > 0) breakdown[key] = val;
+    });
+    if (Object.keys(breakdown).length > 0) next.reactionBreakdown = breakdown;
+  }
+  if (clampMetricInt(raw.impressions) > 0) next.impressions = clampMetricInt(raw.impressions);
+  if (clampMetricInt(raw.engagedUsers) > 0) next.engagedUsers = clampMetricInt(raw.engagedUsers);
+  if (clampMetricInt(raw.photoViews) > 0) next.photoViews = clampMetricInt(raw.photoViews);
+  if (clampMetricInt(raw.otherClicks) > 0) next.otherClicks = clampMetricInt(raw.otherClicks);
+  if (clampMetricInt(raw.negativeFeedback) > 0) next.negativeFeedback = clampMetricInt(raw.negativeFeedback);
+  if (Array.isArray(raw.sampleComments)) {
+    const samples = raw.sampleComments
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean)
+      .slice(0, 5);
+    if (samples.length > 0) next.sampleComments = samples;
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+};
 export const normalizePostMetrics = (raw?: Partial<FacebookPostMetrics> | null): FacebookPostMetrics => {
   if (!raw) return emptyFacebookPostMetrics();
   const source = typeof raw.source === "string" && VALID_METRIC_SOURCES.has(raw.source as FacebookPostMetricsSource) ? (raw.source as FacebookPostMetricsSource) : null;
   const fetchedAt = typeof raw.fetchedAt === "string" && raw.fetchedAt.trim() ? raw.fetchedAt.trim() : null;
+  const insights = normalizeMetricsInsights(raw.insights);
   return {
     reach: clampMetricInt(raw.reach),
     reactions: clampMetricInt(raw.reactions),
@@ -142,6 +204,7 @@ export const normalizePostMetrics = (raw?: Partial<FacebookPostMetrics> | null):
     linkClicks: clampMetricInt(raw.linkClicks),
     fetchedAt,
     source,
+    ...(insights ? { insights } : {}),
   };
 };
 export const normalizePageScheduleConfig = (raw?: Partial<FacebookPageScheduleConfig> | null): FacebookPageScheduleConfig => {
@@ -243,17 +306,35 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     email: parsedJson?.email?.trim() || txtFields.email || "",
     niche: parsedJson?.niche?.trim() || txtFields.niche || "",
     followersCount: clampMetricInt(parsedJson?.followersCount),
+    talkingAboutCount: clampMetricInt(parsedJson?.talkingAboutCount),
+    followersDelta: Number.isFinite(Number(parsedJson?.followersDelta)) ? Math.round(Number(parsedJson?.followersDelta)) : 0,
+    followersFetchedAt: typeof parsedJson?.followersFetchedAt === "string" && parsedJson.followersFetchedAt.trim() ? parsedJson.followersFetchedAt.trim() : null,
     facebookPageUrl: parsedJson?.facebookPageUrl?.trim() || "",
     schedule: normalizePageScheduleConfig(parsedJson?.schedule),
   };
 }
-export async function writePageMetaJsonFile(pageFolderPath: string, patch: { followersCount?: number; facebookPageUrl?: string }): Promise<void> {
+export async function writePageMetaJsonFile(
+  pageFolderPath: string,
+  patch: { followersCount?: number; talkingAboutCount?: number; followersFetchedAt?: string | null; facebookPageUrl?: string },
+): Promise<void> {
   const pageJsonPath = path.join(pageFolderPath, FB_VIA_SCAN.PAGE_JSON_FILE);
   const existingRaw = await readTextFile(pageJsonPath);
   const existing = (existingRaw ? parseJson<Record<string, unknown>>(existingRaw) : null) ?? { schemaVersion: 1 };
+  const prevFollowers = clampMetricInt(existing.followersCount);
+  const nextFollowers = patch.followersCount !== undefined ? clampMetricInt(patch.followersCount) : prevFollowers;
+  const computedDelta =
+    patch.followersCount !== undefined && prevFollowers > 0 && nextFollowers !== prevFollowers
+      ? nextFollowers - prevFollowers
+      : Number.isFinite(Number(existing.followersDelta))
+        ? Math.round(Number(existing.followersDelta))
+        : 0;
   const nextPayload: Record<string, unknown> = {
     ...existing,
-    ...(patch.followersCount !== undefined ? { followersCount: clampMetricInt(patch.followersCount) } : {}),
+    ...(patch.followersCount !== undefined ? { followersCount: nextFollowers, followersDelta: computedDelta } : {}),
+    ...(patch.talkingAboutCount !== undefined && clampMetricInt(patch.talkingAboutCount) > 0
+      ? { talkingAboutCount: clampMetricInt(patch.talkingAboutCount) }
+      : {}),
+    ...(patch.followersFetchedAt !== undefined ? { followersFetchedAt: patch.followersFetchedAt } : {}),
     ...(typeof patch.facebookPageUrl === "string" ? { facebookPageUrl: patch.facebookPageUrl.trim() } : {}),
   };
   await performAtomicDiskWrite(pageJsonPath, `${stringifyJson(nextPayload, null, 2)}\n`);

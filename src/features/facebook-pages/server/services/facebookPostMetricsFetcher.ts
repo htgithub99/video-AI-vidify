@@ -1,5 +1,10 @@
 import { FB_VIA_BROWSER, FB_VIA_ERRORS, FB_VIA_UI } from "../../../../constants/facebookVia.js";
-import type { FacebookPostMetrics } from "../../../../types/facebookVia";
+import type {
+  FacebookDetectedAttachmentType,
+  FacebookPostMetrics,
+  FacebookPostMetricsInsights,
+  FacebookReactionBreakdown,
+} from "../../../../types/facebookVia";
 import { evaluateUrlInIsolatedPublicBrowser } from "./facebookBrowserService.js";
 
 export interface ParsedFacebookEngagementCounts {
@@ -9,6 +14,7 @@ export interface ParsedFacebookEngagementCounts {
   shares: number;
   linkClicks: number;
   matchedAny: boolean;
+  insights?: FacebookPostMetricsInsights;
 }
 
 export function validateFacebookPostUrl(rawUrl: string): string {
@@ -277,6 +283,124 @@ function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
   return slices.length > 0 ? slices.join("\n") : html;
 }
 
+const round1 = (value: number): number => Math.round(value * 10) / 10;
+
+const FB_RELAY_REACTION_ID_MAP: Record<string, keyof FacebookReactionBreakdown> = {
+  "1635855486666999": "like",
+  "1678524932434102": "love",
+  "613557422527858": "care",
+  "115940658764963": "haha",
+  "478547315650144": "wow",
+  "908563459236466": "sad",
+  "444813342392137": "angry",
+};
+
+const buildComputedVelocityInsights = (
+  base: FacebookPostMetricsInsights,
+  counts: { reactions: number; comments: number; shares: number },
+  scanTimestampMs = Date.now(),
+): FacebookPostMetricsInsights | undefined => {
+  const next: FacebookPostMetricsInsights = { ...base };
+  if (counts.reactions > 0) {
+    if (counts.comments > 0) next.commentToReactionPct = round1((counts.comments / counts.reactions) * 100);
+    if (counts.shares > 0) next.shareToReactionPct = round1((counts.shares / counts.reactions) * 100);
+  }
+  if (next.fbPublishedAt) {
+    const pubMs = new Date(next.fbPublishedAt).getTime();
+    if (Number.isFinite(pubMs) && pubMs > 946684800000 && pubMs <= scanTimestampMs + 300000) {
+      const ageHours = Math.max(0.1, (scanTimestampMs - pubMs) / 3_600_000);
+      next.ageHoursAtScan = round1(ageHours);
+      if (counts.reactions > 0) next.reactionsPerHour = round1(counts.reactions / ageHours);
+      if (counts.comments > 0) next.commentsPerHour = round1(counts.comments / ageHours);
+    }
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+};
+
+function parseRelayPostDeepInsights(
+  scopedHtml: string,
+  fullHtml: string,
+  counts: { reactions: number; comments: number; shares: number },
+  scanNowMs = Date.now(),
+): FacebookPostMetricsInsights | undefined {
+  const base: FacebookPostMetricsInsights = {};
+
+  const creationHit =
+    /"creation_time"\s*:\s*(\d{10})\b/.exec(scopedHtml) ||
+    /"publish_time"\s*:\s*(\d{10})\b/.exec(scopedHtml) ||
+    /"creation_time"\s*:\s*(\d{10})\b/.exec(fullHtml);
+  if (creationHit?.[1]) {
+    const unixMs = Number(creationHit[1]) * 1000;
+    if (Number.isFinite(unixMs) && unixMs > 946684800000) {
+      base.fbPublishedAt = new Date(unixMs).toISOString();
+    }
+  }
+
+  const breakdown: Partial<FacebookReactionBreakdown> = {};
+  const edgeRegex = /"node"\s*:\s*\{\s*"id"\s*:\s*"(\d+)"[^}]*\}\s*,\s*"reaction_count"\s*:\s*(\d+)/g;
+  let edgeMatch = edgeRegex.exec(scopedHtml);
+  while (edgeMatch) {
+    const key = FB_RELAY_REACTION_ID_MAP[edgeMatch[1]];
+    const countVal = Number(edgeMatch[2]) || 0;
+    if (key && countVal > 0) {
+      breakdown[key] = Math.max(breakdown[key] ?? 0, countVal);
+    }
+    edgeMatch = edgeRegex.exec(scopedHtml);
+  }
+  const namedReactionRegex = /"reaction_type"\s*:\s*"(LIKE|LOVE|CARE|HAHA|WOW|SAD|ANGRY)"[^{}]{0,120}?"(?:reaction_count|count)"\s*:\s*(\d+)/gi;
+  let namedMatch = namedReactionRegex.exec(scopedHtml);
+  while (namedMatch) {
+    const key = namedMatch[1].toLowerCase() as keyof FacebookReactionBreakdown;
+    const countVal = Number(namedMatch[2]) || 0;
+    if (countVal > 0) {
+      breakdown[key] = Math.max(breakdown[key] ?? 0, countVal);
+    }
+    namedMatch = namedReactionRegex.exec(scopedHtml);
+  }
+  if (Object.keys(breakdown).length > 0) {
+    base.reactionBreakdown = breakdown;
+  }
+
+  const detectSource = scopedHtml.length > 200 ? scopedHtml : fullHtml;
+  const attachmentType: FacebookDetectedAttachmentType = /StoryAttachmentAlbumStyleRenderer|CollageAttachment/i.test(detectSource)
+    ? "multi_photo"
+    : /"__typename"\s*:\s*"Video"|StoryAttachmentVideoStyleRenderer/i.test(detectSource)
+      ? "video"
+      : /TextFormatMetadata|"preset_id"\s*:\s*"\d+"/i.test(detectSource) && !/StoryAttachmentPhotoStyleRenderer/i.test(detectSource)
+        ? "colored_text"
+        : /StoryAttachmentPhotoStyleRenderer|"__typename"\s*:\s*"Photo"/i.test(detectSource)
+          ? "photo"
+          : /StoryAttachmentGenericLinkRenderer|ExternalUrl/i.test(detectSource)
+            ? "link_card"
+            : "unknown";
+  if (attachmentType !== "unknown") {
+    base.fbAttachmentType = attachmentType;
+  }
+
+  const sampleComments: string[] = [];
+  const commentRegex = /"(?:preferred_body|body)"\s*:\s*\{[^{}]{0,140}?"text"\s*:\s*"([^"\\]{4,160})"/g;
+  let cmtHit = commentRegex.exec(scopedHtml);
+  while (cmtHit && sampleComments.length < 5) {
+    const text = cmtHit[1]
+      .replace(/\\n/g, " ")
+      .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+      .trim();
+    if (
+      text.length >= 4 &&
+      !/@followers|@everyone|^read more:/i.test(text) &&
+      !sampleComments.includes(text)
+    ) {
+      sampleComments.push(text);
+    }
+    cmtHit = commentRegex.exec(scopedHtml);
+  }
+  if (sampleComments.length > 0) {
+    base.sampleComments = sampleComments;
+  }
+
+  return buildComputedVelocityInsights(base, counts, scanNowMs);
+}
+
 export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText = "", resolvedUrl = ""): ParsedFacebookEngagementCounts {
   const html = String(rawHtml || "");
   const scopedJsonHtml = extractTargetRelayJsonScope(html, resolvedUrl);
@@ -317,13 +441,35 @@ export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText =
     textClicks.matched,
   ].some(Boolean);
 
-  return { reach, reactions, comments, shares, linkClicks, matchedAny };
+  const insights = matchedAny
+    ? parseRelayPostDeepInsights(scopedJsonHtml, html, { reactions, comments, shares })
+    : undefined;
+
+  return { reach, reactions, comments, shares, linkClicks, matchedAny, ...(insights ? { insights } : {}) };
+}
+
+interface GraphApiReactionSummaryNode {
+  summary?: { total_count?: number };
 }
 
 interface GraphApiPostResponse {
+  created_time?: string;
   reactions?: { summary?: { total_count?: number } };
-  comments?: { summary?: { total_count?: number } };
+  r_like?: GraphApiReactionSummaryNode;
+  r_love?: GraphApiReactionSummaryNode;
+  r_care?: GraphApiReactionSummaryNode;
+  r_haha?: GraphApiReactionSummaryNode;
+  r_wow?: GraphApiReactionSummaryNode;
+  r_sad?: GraphApiReactionSummaryNode;
+  r_angry?: GraphApiReactionSummaryNode;
+  comments?: {
+    data?: Array<{ message?: string }>;
+    summary?: { total_count?: number };
+  };
   shares?: { count?: number };
+  attachments?: {
+    data?: Array<{ media_type?: string; type?: string }>;
+  };
   insights?: {
     data?: Array<{
       name?: string;
@@ -351,13 +497,47 @@ async function tryFetchViaMetaGraphApi(normalizedUrl: string, rawToken: string):
       targetId = `${meRes.id}_${targetId}`;
     }
   }
-  const fields = "reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares,insights.metric(post_impressions_unique,post_clicks_by_type)";
-  const endpoint = targetId
-    ? `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/${encodeURIComponent(targetId)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(token)}`
-    : `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/?id=${encodeURIComponent(normalizedUrl)}&fields=og_object{id,engagement}&access_token=${encodeURIComponent(token)}`;
-  const payload = await fetch(endpoint, { signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS) })
-    .then((res) => (res.ok ? (res.json() as Promise<GraphApiPostResponse>) : null))
-    .catch(() => null);
+  const richFields = [
+    "created_time",
+    "reactions.summary(total_count).limit(0)",
+    "reactions.type(LIKE).limit(0).summary(total_count).as(r_like)",
+    "reactions.type(LOVE).limit(0).summary(total_count).as(r_love)",
+    "reactions.type(CARE).limit(0).summary(total_count).as(r_care)",
+    "reactions.type(HAHA).limit(0).summary(total_count).as(r_haha)",
+    "reactions.type(WOW).limit(0).summary(total_count).as(r_wow)",
+    "reactions.type(SAD).limit(0).summary(total_count).as(r_sad)",
+    "reactions.type(ANGRY).limit(0).summary(total_count).as(r_angry)",
+    "comments.limit(5).summary(total_count){message}",
+    "shares",
+    "attachments{media_type,type}",
+    "insights.metric(post_impressions,post_impressions_unique,post_engaged_users,post_clicks_by_type,post_negative_feedback)",
+  ].join(",");
+  const basicFields = "created_time,reactions.summary(total_count).limit(0),comments.limit(5).summary(total_count){message},shares,attachments{media_type,type}";
+
+  let payload: GraphApiPostResponse | null = null;
+  if (targetId) {
+    payload = await fetch(
+      `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/${encodeURIComponent(targetId)}?fields=${encodeURIComponent(richFields)}&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS) },
+    )
+      .then((res) => (res.ok ? (res.json() as Promise<GraphApiPostResponse>) : null))
+      .catch(() => null);
+    if (!payload || payload.error) {
+      payload = await fetch(
+        `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/${encodeURIComponent(targetId)}?fields=${encodeURIComponent(basicFields)}&access_token=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS) },
+      )
+        .then((res) => (res.ok ? (res.json() as Promise<GraphApiPostResponse>) : null))
+        .catch(() => null);
+    }
+  } else {
+    payload = await fetch(
+      `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/?id=${encodeURIComponent(normalizedUrl)}&fields=og_object{id,engagement}&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS) },
+    )
+      .then((res) => (res.ok ? (res.json() as Promise<GraphApiPostResponse>) : null))
+      .catch(() => null);
+  }
   if (!payload || payload.error) return null;
 
   const reactions = Number(payload.reactions?.summary?.total_count ?? payload.og_object?.engagement?.count ?? 0) || 0;
@@ -365,18 +545,74 @@ async function tryFetchViaMetaGraphApi(normalizedUrl: string, rawToken: string):
   const shares = Number(payload.shares?.count ?? 0) || 0;
   let reach = 0;
   let linkClicks = 0;
+  const rawInsights: FacebookPostMetricsInsights = {};
+  if (payload.created_time) {
+    const parsedCreated = new Date(payload.created_time);
+    if (!Number.isNaN(parsedCreated.getTime())) rawInsights.fbPublishedAt = parsedCreated.toISOString();
+  }
+  const reactionBreakdown: Partial<FacebookReactionBreakdown> = {};
+  const graphReactionPairs: ReadonlyArray<[keyof FacebookReactionBreakdown, GraphApiReactionSummaryNode | undefined]> = [
+    ["like", payload.r_like],
+    ["love", payload.r_love],
+    ["care", payload.r_care],
+    ["haha", payload.r_haha],
+    ["wow", payload.r_wow],
+    ["sad", payload.r_sad],
+    ["angry", payload.r_angry],
+  ];
+  graphReactionPairs.forEach(([key, node]) => {
+    const val = Number(node?.summary?.total_count ?? 0) || 0;
+    if (val > 0) reactionBreakdown[key] = Math.round(val);
+  });
+  if (Object.keys(reactionBreakdown).length > 0) rawInsights.reactionBreakdown = reactionBreakdown;
+
+  const firstAtt = payload.attachments?.data?.[0];
+  if (firstAtt) {
+    const attKey = `${firstAtt.media_type || ""} ${firstAtt.type || ""}`.toLowerCase();
+    rawInsights.fbAttachmentType = attKey.includes("album")
+      ? "multi_photo"
+      : attKey.includes("video")
+        ? "video"
+        : attKey.includes("share") || attKey.includes("link")
+          ? "link_card"
+          : attKey.includes("photo")
+            ? "photo"
+            : "unknown";
+  }
+
+  const sampleComments = (payload.comments?.data ?? [])
+    .map((item) => String(item.message || "").replace(/\s+/g, " ").trim())
+    .filter((msg) => msg.length >= 4 && !/@followers|@everyone|^read more:/i.test(msg))
+    .slice(0, 5);
+  if (sampleComments.length > 0) rawInsights.sampleComments = sampleComments;
+
   (payload.insights?.data ?? []).forEach((item) => {
     const val = item.values?.[0]?.value;
     if (item.name === "post_impressions_unique" && typeof val === "number") {
       reach = Math.max(0, Math.round(val));
     }
+    if (item.name === "post_impressions" && typeof val === "number" && val > 0) {
+      rawInsights.impressions = Math.round(val);
+    }
+    if (item.name === "post_engaged_users" && typeof val === "number" && val > 0) {
+      rawInsights.engagedUsers = Math.round(val);
+    }
+    if (item.name === "post_negative_feedback" && typeof val === "number" && val > 0) {
+      rawInsights.negativeFeedback = Math.round(val);
+    }
     if (item.name === "post_clicks_by_type" && val && typeof val === "object") {
-      const clickVal = Number((val as Record<string, number>)["link clicks"] ?? 0);
+      const mapObj = val as Record<string, number>;
+      const clickVal = Number(mapObj["link clicks"] ?? 0);
       if (Number.isFinite(clickVal) && clickVal > 0) linkClicks = Math.round(clickVal);
+      const photoVal = Number(mapObj["photo view"] ?? 0);
+      if (Number.isFinite(photoVal) && photoVal > 0) rawInsights.photoViews = Math.round(photoVal);
+      const otherVal = Number(mapObj["other clicks"] ?? 0);
+      if (Number.isFinite(otherVal) && otherVal > 0) rawInsights.otherClicks = Math.round(otherVal);
     }
   });
+  const insights = buildComputedVelocityInsights(rawInsights, { reactions, comments, shares });
   const hasCounts = payload.reactions !== undefined || payload.comments !== undefined || payload.shares !== undefined || Boolean(payload.og_object);
-  return hasCounts ? { reach, reactions, comments, shares, linkClicks, matchedAny: true } : null;
+  return hasCounts ? { reach, reactions, comments, shares, linkClicks, matchedAny: true, ...(insights ? { insights } : {}) } : null;
 }
 
 export async function fetchFacebookPostMetricsByUrl(
@@ -400,6 +636,7 @@ export async function fetchFacebookPostMetricsByUrl(
           linkClicks: graphCounts.linkClicks,
           fetchedAt: nowIso,
           source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
+          ...(graphCounts.insights ? { insights: graphCounts.insights } : {}),
         },
       };
     }
@@ -433,6 +670,7 @@ export async function fetchFacebookPostMetricsByUrl(
             linkClicks: resolvedGraphCounts.linkClicks,
             fetchedAt: nowIso,
             source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
+            ...(resolvedGraphCounts.insights ? { insights: resolvedGraphCounts.insights } : {}),
           },
         };
       }
@@ -451,6 +689,7 @@ export async function fetchFacebookPostMetricsByUrl(
           linkClicks: parsedPublic.linkClicks,
           fetchedAt: nowIso,
           source: FB_VIA_UI.METRICS_SOURCE_PUBLIC,
+          ...(parsedPublic.insights ? { insights: parsedPublic.insights } : {}),
         },
       };
     }
@@ -475,6 +714,7 @@ export async function fetchFacebookPostMetricsByUrl(
           linkClicks: parsedIsolated.linkClicks,
           fetchedAt: nowIso,
           source: FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
+          ...(parsedIsolated.insights ? { insights: parsedIsolated.insights } : {}),
         },
       };
     }
@@ -496,20 +736,30 @@ const JSON_FOLLOWERS_PATTERNS: readonly RegExp[] = [
   /"text"\s*:\s*"([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:followers|người theo dõi)"/i,
 ];
 
-export function parseFacebookPageFollowersPayload(rawHtml: string, rawVisibleText = ""): { followersCount: number; matched: boolean } {
+const META_TALKING_ABOUT_PATTERNS: readonly RegExp[] = [
+  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:talking about this|người đang nói về điều này)\b/i,
+  /"talking_about_count"\s*:\s*(\d+)/i,
+];
+
+export function parseFacebookPageFollowersPayload(
+  rawHtml: string,
+  rawVisibleText = "",
+): { followersCount: number; talkingAboutCount?: number; matched: boolean } {
   const html = String(rawHtml || "");
   const metaText = decodeHtmlMetaContent(html);
+  const talkingHit = pickBestPatternValue(`${metaText}\n${html}\n${rawVisibleText}`, META_TALKING_ABOUT_PATTERNS);
+  const extraTalking = talkingHit.matched && talkingHit.value > 0 ? { talkingAboutCount: talkingHit.value } : {};
   const fromMeta = pickBestPatternValue(metaText, META_FOLLOWERS_PATTERNS);
   if (fromMeta.matched) {
-    return { followersCount: fromMeta.value, matched: true };
+    return { followersCount: fromMeta.value, ...extraTalking, matched: true };
   }
   const fromJson = pickBestPatternValue(html, JSON_FOLLOWERS_PATTERNS);
   if (fromJson.matched) {
-    return { followersCount: fromJson.value, matched: true };
+    return { followersCount: fromJson.value, ...extraTalking, matched: true };
   }
   const fromText = pickBestPatternValue(String(rawVisibleText || ""), META_FOLLOWERS_PATTERNS);
   if (fromText.matched) {
-    return { followersCount: fromText.value, matched: true };
+    return { followersCount: fromText.value, ...extraTalking, matched: true };
   }
   return { followersCount: 0, matched: false };
 }
@@ -563,23 +813,31 @@ export async function fetchFacebookPageFollowers(options: {
   samplePostUrls?: readonly string[];
   username?: string;
   graphAccessToken?: string;
-}): Promise<{ followersCount: number; resolvedPageUrl: string; source: "graph_api" | "scanner_chrome" | "public" }> {
+}): Promise<{ followersCount: number; talkingAboutCount: number; resolvedPageUrl: string; source: "graph_api" | "scanner_chrome" | "public" }> {
   const token = String(options.graphAccessToken || "").trim();
   if (token) {
     const graphRes = await fetch(
-      `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/me?fields=id,followers_count,fan_count,link&access_token=${encodeURIComponent(token)}`,
+      `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/me?fields=id,followers_count,fan_count,talking_about_count,link&access_token=${encodeURIComponent(token)}`,
       { signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS) },
     )
       .then((res) =>
         res.ok
-          ? (res.json() as Promise<{ id?: string; followers_count?: number; fan_count?: number; link?: string; error?: unknown }>)
+          ? (res.json() as Promise<{
+              id?: string;
+              followers_count?: number;
+              fan_count?: number;
+              talking_about_count?: number;
+              link?: string;
+              error?: unknown;
+            }>)
           : null,
       )
       .catch(() => null);
     if (graphRes && !graphRes.error && (typeof graphRes.followers_count === "number" || typeof graphRes.fan_count === "number")) {
       const count = Math.max(0, Math.round(Number(graphRes.followers_count ?? graphRes.fan_count ?? 0)));
+      const talking = Math.max(0, Math.round(Number(graphRes.talking_about_count ?? 0)));
       const link = graphRes.link || (graphRes.id ? `https://www.facebook.com/profile.php?id=${graphRes.id}` : "");
-      return { followersCount: count, resolvedPageUrl: link, source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API };
+      return { followersCount: count, talkingAboutCount: talking, resolvedPageUrl: link, source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API };
     }
   }
 
@@ -635,6 +893,7 @@ export async function fetchFacebookPageFollowers(options: {
       if (parsed.matched) {
         return {
           followersCount: parsed.followersCount,
+          talkingAboutCount: parsed.talkingAboutCount ?? 0,
           resolvedPageUrl: publicRes.finalUrl,
           source: FB_VIA_UI.METRICS_SOURCE_PUBLIC,
         };
@@ -647,6 +906,7 @@ export async function fetchFacebookPageFollowers(options: {
       if (parsedSnap.matched) {
         return {
           followersCount: parsedSnap.followersCount,
+          talkingAboutCount: parsedSnap.talkingAboutCount ?? 0,
           resolvedPageUrl: isolatedSnap.finalUrl || profileUrl,
           source: FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
         };

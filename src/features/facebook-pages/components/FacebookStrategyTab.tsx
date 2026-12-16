@@ -50,6 +50,8 @@ import type { Lang } from "../../../lib/lang.js";
 import { getPagination } from "../../../lib/pagination.js";
 import { cn } from "../../../lib/utils.js";
 import type {
+  FacebookAiImageSourceMode,
+  FacebookAiMarketingPlan,
   FacebookBatchFetchMetricsInput,
   FacebookBatchFetchMetricsResult,
   FacebookFetchPageFollowersResult,
@@ -63,6 +65,7 @@ import { getErrorMessage } from "../../../utils/errorUtils.js";
 import {
   analyzeFacebookPageStrategy,
   buildFacebookStrategyMarkdown,
+  buildSingleAiSlotBriefMarkdown,
   buildSingleSlotStrategyMarkdown,
   filterPeriodPostsForScanModal,
   hasTrackedPostMetrics,
@@ -96,6 +99,136 @@ const resolveHttpUrl = (rawUrl: string): string => {
 };
 
 const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPostMetrics(metrics);
+
+function FacebookAiMarketingDiagnosisModal({
+  isOpen,
+  aiPlan,
+  copiedMain,
+  t,
+  onCopyFullPlan,
+  onClose,
+}: {
+  isOpen: boolean;
+  aiPlan: FacebookAiMarketingPlan | null;
+  copiedMain: boolean;
+  t: FbViaTextSet;
+  onCopyFullPlan: () => void;
+  onClose: () => void;
+}) {
+  if (!aiPlan) return null;
+  const winningList = aiPlan.winningPatterns ?? [];
+  const weaknessList = aiPlan.weaknessAndFixes ?? [];
+  const updatedLabel = FB_VIA_UI.withTimeToken(
+    FB_VIA_UI.withCountToken(t.aiDirectorUpdatedMeta, aiPlan.basedOnTrackedPosts),
+    FB_VIA_UI.formatViaTimestamp(aiPlan.generatedAt, true),
+  );
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      maxWidth={FB_VIA_UI.MODAL_3XL}
+      title={
+        <div className={S.MODAL_TITLE_WRAP}>
+          <div className={S.MODAL_TITLE_ICON}>
+            <Sparkles className={S.ICON_4} />
+          </div>
+          <div className={S.MIN_W_0_LEFT}>
+            <span className={S.MODAL_TITLE_TEXT}>{t.aiDirectorModalTitle}</span>
+            <p className={S.MODAL_TITLE_SUB}>{`${t.aiDirectorModalSubtitle} · ${aiPlan.providerModel}`}</p>
+          </div>
+        </div>
+      }>
+      <div className={S.MODAL_FORM_SHELL}>
+        <div className={SS.GUIDE_MODAL_BODY}>
+          <div className={SS.AI_MODAL_HERO_BOX}>
+            <div className={SS.AI_MODAL_HERO_HEAD}>
+              <span className={SS.AI_DIRECTOR_BADGE}>
+                <Sparkles className={PS.ICON_3} />
+                <span>{t.aiDirectorHeroLabel}</span>
+              </span>
+              <span className={SS.AI_DIRECTOR_META}>{updatedLabel}</span>
+            </div>
+            <p className={SS.AI_MODAL_HERO_TEXT}>{aiPlan.executiveDiagnosis}</p>
+          </div>
+
+          <div className={SS.AI_MODAL_GRID_2}>
+            <div className={SS.AI_DIRECTOR_MINI_BOX}>
+              <div className={SS.AI_DIRECTOR_MINI_TITLE}>
+                <Flame className={PS.ICON_3_5} />
+                <span>{t.aiDirectorWinningTitle}</span>
+              </div>
+              <div className={SS.AI_DIRECTOR_LIST}>
+                {winningList.length > 0 ? (
+                  winningList.map((pattern, idx) => <p key={idx}>{`• ${pattern}`}</p>)
+                ) : (
+                  <p>{FB_VIA_UI.DASH}</p>
+                )}
+              </div>
+            </div>
+
+            <div className={SS.AI_DIRECTOR_MINI_BOX}>
+              <div className={SS.AI_DIRECTOR_MINI_TITLE_WARN}>
+                <AlertTriangle className={PS.ICON_3_5_AMBER} />
+                <span>{t.aiDirectorWeaknessTitle}</span>
+              </div>
+              <div className={SS.AI_DIRECTOR_LIST}>
+                {weaknessList.length > 0 ? (
+                  weaknessList.map((item, idx) => <p key={idx}>{`• ${item}`}</p>)
+                ) : (
+                  <p>{FB_VIA_UI.DASH}</p>
+                )}
+              </div>
+            </div>
+
+            <div className={SS.AI_DIRECTOR_MINI_BOX}>
+              <div className={SS.AI_DIRECTOR_MINI_TITLE_CYAN}>
+                <Clock className={PS.ICON_3_5_CYAN} />
+                <span>{t.aiDirectorOrderTitle}</span>
+              </div>
+              <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.orderStrategyRationale || FB_VIA_UI.DASH}</p>
+            </div>
+
+            <div className={aiPlan.freeTrafficHijackTip ? SS.AI_DIRECTOR_MINI_BOX_HIJACK : SS.AI_DIRECTOR_MINI_BOX}>
+              <div className={SS.AI_DIRECTOR_MINI_TITLE_EMERALD}>
+                <Link2 className={PS.ICON_3_5} />
+                <span>{t.aiDirectorHijackTitle}</span>
+              </div>
+              <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.linkStrategyDecision || FB_VIA_UI.DASH}</p>
+              {aiPlan.freeTrafficHijackTip && <p className={SS.AI_DIRECTOR_MINI_TEXT}>{`• ${aiPlan.freeTrafficHijackTip}`}</p>}
+            </div>
+          </div>
+        </div>
+
+        <div className={SS.SCAN_FOOTER_BETWEEN}>
+          <div className={SS.SCAN_FOOTER_STATUS}>
+            <span className={SS.SCAN_FOOTER_LINKED_TAG}>{updatedLabel}</span>
+          </div>
+          <div className={SS.SCAN_FOOTER_ACTIONS}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.copyStrategyPromptBtn}
+              onClick={onCopyFullPlan}
+              className={cn(S.BTN, copiedMain && S.BTN_ACTIVE)}>
+              {copiedMain ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{t.copyStrategyPromptBtn}</span>
+            </Button>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.strategyGuideCloseBtn}
+              onClick={onClose}
+              className={cn(S.BTN, S.BTN_PRIMARY)}>
+              <Check className={S.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategyGuideCloseBtn}</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 function FacebookLinkMilestonesGuideModal({
   isOpen,
@@ -895,6 +1028,10 @@ export function FacebookStrategyTab({
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
+  const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(null);
+  const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
+  const [showAiPlan, setShowAiPlan] = useState(true);
+  const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
   const [scanningFollowers, setScanningFollowers] = useState(false);
   const [followerLinkModalOpen, setFollowerLinkModalOpen] = useState(false);
   const [followerPageUrlDraft, setFollowerPageUrlDraft] = useState<string>(() => page.facebookPageUrl || "");
@@ -917,9 +1054,14 @@ export function FacebookStrategyTab({
       if (!silent) setLoading(true);
       setLoadError("");
       try {
-        const list = await requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, page.folderName, FB_VIA_SCAN.SCOPE_POST));
+        const [list, savedPlan] = await Promise.all([
+          requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, page.folderName, FB_VIA_SCAN.SCOPE_POST)),
+          requestFacebookViaApi<FacebookAiMarketingPlan | null>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName)).catch(() => null),
+        ]);
         if (seq === seqRef.current) {
           setPosts(list);
+          setAiPlan(savedPlan);
+          if (savedPlan) setShowAiPlan(true);
           if (!list.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)) {
             setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL);
           }
@@ -940,6 +1082,30 @@ export function FacebookStrategyTab({
 
   const report = useMemo(() => analyzeFacebookPageStrategy(page, posts), [page, posts]);
   const strategyMarkdown = useMemo(() => buildFacebookStrategyMarkdown(page, report), [page, report]);
+  const activePlanMarkdown = useMemo(
+    () => (showAiPlan && aiPlan?.productionBriefMarkdown ? aiPlan.productionBriefMarkdown : strategyMarkdown),
+    [showAiPlan, aiPlan, strategyMarkdown],
+  );
+
+  const handleRunAiMarketingPlan = async () => {
+    if (analyzingAiPlan) return;
+    setAnalyzingAiPlan(true);
+    try {
+      const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
+        FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
+        FB_VIA_ROUTES.METHOD_POST,
+        {},
+      );
+      setAiPlan(generated);
+      setShowAiPlan(true);
+      setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
+      toast.success(t.aiAnalyzeSuccessToast);
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setAnalyzingAiPlan(false);
+    }
+  };
 
   const handleScanFollowers = async (explicitPageUrl?: string) => {
     if (scanningFollowers) return;
@@ -1289,6 +1455,30 @@ export function FacebookStrategyTab({
             </>
           )}
 
+          {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && aiPlan && (
+            <div className={PS.FILTER_GROUP}>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                aria-pressed={showAiPlan}
+                title={t.aiModeToggleAi}
+                onClick={() => setShowAiPlan(true)}
+                className={cn(PS.FILTER_SEG_BASE, showAiPlan ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                <Sparkles className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{t.aiModeToggleAi}</span>
+              </Button>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                aria-pressed={!showAiPlan}
+                title={t.aiModeToggleRule}
+                onClick={() => setShowAiPlan(false)}
+                className={cn(PS.FILTER_SEG_BASE, !showAiPlan ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                <span className={S.TRUNCATE}>{t.aiModeToggleRule}</span>
+              </Button>
+            </div>
+          )}
+
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
@@ -1305,8 +1495,19 @@ export function FacebookStrategyTab({
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.aiAnalyzeTitle}
+            disabled={analyzingAiPlan || syncingAll}
+            onClick={() => void handleRunAiMarketingPlan()}
+            className={cn(SS.BTN_AI_ANALYZE, analyzingAiPlan && S.BTN_ACTIVE)}>
+            {analyzingAiPlan ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Sparkles className={PS.ICON_3_5} />}
+            <span className={S.TRUNCATE}>{analyzingAiPlan ? t.aiAnalyzingBtn : aiPlan ? t.aiReanalyzeBtn : t.aiAnalyzeBtn}</span>
+          </Button>
+
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
             title={t.copyStrategyPromptBtn}
-            onClick={() => void copyText(strategyMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
+            onClick={() => void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
             className={cn(PS.BTN, PS.BTN_PRIMARY, copiedKey === strategyPromptCopyKey && S.BTN_ACTIVE)}>
             {copiedKey === strategyPromptCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>{t.copyStrategyPromptBtn}</span>
@@ -1319,85 +1520,303 @@ export function FacebookStrategyTab({
       </div>
 
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
-        <div className={SS.PLAN_GRID}>
-          {report.nextDaySlots.map((slot) => {
-            const timeLabel = slot.slotNumber === 1 ? t.strategyTimeMorning : slot.slotNumber === 2 ? t.strategyTimeEvening : t.strategyTimeNight;
-            const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-cmt`);
-            const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-full`);
-            const slotMarkdown = buildSingleSlotStrategyMarkdown(page, slot);
-            return (
-              <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
-                <div className={SS.PLAN_TOP_STACK}>
-                  <div className={SS.PLAN_HEAD}>
-                    <span className={SS.PLAN_TIME_PILL}>
-                      <Clock className={PS.ICON_3_5} />
-                      <span>{timeLabel}</span>
-                    </span>
-                    <span className={slot.isLinkSlot ? SS.PLAN_LINK_PILL : SS.PLAN_NOLINK_PILL}>
-                      {slot.isLinkSlot ? <Link2 className={PS.ICON_3} /> : <CheckCircle2 className={PS.ICON_3} />}
-                      <span>{slot.isLinkSlot ? t.strategyBadgeLinkComment : t.strategyBadgeNoLink}</span>
-                    </span>
-                  </div>
-                  <h4 className={SS.PLAN_TITLE}>{slot.weaponTitle}</h4>
-                  <p className={slot.isLinkSlot ? SS.PLAN_WHY_TEXT_LINK : SS.PLAN_WHY_TEXT}>{slot.rationale}</p>
-                </div>
+        showAiPlan && aiPlan ? (
+          <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
+            <div className={SS.AI_DIRECTOR_BAR}>
+              <div className={SS.AI_DIRECTOR_BAR_LEFT}>
+                <span className={SS.AI_DIRECTOR_BADGE}>
+                  <Sparkles className={PS.ICON_3} />
+                  <span>{t.aiDirectorBadge}</span>
+                </span>
+                <p className={SS.AI_DIRECTOR_BAR_SUMMARY} title={aiPlan.executiveDiagnosis}>
+                  {aiPlan.executiveDiagnosis}
+                </p>
+              </div>
+              <div className={SS.AI_DIRECTOR_BAR_RIGHT}>
+                <span className={SS.AI_DIRECTOR_META} title={aiPlan.providerModel}>
+                  {FB_VIA_UI.withTimeToken(
+                    FB_VIA_UI.withCountToken(t.aiDirectorUpdatedMeta, aiPlan.basedOnTrackedPosts),
+                    FB_VIA_UI.formatViaTimestamp(aiPlan.generatedAt, false),
+                  )}
+                </span>
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={t.aiDirectorModalTitle}
+                  onClick={() => setAiDiagnosisModalOpen(true)}
+                  className={SS.AI_DIRECTOR_DETAIL_BTN}>
+                  <Eye className={PS.ICON_3_5} />
+                  <span>{t.aiDirectorViewDetailBtn}</span>
+                </Button>
+              </div>
+            </div>
 
-                <div className={SS.PLAN_STEPS}>
-                  <div className={SS.PLAN_STEP_BOX}>
-                    <div className={SS.PLAN_STEP_HEAD}>
-                      <span className={SS.PLAN_STEP_HEAD_LEFT}>
-                        <ImageIcon className={PS.ICON_3_5_CYAN} />
-                        <span>{t.strategyStepImage}</span>
-                      </span>
+            <div className={SS.PLAN_CARDS_SCROLL}>
+              <div className={SS.PLAN_GRID_AUTO}>
+                {(aiPlan.slots ?? []).map((slot) => {
+                  const slotLabel = slot.slotNumber === 1 ? t.aiSlotLabel1 : slot.slotNumber === 2 ? t.aiSlotLabel2 : t.aiSlotLabel3;
+                  const slotSub = slot.slotNumber === 1 ? t.aiSlotSub1 : slot.slotNumber === 2 ? t.aiSlotSub2 : t.aiSlotSub3;
+                  const slotCapCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cap`);
+                  const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cmt`);
+                  const slotBlogCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-blog`);
+                  const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-full`);
+                  const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slot);
+                  const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
+                    REAL_HD: { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
+                    AI_GENERATED: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeAiBadge },
+                    FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
+                  };
+                  const imgBadge = imgBadgeMap[slot.imageSourceMode] ?? imgBadgeMap.REAL_HD;
+                  return (
+                    <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK_AUTO : SS.PLAN_CARD_AUTO}>
+                      <div className={SS.PLAN_TOP_STACK}>
+                        <div className={SS.SLOT_HEAD_ROW}>
+                          <div className={SS.SLOT_HEAD_LEFT}>
+                            <span className={SS.PLAN_TIME_PILL}>
+                              <Clock className={PS.ICON_3_5} />
+                              <span>{slotLabel}</span>
+                            </span>
+                            <span className={SS.SLOT_US_TIME_SUB} title={slot.postSequenceRole || slotSub}>
+                              {slotSub}
+                            </span>
+                          </div>
+                          <div className={SS.SLOT_HEAD_RIGHT}>
+                            <span className={slot.isLinkSlot ? SS.PLAN_LINK_PILL : SS.PLAN_NOLINK_PILL}>
+                              {slot.isLinkSlot ? <Link2 className={PS.ICON_3} /> : <CheckCircle2 className={PS.ICON_3} />}
+                              <span>{slot.isLinkSlot ? t.strategyBadgeLinkComment : t.strategyBadgeNoLink}</span>
+                            </span>
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={t.copySlotPlanBtn}
+                              aria-label={t.copySlotPlanBtn}
+                              onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
+                              className={PS.INLINE_ROW_ICON_BTN}>
+                              {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                            </Button>
+                          </div>
+                        </div>
+
+                        <h4 className={SS.PLAN_TITLE}>{slot.weaponTitle}</h4>
+
+                        <div className={slot.isLinkSlot ? SS.SLOT_ANGLE_STRIP_LINK : SS.SLOT_ANGLE_STRIP}>
+                          {slot.topicAndHookAngle && <p className={SS.SLOT_TOPIC_TEXT}>{slot.topicAndHookAngle}</p>}
+                          {slot.whyOrderAndTiming && <p className={SS.SLOT_WHY_SUB}>{slot.whyOrderAndTiming}</p>}
+                        </div>
+                      </div>
+
+                      <div className={SS.PLAN_STEPS_AUTO}>
+                        <div className={SS.PLAN_STEP_BOX}>
+                          <div className={SS.PLAN_STEP_HEAD}>
+                            <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                              <ImageIcon className={PS.ICON_3_5_CYAN} />
+                              <span>{t.strategyStepImage}</span>
+                            </span>
+                            <span className={imgBadge.cls}>{imgBadge.label}</span>
+                          </div>
+                          <p className={SS.PLAN_STEP_BODY}>{slot.visualDirection}</p>
+                        </div>
+
+                        <div className={SS.PLAN_STEP_BOX}>
+                          <div className={SS.PLAN_STEP_HEAD}>
+                            <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                              <FileText className={PS.ICON_3_5_AMBER} />
+                              <span>{t.strategyStepCaption}</span>
+                            </span>
+                            {slot.sampleEnglishCaption && (
+                              <Button
+                                variant={FB_VIA_UI.UNSTYLED}
+                                type={FB_VIA_UI.TYPE_BUTTON}
+                                title={t.aiStepSampleCaption}
+                                aria-label={t.aiStepSampleCaption}
+                                onClick={() => void copyText(slot.sampleEnglishCaption, slotCapCopyKey, t.copied)}
+                                className={PS.INLINE_ROW_ICON_BTN}>
+                                {copiedKey === slotCapCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                              </Button>
+                            )}
+                          </div>
+                          {slot.captionDirection && <p className={SS.SLOT_RULE_HINT}>{slot.captionDirection}</p>}
+                          {slot.sampleEnglishCaption && (
+                            <div className={slot.captionDirection ? SS.SLOT_COPY_DIVIDER : undefined}>
+                              <p className={SS.SLOT_ENGLISH_COPY}>{slot.sampleEnglishCaption}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className={SS.PLAN_STEP_BOX}>
+                          <div className={SS.PLAN_STEP_HEAD}>
+                            <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                              <MessageCircle className={PS.ICON_3_5_EMERALD} />
+                              <span>{t.strategyStepComment}</span>
+                            </span>
+                            {slot.sampleFirstComment && (
+                              <Button
+                                variant={FB_VIA_UI.UNSTYLED}
+                                type={FB_VIA_UI.TYPE_BUTTON}
+                                title={t.copy}
+                                aria-label={t.copy}
+                                onClick={() => void copyText(slot.sampleFirstComment, slotCmtCopyKey, t.copied)}
+                                className={PS.INLINE_ROW_ICON_BTN}>
+                                {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                              </Button>
+                            )}
+                          </div>
+                          {slot.firstCommentDirection && <p className={SS.SLOT_RULE_HINT}>{slot.firstCommentDirection}</p>}
+                          {slot.sampleFirstComment && (
+                            <div className={slot.firstCommentDirection ? SS.SLOT_COPY_DIVIDER : undefined}>
+                              <p className={SS.PLAN_STEP_COMMENT}>{slot.sampleFirstComment}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        {slot.isLinkSlot && slot.blogTopicAndAngle && (
+                          <div className={SS.PLAN_STEP_BOX}>
+                            <div className={SS.PLAN_STEP_HEAD}>
+                              <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                                <Link2 className={PS.ICON_3_5_CYAN} />
+                                <span>{t.aiStepBlogAngle}</span>
+                              </span>
+                              <Button
+                                variant={FB_VIA_UI.UNSTYLED}
+                                type={FB_VIA_UI.TYPE_BUTTON}
+                                title={t.copy}
+                                aria-label={t.copy}
+                                onClick={() => void copyText(slot.blogTopicAndAngle, slotBlogCopyKey, t.copied)}
+                                className={PS.INLINE_ROW_ICON_BTN}>
+                                {copiedKey === slotBlogCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                              </Button>
+                            </div>
+                            <p className={SS.PLAN_STEP_BODY}>{slot.blogTopicAndAngle}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className={SS.PLAN_FOOTER}>
+                        <Button
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          title={t.copySlotPlanBtn}
+                          onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
+                          className={cn(PS.BTN, copiedKey === slotCardCopyKey && S.BTN_ACTIVE)}>
+                          {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                          <span className={S.TRUNCATE}>{t.copySlotPlanBtn}</span>
+                        </Button>
+                      </div>
                     </div>
-                    <p className={SS.PLAN_STEP_BODY}>{slot.visualSpec}</p>
-                  </div>
-
-                  <div className={SS.PLAN_STEP_BOX}>
-                    <div className={SS.PLAN_STEP_HEAD}>
-                      <span className={SS.PLAN_STEP_HEAD_LEFT}>
-                        <FileText className={PS.ICON_3_5_AMBER} />
-                        <span>{t.strategyStepCaption}</span>
-                      </span>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className={SS.PLAN_CARDS_SCROLL}>
+            <div className={SS.PLAN_GRID_AUTO}>
+              {report.nextDaySlots.map((slot) => {
+                const slotLabel = slot.slotNumber === 1 ? t.aiSlotLabel1 : slot.slotNumber === 2 ? t.aiSlotLabel2 : t.aiSlotLabel3;
+                const slotSub = slot.slotNumber === 1 ? t.aiSlotSub1 : slot.slotNumber === 2 ? t.aiSlotSub2 : t.aiSlotSub3;
+                const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-cmt`);
+                const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-full`);
+                const slotMarkdown = buildSingleSlotStrategyMarkdown(page, slot);
+                const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
+                  REAL_HD: { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
+                  AI_GENERATED: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeAiBadge },
+                  FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
+                };
+                const imgBadge = imgBadgeMap[slot.imageSourceMode] ?? imgBadgeMap.REAL_HD;
+                return (
+                  <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK_AUTO : SS.PLAN_CARD_AUTO}>
+                    <div className={SS.PLAN_TOP_STACK}>
+                      <div className={SS.SLOT_HEAD_ROW}>
+                        <div className={SS.SLOT_HEAD_LEFT}>
+                          <span className={SS.PLAN_TIME_PILL}>
+                            <Clock className={PS.ICON_3_5} />
+                            <span>{slotLabel}</span>
+                          </span>
+                          <span className={SS.SLOT_US_TIME_SUB} title={slot.postSequenceRole || slotSub}>
+                            {slotSub}
+                          </span>
+                        </div>
+                        <div className={SS.SLOT_HEAD_RIGHT}>
+                          <span className={slot.isLinkSlot ? SS.PLAN_LINK_PILL : SS.PLAN_NOLINK_PILL}>
+                            {slot.isLinkSlot ? <Link2 className={PS.ICON_3} /> : <CheckCircle2 className={PS.ICON_3} />}
+                            <span>{slot.isLinkSlot ? t.strategyBadgeLinkComment : t.strategyBadgeNoLink}</span>
+                          </span>
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.copySlotPlanBtn}
+                            aria-label={t.copySlotPlanBtn}
+                            onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
+                            className={PS.INLINE_ROW_ICON_BTN}>
+                            {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                          </Button>
+                        </div>
+                      </div>
+                      <h4 className={SS.PLAN_TITLE}>{slot.weaponTitle}</h4>
+                      <div className={slot.isLinkSlot ? SS.SLOT_ANGLE_STRIP_LINK : SS.SLOT_ANGLE_STRIP}>
+                        <p className={SS.SLOT_WHY_SUB}>{slot.rationale}</p>
+                      </div>
                     </div>
-                    <p className={SS.PLAN_STEP_BODY}>{slot.captionSpec}</p>
-                  </div>
 
-                  <div className={SS.PLAN_STEP_BOX}>
-                    <div className={SS.PLAN_STEP_HEAD}>
-                      <span className={SS.PLAN_STEP_HEAD_LEFT}>
-                        <MessageCircle className={PS.ICON_3_5_EMERALD} />
-                        <span>{t.strategyStepComment}</span>
-                      </span>
+                    <div className={SS.PLAN_STEPS_AUTO}>
+                      <div className={SS.PLAN_STEP_BOX}>
+                        <div className={SS.PLAN_STEP_HEAD}>
+                          <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                            <ImageIcon className={PS.ICON_3_5_CYAN} />
+                            <span>{t.strategyStepImage}</span>
+                          </span>
+                          <span className={imgBadge.cls}>{imgBadge.label}</span>
+                        </div>
+                        <p className={SS.PLAN_STEP_BODY}>{slot.visualSpec}</p>
+                      </div>
+
+                      <div className={SS.PLAN_STEP_BOX}>
+                        <div className={SS.PLAN_STEP_HEAD}>
+                          <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                            <FileText className={PS.ICON_3_5_AMBER} />
+                            <span>{t.strategyStepCaption}</span>
+                          </span>
+                        </div>
+                        <p className={SS.PLAN_STEP_BODY}>{slot.captionSpec}</p>
+                      </div>
+
+                      <div className={SS.PLAN_STEP_BOX}>
+                        <div className={SS.PLAN_STEP_HEAD}>
+                          <span className={SS.PLAN_STEP_HEAD_LEFT}>
+                            <MessageCircle className={PS.ICON_3_5_EMERALD} />
+                            <span>{t.strategyStepComment}</span>
+                          </span>
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.copy}
+                            aria-label={t.copy}
+                            onClick={() => void copyText(slot.comment1Spec, slotCmtCopyKey, t.copied)}
+                            className={PS.INLINE_ROW_ICON_BTN}>
+                            {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                          </Button>
+                        </div>
+                        <p className={SS.PLAN_STEP_COMMENT}>{slot.comment1Spec}</p>
+                      </div>
+                    </div>
+
+                    <div className={SS.PLAN_FOOTER}>
                       <Button
                         variant={FB_VIA_UI.UNSTYLED}
                         type={FB_VIA_UI.TYPE_BUTTON}
-                        title={t.copy}
-                        aria-label={t.copy}
-                        onClick={() => void copyText(slot.comment1Spec, slotCmtCopyKey, t.copied)}
-                        className={PS.INLINE_ROW_ICON_BTN}>
-                        {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                        title={t.copySlotPlanBtn}
+                        onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
+                        className={cn(PS.BTN, copiedKey === slotCardCopyKey && S.BTN_ACTIVE)}>
+                        {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                        <span className={S.TRUNCATE}>{t.copySlotPlanBtn}</span>
                       </Button>
                     </div>
-                    <p className={SS.PLAN_STEP_COMMENT}>{slot.comment1Spec}</p>
                   </div>
-                </div>
-
-                <div className={SS.PLAN_FOOTER}>
-                  <Button
-                    variant={FB_VIA_UI.UNSTYLED}
-                    type={FB_VIA_UI.TYPE_BUTTON}
-                    title={t.copySlotPlanBtn}
-                    onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
-                    className={cn(PS.BTN, copiedKey === slotCardCopyKey && S.BTN_ACTIVE)}>
-                    {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                    <span className={S.TRUNCATE}>{t.copySlotPlanBtn}</span>
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                );
+              })}
+            </div>
+          </div>
+        )
       )}
 
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS && (
@@ -1677,6 +2096,15 @@ export function FacebookStrategyTab({
         breakoutPostsCount={report.breakoutPostsCount}
         t={t}
         onClose={() => setGuideModalOpen(false)}
+      />
+
+      <FacebookAiMarketingDiagnosisModal
+        isOpen={aiDiagnosisModalOpen}
+        aiPlan={aiPlan}
+        copiedMain={copiedKey === strategyPromptCopyKey}
+        t={t}
+        onCopyFullPlan={() => void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
+        onClose={() => setAiDiagnosisModalOpen(false)}
       />
     </div>
   );

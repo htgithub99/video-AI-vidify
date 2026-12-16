@@ -10,6 +10,7 @@ import {
   fetchAndSaveFacebookPageFollowers,
   fetchFacebookPagePostMetrics,
   getFacebookPageAds,
+  getFacebookPageAiMarketingPlan,
   getFacebookViaDetail,
   getFacebookWebWritingRules,
   importFacebookVias,
@@ -33,6 +34,7 @@ import {
   resolveFacebookCatalogBrandingAsset,
   resolveFacebookPostAsset,
   restoreFacebookViaPages,
+  runFacebookPageAiMarketingPlan,
   saveFacebookVia,
   saveFacebookViaWorkspaceSnapshot,
   syncOverduePagePosts,
@@ -216,6 +218,14 @@ router.post(
 router.post(
   FB_VIA_ROUTES.PAGE_FETCH_FOLLOWERS,
   handle((req) => fetchAndSaveFacebookPageFollowers(req.params.id, req.params.pageFolder, req.body?.pageUrl)),
+);
+router.get(
+  FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,
+  handle((req) => getFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder)),
+);
+router.post(
+  FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,
+  handle((req) => runFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder)),
 );
 router.get(
   FB_VIA_ROUTES.ADS_BY_PAGE,

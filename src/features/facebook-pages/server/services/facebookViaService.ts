@@ -6,6 +6,7 @@ import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { getPagination } from "../../../../lib/pagination.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
 import type {
+  FacebookAiMarketingPlan,
   FacebookAssetScope,
   FacebookBatchFetchMetricsInput,
   FacebookBatchFetchMetricsResult,
@@ -24,6 +25,7 @@ import type {
   FacebookPaginatedViasResult,
   FacebookPost,
   FacebookPostMetrics,
+  FacebookPostMetricsInsights,
   FacebookPostPatch,
   FacebookPostsQueryOptions,
   FacebookPostSummaryOption,
@@ -48,6 +50,7 @@ import {
   normalizeMetricsScanRange,
 } from "../../lib/facebookPageStrategyEngine.js";
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
+import { generateAndSaveFacebookAiMarketingPlan, readSavedFacebookAiMarketingPlan } from "./facebookAiMarketingService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
 import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
 import { defaultPageScheduleConfig, hasBlogArticleContent, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
@@ -438,6 +441,9 @@ const toFacebookPageDto = (viaId: string, page: ScannedPage, hasGraphToken = fal
   email: page.branding?.email || "",
   niche: page.branding?.niche || "",
   followersCount: page.branding?.followersCount ?? 0,
+  talkingAboutCount: page.branding?.talkingAboutCount ?? 0,
+  followersDelta: page.branding?.followersDelta ?? 0,
+  followersFetchedAt: page.branding?.followersFetchedAt ?? null,
   facebookPageUrl: page.branding?.facebookPageUrl || "",
   hasGraphToken,
   postCount: page.postCount,
@@ -1137,6 +1143,11 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
 async function syncPageStrategySnapshotFile(viaId: string, pageFolder: string): Promise<void> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const savedAiPlan = await readSavedFacebookAiMarketingPlan(pageFolderPath);
+  if (savedAiPlan?.productionBriefMarkdown) {
+    await performAtomicDiskWrite(path.join(pageFolderPath, FB_VIA_SCAN.STRATEGY_SNAPSHOT_FILE), savedAiPlan.productionBriefMarkdown);
+    return;
+  }
   const [pages, posts] = await Promise.all([listFacebookViaPages(viaId), listFacebookPagePosts(viaId, pageFolder, FB_VIA_SCAN.SCOPE_POST)]);
   const pageDto = pages.find((item) => item.folderName === pageFolder);
   if (!pageDto) return;
@@ -1155,9 +1166,10 @@ export async function updateFacebookPageMeta(viaId: string, pageFolder: string, 
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
   const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
   if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-  if (patch?.followersCount !== undefined || typeof patch?.facebookPageUrl === "string") {
+  if (patch?.followersCount !== undefined || patch?.talkingAboutCount !== undefined || typeof patch?.facebookPageUrl === "string") {
     await writePageMetaJsonFile(pageFolderPath, {
       ...(patch?.followersCount !== undefined ? { followersCount: Number(patch.followersCount) } : {}),
+      ...(patch?.talkingAboutCount !== undefined ? { talkingAboutCount: Number(patch.talkingAboutCount) } : {}),
       ...(typeof patch?.facebookPageUrl === "string" ? { facebookPageUrl: patch.facebookPageUrl } : {}),
     });
   }
@@ -1208,6 +1220,8 @@ export async function fetchAndSaveFacebookPageFollowers(
   });
   await writePageMetaJsonFile(pageFolderPath, {
     followersCount: fetched.followersCount,
+    ...(fetched.talkingAboutCount > 0 ? { talkingAboutCount: fetched.talkingAboutCount } : {}),
+    followersFetchedAt: now,
     ...(fetched.resolvedPageUrl ? { facebookPageUrl: fetched.resolvedPageUrl } : {}),
   });
   await syncPageStrategySnapshotFile(viaId, pageFolder).catch(() => undefined);
@@ -1217,9 +1231,51 @@ export async function fetchAndSaveFacebookPageFollowers(
   return {
     page: updated,
     followersCount: fetched.followersCount,
+    talkingAboutCount: updated.talkingAboutCount ?? fetched.talkingAboutCount,
+    followersDelta: updated.followersDelta ?? 0,
     resolvedPageUrl: fetched.resolvedPageUrl,
     source: fetched.source,
   };
+}
+const mergePostMetricsInsights = (
+  prev: FacebookPostMetricsInsights | undefined,
+  next: FacebookPostMetricsInsights | undefined,
+): FacebookPostMetricsInsights | undefined => {
+  if (!prev && !next) return undefined;
+  const merged: FacebookPostMetricsInsights = {
+    ...(prev || {}),
+    ...(next || {}),
+    ...(prev?.reactionBreakdown || next?.reactionBreakdown
+      ? { reactionBreakdown: { ...(prev?.reactionBreakdown || {}), ...(next?.reactionBreakdown || {}) } }
+      : {}),
+  };
+  return Object.keys(merged).length > 0 ? merged : undefined;
+};
+export async function getFacebookPageAiMarketingPlan(viaId: string, pageFolder: string): Promise<FacebookAiMarketingPlan | null> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  return readSavedFacebookAiMarketingPlan(pageFolderPath);
+}
+export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: string): Promise<FacebookAiMarketingPlan> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  const [pages, posts, webWritingRules] = await Promise.all([
+    listFacebookViaPages(viaId),
+    listFacebookPagePosts(viaId, pageFolder),
+    getFacebookWebWritingRules().catch(() => null),
+  ]);
+  const page = pages.find((item) => item.folderName === pageFolder);
+  if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  return generateAndSaveFacebookAiMarketingPlan({
+    pageFolderPath,
+    page,
+    posts,
+    webWritingRules,
+  });
 }
 export async function fetchFacebookPagePostMetrics(viaId: string, postId: string, rawPostUrl?: string): Promise<FacebookFetchPostMetricsResult> {
   const parsedId = parsePagePostId(postId);
@@ -1243,6 +1299,7 @@ export async function fetchFacebookPagePostMetrics(viaId: string, postId: string
   const candidateUrl = (typeof rawPostUrl === "string" && rawPostUrl.trim() ? rawPostUrl.trim() : current.postUrl).trim();
   const fetched = await fetchFacebookPostMetricsByUrl(candidateUrl, graphToken);
   const prevMetrics = normalizePostMetrics(current.metrics);
+  const mergedInsights = mergePostMetricsInsights(prevMetrics.insights, fetched.metrics.insights);
   const mergedMetrics: FacebookPostMetrics = {
     reach: fetched.metrics.reach > 0 ? fetched.metrics.reach : prevMetrics.reach,
     reactions: fetched.metrics.reactions,
@@ -1251,6 +1308,7 @@ export async function fetchFacebookPagePostMetrics(viaId: string, postId: string
     linkClicks: fetched.metrics.linkClicks > 0 ? fetched.metrics.linkClicks : prevMetrics.linkClicks,
     fetchedAt: fetched.metrics.fetchedAt,
     source: fetched.source,
+    ...(mergedInsights ? { insights: mergedInsights } : {}),
   };
   const nextMeta: DiskPostJson = {
     ...current,
@@ -1325,6 +1383,7 @@ export async function fetchAllFacebookPagePostMetrics(
     try {
       const fetched = await fetchFacebookPostMetricsByUrl(target.postUrl, graphToken);
       const prevMetrics = target.metrics;
+      const mergedInsights = mergePostMetricsInsights(prevMetrics.insights, fetched.metrics.insights);
       const nextMeta: DiskPostJson = {
         ...target.meta,
         postUrl: fetched.normalizedUrl,
@@ -1336,6 +1395,7 @@ export async function fetchAllFacebookPagePostMetrics(
           linkClicks: fetched.metrics.linkClicks > 0 ? fetched.metrics.linkClicks : prevMetrics.linkClicks,
           fetchedAt: fetched.metrics.fetchedAt,
           source: fetched.source,
+          ...(mergedInsights ? { insights: mergedInsights } : {}),
         },
         updatedAt: now,
       };
