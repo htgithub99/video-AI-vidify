@@ -273,7 +273,15 @@ async function cdpCallOnPort<T>(port: number, task: (send: CdpSend) => Promise<T
         resolve({});
       }, FB_VIA_BROWSER.CDP_CMD_TIMEOUT_MS);
       const handleMessage = (event: MessageEvent) => {
-        const parsed = parseJson<{ id?: number; result?: Record<string, unknown> }>(String(event.data || ""));
+        const rawPayload =
+          typeof event.data === "string"
+            ? event.data
+            : Buffer.isBuffer(event.data)
+              ? event.data.toString("utf8")
+              : event.data instanceof ArrayBuffer
+                ? Buffer.from(event.data).toString("utf8")
+                : String(event.data || "");
+        const parsed = parseJson<{ id?: number; result?: Record<string, unknown> }>(rawPayload);
         if (parsed && parsed.id === commandId) {
           clearTimeout(timer);
           ws.removeEventListener(FB_VIA_BROWSER.WS_EVENT_MESSAGE, handleMessage);
@@ -472,8 +480,8 @@ export async function closeAllFacebookViaBrowsers(): Promise<void> {
   await Promise.all(Array.from(openSessions.keys()).map((id) => closeFacebookViaBrowser(id)));
 }
 const scannerQueue: { current: Promise<unknown> } = { current: Promise.resolve() };
-export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<{ html: string; text: string } | null> {
-  const runTask = async (): Promise<{ html: string; text: string } | null> => {
+export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<{ html: string; text: string; finalUrl: string } | null> {
+  const runTask = async (): Promise<{ html: string; text: string; finalUrl: string } | null> => {
     let executablePath = "";
     try {
       executablePath = resolveBrowserExecutable();
@@ -518,9 +526,13 @@ export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<{
           sessionId,
         )) as { result?: { value?: unknown } };
         const rawJson = typeof evaluated?.result?.value === "string" ? evaluated.result.value : "";
-        const parsed = rawJson ? parseJson<{ html?: string; text?: string }>(rawJson) : null;
+        const parsed = rawJson ? parseJson<{ url?: string; html?: string; text?: string }>(rawJson) : null;
         if (!parsed) return null;
-        return { html: String(parsed.html || ""), text: String(parsed.text || "") };
+        return {
+          html: String(parsed.html || ""),
+          text: String(parsed.text || ""),
+          finalUrl: String(parsed.url || targetUrl),
+        };
       });
     } catch {
       return null;

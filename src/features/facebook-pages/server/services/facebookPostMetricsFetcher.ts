@@ -148,16 +148,16 @@ const JSON_LINK_CLICK_PATTERNS: readonly RegExp[] = [
 ];
 
 const TEXT_REACTION_PATTERNS: readonly RegExp[] = [
-  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:reactions?|likes?|lượt thích|cảm xúc)\b/i,
+  /(?:^|[\n·•,|])\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:reactions?|likes?|lượt thích|cảm xúc)\b/i,
   /(?:All reactions|Tất cả cảm xúc)\s*[:·\n]\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)/i,
 ];
 
 const TEXT_COMMENT_PATTERNS: readonly RegExp[] = [
-  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:comments?|bình luận)\b/i,
+  /(?:^|[\n·•,|])\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:comments?|bình luận)\b/i,
 ];
 
 const TEXT_SHARE_PATTERNS: readonly RegExp[] = [
-  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:shares?|lượt chia sẻ)\b/i,
+  /(?:^|[\n·•,|])\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:shares?|lượt chia sẻ)\b/i,
 ];
 
 const TEXT_REACH_PATTERNS: readonly RegExp[] = [
@@ -170,27 +170,139 @@ const TEXT_LINK_CLICK_PATTERNS: readonly RegExp[] = [
   /(?:Link clicks|Lượt nhấp vào liên kết)\s*[:·\n\s]+([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)/i,
 ];
 
-export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText = ""): ParsedFacebookEngagementCounts {
+function extractMetaUrlFromHtml(html: string): string {
+  const ogHit =
+    /<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i.exec(html) ||
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:url["']/i.exec(html) ||
+    /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i.exec(html);
+  return ogHit?.[1] ? ogHit[1].replace(/&amp;/g, "&") : "";
+}
+
+function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
+  if (!html.includes("subscription_target_id") && !html.includes("ZmVlZGJhY2s6")) {
+    return html;
+  }
+
+  const metaUrl = extractMetaUrlFromHtml(html);
+  const urlCandidates = [metaUrl, resolvedUrl].filter(Boolean);
+
+  let targetSubscriptionId = "";
+  const apiPermalinkHit = /"subscription_target_id"\s*:\s*"(\d+)"[^{]{0,180}"comment_list_renderer"\s*:\s*\{\s*"__typename"\s*:\s*"XFBCommentListRendererForCommentsAPIPermalink"/.exec(
+    html,
+  );
+  if (apiPermalinkHit?.[1]) {
+    targetSubscriptionId = apiPermalinkHit[1];
+  }
+
+  if (!targetSubscriptionId) {
+    for (const candidate of urlCandidates) {
+      const numericTailHit =
+        /\/(?:posts|videos|reel|photos)\/(?:[^/?#]+\/)?(\d+)\/?(?:[?#]|$)/i.exec(candidate) ||
+        /[?&](?:story_fbid|fbid)=(\d+)(?:&|$)/i.exec(candidate);
+      if (numericTailHit?.[1]) {
+        targetSubscriptionId = numericTailHit[1];
+        break;
+      }
+    }
+  }
+
+  if (!targetSubscriptionId) {
+    const firstSubHit = /"subscription_target_id"\s*:\s*"(\d+)"/.exec(html);
+    if (firstSubHit?.[1]) targetSubscriptionId = firstSubHit[1];
+  }
+
+  const feedbackIdsB64 = new Set<string>();
+  urlCandidates.forEach((candidate) => {
+    const pfbidMatches = candidate.match(/pfbid[A-Za-z0-9]+/g) ?? [];
+    pfbidMatches.forEach((pfbid) => {
+      feedbackIdsB64.add(Buffer.from(`feedback:${pfbid}`, "utf8").toString("base64"));
+    });
+  });
+
+  if (targetSubscriptionId) {
+    feedbackIdsB64.add(Buffer.from(`feedback:${targetSubscriptionId}`, "utf8").toString("base64"));
+    const subNeedle = `"subscription_target_id":"${targetSubscriptionId}"`;
+    let fromIdx = 0;
+    while (true) {
+      const hitIdx = html.indexOf(subNeedle, fromIdx);
+      if (hitIdx < 0) break;
+      const nearbyBefore = html.slice(Math.max(0, hitIdx - 280), hitIdx);
+      const b64Matches = nearbyBefore.match(/ZmVlZGJhY2s6[A-Za-z0-9+/=]+/g) ?? [];
+      b64Matches.forEach((b64) => feedbackIdsB64.add(b64));
+      fromIdx = hitIdx + subNeedle.length;
+    }
+  }
+
+  const truncateAtForeignPost = (windowText: string, leadOffset: number): string => {
+    const afterAnchor = windowText.slice(leadOffset);
+    const subRegex = /"subscription_target_id"\s*:\s*"(\d+)"/g;
+    let match = subRegex.exec(afterAnchor);
+    while (match) {
+      if (targetSubscriptionId && match[1] !== targetSubscriptionId) {
+        const cutPos = Math.max(0, leadOffset + match.index - 80);
+        return windowText.slice(0, cutPos);
+      }
+      match = subRegex.exec(afterAnchor);
+    }
+    return windowText;
+  };
+
+  const slices: string[] = [];
+  if (targetSubscriptionId) {
+    const subNeedle = `"subscription_target_id":"${targetSubscriptionId}"`;
+    let fromIdx = 0;
+    while (true) {
+      const hitIdx = html.indexOf(subNeedle, fromIdx);
+      if (hitIdx < 0) break;
+      const start = Math.max(0, hitIdx - 140);
+      const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 2600));
+      slices.push(truncateAtForeignPost(rawWindow, hitIdx - start + subNeedle.length));
+      fromIdx = hitIdx + subNeedle.length;
+    }
+  }
+
+  feedbackIdsB64.forEach((b64) => {
+    const idNeedle = `"id":"${b64}"`;
+    let fromIdx = 0;
+    while (true) {
+      const hitIdx = html.indexOf(idNeedle, fromIdx);
+      if (hitIdx < 0) break;
+      const start = Math.max(0, hitIdx - 120);
+      const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 950));
+      slices.push(truncateAtForeignPost(rawWindow, hitIdx - start + idNeedle.length));
+      fromIdx = hitIdx + idNeedle.length;
+    }
+  });
+
+  return slices.length > 0 ? slices.join("\n") : html;
+}
+
+export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText = "", resolvedUrl = ""): ParsedFacebookEngagementCounts {
   const html = String(rawHtml || "");
-  const metaText = decodeHtmlMetaContent(html);
-  const combinedText = [rawVisibleText, metaText].filter(Boolean).join("\n");
+  const scopedJsonHtml = extractTargetRelayJsonScope(html, resolvedUrl);
 
-  const jsonReactions = pickBestPatternValue(html, JSON_REACTION_PATTERNS);
-  const textReactions = pickBestPatternValue(combinedText, TEXT_REACTION_PATTERNS);
-  const jsonComments = pickBestPatternValue(html, JSON_COMMENT_PATTERNS);
-  const textComments = pickBestPatternValue(combinedText, TEXT_COMMENT_PATTERNS);
-  const jsonShares = pickBestPatternValue(html, JSON_SHARE_PATTERNS);
-  const textShares = pickBestPatternValue(combinedText, TEXT_SHARE_PATTERNS);
-  const jsonReach = pickBestPatternValue(html, JSON_REACH_PATTERNS);
-  const textReach = pickBestPatternValue(combinedText, TEXT_REACH_PATTERNS);
-  const jsonClicks = pickBestPatternValue(html, JSON_LINK_CLICK_PATTERNS);
-  const textClicks = pickBestPatternValue(combinedText, TEXT_LINK_CLICK_PATTERNS);
+  const jsonReactions = pickBestPatternValue(scopedJsonHtml, JSON_REACTION_PATTERNS);
+  const jsonComments = pickBestPatternValue(scopedJsonHtml, JSON_COMMENT_PATTERNS);
+  const jsonShares = pickBestPatternValue(scopedJsonHtml, JSON_SHARE_PATTERNS);
+  const jsonReach = pickBestPatternValue(scopedJsonHtml, JSON_REACH_PATTERNS);
+  const jsonClicks = pickBestPatternValue(scopedJsonHtml, JSON_LINK_CLICK_PATTERNS);
 
-  const reactions = jsonReactions.matched ? Math.max(jsonReactions.value, textReactions.value) : textReactions.value;
-  const comments = jsonComments.matched ? Math.max(jsonComments.value, textComments.value) : textComments.value;
-  const shares = jsonShares.matched ? Math.max(jsonShares.value, textShares.value) : textShares.value;
-  const reach = jsonReach.matched ? Math.max(jsonReach.value, textReach.value) : textReach.value;
-  const linkClicks = jsonClicks.matched ? Math.max(jsonClicks.value, textClicks.value) : textClicks.value;
+  const hasStructuredRelayCounts = jsonReactions.matched || jsonComments.matched || jsonShares.matched;
+  const fallbackTextSource = hasStructuredRelayCounts
+    ? String(rawVisibleText || "")
+    : [rawVisibleText, decodeHtmlMetaContent(html)].filter(Boolean).join("\n");
+
+  const textReactions = jsonReactions.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_REACTION_PATTERNS);
+  const textComments = jsonComments.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_COMMENT_PATTERNS);
+  const textShares = jsonShares.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_SHARE_PATTERNS);
+  const textReach = jsonReach.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_REACH_PATTERNS);
+  const textClicks = jsonClicks.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_LINK_CLICK_PATTERNS);
+
+  const reactions = jsonReactions.matched ? jsonReactions.value : textReactions.value;
+  const comments = jsonComments.matched ? jsonComments.value : textComments.value;
+  const shares = jsonShares.matched ? jsonShares.value : textShares.value;
+  const reach = jsonReach.matched ? jsonReach.value : textReach.value;
+  const linkClicks = jsonClicks.matched ? jsonClicks.value : textClicks.value;
 
   const matchedAny = [
     jsonReactions.matched,
@@ -293,21 +405,41 @@ export async function fetchFacebookPostMetricsByUrl(
     }
   }
 
-  const publicHtml = await fetch(normalizedUrl, {
+  const publicRes = await fetch(normalizedUrl, {
     headers: {
       "User-Agent": FB_VIA_BROWSER.PUBLIC_FETCH_UA,
       Accept: FB_VIA_BROWSER.PUBLIC_FETCH_ACCEPT,
       "Accept-Language": FB_VIA_BROWSER.PUBLIC_FETCH_LANG,
+      ...FB_VIA_BROWSER.PUBLIC_NAV_HEADERS,
     },
     redirect: "follow",
     signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS),
   })
-    .then((res) => (res.ok ? res.text() : ""))
-    .catch(() => "");
+    .then(async (res) => (res.ok ? { html: await res.text(), finalUrl: res.url || normalizedUrl } : null))
+    .catch(() => null);
 
-  if (publicHtml) {
-    const parsedPublic = parseFacebookEngagementPayload(publicHtml, "");
-    if (parsedPublic.matchedAny && (parsedPublic.reactions > 0 || parsedPublic.comments > 0 || parsedPublic.shares > 0)) {
+  if (publicRes && publicRes.html) {
+    if (graphAccessToken.trim() && publicRes.finalUrl !== normalizedUrl) {
+      const resolvedGraphCounts = await tryFetchViaMetaGraphApi(publicRes.finalUrl, graphAccessToken);
+      if (resolvedGraphCounts && resolvedGraphCounts.matchedAny) {
+        return {
+          normalizedUrl,
+          source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
+          metrics: {
+            reach: resolvedGraphCounts.reach,
+            reactions: resolvedGraphCounts.reactions,
+            comments: resolvedGraphCounts.comments,
+            shares: resolvedGraphCounts.shares,
+            linkClicks: resolvedGraphCounts.linkClicks,
+            fetchedAt: nowIso,
+            source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
+          },
+        };
+      }
+    }
+
+    const parsedPublic = parseFacebookEngagementPayload(publicRes.html, "", publicRes.finalUrl);
+    if (parsedPublic.matchedAny) {
       return {
         normalizedUrl,
         source: FB_VIA_UI.METRICS_SOURCE_PUBLIC,
@@ -326,7 +458,11 @@ export async function fetchFacebookPostMetricsByUrl(
 
   const isolatedSnapshot = await evaluateUrlInIsolatedPublicBrowser(normalizedUrl);
   if (isolatedSnapshot && (isolatedSnapshot.html || isolatedSnapshot.text)) {
-    const parsedIsolated = parseFacebookEngagementPayload(isolatedSnapshot.html, isolatedSnapshot.text);
+    const parsedIsolated = parseFacebookEngagementPayload(
+      isolatedSnapshot.html,
+      isolatedSnapshot.text,
+      isolatedSnapshot.finalUrl,
+    );
     if (parsedIsolated.matchedAny) {
       return {
         normalizedUrl,
@@ -345,4 +481,178 @@ export async function fetchFacebookPostMetricsByUrl(
   }
 
   throw new Error(FB_VIA_ERRORS.FETCH_METRICS_FAILED);
+}
+
+const META_FOLLOWERS_PATTERNS: readonly RegExp[] = [
+  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:followers|người theo dõi)\b/i,
+  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:likes|lượt thích)\s*[·•]/i,
+];
+
+const JSON_FOLLOWERS_PATTERNS: readonly RegExp[] = [
+  /"followers_count"\s*:\s*(\d+)/i,
+  /"follower_count"\s*:\s*(\d+)/i,
+  /"page_likers"\s*:\s*\{\s*"global_likers_count"\s*:\s*(\d+)/i,
+  /"global_likers"\s*:\s*\{\s*"count"\s*:\s*(\d+)/i,
+  /"text"\s*:\s*"([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:followers|người theo dõi)"/i,
+];
+
+export function parseFacebookPageFollowersPayload(rawHtml: string, rawVisibleText = ""): { followersCount: number; matched: boolean } {
+  const html = String(rawHtml || "");
+  const metaText = decodeHtmlMetaContent(html);
+  const fromMeta = pickBestPatternValue(metaText, META_FOLLOWERS_PATTERNS);
+  if (fromMeta.matched) {
+    return { followersCount: fromMeta.value, matched: true };
+  }
+  const fromJson = pickBestPatternValue(html, JSON_FOLLOWERS_PATTERNS);
+  if (fromJson.matched) {
+    return { followersCount: fromJson.value, matched: true };
+  }
+  const fromText = pickBestPatternValue(String(rawVisibleText || ""), META_FOLLOWERS_PATTERNS);
+  if (fromText.matched) {
+    return { followersCount: fromText.value, matched: true };
+  }
+  return { followersCount: 0, matched: false };
+}
+
+const isLikelyPostLink = (urlStr: string): boolean =>
+  /\/(?:share\/[pv]|posts|videos|reel|photo)|permalink\.php|story_fbid=|fbid=/i.test(urlStr);
+
+const extractPageNumericIdFromPostUrlOrHtml = (urlStr: string, html = ""): string => {
+  const directQueryId = /[?&]id=(\d+)(?:&|$)/.exec(urlStr)?.[1];
+  if (directQueryId && !/profile\.php/i.test(urlStr)) return directQueryId;
+  const directPathId = /facebook\.com\/(\d+)\/(?:posts|videos|photos|reel)\//i.exec(urlStr)?.[1];
+  if (directPathId) return directPathId;
+  if (html) {
+    const metaUrl = extractMetaUrlFromHtml(html);
+    const metaPathId = /facebook\.com\/(\d+)\/(?:posts|videos|photos|reel)\//i.exec(metaUrl)?.[1];
+    if (metaPathId) return metaPathId;
+    const owningId = /"owning_profile"\s*:\s*\{[^{}]*"id"\s*:\s*"(\d+)"/.exec(html)?.[1];
+    if (owningId) return owningId;
+  }
+  return "";
+};
+
+async function resolveFacebookPageProfileUrlFromCandidate(rawCandidate: string): Promise<string> {
+  const normalized = validateFacebookPostUrl(rawCandidate);
+  if (!isLikelyPostLink(normalized)) {
+    return normalized;
+  }
+  const fastId = extractPageNumericIdFromPostUrlOrHtml(normalized);
+  if (fastId) {
+    return `https://www.facebook.com/profile.php?id=${fastId}`;
+  }
+  const res = await fetch(normalized, {
+    headers: {
+      "User-Agent": FB_VIA_BROWSER.PUBLIC_FETCH_UA,
+      Accept: FB_VIA_BROWSER.PUBLIC_FETCH_ACCEPT,
+      "Accept-Language": FB_VIA_BROWSER.PUBLIC_FETCH_LANG,
+      ...FB_VIA_BROWSER.PUBLIC_NAV_HEADERS,
+    },
+    redirect: "follow",
+    signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS),
+  }).catch(() => null);
+  if (!res || !res.ok) return "";
+  const html = await res.text().catch(() => "");
+  const resolvedId = extractPageNumericIdFromPostUrlOrHtml(res.url || normalized, html);
+  return resolvedId ? `https://www.facebook.com/profile.php?id=${resolvedId}` : "";
+}
+
+export async function fetchFacebookPageFollowers(options: {
+  explicitUrl?: string;
+  cachedPageUrl?: string;
+  samplePostUrls?: readonly string[];
+  username?: string;
+  graphAccessToken?: string;
+}): Promise<{ followersCount: number; resolvedPageUrl: string; source: "graph_api" | "scanner_chrome" | "public" }> {
+  const token = String(options.graphAccessToken || "").trim();
+  if (token) {
+    const graphRes = await fetch(
+      `${FB_VIA_BROWSER.GRAPH_API_BASE_URL}/me?fields=id,followers_count,fan_count,link&access_token=${encodeURIComponent(token)}`,
+      { signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS) },
+    )
+      .then((res) =>
+        res.ok
+          ? (res.json() as Promise<{ id?: string; followers_count?: number; fan_count?: number; link?: string; error?: unknown }>)
+          : null,
+      )
+      .catch(() => null);
+    if (graphRes && !graphRes.error && (typeof graphRes.followers_count === "number" || typeof graphRes.fan_count === "number")) {
+      const count = Math.max(0, Math.round(Number(graphRes.followers_count ?? graphRes.fan_count ?? 0)));
+      const link = graphRes.link || (graphRes.id ? `https://www.facebook.com/profile.php?id=${graphRes.id}` : "");
+      return { followersCount: count, resolvedPageUrl: link, source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API };
+    }
+  }
+
+  const candidateProfileUrls: string[] = [];
+  const pushUnique = (u: string) => {
+    const clean = u.trim();
+    if (clean && !candidateProfileUrls.includes(clean)) candidateProfileUrls.push(clean);
+  };
+
+  if (options.explicitUrl && options.explicitUrl.trim()) {
+    const resolvedExplicit = await resolveFacebookPageProfileUrlFromCandidate(options.explicitUrl.trim());
+    if (resolvedExplicit) pushUnique(resolvedExplicit);
+  }
+  if (options.cachedPageUrl && options.cachedPageUrl.trim()) {
+    const resolvedCached = await resolveFacebookPageProfileUrlFromCandidate(options.cachedPageUrl.trim()).catch(() => "");
+    if (resolvedCached) pushUnique(resolvedCached);
+  }
+  for (const postUrl of (options.samplePostUrls ?? []).slice(0, 2)) {
+    if (!postUrl || !postUrl.trim()) continue;
+    const resolvedFromPost = await resolveFacebookPageProfileUrlFromCandidate(postUrl.trim()).catch(() => "");
+    if (resolvedFromPost) {
+      pushUnique(resolvedFromPost);
+      break;
+    }
+  }
+  const cleanUsername = String(options.username || "")
+    .trim()
+    .replace(/^@/, "");
+  if (cleanUsername && /^[A-Za-z0-9._-]+$/.test(cleanUsername)) {
+    pushUnique(`https://www.facebook.com/${cleanUsername}`);
+  }
+
+  if (candidateProfileUrls.length === 0) {
+    throw new Error(FB_VIA_ERRORS.FETCH_FOLLOWERS_NEED_LINK);
+  }
+
+  for (const profileUrl of candidateProfileUrls) {
+    const publicRes = await fetch(profileUrl, {
+      headers: {
+        "User-Agent": FB_VIA_BROWSER.PUBLIC_FETCH_UA,
+        Accept: FB_VIA_BROWSER.PUBLIC_FETCH_ACCEPT,
+        "Accept-Language": FB_VIA_BROWSER.PUBLIC_FETCH_LANG,
+        ...FB_VIA_BROWSER.PUBLIC_NAV_HEADERS,
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(FB_VIA_BROWSER.PUBLIC_FETCH_TIMEOUT_MS),
+    })
+      .then(async (res) => (res.ok ? { html: await res.text(), finalUrl: res.url || profileUrl } : null))
+      .catch(() => null);
+
+    if (publicRes && publicRes.html) {
+      const parsed = parseFacebookPageFollowersPayload(publicRes.html, "");
+      if (parsed.matched) {
+        return {
+          followersCount: parsed.followersCount,
+          resolvedPageUrl: publicRes.finalUrl,
+          source: FB_VIA_UI.METRICS_SOURCE_PUBLIC,
+        };
+      }
+    }
+
+    const isolatedSnap = await evaluateUrlInIsolatedPublicBrowser(profileUrl);
+    if (isolatedSnap && (isolatedSnap.html || isolatedSnap.text)) {
+      const parsedSnap = parseFacebookPageFollowersPayload(isolatedSnap.html, isolatedSnap.text);
+      if (parsedSnap.matched) {
+        return {
+          followersCount: parsedSnap.followersCount,
+          resolvedPageUrl: isolatedSnap.finalUrl || profileUrl,
+          source: FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
+        };
+      }
+    }
+  }
+
+  throw new Error(FB_VIA_ERRORS.FETCH_FOLLOWERS_FAILED);
 }

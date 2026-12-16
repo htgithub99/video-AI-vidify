@@ -105,6 +105,7 @@ export interface FacebookPage {
   email: string;
   niche: string;
   followersCount: number;
+  facebookPageUrl?: string;
   hasGraphToken?: boolean;
   postCount: number;
   blogCount: number;
@@ -188,8 +189,15 @@ export interface FacebookPostPatch {
 }
 export interface FacebookPageMetaPatch {
   followersCount?: number;
+  facebookPageUrl?: string;
   graphAccessToken?: string;
   clearGraphToken?: boolean;
+}
+export interface FacebookFetchPageFollowersResult {
+  page: FacebookPage;
+  followersCount: number;
+  resolvedPageUrl: string;
+  source: "graph_api" | "scanner_chrome" | "public";
 }
 export interface FacebookFetchPostMetricsResult {
   post: FacebookPost;

@@ -15,6 +15,7 @@ export interface ScannedBranding {
   email: string;
   niche: string;
   followersCount: number;
+  facebookPageUrl: string;
   schedule: FacebookPageScheduleConfig;
 }
 export interface ScannedPage {
@@ -74,6 +75,7 @@ interface DiskPageJson {
   email?: string;
   niche?: string;
   followersCount?: number;
+  facebookPageUrl?: string;
   schedule?: Partial<FacebookPageScheduleConfig>;
 }
 export interface ScannedPost {
@@ -241,16 +243,18 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     email: parsedJson?.email?.trim() || txtFields.email || "",
     niche: parsedJson?.niche?.trim() || txtFields.niche || "",
     followersCount: clampMetricInt(parsedJson?.followersCount),
+    facebookPageUrl: parsedJson?.facebookPageUrl?.trim() || "",
     schedule: normalizePageScheduleConfig(parsedJson?.schedule),
   };
 }
-export async function writePageMetaJsonFile(pageFolderPath: string, patch: { followersCount?: number }): Promise<void> {
+export async function writePageMetaJsonFile(pageFolderPath: string, patch: { followersCount?: number; facebookPageUrl?: string }): Promise<void> {
   const pageJsonPath = path.join(pageFolderPath, FB_VIA_SCAN.PAGE_JSON_FILE);
   const existingRaw = await readTextFile(pageJsonPath);
   const existing = (existingRaw ? parseJson<Record<string, unknown>>(existingRaw) : null) ?? { schemaVersion: 1 };
   const nextPayload: Record<string, unknown> = {
     ...existing,
     ...(patch.followersCount !== undefined ? { followersCount: clampMetricInt(patch.followersCount) } : {}),
+    ...(typeof patch.facebookPageUrl === "string" ? { facebookPageUrl: patch.facebookPageUrl.trim() } : {}),
   };
   await performAtomicDiskWrite(pageJsonPath, `${stringifyJson(nextPayload, null, 2)}\n`);
 }

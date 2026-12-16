@@ -52,6 +52,7 @@ import { cn } from "../../../lib/utils.js";
 import type {
   FacebookBatchFetchMetricsInput,
   FacebookBatchFetchMetricsResult,
+  FacebookFetchPageFollowersResult,
   FacebookFetchPostMetricsResult,
   FacebookMetricsScanRange,
   FacebookPage,
@@ -894,8 +895,9 @@ export function FacebookStrategyTab({
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
-  const [followersDraft, setFollowersDraft] = useState<string>(() => (page.followersCount > 0 ? String(page.followersCount) : ""));
-  const [savingFollowers, setSavingFollowers] = useState(false);
+  const [scanningFollowers, setScanningFollowers] = useState(false);
+  const [followerLinkModalOpen, setFollowerLinkModalOpen] = useState(false);
+  const [followerPageUrlDraft, setFollowerPageUrlDraft] = useState<string>(() => page.facebookPageUrl || "");
   const [graphModalOpen, setGraphModalOpen] = useState(false);
   const [graphTokenInput, setGraphTokenInput] = useState("");
   const [savingGraphToken, setSavingGraphToken] = useState(false);
@@ -906,8 +908,8 @@ export function FacebookStrategyTab({
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
 
   useEffect(() => {
-    setFollowersDraft(page.followersCount > 0 ? String(page.followersCount) : "");
-  }, [page.folderName, page.followersCount]);
+    setFollowerPageUrlDraft(page.facebookPageUrl || "");
+  }, [page.folderName, page.facebookPageUrl]);
 
   const loadPosts = useCallback(
     async (silent = false) => {
@@ -936,27 +938,31 @@ export function FacebookStrategyTab({
     void loadPosts();
   }, [loadPosts]);
 
-  const effectiveFollowers = useMemo(() => {
-    const parsed = Math.max(0, Math.round(Number(followersDraft) || 0));
-    return Number.isFinite(parsed) ? parsed : page.followersCount;
-  }, [followersDraft, page.followersCount]);
+  const report = useMemo(() => analyzeFacebookPageStrategy(page, posts), [page, posts]);
+  const strategyMarkdown = useMemo(() => buildFacebookStrategyMarkdown(page, report), [page, report]);
 
-  const pageWithFollowers = useMemo(() => ({ ...page, followersCount: effectiveFollowers }), [page, effectiveFollowers]);
-  const report = useMemo(() => analyzeFacebookPageStrategy(pageWithFollowers, posts), [pageWithFollowers, posts]);
-  const strategyMarkdown = useMemo(() => buildFacebookStrategyMarkdown(pageWithFollowers, report), [pageWithFollowers, report]);
-
-  const handleSaveFollowers = async () => {
-    const nextVal = Math.max(0, Math.round(Number(followersDraft) || 0));
-    if (savingFollowers || nextVal === page.followersCount) return;
-    setSavingFollowers(true);
+  const handleScanFollowers = async (explicitPageUrl?: string) => {
+    if (scanningFollowers) return;
+    const cleanUrl = typeof explicitPageUrl === "string" ? explicitPageUrl.trim() : "";
+    setScanningFollowers(true);
     try {
-      const updatedPage = await requestFacebookViaApi<FacebookPage>(FB_VIA_ROUTES.pageMeta(viaId, page.folderName), FB_VIA_ROUTES.METHOD_PUT, { followersCount: nextVal });
-      onPageUpdated?.(updatedPage);
-      toast.success(t.followersSavedToast);
+      const result = await requestFacebookViaApi<FacebookFetchPageFollowersResult>(
+        FB_VIA_ROUTES.pageFetchFollowers(viaId, page.folderName),
+        FB_VIA_ROUTES.METHOD_POST,
+        cleanUrl ? { pageUrl: cleanUrl } : {},
+      );
+      setFollowerPageUrlDraft(result.resolvedPageUrl || result.page.facebookPageUrl || cleanUrl);
+      setFollowerLinkModalOpen(false);
+      onPageUpdated?.(result.page);
+      toast.success(FB_VIA_UI.withCountToken(t.followersScannedToast, result.followersCount.toLocaleString(FB_VIA_UI.LOCALE_EN)));
     } catch (error) {
-      toast.error(getErrorMessage(error, t.loadError));
+      if (!cleanUrl && !page.facebookPageUrl && report.linkedUrlPostsCount === 0) {
+        setFollowerLinkModalOpen(true);
+      } else {
+        toast.error(getErrorMessage(error, t.loadError));
+      }
     } finally {
-      setSavingFollowers(false);
+      setScanningFollowers(false);
     }
   };
 
@@ -990,6 +996,9 @@ export function FacebookStrategyTab({
         input,
       );
       await loadPosts(true);
+      const latestPages = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(viaId)).catch(() => null);
+      const refreshedPage = latestPages?.find((item) => item.folderName === page.folderName);
+      if (refreshedPage) onPageUpdated?.(refreshedPage);
       setScanModalOpen(false);
       if (result.updatedCount > 0) {
         toast.success(FB_VIA_UI.withCountToken(t.fetchAllMetricsDoneToast, result.updatedCount));
@@ -1139,21 +1148,19 @@ export function FacebookStrategyTab({
         <div className={SS.STATS_CARD}>
           <div className={SS.STAT_BOX}>
             <span className={SS.STAT_BOX_HEAD}>
-              <span>{t.followersLabel}</span>
-              {savingFollowers ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Users className={PS.ICON_3_PURPLE} />}
+              <span className={S.TRUNCATE}>{t.followersLabel}</span>
+              {scanningFollowers ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Users className={PS.ICON_3_PURPLE} />}
             </span>
-            <div className={SS.FOLLOWER_INLINE_ROW}>
-              <StudioInput
-                type={FB_VIA_UI.TYPE_NUMBER}
-                min={0}
-                value={followersDraft}
-                placeholder={t.followersPlaceholder}
-                onChange={(event) => setFollowersDraft(event.target.value)}
-                onBlur={() => void handleSaveFollowers()}
-                onKeyDown={(event) => (event.key === FB_VIA_UI.KEY_ENTER ? void handleSaveFollowers() : undefined)}
-                className={SS.FOLLOWER_INPUT}
-              />
-            </div>
+            <p className={SS.STAT_BOX_VALUE}>{Math.max(0, page.followersCount ?? 0).toLocaleString(FB_VIA_UI.LOCALE_EN)}</p>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              disabled={scanningFollowers}
+              title={t.followersScanBtn}
+              onClick={() => void handleScanFollowers()}
+              className={SS.STAT_JUMP_BTN}>
+              <span>{scanningFollowers ? t.followersScanningBtn : t.followersScanBtn}</span>
+            </Button>
           </div>
 
           <div className={SS.STAT_BOX}>
@@ -1317,7 +1324,7 @@ export function FacebookStrategyTab({
             const timeLabel = slot.slotNumber === 1 ? t.strategyTimeMorning : slot.slotNumber === 2 ? t.strategyTimeEvening : t.strategyTimeNight;
             const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-cmt`);
             const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `slot-${slot.slotNumber}-full`);
-            const slotMarkdown = buildSingleSlotStrategyMarkdown(pageWithFollowers, slot);
+            const slotMarkdown = buildSingleSlotStrategyMarkdown(page, slot);
             return (
               <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
                 <div className={SS.PLAN_TOP_STACK}>
@@ -1592,6 +1599,62 @@ export function FacebookStrategyTab({
               className={cn(S.BTN, S.BTN_PRIMARY)}>
               {savingGraphToken ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
               <span className={S.TRUNCATE}>{t.graphTokenSaveBtn}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={followerLinkModalOpen}
+        onClose={() => !scanningFollowers && setFollowerLinkModalOpen(false)}
+        maxWidth={FB_VIA_UI.MODAL_XL}
+        title={
+          <div className={S.MODAL_TITLE_WRAP}>
+            <div className={S.MODAL_TITLE_ICON}>
+              <Users className={S.ICON_4} />
+            </div>
+            <div>
+              <div className={S.MODAL_TITLE_TEXT}>{t.followersModalTitle}</div>
+            </div>
+          </div>
+        }>
+        <div className={S.SPACE_Y_4}>
+          <p className={S.DELETE_HINT}>{t.followersModalDesc}</p>
+          <label className={S.FIELD}>
+            <span className={S.FIELD_HEAD}>{t.followersPageUrlLabel}</span>
+            <StudioInput
+              type={FB_VIA_UI.TYPE_TEXT}
+              value={followerPageUrlDraft}
+              onChange={(event) => setFollowerPageUrlDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === FB_VIA_UI.KEY_ENTER && followerPageUrlDraft.trim()) {
+                  void handleScanFollowers(followerPageUrlDraft);
+                }
+              }}
+              placeholder={t.followersPageUrlPlaceholder}
+              autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
+              className={cn(S.CONTROL, S.CONTROL_MONO)}
+            />
+          </label>
+          <div className={S.MODAL_FOOTER}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.cancel}
+              disabled={scanningFollowers}
+              onClick={() => setFollowerLinkModalOpen(false)}
+              className={S.BTN}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.followersModalConfirmBtn}
+              disabled={scanningFollowers || !followerPageUrlDraft.trim()}
+              onClick={() => void handleScanFollowers(followerPageUrlDraft)}
+              className={cn(S.BTN, S.BTN_PRIMARY)}>
+              {scanningFollowers ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{scanningFollowers ? t.followersScanningBtn : t.followersModalConfirmBtn}</span>
             </Button>
           </div>
         </div>

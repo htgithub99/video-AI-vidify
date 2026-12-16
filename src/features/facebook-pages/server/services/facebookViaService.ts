@@ -11,6 +11,7 @@ import type {
   FacebookBatchFetchMetricsResult,
   FacebookCatalogPage,
   FacebookDeletePostsResult,
+  FacebookFetchPageFollowersResult,
   FacebookFetchPostMetricsResult,
   FacebookPage,
   FacebookPageAdsOverview,
@@ -48,7 +49,7 @@ import {
 } from "../../lib/facebookPageStrategyEngine.js";
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
-import { fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
+import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
 import { defaultPageScheduleConfig, hasBlogArticleContent, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
 import {
   createFacebookViaId,
@@ -437,6 +438,7 @@ const toFacebookPageDto = (viaId: string, page: ScannedPage, hasGraphToken = fal
   email: page.branding?.email || "",
   niche: page.branding?.niche || "",
   followersCount: page.branding?.followersCount ?? 0,
+  facebookPageUrl: page.branding?.facebookPageUrl || "",
   hasGraphToken,
   postCount: page.postCount,
   blogCount: page.blogCount,
@@ -1153,8 +1155,11 @@ export async function updateFacebookPageMeta(viaId: string, pageFolder: string, 
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
   const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
   if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-  if (patch?.followersCount !== undefined) {
-    await writePageMetaJsonFile(pageFolderPath, { followersCount: Number(patch.followersCount) });
+  if (patch?.followersCount !== undefined || typeof patch?.facebookPageUrl === "string") {
+    await writePageMetaJsonFile(pageFolderPath, {
+      ...(patch?.followersCount !== undefined ? { followersCount: Number(patch.followersCount) } : {}),
+      ...(typeof patch?.facebookPageUrl === "string" ? { facebookPageUrl: patch.facebookPageUrl } : {}),
+    });
   }
   if (patch?.clearGraphToken === true || typeof patch?.graphAccessToken === "string") {
     const tokens = await loadEncryptedPageGraphTokens();
@@ -1172,6 +1177,49 @@ export async function updateFacebookPageMeta(viaId: string, pageFolder: string, 
   const updated = pages.find((item) => item.folderName === pageFolder);
   if (!updated) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
   return updated;
+}
+export async function fetchAndSaveFacebookPageFollowers(
+  viaId: string,
+  pageFolder: string,
+  rawPageUrl?: string,
+): Promise<FacebookFetchPageFollowersResult> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  const [branding, scannedList, graphToken] = await Promise.all([
+    scanBranding(pageFolderPath),
+    scanPosts(pageFolderPath),
+    resolveDecryptedPageGraphToken(pageFolder),
+  ]);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
+  const now = new Date().toISOString();
+  const samplePostUrls = scannedList
+    .filter((entry) => !entry.postDeleted)
+    .sort((a, b) => b.order - a.order)
+    .map((entry, idx) => toDiskPostJson(entry, schedule, idx, now).meta.postUrl.trim())
+    .filter(Boolean);
+  const fetched = await fetchFacebookPageFollowers({
+    explicitUrl: rawPageUrl,
+    cachedPageUrl: branding?.facebookPageUrl,
+    samplePostUrls,
+    username: branding?.username,
+    graphAccessToken: graphToken,
+  });
+  await writePageMetaJsonFile(pageFolderPath, {
+    followersCount: fetched.followersCount,
+    ...(fetched.resolvedPageUrl ? { facebookPageUrl: fetched.resolvedPageUrl } : {}),
+  });
+  await syncPageStrategySnapshotFile(viaId, pageFolder).catch(() => undefined);
+  const pages = await listFacebookViaPages(viaId);
+  const updated = pages.find((item) => item.folderName === pageFolder);
+  if (!updated) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  return {
+    page: updated,
+    followersCount: fetched.followersCount,
+    resolvedPageUrl: fetched.resolvedPageUrl,
+    source: fetched.source,
+  };
 }
 export async function fetchFacebookPagePostMetrics(viaId: string, postId: string, rawPostUrl?: string): Promise<FacebookFetchPostMetricsResult> {
   const parsedId = parsePagePostId(postId);
@@ -1298,6 +1346,7 @@ export async function fetchAllFacebookPagePostMetrics(
     }
   }
   if (updatedCount > 0) {
+    await fetchAndSaveFacebookPageFollowers(viaId, pageFolder).catch(() => undefined);
     await syncPageStrategySnapshotFile(viaId, pageFolder).catch(() => undefined);
   }
   return { updatedCount, failedCount, skippedCount, matchedCount: matchedTargets.length, range };

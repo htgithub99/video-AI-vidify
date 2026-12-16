@@ -934,6 +934,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     onPageUpdated={(updatedPage) => {
                       setPages((prev) => prev.map((item) => (item.folderName === updatedPage.folderName ? updatedPage : item)));
                       setActiveSelectedPage((prev) => (prev?.folderName === updatedPage.folderName ? updatedPage : prev));
+                      pagesCacheRef.current.forEach((cached, key) => {
+                        const belongsToVia =
+                          cached.selectedPage?.viaId === updatedPage.viaId ||
+                          cached.items.some((item) => item.viaId === updatedPage.viaId);
+                        if (!belongsToVia) return;
+                        pagesCacheRef.current.set(key, {
+                          ...cached,
+                          items: cached.items.map((item) => (item.folderName === updatedPage.folderName ? updatedPage : item)),
+                          selectedPage: cached.selectedPage?.folderName === updatedPage.folderName ? updatedPage : cached.selectedPage,
+                        });
+                      });
                     }}
                   />
                 ) : activePageTab === FB_VIA_UI.TAB_RULES ? (
