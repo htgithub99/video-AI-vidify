@@ -233,8 +233,10 @@ export interface FacebookFetchPageFollowersResult {
   source: "graph_api" | "scanner_chrome" | "public";
 }
 export type FacebookAiImageSourceMode = "REAL_HD" | "AI_GENERATED" | "FB_NATIVE_COLOR";
+export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
 export interface FacebookAiMarketingSlotPlan {
   slotNumber: 1 | 2 | 3;
+  postCategory?: FacebookPostRoleCategory;
   postSequenceRole: string;
   timeVn: string;
   timeUtc: string;
@@ -257,6 +259,8 @@ export interface FacebookAiMarketingPlan {
   basedOnTrackedPosts: number;
   followersSnapshot: number;
   talkingAboutSnapshot: number;
+  dailyMixSummary?: string;
+  dailyMixRationale?: string;
   executiveDiagnosis: string;
   winningPatterns: string[];
   weaknessAndFixes: string[];

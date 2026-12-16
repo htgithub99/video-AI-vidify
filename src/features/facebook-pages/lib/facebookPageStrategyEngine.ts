@@ -6,6 +6,7 @@ import type {
   FacebookPage,
   FacebookPost,
   FacebookPostMetrics,
+  FacebookPostRoleCategory,
 } from "../../../types/facebookVia";
 
 export type FacebookLinkReadinessState =
@@ -47,6 +48,7 @@ export interface FacebookStrategyAuditFinding {
 
 export interface FacebookNextDaySlotPlan {
   slotNumber: 1 | 2 | 3;
+  postCategory: FacebookPostRoleCategory;
   postSequenceRole: string;
   timeVn: string;
   timeUtc: string;
@@ -58,6 +60,59 @@ export interface FacebookNextDaySlotPlan {
   captionSpec: string;
   comment1Spec: string;
   rationale: string;
+}
+
+export interface FacebookDailySlotsMixSummary {
+  engagementCount: number;
+  postCount: number;
+  linkCount: number;
+  label: string;
+}
+
+export function resolveWeaponRoleCategory(weaponCode: string, isLinkSlot?: boolean): FacebookPostRoleCategory {
+  if (
+    isLinkSlot === true ||
+    weaponCode === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK ||
+    weaponCode === FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK
+  ) {
+    return "POST";
+  }
+  return "ENGAGEMENT";
+}
+
+export function summarizeDailySlotsMix(
+  slots: ReadonlyArray<{ weaponCode: string; isLinkSlot: boolean; postCategory?: FacebookPostRoleCategory }>,
+  labels?: { engagementUnit?: string; postUnit?: string; linkUnit?: string; zeroLinkTag?: string },
+): FacebookDailySlotsMixSummary {
+  const engageWord = labels?.engagementUnit || "Tương tác";
+  const postWord = labels?.postUnit || "Bài Post";
+  const linkWord = labels?.linkUnit || "Link";
+  const zeroLinkWord = labels?.zeroLinkTag || "0-Link";
+
+  let engagementCount = 0;
+  let postCount = 0;
+  let linkCount = 0;
+  slots.forEach((slot) => {
+    const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
+    if (category === "POST") {
+      postCount += 1;
+    } else {
+      engagementCount += 1;
+    }
+    if (slot.isLinkSlot) {
+      linkCount += 1;
+    }
+  });
+
+  const linkSuffix = linkCount > 0 ? `${linkCount} ${linkWord}` : zeroLinkWord;
+  const label =
+    postCount === 0
+      ? `${engagementCount} ${engageWord} (${zeroLinkWord})`
+      : engagementCount === 0
+        ? `${postCount} ${postWord} (${linkSuffix})`
+        : `${engagementCount} ${engageWord} · ${postCount} ${postWord} (${linkSuffix})`;
+
+  return { engagementCount, postCount, linkCount, label };
 }
 
 export interface FacebookPageStrategyReport {
@@ -87,6 +142,7 @@ export interface FacebookPageStrategyReport {
   linkReadiness: FacebookLinkReadinessState;
   linkReadinessSummary: string;
   whenToOpenLinkAdvice: string;
+  dailyMixSummary: string;
   weaponRows: FacebookWeaponPerformanceRow[];
   auditFindings: FacebookStrategyAuditFinding[];
   nextDaySlots: FacebookNextDaySlotPlan[];
@@ -215,7 +271,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     code: FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK,
     shortTag: "Bài gắn link Web",
     name: "Bài kể chuyện + gắn Link Blog ở Comment #1 (Chuẩn 35 Page)",
-    benchmarkLabel: "Kéo traffic sang Website an toàn ca 20:00 · 0% từ khóa câu link trên Caption",
+    benchmarkLabel: "Kéo traffic sang Website an toàn qua Comment #1 · 0% từ khóa câu link trên Caption",
     isEngagementWeapon: false,
     imageSourceMode: "REAL_HD",
     slot1Bonus: 0,
@@ -318,6 +374,114 @@ const parseValidTimestampMs = (iso: string | null | undefined): number | null =>
   const parsed = new Date(iso).getTime();
   return Number.isFinite(parsed) ? parsed : null;
 };
+
+export interface AiPlanFreshnessLabels {
+  justNow: string;
+  minutesAgo: string;
+  hoursAgo: string;
+  daysAgo: string;
+  minutesShort: string;
+  hoursShort: string;
+  daysShort: string;
+}
+
+export interface AiPlanFreshnessDescriptor {
+  isValidTimestamp: boolean;
+  isJustNow: boolean;
+  isSameDay: boolean;
+  isOutdated: boolean;
+  clockTime: string;
+  compactTimeLabel: string;
+  fullDateTime: string;
+  relativeFull: string;
+  relativeShort: string;
+}
+
+export function describeAiPlanFreshness(options: {
+  generatedAt: string | null | undefined;
+  basedOnTrackedPosts: number;
+  trackedPostsCount: number;
+  posts: ReadonlyArray<{ metrics?: { fetchedAt?: string | null } }>;
+  followersFetchedAt?: string | null;
+  labels: AiPlanFreshnessLabels;
+  nowMs?: number;
+}): AiPlanFreshnessDescriptor {
+  const { generatedAt, basedOnTrackedPosts, trackedPostsCount, posts, followersFetchedAt, labels } = options;
+  const nowMs = options.nowMs ?? Date.now();
+  const generatedMs = parseValidTimestampMs(generatedAt);
+
+  if (generatedMs === null) {
+    return {
+      isValidTimestamp: false,
+      isJustNow: false,
+      isSameDay: false,
+      isOutdated: trackedPostsCount > basedOnTrackedPosts,
+      clockTime: FB_VIA_UI.DASH,
+      compactTimeLabel: FB_VIA_UI.DASH,
+      fullDateTime: FB_VIA_UI.DASH,
+      relativeFull: FB_VIA_UI.DASH,
+      relativeShort: FB_VIA_UI.DASH,
+    };
+  }
+
+  const genDate = new Date(generatedMs);
+  const nowDate = new Date(nowMs);
+  const isSameDay =
+    genDate.getFullYear() === nowDate.getFullYear() &&
+    genDate.getMonth() === nowDate.getMonth() &&
+    genDate.getDate() === nowDate.getDate();
+
+  const hh = FB_VIA_UI.pad2(genDate.getHours());
+  const mm = FB_VIA_UI.pad2(genDate.getMinutes());
+  const dd = FB_VIA_UI.pad2(genDate.getDate());
+  const mo = FB_VIA_UI.pad2(genDate.getMonth() + 1);
+  const clockTime = `${hh}:${mm}`;
+  const compactTimeLabel = isSameDay ? clockTime : `${hh}:${mm} - ${dd}/${mo}`;
+  const fullDateTime = `${hh}:${mm} · ${dd}/${mo}/${genDate.getFullYear()}`;
+
+  const elapsedMs = Math.max(0, nowMs - generatedMs);
+  const elapsedMinutes = Math.floor(elapsedMs / 60_000);
+  const elapsedHours = Math.floor(elapsedMs / 3_600_000);
+  const elapsedDays = Math.floor(elapsedMs / 86_400_000);
+  const isJustNow = elapsedMs < 90_000;
+
+  const relativeFull =
+    elapsedMinutes < 1
+      ? labels.justNow
+      : elapsedMinutes < 60
+        ? FB_VIA_UI.withCountToken(labels.minutesAgo, elapsedMinutes)
+        : elapsedHours < 24
+          ? FB_VIA_UI.withCountToken(labels.hoursAgo, elapsedHours)
+          : FB_VIA_UI.withCountToken(labels.daysAgo, Math.max(1, elapsedDays));
+
+  const relativeShort =
+    elapsedMinutes < 1
+      ? labels.justNow
+      : elapsedMinutes < 60
+        ? FB_VIA_UI.withCountToken(labels.minutesShort, elapsedMinutes)
+        : elapsedHours < 24
+          ? FB_VIA_UI.withCountToken(labels.hoursShort, elapsedHours)
+          : FB_VIA_UI.withCountToken(labels.daysShort, Math.max(1, elapsedDays));
+
+  const latestPostScanMs = posts.reduce(
+    (max, item) => Math.max(max, parseValidTimestampMs(item.metrics?.fetchedAt) ?? 0),
+    0,
+  );
+  const latestScanMs = Math.max(latestPostScanMs, parseValidTimestampMs(followersFetchedAt) ?? 0);
+  const isOutdated = latestScanMs > generatedMs + 2000 || trackedPostsCount > basedOnTrackedPosts;
+
+  return {
+    isValidTimestamp: true,
+    isJustNow,
+    isSameDay,
+    isOutdated,
+    clockTime,
+    compactTimeLabel,
+    fullDateTime,
+    relativeFull,
+    relativeShort,
+  };
+}
 
 export const normalizeMetricsScanRange = (
   rawRange?: string | null,
@@ -512,11 +676,11 @@ export function analyzeFacebookPageStrategy(
   const hasFarApartOldBreakouts = allTimeBreakoutPostsCount > breakoutPostsCount && breakoutPostsCount < FB_STRATEGY_CONSTANTS.BREAKOUT_POSTS_REQUIRED;
 
   const linkReadinessSummary = isReachStalledCooldown
-    ? `Tương tác 2 ngày gần nhất đang chững lại dưới ${FB_STRATEGY_CONSTANTS.STALL_REACTION_MAX} lượt thích/bài. Áp dụng mẹo từ 35 Page: tạm ngắt Link 1–2 ngày (chạy lại 100% 0-Link) để thuật toán Facebook đẩy đề xuất lên lại ngay.`
+    ? `Tương tác 2 ngày gần nhất đang chững lại dưới ${FB_STRATEGY_CONSTANTS.STALL_REACTION_MAX} lượt thích/bài. Áp dụng mẹo từ 35 Page: tạm ngắt Link 1–2 ngày (ưu tiên 3 bài Tương tác 0-Link) để thuật toán Facebook đẩy đề xuất lên lại ngay.`
     : linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_READY
       ? breakoutPostsCount >= FB_STRATEGY_CONSTANTS.BREAKOUT_POSTS_IDEAL
-        ? `Page đã đạt Mốc 3 ổn định với ${breakoutPostsCount} bài ≥ ${FB_STRATEGY_CONSTANTS.BREAKOUT_REACTION_MIN} thích trong 7 ngày gần nhất (trung bình ${avgReactions.toLocaleString("en-US")} thích/bài). Chạy đều mỗi ngày: 2 bài kéo tương tác 0-Link (07:30 & 22:30) + 1 bài kể chuyện gắn Link Blog ở Comment #1 (20:00).`
-        : `Page đã đạt Mốc 2 với ${breakoutPostsCount} bài ≥ ${FB_STRATEGY_CONSTANTS.BREAKOUT_REACTION_MIN} thích tích lũy trong 3–7 ngày gần nhất (trung bình ${avgReactions.toLocaleString("en-US")} thích/bài). Bắt đầu mở thử 1 bài gắn Link Blog ở Comment #1 khung 20:00 giữa ngày, giữ 2 bài 0-Link (07:30 & 22:30).`
+        ? `Page đã đạt Mốc 3 vững (${breakoutPostsCount} bài ≥ ${FB_STRATEGY_CONSTANTS.BREAKOUT_REACTION_MIN} thích trong 7 ngày gần nhất, TB ${avgReactions.toLocaleString("en-US")} thích/bài). Hệ thống điều phối linh hoạt 1–3 Bài Post gắn Link Blog kết hợp Bài Tương tác tùy theo tốc độ tương tác thực tế của Page.`
+        : `Page đã đạt Mốc 2 với ${breakoutPostsCount} bài ≥ ${FB_STRATEGY_CONSTANTS.BREAKOUT_REACTION_MIN} thích tích lũy trong 3–7 ngày gần nhất (TB ${avgReactions.toLocaleString("en-US")} thích/bài). Đã mở khóa gắn Link Blog ở Comment #1 và điều phối cơ cấu Bài Post / Tương tác theo sức khỏe Reach.`
       : linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_WARMING
         ? hasFarApartOldBreakouts
           ? `Page từng có ${allTimeBreakoutPostsCount} bài ≥ 500 thích trước đây nhưng cách quá 7 ngày (trong 7 ngày gần nhất mới có ${breakoutPostsCount}/2 bài ≥ 500 thích). Cần thêm ${remainingBreakoutNeeded} bài ≥ 500 thích trong 3–7 ngày gần nhất để mở Link an toàn.`
@@ -525,12 +689,12 @@ export function analyzeFacebookPageStrategy(
             : `Tương tác đang tăng (trung bình ${avgReactions.toLocaleString("en-US")} thích/bài). Cần tích lũy đủ 2 bài ≥ 500 thích trong vòng 3–7 ngày gần nhất (không cần liên tiếp trong 1 ngày) để mở gắn Link Web.`
         : trackedCount === 0
           ? "Chưa có số liệu từ các bài đã đăng nên hệ thống tạm giữ chế độ an toàn: chưa gắn link Web. Bạn hãy bấm 'Quét bài mới' hoặc chuyển sang mục '2. Dán link & Lấy số liệu' để đọc tương tác."
-          : `Hiện trung bình đạt ${avgReactions.toLocaleString("en-US")} lượt thích/bài, chưa có bài nào vượt mốc 500 thích trong 7 ngày gần nhất. Giai đoạn này giữ 100% 0-Link để nuôi mở khóa đề xuất.`;
+          : `Hiện trung bình đạt ${avgReactions.toLocaleString("en-US")} lượt thích/bài, chưa có bài nào vượt mốc 500 thích trong 7 ngày gần nhất. Giai đoạn này giữ 100% 0-Link (dồn 3 bài Tương tác hoặc 2 Tương tác + 1 Post kể chuyện) để nuôi mở khóa đề xuất.`;
 
   const whenToOpenLinkAdvice = isReachStalledCooldown
-    ? "Cách hồi Reach nhanh (Mẹo 35 Page): Tạm ngắt Link 1–2 ngày (chạy 3 bài 0-Link/ngày), ngay khi bài kéo tương tác bật lên trên 200–500 thích trở lại thì mở lại Link ở ca 20:00."
+    ? "Cách hồi Reach nhanh (Mẹo 35 Page): Tạm ngắt Link 1–2 ngày (dồn 3 bài Tương tác 0-Link cực mạnh), ngay khi bài bật lên trên 200–500 thích trở lại thì mở lại Bài Post gắn Link."
     : linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_READY
-      ? "Cách đăng bài có link: Hai bài Sáng (07:30) và Đêm (22:30) giữ 100% 0-Link để giữ lửa Reach; chỉ đặt Link Blog duy nhất ở bình luận đầu tiên (Comment #1) của bài Kể chuyện khung 20:00 giữa ngày."
+      ? "Cách điều phối cơ cấu 3 bài khi đã mở Link: Không cố định cứng nhắc 2 Tương tác + 1 Post — mới lên Mốc 2 ưu tiên 2 Tương tác + 1 Post Link; khi sóng đề xuất & tương tác Bài Post mạnh (Mốc 3) có thể nâng lên 2 Post + 1 Tương tác hoặc cả 3 Bài Post (luôn đặt Link ở Comment #1, 0% câu link trên Caption)."
       : `Quy tắc mở Link: Tính tích lũy từ 2 bài đạt ≥ 500 lượt thích trong vòng 3–7 ngày gần nhất (hiện tại: ${breakoutPostsCount}/2 bài trong 7 ngày qua, không cần liên tiếp liền kề).`;
 
   const weaponRows: FacebookWeaponPerformanceRow[] = WEAPON_CATALOG.map((meta) => {
@@ -585,6 +749,17 @@ export function analyzeFacebookPageStrategy(
     });
   }
 
+  const trackedBlogLinkPosts = trackedPosts.filter((p) => classifyFacebookPostWeapon(p) === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK);
+  const trackedStoryZeroPosts = trackedPosts.filter((p) => classifyFacebookPostWeapon(p) === FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK);
+  const blogLinkAvgReactions =
+    trackedBlogLinkPosts.length > 0
+      ? Math.round(trackedBlogLinkPosts.reduce((s, p) => s + p.metrics.reactions, 0) / trackedBlogLinkPosts.length)
+      : 0;
+  const storyZeroAvgReactions =
+    trackedStoryZeroPosts.length > 0
+      ? Math.round(trackedStoryZeroPosts.reduce((s, p) => s + p.metrics.reactions, 0) / trackedStoryZeroPosts.length)
+      : 0;
+
   const linkPostsByDay = new Map<string, number[]>();
   sortedPosts
     .filter((post) => classifyFacebookPostWeapon(post) === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK)
@@ -595,16 +770,25 @@ export function analyzeFacebookPageStrategy(
       list.push(post.order);
       linkPostsByDay.set(dayKey, list);
     });
-  Array.from(linkPostsByDay.entries()).forEach(([dayKey, orders]) => {
-    if (orders.length > 1) {
-      auditFindings.push({
-        id: `duplicate-link-day-${dayKey}`,
-        severity: "critical",
-        title: `Ngày ${dayKey} đang có ${orders.length} bài cùng gắn link Web (${orders.map((n) => `Bài ${String(n).padStart(3, "0")}`).join(", ")})`,
-        detail: "Mỗi ngày chỉ nên gắn link Web tối đa 1 bài vào ca 20:00 giữa ngày. Hai bài 07:30 và 22:30 nên để thuần 0-Link kéo tương tác.",
-      });
-    }
-  });
+  if (
+    linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_READY &&
+    breakoutPostsCount < FB_STRATEGY_CONSTANTS.BREAKOUT_POSTS_IDEAL &&
+    avgReactions < 450 &&
+    trackedBlogLinkPosts.length > 0 &&
+    blogLinkAvgReactions < 120
+  ) {
+    Array.from(linkPostsByDay.entries()).forEach(([dayKey, orders]) => {
+      if (orders.length >= 2) {
+        auditFindings.push({
+          id: `heavy-link-low-momentum-${dayKey}`,
+          severity: "warn",
+          title: `Ngày ${dayKey} có ${orders.length} bài gắn link Web (${orders.map((n) => `Bài ${String(n).padStart(3, "0")}`).join(", ")}) khi bài Link còn yếu (TB ${blogLinkAvgReactions} thích)`,
+          detail:
+            "Khi mới ở Mốc 2 và bài gắn Link chưa hút mạnh tương tác, nên ưu tiên 2 Tương tác + 1 Bài Post Link trước; khi đà đề xuất lên Mốc 3 khỏe thì nâng lên 2–3 Bài Post Link.",
+        });
+      }
+    });
+  }
 
   const reelPosts = sortedPosts.filter((post) => classifyFacebookPostWeapon(post) === FB_STRATEGY_CONSTANTS.WEAPON_REEL);
   if (reelPosts.length > 0) {
@@ -739,12 +923,35 @@ export function analyzeFacebookPageStrategy(
     rankedForSlot3.find((item) => item.code !== slot1Weapon.code) ||
     rankedForSlot3[1];
 
-  const slot1Perf = weaponRows.find((r) => r.code === slot1Weapon.code);
-  const slot3Perf = weaponRows.find((r) => r.code === slot3Weapon.code);
-  const isMiddaySlot2Link = linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_READY;
-  const slot2StoryMeta = WEAPON_META_MAP.get(
-    isMiddaySlot2Link ? FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK : FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK,
-  )!;
+  const slot2EngagementWeapon =
+    rankedForSlot1.find(
+      (item) => item.code !== slot1Weapon.code && item.code !== slot3Weapon.code && item.code !== lastEngagementCode,
+    ) ||
+    rankedForSlot1.find((item) => item.code !== slot1Weapon.code && item.code !== slot3Weapon.code) ||
+    rankedForSlot1[2];
+
+  const isLinkReady = linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_READY;
+  const storyZeroMeta = WEAPON_META_MAP.get(FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK)!;
+  const blogLinkMeta = WEAPON_META_MAP.get(FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK)!;
+  const activePostMeta = isLinkReady ? blogLinkMeta : storyZeroMeta;
+  const talkingRatio = followersCount > 0 ? (page.talkingAboutCount ?? 0) / followersCount : 0;
+  const linkPostsHealthy = trackedBlogLinkPosts.length === 0 || blogLinkAvgReactions >= 180;
+  const linkPostsBooming = trackedBlogLinkPosts.length === 0 || blogLinkAvgReactions >= 400;
+
+  const shouldRunThreeEngagement =
+    isReachStalledCooldown || (trackedCount >= 2 && avgReactions < 100 && breakoutPostsCount === 0);
+  const shouldRunThreePosts =
+    !shouldRunThreeEngagement &&
+    ((isLinkReady && breakoutPostsCount >= 4 && avgReactions >= 950 && linkPostsBooming) ||
+      (!isLinkReady && trackedStoryZeroPosts.length >= 2 && storyZeroAvgReactions >= Math.max(400, avgReactions * 1.35)));
+  const shouldRunTwoPostsOneEngage =
+    !shouldRunThreeEngagement &&
+    !shouldRunThreePosts &&
+    ((isLinkReady &&
+      breakoutPostsCount >= FB_STRATEGY_CONSTANTS.BREAKOUT_POSTS_IDEAL &&
+      (avgReactions >= 550 || talkingRatio >= 2.5) &&
+      linkPostsHealthy) ||
+      (!isLinkReady && trackedStoryZeroPosts.length >= 2 && storyZeroAvgReactions >= Math.max(220, avgReactions * 1.15)));
 
   const latestShortLinkMatch = sortedPosts
     .map((p) => p.blogUrl.trim() || (/https?:\/\/\S+/i.exec(p.comment)?.[0] ?? ""))
@@ -755,60 +962,77 @@ export function analyzeFacebookPageStrategy(
       ? `${page.websiteUrl.replace(/\/+$/, "")}/...`
       : "https://feji.in/...";
 
-  const nextDaySlots: FacebookNextDaySlotPlan[] = [
-    {
-      slotNumber: 1,
-      postSequenceRole: "Đăng trước mở màn · 18:30 tối Mỹ",
-      timeVn: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_VN[0],
-      timeUtc: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_UTC[0],
-      isLinkSlot: false,
-      weaponCode: slot1Weapon.code,
-      weaponTitle: slot1Weapon.name,
-      imageSourceMode: slot1Weapon.imageSourceMode,
-      visualSpec: slot1Weapon.buildVisualSpec(subjectLabel),
-      captionSpec: slot1Weapon.buildCaptionSpec(subjectLabel),
-      comment1Spec: slot1Weapon.buildCommentSpec(subjectLabel, linkDomainHint),
-      rationale:
-        slot1Perf && slot1Perf.trackedPosts > 0
-          ? `Đăng trước mở màn (18:30 tối Mỹ): dạng này đang đạt TB ${slot1Perf.avgReactions.toLocaleString("en-US")} thích trên Page, kích phản xạ nhanh để mồi đà Reach cho bài 20:00.`
-          : "Đăng trước mở màn ca 07:30 VN (18:30 tối Mỹ): kích tương tác phản xạ 1 giây không trùng kiểu bài cuối hôm qua, mồi đà đề xuất cho bài giữa ngày.",
-    },
-    {
-      slotNumber: 2,
-      postSequenceRole: "Đăng giữa ngày đón sóng đọc · 07:00 sáng Mỹ",
-      timeVn: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_VN[1],
-      timeUtc: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_UTC[1],
-      isLinkSlot: isMiddaySlot2Link,
-      weaponCode: slot2StoryMeta.code,
-      weaponTitle: slot2StoryMeta.name,
-      imageSourceMode: slot2StoryMeta.imageSourceMode,
-      visualSpec: slot2StoryMeta.buildVisualSpec(subjectLabel),
-      captionSpec: slot2StoryMeta.buildCaptionSpec(subjectLabel),
-      comment1Spec: slot2StoryMeta.buildCommentSpec(subjectLabel, linkDomainHint),
-      rationale: isReachStalledCooldown
-        ? "Đăng giữa ngày (07:00 sáng Mỹ): tạm chạy Kể chuyện 0-Link 1–2 ngày để hồi Reach sau khi tương tác chững dưới 100 thích."
-        : isMiddaySlot2Link
-          ? `Đăng giữa ngày (07:00 sáng Mỹ uống cà phê đọc tin): Page đã đạt ${breakoutPostsCount} bài ≥ 500 thích trong 3–7 ngày nên đón đà Bài #1 để gắn Link Blog ở Comment #1.`
-          : "Đăng giữa ngày (07:00 sáng Mỹ uống cà phê đọc tin): kẹp bài Kể chuyện trọn vẹn 0-Link để nuôi thói quen đọc sâu & đẩy đề xuất.",
-    },
-    {
-      slotNumber: 3,
-      postSequenceRole: "Đăng sau khóa sổ giữ lửa · 09:30 sáng Mỹ",
-      timeVn: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_VN[2],
-      timeUtc: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_UTC[2],
-      isLinkSlot: false,
-      weaponCode: slot3Weapon.code,
-      weaponTitle: slot3Weapon.name,
-      imageSourceMode: slot3Weapon.imageSourceMode,
-      visualSpec: slot3Weapon.buildVisualSpec(subjectLabel),
-      captionSpec: slot3Weapon.buildCaptionSpec(subjectLabel),
-      comment1Spec: slot3Weapon.buildCommentSpec(subjectLabel, linkDomainHint),
-      rationale:
-        slot3Perf && slot3Perf.trackedPosts > 0
-          ? `Đăng sau khóa sổ (09:30 sáng Mỹ): đạt TB ${slot3Perf.avgReactions.toLocaleString("en-US")} thích/bài — kéo chuỗi thảo luận dài giữ lửa Reach sang sáng hôm sau.`
-          : "Đăng sau khóa sổ ca 22:30 VN (09:30 sáng Mỹ): dùng định dạng thảo luận/điểm danh khác hoàn toàn Bài #1 để nuôi bình luận xuyên đêm.",
-    },
+  const slotMetas: [WeaponCatalogMeta, WeaponCatalogMeta, WeaponCatalogMeta] = shouldRunThreeEngagement
+    ? [slot1Weapon, slot2EngagementWeapon, slot3Weapon]
+    : shouldRunThreePosts
+      ? [activePostMeta, activePostMeta, activePostMeta]
+      : shouldRunTwoPostsOneEngage
+        ? [slot1Weapon, activePostMeta, activePostMeta]
+        : [slot1Weapon, activePostMeta, slot3Weapon];
+
+  const roleLabels: [string, string, string] = [
+    "Đăng trước mở màn · 18:30 tối Mỹ",
+    "Đăng giữa ngày đón sóng · 07:00 sáng Mỹ",
+    "Đăng sau khóa sổ · 09:30 sáng Mỹ",
   ];
+
+  const buildSlotRationale = (slotIdx: 0 | 1 | 2, meta: WeaponCatalogMeta): string => {
+    const perf = weaponRows.find((r) => r.code === meta.code);
+    const isPost = !meta.isEngagementWeapon;
+    if (shouldRunThreeEngagement) {
+      return isReachStalledCooldown
+        ? `Chế độ 3 Bài Tương tác hồi Reach: tạm ngắt bài dài/link để dồn 3 vũ khí tương tác khác nhau kích nổ lại đề xuất Facebook.`
+        : `Chế độ 3 Bài Tương tác kích sóng đầu: TB hiện tại (${avgReactions} thích/bài) còn thấp nên dồn 3 định dạng phản xạ nhanh để mở khóa Suggested for you.`;
+    }
+    if (shouldRunThreePosts) {
+      return isLinkReady
+        ? `Chế độ 3 Bài Post đỉnh sóng: Page đang bùng nổ (${breakoutPostsCount} bài ≥ 500 thích, TB ${avgReactions.toLocaleString("en-US")} thích) nên khai thác tối đa 3 Bài Post gắn Link Blog ở 3 góc câu chuyện khác nhau.`
+        : `Chế độ 3 Bài Post kể chuyện: tệp fan Mỹ của Page phản hồi cực mạnh với bài đọc sâu (TB ${storyZeroAvgReactions.toLocaleString("en-US")} thích) nên đẩy 3 câu chuyện khác nhau để bứt tốc đề xuất.`;
+    }
+    if (shouldRunTwoPostsOneEngage) {
+      if (!isPost) {
+        return perf && perf.trackedPosts > 0
+          ? `Cơ cấu 1 Tương tác + 2 Bài Post: mở màn 07:30 bằng vũ khí kéo tương tác mạnh (TB ${perf.avgReactions.toLocaleString("en-US")} thích) để bơm đà Reach cho 2 Bài Post phía sau.`
+          : "Cơ cấu 1 Tương tác + 2 Bài Post: mở màn 07:30 kích sóng tương tác phản xạ nhanh làm bệ phóng cho 2 Bài Post khung sáng Mỹ.";
+      }
+      return isLinkReady
+        ? `Cơ cấu 1 Tương tác + 2 Bài Post: Page đang ở Mốc 3 khỏe (${breakoutPostsCount} bài ≥ 500 thích, TB ${avgReactions.toLocaleString("en-US")} thích) nên khai thác 2 Bài Post gắn Link Blog vào khung sáng Mỹ (${slotIdx === 1 ? "07:00" : "09:30"} Mỹ).`
+        : "Cơ cấu 1 Tương tác + 2 Bài Post (0-Link): tận dụng tệp fan thích đọc sâu với 2 câu chuyện trọn vẹn không trùng nhân vật.";
+    }
+    if (!isPost) {
+      return perf && perf.trackedPosts > 0
+        ? `Cơ cấu 2 Tương tác + 1 Bài Post: dạng này đạt TB ${perf.avgReactions.toLocaleString("en-US")} thích trên Page — giữ lửa Reach ở ${slotIdx === 0 ? "đầu ngày (18:30 tối Mỹ)" : "cuối ngày (09:30 sáng Mỹ)"}.`
+        : slotIdx === 0
+          ? "Cơ cấu 2 Tương tác + 1 Bài Post: mở màn ca 07:30 VN (18:30 tối Mỹ) kích phản xạ 1 giây mồi đà đề xuất cho bài giữa ngày."
+          : "Cơ cấu 2 Tương tác + 1 Bài Post: khóa sổ ca 22:30 VN (09:30 sáng Mỹ) bằng định dạng khác hoàn toàn Bài #1 để nuôi thảo luận xuyên đêm.";
+    }
+    return isLinkReady
+      ? `Cơ cấu 2 Tương tác + 1 Bài Post: Page đạt Mốc 2 (${breakoutPostsCount} bài ≥ 500 thích) — mở 1 Bài Post gắn Link Blog ở Comment #1 khung 07:00 sáng Mỹ, có 2 bài Tương tác bảo vệ Reach.`
+      : "Cơ cấu 2 Tương tác + 1 Bài Post: kẹp 1 Bài Post kể chuyện trọn vẹn 0-Link vào khung 07:00 sáng Mỹ để luyện thói quen đọc sâu.";
+  };
+
+  const nextDaySlots: FacebookNextDaySlotPlan[] = ([0, 1, 2] as const).map((idx) => {
+    const slotNumber = (idx + 1) as 1 | 2 | 3;
+    const meta = slotMetas[idx];
+    const isSlotLink = meta.code === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK;
+    return {
+      slotNumber,
+      postCategory: resolveWeaponRoleCategory(meta.code, isSlotLink),
+      postSequenceRole: roleLabels[idx],
+      timeVn: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_VN[idx],
+      timeUtc: FB_STRATEGY_CONSTANTS.DAILY_SLOTS_UTC[idx],
+      isLinkSlot: isSlotLink,
+      weaponCode: meta.code,
+      weaponTitle: meta.name,
+      imageSourceMode: meta.imageSourceMode,
+      visualSpec: meta.buildVisualSpec(subjectLabel),
+      captionSpec: meta.buildCaptionSpec(subjectLabel),
+      comment1Spec: meta.buildCommentSpec(subjectLabel, linkDomainHint),
+      rationale: buildSlotRationale(idx, meta),
+    };
+  });
+
+  const dailyMixSummary = summarizeDailySlotsMix(nextDaySlots).label;
 
   return {
     subjectLabel,
@@ -837,6 +1061,7 @@ export function analyzeFacebookPageStrategy(
     linkReadiness,
     linkReadinessSummary,
     whenToOpenLinkAdvice,
+    dailyMixSummary,
     weaponRows,
     auditFindings,
     nextDaySlots,
@@ -851,8 +1076,11 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
+  const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
+  const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG Ở COMMENT #1)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const lines = [
     `# LỆNH SẢN XUẤT BÀI #${slot.slotNumber} (${slot.timeVn} VN / ${slot.timeUtc}) — ${page.name}`,
+    `- **Phân loại bài:** ${roleName}`,
     `- **Thứ tự & Vai trò chiến thuật:** ${slot.postSequenceRole}`,
     `- **Chế độ Link:** ${slot.isLinkSlot ? "ĐẶT LINK BLOG Ở COMMENT #1 (Tuyệt đối 0% từ khóa câu link trên Caption)" : '100% 0-LINK (Xóa sạch thư mục blog/, đặt blog.status = "none")'}`,
     `- **Vũ khí chuẩn Skill 35 Page:** ${slot.weaponTitle} (${slot.weaponCode})`,
@@ -898,8 +1126,10 @@ export function buildFacebookStrategyMarkdown(page: FacebookPage, report: Facebo
     `- **Hướng dẫn gắn link:** ${report.whenToOpenLinkAdvice}`,
     "",
     "## 2. Kế hoạch 3 bài đăng ngày tiếp theo (Áp dụng chuẩn Skill 35 Page)",
+    `- **Cơ cấu đề xuất theo số liệu Page:** **${report.dailyMixSummary}**`,
+    "",
     ...report.nextDaySlots.flatMap((slot) => [
-      `### Bài #${slot.slotNumber} — ${slot.timeVn} VN (${slot.isLinkSlot ? "ĐẶT LINK WEB Ở BÌNH LUẬN ĐẦU TIÊN" : "KHÔNG GẮN LINK"})`,
+      `### Bài #${slot.slotNumber} — ${slot.timeVn} VN · [${slot.postCategory === "POST" ? "BÀI POST" : "BÀI TƯƠNG TÁC"}] (${slot.isLinkSlot ? "ĐẶT LINK WEB Ở BÌNH LUẬN ĐẦU TIÊN" : "KHÔNG GẮN LINK"})`,
       `- **Kiểu bài:** ${slot.weaponTitle}`,
       `- **Hình ảnh:** ${slot.visualSpec}`,
       `- **Nội dung chữ (Caption):** ${slot.captionSpec}`,

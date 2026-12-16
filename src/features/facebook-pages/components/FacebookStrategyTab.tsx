@@ -63,13 +63,17 @@ import type {
 } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import {
+  type AiPlanFreshnessDescriptor,
   analyzeFacebookPageStrategy,
   buildFacebookStrategyMarkdown,
   buildSingleAiSlotBriefMarkdown,
   buildSingleSlotStrategyMarkdown,
+  describeAiPlanFreshness,
   filterPeriodPostsForScanModal,
   hasTrackedPostMetrics,
   resolveDefaultMetricsScanRange,
+  resolveWeaponRoleCategory,
+  summarizeDailySlotsMix,
   type FacebookPageStrategyReport,
 } from "../lib/facebookPageStrategyEngine.js";
 import { requestFacebookViaApi } from "../services/facebookViaApi";
@@ -103,25 +107,35 @@ const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPo
 function FacebookAiMarketingDiagnosisModal({
   isOpen,
   aiPlan,
+  freshness,
+  analyzing,
+  syncingAll,
   copiedMain,
   t,
+  onReanalyze,
   onCopyFullPlan,
   onClose,
 }: {
   isOpen: boolean;
   aiPlan: FacebookAiMarketingPlan | null;
+  freshness: AiPlanFreshnessDescriptor | null;
+  analyzing: boolean;
+  syncingAll: boolean;
   copiedMain: boolean;
   t: FbViaTextSet;
+  onReanalyze: () => void;
   onCopyFullPlan: () => void;
   onClose: () => void;
 }) {
-  if (!aiPlan) return null;
+  if (!aiPlan || !freshness) return null;
   const winningList = aiPlan.winningPatterns ?? [];
   const weaknessList = aiPlan.weaknessAndFixes ?? [];
-  const updatedLabel = FB_VIA_UI.withTimeToken(
-    FB_VIA_UI.withCountToken(t.aiDirectorUpdatedMeta, aiPlan.basedOnTrackedPosts),
-    FB_VIA_UI.formatViaTimestamp(aiPlan.generatedAt, true),
-  );
+  const mixSummaryLabel = summarizeDailySlotsMix(aiPlan.slots ?? [], {
+    engagementUnit: t.aiMixEngageUnit,
+    postUnit: t.aiMixPostUnit,
+    linkUnit: t.aiMixLinkUnit,
+    zeroLinkTag: t.aiMixZeroLinkTag,
+  }).label;
 
   return (
     <Modal
@@ -143,11 +157,20 @@ function FacebookAiMarketingDiagnosisModal({
         <div className={SS.GUIDE_MODAL_BODY}>
           <div className={SS.AI_MODAL_HERO_BOX}>
             <div className={SS.AI_MODAL_HERO_HEAD}>
-              <span className={SS.AI_DIRECTOR_BADGE}>
-                <Sparkles className={PS.ICON_3} />
-                <span>{t.aiDirectorHeroLabel}</span>
-              </span>
-              <span className={SS.AI_DIRECTOR_META}>{updatedLabel}</span>
+              <div className={S.FLEX_ITEMS_CENTER_GAP_2}>
+                <span className={SS.AI_DIRECTOR_BADGE}>
+                  <Sparkles className={PS.ICON_3} />
+                  <span>{t.aiDirectorHeroLabel}</span>
+                </span>
+                <span className={SS.AI_MIX_PILL}>{mixSummaryLabel}</span>
+              </div>
+              <div className={SS.AI_MODAL_TIME_BADGE}>
+                <Clock className={PS.ICON_3_5_CYAN} />
+                <span>{FB_VIA_UI.withTimeToken(t.aiModalAnalyzedAt, freshness.fullDateTime)}</span>
+                <span className={freshness.isOutdated ? SS.AI_MODAL_AGO_CHIP_STALE : SS.AI_MODAL_AGO_CHIP}>
+                  {freshness.relativeFull}
+                </span>
+              </div>
             </div>
             <p className={SS.AI_MODAL_HERO_TEXT}>{aiPlan.executiveDiagnosis}</p>
           </div>
@@ -186,6 +209,7 @@ function FacebookAiMarketingDiagnosisModal({
                 <Clock className={PS.ICON_3_5_CYAN} />
                 <span>{t.aiDirectorOrderTitle}</span>
               </div>
+              {aiPlan.dailyMixRationale && <p className={SS.AI_DIRECTOR_MINI_TEXT}>{`• ${aiPlan.dailyMixRationale}`}</p>}
               <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.orderStrategyRationale || FB_VIA_UI.DASH}</p>
             </div>
 
@@ -202,9 +226,34 @@ function FacebookAiMarketingDiagnosisModal({
 
         <div className={SS.SCAN_FOOTER_BETWEEN}>
           <div className={SS.SCAN_FOOTER_STATUS}>
-            <span className={SS.SCAN_FOOTER_LINKED_TAG}>{updatedLabel}</span>
+            {analyzing ? (
+              <span className={SS.AI_ANALYZING_PILL}>
+                <LoadingIcon className={PS.ICON_3_5_SPIN} />
+                <span>{t.aiBarAnalyzingLive}</span>
+              </span>
+            ) : freshness.isOutdated ? (
+              <span className={SS.AI_SYNC_STALE_TAG}>
+                <AlertTriangle className={PS.ICON_3_5_AMBER} />
+                <span>{FB_VIA_UI.withTimeToken(t.aiModalOutdatedBadge, freshness.compactTimeLabel)}</span>
+              </span>
+            ) : (
+              <span className={SS.AI_SYNC_OK_TAG}>
+                <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} />
+                <span>{FB_VIA_UI.withCountToken(t.aiModalSyncedBadge, aiPlan.basedOnTrackedPosts)}</span>
+              </span>
+            )}
           </div>
           <div className={SS.SCAN_FOOTER_ACTIONS}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.aiAnalyzeTitle}
+              disabled={analyzing || syncingAll}
+              onClick={onReanalyze}
+              className={cn(SS.BTN_AI_ANALYZE, analyzing && S.BTN_ACTIVE)}>
+              {analyzing ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Sparkles className={PS.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{analyzing ? t.aiAnalyzingBtn : t.aiReanalyzeBtn}</span>
+            </Button>
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
@@ -1032,6 +1081,7 @@ export function FacebookStrategyTab({
   const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
   const [showAiPlan, setShowAiPlan] = useState(true);
   const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [scanningFollowers, setScanningFollowers] = useState(false);
   const [followerLinkModalOpen, setFollowerLinkModalOpen] = useState(false);
   const [followerPageUrlDraft, setFollowerPageUrlDraft] = useState<string>(() => page.facebookPageUrl || "");
@@ -1087,6 +1137,50 @@ export function FacebookStrategyTab({
     [showAiPlan, aiPlan, strategyMarkdown],
   );
 
+  useEffect(() => {
+    if (!aiPlan) return;
+    setNowTick(Date.now());
+    const intervalId = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(intervalId);
+  }, [aiPlan]);
+
+  const aiFreshness = useMemo(
+    () =>
+      aiPlan
+        ? describeAiPlanFreshness({
+            generatedAt: aiPlan.generatedAt,
+            basedOnTrackedPosts: aiPlan.basedOnTrackedPosts,
+            trackedPostsCount: report.trackedPostsCount,
+            posts,
+            followersFetchedAt: page.followersFetchedAt,
+            labels: {
+              justNow: t.aiTimeJustNow,
+              minutesAgo: t.aiTimeMinutesAgo,
+              hoursAgo: t.aiTimeHoursAgo,
+              daysAgo: t.aiTimeDaysAgo,
+              minutesShort: t.aiTimeMinutesShort,
+              hoursShort: t.aiTimeHoursShort,
+              daysShort: t.aiTimeDaysShort,
+            },
+            nowMs: nowTick,
+          })
+        : null,
+    [
+      aiPlan,
+      report.trackedPostsCount,
+      posts,
+      page.followersFetchedAt,
+      t.aiTimeJustNow,
+      t.aiTimeMinutesAgo,
+      t.aiTimeHoursAgo,
+      t.aiTimeDaysAgo,
+      t.aiTimeMinutesShort,
+      t.aiTimeHoursShort,
+      t.aiTimeDaysShort,
+      nowTick,
+    ],
+  );
+
   const handleRunAiMarketingPlan = async () => {
     if (analyzingAiPlan) return;
     setAnalyzingAiPlan(true);
@@ -1096,6 +1190,7 @@ export function FacebookStrategyTab({
         FB_VIA_ROUTES.METHOD_POST,
         {},
       );
+      setNowTick(Date.now());
       setAiPlan(generated);
       setShowAiPlan(true);
       setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
@@ -1528,17 +1623,68 @@ export function FacebookStrategyTab({
                   <Sparkles className={PS.ICON_3} />
                   <span>{t.aiDirectorBadge}</span>
                 </span>
+                <span
+                  className={SS.AI_MIX_PILL}
+                  title={aiPlan.dailyMixRationale || aiPlan.orderStrategyRationale}>
+                  {summarizeDailySlotsMix(aiPlan.slots ?? [], {
+                    engagementUnit: t.aiMixEngageUnit,
+                    postUnit: t.aiMixPostUnit,
+                    linkUnit: t.aiMixLinkUnit,
+                    zeroLinkTag: t.aiMixZeroLinkTag,
+                  }).label}
+                </span>
                 <p className={SS.AI_DIRECTOR_BAR_SUMMARY} title={aiPlan.executiveDiagnosis}>
                   {aiPlan.executiveDiagnosis}
                 </p>
               </div>
               <div className={SS.AI_DIRECTOR_BAR_RIGHT}>
-                <span className={SS.AI_DIRECTOR_META} title={aiPlan.providerModel}>
-                  {FB_VIA_UI.withTimeToken(
-                    FB_VIA_UI.withCountToken(t.aiDirectorUpdatedMeta, aiPlan.basedOnTrackedPosts),
-                    FB_VIA_UI.formatViaTimestamp(aiPlan.generatedAt, false),
-                  )}
-                </span>
+                {analyzingAiPlan ? (
+                  <span className={SS.AI_ANALYZING_PILL}>
+                    <LoadingIcon className={PS.ICON_3_5_SPIN} />
+                    <span>{t.aiBarAnalyzingLive}</span>
+                  </span>
+                ) : aiFreshness?.isOutdated ? (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    disabled={syncingAll}
+                    title={FB_VIA_UI.withTimeAndAgoTokens(
+                      t.aiBarStaleTooltip,
+                      aiFreshness.fullDateTime,
+                      aiFreshness.relativeFull,
+                    )}
+                    onClick={() => void handleRunAiMarketingPlan()}
+                    className={SS.AI_STALE_PILL_BTN}>
+                    <AlertTriangle className={PS.ICON_3_5_AMBER} />
+                    <span>
+                      {FB_VIA_UI.withTimeAndAgoTokens(
+                        t.aiBarStaleTime,
+                        aiFreshness.compactTimeLabel,
+                        aiFreshness.relativeShort,
+                      )}
+                    </span>
+                  </Button>
+                ) : aiFreshness ? (
+                  <span
+                    className={SS.AI_FRESH_PILL}
+                    title={`${FB_VIA_UI.withCountToken(
+                      FB_VIA_UI.withTimeAndAgoTokens(
+                        t.aiBarFreshTooltip,
+                        aiFreshness.fullDateTime,
+                        aiFreshness.relativeFull,
+                      ),
+                      aiPlan.basedOnTrackedPosts,
+                    )} · ${aiPlan.providerModel}`}>
+                    <span className={aiFreshness.isJustNow ? SS.AI_JUST_NOW_DOT : SS.AI_FRESH_DOT} />
+                    <span>
+                      {FB_VIA_UI.withTimeAndAgoTokens(
+                        t.aiBarFreshTime,
+                        aiFreshness.compactTimeLabel,
+                        aiFreshness.relativeFull,
+                      )}
+                    </span>
+                  </span>
+                ) : null}
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}
@@ -1566,6 +1712,17 @@ export function FacebookStrategyTab({
                   FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
                 };
                 const imgBadge = imgBadgeMap[slot.imageSourceMode] ?? imgBadgeMap.REAL_HD;
+                const postCategory = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
+                const rolePillCls = slot.isLinkSlot
+                  ? SS.PLAN_LINK_PILL
+                  : postCategory === "POST"
+                    ? SS.PLAN_POST_NOLINK_PILL
+                    : SS.PLAN_NOLINK_PILL;
+                const rolePillLabel = slot.isLinkSlot
+                  ? t.strategyBadgePostLink
+                  : postCategory === "POST"
+                    ? t.strategyBadgePostNoLink
+                    : t.strategyBadgeEngageNoLink;
                 return (
                   <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
                     <div className={SS.PLAN_TOP_STACK}>
@@ -1580,9 +1737,15 @@ export function FacebookStrategyTab({
                           </span>
                         </div>
                         <div className={SS.SLOT_HEAD_RIGHT}>
-                          <span className={slot.isLinkSlot ? SS.PLAN_LINK_PILL : SS.PLAN_NOLINK_PILL}>
-                            {slot.isLinkSlot ? <Link2 className={PS.ICON_3} /> : <CheckCircle2 className={PS.ICON_3} />}
-                            <span>{slot.isLinkSlot ? t.strategyBadgeLinkComment : t.strategyBadgeNoLink}</span>
+                          <span className={rolePillCls}>
+                            {slot.isLinkSlot ? (
+                              <Link2 className={PS.ICON_3} />
+                            ) : postCategory === "POST" ? (
+                              <FileText className={PS.ICON_3} />
+                            ) : (
+                              <Flame className={PS.ICON_3} />
+                            )}
+                            <span>{rolePillLabel}</span>
                           </span>
                           <Button
                             variant={FB_VIA_UI.UNSTYLED}
@@ -1724,6 +1887,17 @@ export function FacebookStrategyTab({
                 FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
               };
               const imgBadge = imgBadgeMap[slot.imageSourceMode] ?? imgBadgeMap.REAL_HD;
+              const postCategory = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
+              const rolePillCls = slot.isLinkSlot
+                ? SS.PLAN_LINK_PILL
+                : postCategory === "POST"
+                  ? SS.PLAN_POST_NOLINK_PILL
+                  : SS.PLAN_NOLINK_PILL;
+              const rolePillLabel = slot.isLinkSlot
+                ? t.strategyBadgePostLink
+                : postCategory === "POST"
+                  ? t.strategyBadgePostNoLink
+                  : t.strategyBadgeEngageNoLink;
               return (
                 <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
                   <div className={SS.PLAN_TOP_STACK}>
@@ -1738,9 +1912,15 @@ export function FacebookStrategyTab({
                         </span>
                       </div>
                       <div className={SS.SLOT_HEAD_RIGHT}>
-                        <span className={slot.isLinkSlot ? SS.PLAN_LINK_PILL : SS.PLAN_NOLINK_PILL}>
-                          {slot.isLinkSlot ? <Link2 className={PS.ICON_3} /> : <CheckCircle2 className={PS.ICON_3} />}
-                          <span>{slot.isLinkSlot ? t.strategyBadgeLinkComment : t.strategyBadgeNoLink}</span>
+                        <span className={rolePillCls}>
+                          {slot.isLinkSlot ? (
+                            <Link2 className={PS.ICON_3} />
+                          ) : postCategory === "POST" ? (
+                            <FileText className={PS.ICON_3} />
+                          ) : (
+                            <Flame className={PS.ICON_3} />
+                          )}
+                          <span>{rolePillLabel}</span>
                         </span>
                         <Button
                           variant={FB_VIA_UI.UNSTYLED}
@@ -2106,8 +2286,12 @@ export function FacebookStrategyTab({
       <FacebookAiMarketingDiagnosisModal
         isOpen={aiDiagnosisModalOpen}
         aiPlan={aiPlan}
+        freshness={aiFreshness}
+        analyzing={analyzingAiPlan}
+        syncingAll={syncingAll}
         copiedMain={copiedKey === strategyPromptCopyKey}
         t={t}
+        onReanalyze={() => void handleRunAiMarketingPlan()}
         onCopyFullPlan={() => void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
         onClose={() => setAiDiagnosisModalOpen(false)}
       />
