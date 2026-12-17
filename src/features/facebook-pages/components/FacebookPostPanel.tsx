@@ -15,6 +15,7 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookDeletePostsResult, FacebookFetchPostMetricsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostMetrics, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import { buildInitialPostsRoute, getCachedPaginatedPosts, setCachedPaginatedPosts } from "../services/facebookPagePrefetch.js";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookDatePopover } from "./FacebookDatePopover";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
@@ -420,11 +421,11 @@ const PostCard = ({
         <div className={cn(PS.TOGGLE_GROUP, isPosted ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS} aria-label={t.status}>
           <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.statusUnposted} disabled={saving} aria-pressed={!isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_DRAFT)} className={cn(PS.TOGGLE_OPTION_BASE, !isPosted ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
             {saving && !isPosted ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.statusUnposted}</span>
+            <span>{t.statusUnposted}</span>
           </Button>
           <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.statusPosted} disabled={saving} aria-pressed={isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_POSTED)} className={cn(PS.TOGGLE_OPTION_BASE, isPosted ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
             {saving && isPosted ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.statusPosted}</span>
+            <span>{t.statusPosted}</span>
           </Button>
         </div>
       </div>
@@ -835,18 +836,19 @@ export function FacebookPostPanel({
 }) {
   const t = FB_VIA_TEXTS[currentLang === FB_VIA_UI.LANG_EN ? FB_VIA_UI.LANG_EN : FB_VIA_UI.LANG_VI];
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
-  const [items, setItems] = useState<FacebookPost[]>([]);
+  const initialCached = getCachedPaginatedPosts(buildInitialPostsRoute(viaId, pageFolder));
+  const [items, setItems] = useState<FacebookPost[]>(() => initialCached?.items ?? []);
   const [page, setPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [pageSize, setPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
-  const [filteredTotal, setFilteredTotal] = useState(0);
-  const [allTotalCount, setAllTotalCount] = useState(0);
-  const [dateTotalCount, setDateTotalCount] = useState(0);
-  const [postedInDateCount, setPostedInDateCount] = useState(0);
-  const [unpostedInDateCount, setUnpostedInDateCount] = useState(0);
-  const [overdueCount, setOverdueCount] = useState(0);
-  const [countsByDateRecord, setCountsByDateRecord] = useState<Record<string, number>>({});
-  const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>([]);
-  const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>([]);
+  const [filteredTotal, setFilteredTotal] = useState(() => initialCached?.totalCount ?? 0);
+  const [allTotalCount, setAllTotalCount] = useState(() => initialCached?.allTotalCount ?? 0);
+  const [dateTotalCount, setDateTotalCount] = useState(() => initialCached?.dateTotalCount ?? 0);
+  const [postedInDateCount, setPostedInDateCount] = useState(() => initialCached?.postedInDateCount ?? 0);
+  const [unpostedInDateCount, setUnpostedInDateCount] = useState(() => initialCached?.unpostedInDateCount ?? 0);
+  const [overdueCount, setOverdueCount] = useState(() => initialCached?.overdueCount ?? 0);
+  const [countsByDateRecord, setCountsByDateRecord] = useState<Record<string, number>>(() => initialCached?.countsByDate ?? {});
+  const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>(() => initialCached?.allFilteredFolderNames ?? []);
+  const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>(() => initialCached?.allItemsSummary ?? []);
   const [checkedFolders, setCheckedFolders] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<FacebookPostSummaryOption[]>([]);
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
@@ -854,8 +856,8 @@ export function FacebookPostPanel({
   const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
   const [reordering, setReordering] = useState(false);
   const [reorderEpoch, setReorderEpoch] = useState(0);
-  const [loadedKey, setLoadedKey] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(() => (initialCached ? targetKey : ""));
+  const [loading, setLoading] = useState(() => !initialCached);
   const [refreshingList, setRefreshingList] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [dateFilter, setDateFilter] = useState<string>(() => getLocalDateKey());
@@ -882,20 +884,37 @@ export function FacebookPostPanel({
   const load = useCallback(
     async (silent = false) => {
       const requestKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
+      const routeUrl = FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+        page,
+        pageSize,
+        dateFilter,
+        tzOffsetMinutes: new Date().getTimezoneOffset(),
+        statusFilter,
+      });
+      const cached = getCachedPaginatedPosts(routeUrl);
       const seq = ++seqRef.current;
-      if (!silent && loadedKey !== requestKey) setLoading(true);
-      else if (!silent) setRefreshingList(true);
+      if (cached && loadedKey !== requestKey) {
+        setItems(cached.items);
+        setFilteredTotal(cached.totalCount);
+        setAllTotalCount(cached.allTotalCount);
+        setDateTotalCount(cached.dateTotalCount);
+        setPostedInDateCount(cached.postedInDateCount);
+        setUnpostedInDateCount(cached.unpostedInDateCount);
+        setOverdueCount(cached.overdueCount);
+        setCountsByDateRecord(cached.countsByDate);
+        setAllFilteredFolders(cached.allFilteredFolderNames);
+        setAllItemsSummary(cached.allItemsSummary);
+        setLoadedKey(requestKey);
+        setLoading(false);
+      } else if (!silent && loadedKey !== requestKey) {
+        setLoading(true);
+      } else if (!silent && !cached) {
+        setRefreshingList(true);
+      }
       setLoadError("");
       try {
-        const data = await requestFacebookViaApi<FacebookPaginatedPostsResult>(
-          FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
-            page,
-            pageSize,
-            dateFilter,
-            tzOffsetMinutes: new Date().getTimezoneOffset(),
-            statusFilter,
-          }),
-        );
+        const data = await requestFacebookViaApi<FacebookPaginatedPostsResult>(routeUrl);
+        setCachedPaginatedPosts(routeUrl, data);
         if (!mounted.current || seq !== seqRef.current) return;
         setItems(data.items);
         setFilteredTotal(data.totalCount);
@@ -1110,7 +1129,6 @@ export function FacebookPostPanel({
       <div className={PS.ROOT}>
         <div className={PS.LOADING_BOX}>
           <LoadingIcon className={PS.LOADING_ICON} />
-          <p className={PS.LOADING_TEXT}>{t.working}</p>
         </div>
       </div>
     );
@@ -1212,7 +1230,7 @@ export function FacebookPostPanel({
                     title={FB_VIA_UI.specChip(t.pickDate, activeDateLabel)}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => setCalendarOpen((value) => !value)}
-                    className={cn(PS.DATE_TRIGGER_BTN, (calendarOpen || (!isAllDates && dateFilter !== todayKey)) && S.BTN_ACTIVE)}>
+                    className={cn(PS.DATE_TRIGGER_BTN, (calendarOpen || (!isAllDates && dateFilter !== todayKey)) && PS.FILTER_SEG_ACTIVE)}>
                     <Calendar className={PS.DATE_CALENDAR_ICON} />
                     <span className={S.TRUNCATE}>{activeDateLabel}</span>
                   </Button>
@@ -1315,7 +1333,23 @@ export function FacebookPostPanel({
       <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_POST} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_POST} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookPostReorderModal target={reorderTarget} allSlots={allItemsSummary} schedule={schedule} reordering={reordering} t={t} onClose={() => !reordering && setReorderTarget(null)} onConfirm={(sourceFolder, targetOrder) => void executeReorderPost(sourceFolder, targetOrder)} />
-      <Modal isOpen={Boolean(syncCutoffLabel)} onClose={closeSyncOverdueModal} title={t.syncOverdueModalTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+      <Modal
+        isOpen={Boolean(syncCutoffLabel)}
+        onClose={closeSyncOverdueModal}
+        title={t.syncOverdueModalTitle}
+        maxWidth={FB_VIA_UI.MODAL_MD}
+        footer={
+          <>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={syncingOverdue} onClick={closeSyncOverdueModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={syncingOverdue ? t.working : t.syncOverdueConfirmBtn} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingOverdue} onClick={() => void handleSyncOverdue()}>
+              {syncingOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{syncingOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
+            </Button>
+          </>
+        }
+      >
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_INFO_BOX}>
             <div className={S.DELETE_ROW_TOP}>
@@ -1325,15 +1359,6 @@ export function FacebookPostPanel({
             <p className={S.DELETE_EMAIL}>{pageFolder}</p>
           </div>
           <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverduePageHint, syncCutoffLabel)}</p>
-          <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={syncingOverdue} onClick={closeSyncOverdueModal}>
-              <span className={S.TRUNCATE}>{t.cancel}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={syncingOverdue ? t.working : t.syncOverdueConfirmBtn} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingOverdue} onClick={() => void handleSyncOverdue()}>
-              {syncingOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{syncingOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
-            </Button>
-          </div>
         </div>
       </Modal>
       {!onPreviewImage && <ImagePreviewModal imageUrl={localPreview?.url ?? null} images={localPreview?.urls} currentLang={currentLang} onClose={() => setLocalPreview(null)} />}

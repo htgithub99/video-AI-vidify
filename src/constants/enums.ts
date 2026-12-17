@@ -111,19 +111,16 @@ export enum VideoQuality {
   ULTRA_4K = "4k",
 }
 export enum AppTab {
-  PROJECTS = "projects",
-  AUTO_GENERATOR = "auto-generator",
-  CINEMATIC_FILM = "cinematic-film",
+  DASHBOARD = "dashboard",
+  FB_PAGES = "fb-pages",
   MUSIC_CREATOR = "music-creator",
-  PROXY = "proxy",
   MUSIC_MIXER = "music-mixer",
   VIDEO_CREATOR = "video-creator",
+  REUP_VIDEO = "reup-video",
   SHORTS_EXTRACTOR = "shorts-extractor",
   VIDEO_EXPORT = "video-export",
-  REUP_VIDEO = "reup-video",
-  FB_PAGES = "fb-pages",
+  PROXY = "proxy",
   SETTINGS = "settings",
-  DASHBOARD = "dashboard",
 }
 export enum PIPELINE_STEPS {
   STEP_1 = 1,

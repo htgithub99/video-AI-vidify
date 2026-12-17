@@ -32,7 +32,6 @@ import {
   SOURCE_TEMPLATE_SYMBOL_14,
   SOURCE_TEMPLATE_SYMBOL_15,
   SOURCE_TEMPLATE_SYMBOL_16,
-  SOURCE_TEMPLATE_SYMBOL_17,
   SOURCE_TEMPLATE_SYMBOL_5,
   SOURCE_TEMPLATE_SYMBOL_7,
   SOURCE_TEMPLATE_SYMBOL_8,
@@ -380,17 +379,15 @@ const MusicCreatorHeader: React.FC<HeaderProps> = ({ texts, isAiConfigOpen, onTo
   <StudioHeader
     icon={Music2}
     title={<>{texts.HEADER_TITLE}</>}
-    description={<>{texts.HEADER_DESC}</>}
     badge={<>{texts.HEADER_BADGE}</>}
     actions={
-      <>
-        <div className={cn(SRT.SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SELF_START)}>
-          <Tooltip content={texts.AI_CONFIG_TOOLTIP} align={SOURCE_TEXT_END}>
-            <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={onToggleAiConfig} disabled={isLoading} expanded={isAiConfigOpen} label={<>{texts.AI_CONFIG_TITLE}</>} />
-          </Tooltip>
-        </div>
-      </>
-    }></StudioHeader>
+      <div className={cn(SRT.SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SELF_START)}>
+        <Tooltip content={texts.AI_CONFIG_TOOLTIP} align={SOURCE_TEXT_END}>
+          <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={onToggleAiConfig} disabled={isLoading} expanded={isAiConfigOpen} label={<>{texts.AI_CONFIG_TITLE}</>} />
+        </Tooltip>
+      </div>
+    }
+  />
 );
 interface SongCardProps {
   song: GeneratedSong;
@@ -1833,7 +1830,7 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
                         type={SOURCE_TEXT_BUTTON}
                         onClick={() => setOutputCount(count)}
                         disabled={isBusy}
-                        className={cn(MCS.RELATIVE_H_9_ROUNDED_XL_BORDER_FONT_BOLD_TEXT_XS_FLEX_FLEX_COL_ITEMS_CENTER, { [MCS.BG_GRADIENT_TO_R_FROM_PURPLE_600_TO_PINK_600_BORDER_PURPLE_400_TEXT_WHITE_S]: isSelected, [MCS.BG_SLATE_955_90_BORDER_SLATE_800_TEXT_SLATE_300_HOVER_TE]: !isSelected })}>
+                        className={cn("box-border !h-10 !min-h-[40px] !max-h-[40px]", MCS.RELATIVE_H_9_ROUNDED_XL_BORDER_FONT_BOLD_TEXT_XS_FLEX_FLEX_COL_ITEMS_CENTER, { [MCS.BG_GRADIENT_TO_R_FROM_PURPLE_600_TO_PINK_600_BORDER_PURPLE_400_TEXT_WHITE_S]: isSelected, [MCS.BG_SLATE_955_90_BORDER_SLATE_800_TEXT_SLATE_300_HOVER_TE]: !isSelected })}>
                         <span>{texts.formatSongCount(count)}</span>
                         {isRecommended && !isSelected && <span className={cn(MCS.ABSOLUTE_TOP_1_PX_1_ROUNDED_TEXT_7PX_FONT_MONO_UPPERCASE_BG_AMBER_500_20_TE)}>{texts.RECOMMENDED_BADGE}</span>}
                       </Button>
@@ -2557,9 +2554,9 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
             </details>
           )}
           {isLoading || (isRegeneratingSeo && viewMode === MUSIC_VIEW_MODES.SEO) ? (
-            <StudioLoadingState secondary={isRegeneratingSeo} icon={isRegeneratingSeo ? Search : Disc3} title={isRegeneratingSeo ? texts.BLOCK_SEO_LOADING : texts.BLOCK_LYRICS_LOADING} description={isRegeneratingSeo ? texts.SEO_OPTIONS_COUNT_BADGE : SOURCE_TEMPLATE_SYMBOL_17(String(texts.HEADER_BADGE), String(outputCount), String(texts.SONG_UNIT))} />
+            <StudioLoadingState secondary={isRegeneratingSeo} title={isRegeneratingSeo ? texts.BLOCK_SEO_LOADING : texts.BLOCK_LYRICS_LOADING} />
           ) : _.isEmpty(songs) ? (
-            <StudioEmptyState icon={Music2} title={texts.BLOCK_LYRICS_EMPTY_TITLE} description={texts.BLOCK_LYRICS_EMPTY_DESC}>
+            <StudioEmptyState icon={Music2} title={texts.BLOCK_LYRICS_EMPTY_TITLE}>
               <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={handleTrySampleTemplate} disabled={isBusy} className={cn(MCS.PX_4_PY_2_ROUNDED_XL_TEXT_XS_FONT_BOLD_BG_PURPLE_600_20_HOVER_BG_PURPLE_600)}>
                 <Sparkles className={cn(SRT.SOURCE_TEXT_W_3_5_H_3_5_TEXT_8)} />
                 <span className={cn(SRT.SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_LEADING_NONE)}>{texts.TRY_SAMPLE_BTN}</span>
@@ -2574,7 +2571,7 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
                     <div className={cn(SRT.SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_3_MIN_W)}>
                       <div className={cn(MCS.W_10_H_10_ROUNDED_XL_BG_GRADIENT_TO_TR_FROM_AMBER_500_VIA_ORANGE_500_TO_ROS)}>
                         <div className={cn(MCS.W_FULL_H_FULL_BG_SLATE_950_ROUNDED_10PX_FLEX_ITEMS_CENTER_JUSTIFY_CENTER_TE)}>
-                          <Disc3 className={cn(MCS.W_5_H_5_ANIMATE_SPIN_ANIMATION_DURATION_8S)} />
+                          <Disc3 className="h-5 w-5 text-amber-500" />
                         </div>
                       </div>
                       <div className={cn(MCS.MIN_W_0_SPACE_Y_0_5)}>

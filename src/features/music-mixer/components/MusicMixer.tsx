@@ -94,7 +94,6 @@ import {
   SOURCE_TEXT_W_3_5_H_3_5_ANIMATE,
   SOURCE_TEXT_PY_16_FLEX_FLEX_COL_ITEMS_CENTER,
   SOURCE_TEXT_W_14_H_14_ROUNDED_2XL_BORDER,
-  SOURCE_TEXT_W_7_H_7_TEXT_PURPLE_400,
   SOURCE_TEXT_SPACE_Y_1,
   SOURCE_TEXT_TEXT_SM_FONT_EXTRABOLD_TEXT_SLATE_200,
   SOURCE_TEXT_TEXT_XS_TEXT_SLATE_400_FONT_MONO_2,
@@ -134,7 +133,6 @@ import {
   SOURCE_TEXT_SHRINK_0,
   SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_GAP_1_PX,
   SOURCE_TEXT_W_3_H_3_SHRINK_0,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_3_2,
   SOURCE_TEXT_TEXT_SLATE_200_FONT_BOLD,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SHRINK_0,
   SOURCE_TEXT_PX_3_PY_1_5_ROUNDED_LG,
@@ -839,18 +837,15 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
         <StudioHeader
           icon={Shuffle}
           title={<>{text.HEADER_TITLE}</>}
-          description={<>{text.HEADER_DESC}</>}
           badge={<>{text.HEADER_BADGE}</>}
           actions={
-            <>
-              <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SELF_START)}>
-                <Tooltip content={text.AI_CONFIG_TOOLTIP} align={SOURCE_TEXT_END}>
-                  <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={() => setIsAiConfigOpen(!isAiConfigOpen)} disabled={isBusy} expanded={isAiConfigOpen} label={<>{text.AI_CONFIG_TITLE}</>} />
-                </Tooltip>
-              </div>
-            </>
+            <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SELF_START)}>
+              <Tooltip content={text.AI_CONFIG_TOOLTIP} align={SOURCE_TEXT_END}>
+                <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={() => setIsAiConfigOpen(!isAiConfigOpen)} disabled={isBusy} expanded={isAiConfigOpen} label={<>{text.AI_CONFIG_TITLE}</>} />
+              </Tooltip>
+            </div>
           }
-        ></StudioHeader>
+        />
         {isAiConfigOpen && (
           <StudioFieldset disabled={isBusy} className={cn(SOURCE_TEXT_GLASS_CARD_ROUNDED_2XL_P_4_BG)}>
             <ChatPlanningSettingsBlock {...chatPolicyProps} provider={seoProvider} model={seoModel} executionMode={seoExecutionMode} chromeHeadless={seoChromeHeadless} onProviderChange={setSeoProvider} onModelChange={setSeoModel} onExecutionModeChange={setSeoExecutionMode} onChromeHeadlessChange={setSeoChromeHeadless} currentLang={currentLang} />
@@ -1176,7 +1171,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
               <span className={cn(SOURCE_TEXT_W_6_H_6_ROUNDED_XL_BG)}>{text.STEP_03}</span>
               <div>
                 <h3 className={cn(SOURCE_TEXT_TEXT_SM_FONT_BOLD_UPPERCASE_TRACKING_WIDER)}>
-                  <Disc3 className={cn(SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400, { "animate-spin": busy })} />
+                  {busy ? <Sparkles className={cn(SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400, "animate-spin")} /> : <Disc3 className={cn(SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400)} />}
                   <span>{text.RESULTS_TITLE}</span>
                   <span className={cn(SOURCE_TEXT_PX_2_PY_0_5_ROUNDED_FULL_5)}>
                     {busy
@@ -1207,7 +1202,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
           {busy ? (
             <div className={cn(SOURCE_TEXT_PY_16_FLEX_FLEX_COL_ITEMS_CENTER)}>
               <div className={cn(SOURCE_TEXT_W_14_H_14_ROUNDED_2XL_BORDER)}>
-                <Disc3 className={cn(SOURCE_TEXT_W_7_H_7_TEXT_PURPLE_400)} />
+                <Sparkles className="h-7 w-7 animate-spin text-amber-500" />
               </div>
               <div className={cn(SOURCE_TEXT_SPACE_Y_1)}>
                 <p className={cn(SOURCE_TEXT_TEXT_SM_FONT_EXTRABOLD_TEXT_SLATE_200)}>{text.GENERATING_BTN}</p>
@@ -1215,7 +1210,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
               </div>
             </div>
           ) : _.isEmpty(results) ? (
-            <StudioEmptyState icon={Music2} title={text.RESULTS_EMPTY_TITLE} description={text.RESULTS_EMPTY_DESC} />
+            <StudioEmptyState icon={Music2} title={text.RESULTS_EMPTY_TITLE} />
           ) : (
             <div className={cn(SOURCE_TEXT_GRID_GRID_COLS_1_MD_GRID_COLS)}>
               {_.map(results, (folder) => (
@@ -1263,15 +1258,67 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
           setSelectedPendingFolders([]);
         }}
         title={
-          <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2)}>
+          <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2, "min-w-0 flex-1 overflow-hidden")}>
             <div className={cn(SOURCE_TEXT_W_7_H_7_ROUNDED_LG_BG_2)}>
               <FolderPlus className={cn(SOURCE_TEXT_W_3_5_H_3_5)} />
             </div>
-            <span className={cn(SOURCE_TEXT_FONT_BOLD_TEXT_SM_TRACKING_WIDE)}>{text.PENDING_FOLDERS_TITLE}</span>
-            {pendingFolders.length > 0 && <span className={cn(SOURCE_TEXT_TEXT_10PX_FONT_MONO_FONT_BOLD_PX)}>{pendingFolders.length}</span>}
+            <span className={cn(SOURCE_TEXT_FONT_BOLD_TEXT_SM_TRACKING_WIDE, "truncate")}>{text.PENDING_FOLDERS_TITLE}</span>
+            {pendingFolders.length > 0 && <span className={cn(SOURCE_TEXT_TEXT_10PX_FONT_MONO_FONT_BOLD_PX, "shrink-0")}>{pendingFolders.length}</span>}
           </div>
         }
         maxWidth={SOURCE_TEXT_MAX_W_LG}
+        footer={
+          <div className="flex w-full items-center justify-between gap-3 min-w-0">
+            <div className={cn(SOURCE_TEXT_TEXT_SLATE_400_TEXT_XS, "truncate min-w-0")}>
+              <span>
+                {text.PENDING_FOLDERS_SELECTED}
+                {SOURCE_TEXT_SYMBOL_7}
+              </span>
+              <strong className={cn(SOURCE_TEXT_TEXT_PURPLE_300_FONT_BOLD)}>
+                {selectedPendingFolders.length}
+                {SOURCE_TEXT_SYMBOL}
+                {pendingFolders.length}
+              </strong>
+              <span>
+                {SOURCE_TEXT_SYMBOL_52}
+                {text.PENDING_FOLDERS_FOUND}
+                {SOURCE_TEXT_SYMBOL_11}
+              </span>
+              <strong className={cn(SOURCE_TEXT_TEXT_SLATE_200_FONT_BOLD)}>
+                {_.reduce(
+                  _.filter(pendingFolders, (f) => _.includes(selectedPendingFolders, f.folderPath)),
+                  (sum, f) => sum + f.files.length,
+                  0,
+                )}
+              </strong>
+              <span>
+                {SOURCE_TEXT_SYMBOL_52}
+                {text.PENDING_FOLDERS_TOTAL_TRACKS}
+                {SOURCE_TEXT_SYMBOL_12}
+              </span>
+            </div>
+            <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SHRINK_0)}>
+              <Button
+                variant={SOURCE_TEXT_UNSTYLED}
+                type={SOURCE_TEXT_BUTTON}
+                onClick={() => {
+                  setPendingFolders([]);
+                  setSelectedPendingFolders([]);
+                }}
+                className={cn(SOURCE_TEXT_PX_3_PY_1_5_ROUNDED_LG)}
+              >
+                {text.PENDING_FOLDERS_CANCEL}
+              </Button>
+              <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={confirmPendingFolders} disabled={!selectedPendingFolders.length} className={cn(SOURCE_TEXT_PX_3_5_PY_1_5_ROUNDED, { "opacity-40 cursor-not-allowed shadow-none": !selectedPendingFolders.length })}>
+                <FolderPlus className={cn(SOURCE_TEXT_W_3_5_H_3_5)} />
+                <span>
+                  {text.PENDING_FOLDERS_CONFIRM}
+                  {selectedPendingFolders.length > 0 && SOURCE_TEMPLATE_SYMBOL_28(SOURCE_TEMPLATE_SYMBOL_86(`${selectedPendingFolders.length}`))}
+                </span>
+              </Button>
+            </div>
+          </div>
+        }
       >
         <div className={cn(SOURCE_TEXT_SPACE_Y_3)}>
           <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_3)}>
@@ -1328,56 +1375,6 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
                 </div>
               );
             })}
-          </div>
-          <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_3_2)}>
-            <div className={cn(SOURCE_TEXT_TEXT_SLATE_400_TEXT_XS)}>
-              <span>
-                {text.PENDING_FOLDERS_SELECTED}
-                {SOURCE_TEXT_SYMBOL_7}
-              </span>
-              <strong className={cn(SOURCE_TEXT_TEXT_PURPLE_300_FONT_BOLD)}>
-                {selectedPendingFolders.length}
-                {SOURCE_TEXT_SYMBOL}
-                {pendingFolders.length}
-              </strong>
-              <span>
-                {SOURCE_TEXT_SYMBOL_52}
-                {text.PENDING_FOLDERS_FOUND}
-                {SOURCE_TEXT_SYMBOL_11}
-              </span>
-              <strong className={cn(SOURCE_TEXT_TEXT_SLATE_200_FONT_BOLD)}>
-                {_.reduce(
-                  _.filter(pendingFolders, (f) => _.includes(selectedPendingFolders, f.folderPath)),
-                  (sum, f) => sum + f.files.length,
-                  0,
-                )}
-              </strong>
-              <span>
-                {SOURCE_TEXT_SYMBOL_52}
-                {text.PENDING_FOLDERS_TOTAL_TRACKS}
-                {SOURCE_TEXT_SYMBOL_12}
-              </span>
-            </div>
-            <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_SHRINK_0)}>
-              <Button
-                variant={SOURCE_TEXT_UNSTYLED}
-                type={SOURCE_TEXT_BUTTON}
-                onClick={() => {
-                  setPendingFolders([]);
-                  setSelectedPendingFolders([]);
-                }}
-                className={cn(SOURCE_TEXT_PX_3_PY_1_5_ROUNDED_LG)}
-              >
-                {text.PENDING_FOLDERS_CANCEL}
-              </Button>
-              <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={confirmPendingFolders} disabled={!selectedPendingFolders.length} className={cn(SOURCE_TEXT_PX_3_5_PY_1_5_ROUNDED, { "opacity-40 cursor-not-allowed shadow-none": !selectedPendingFolders.length })}>
-                <FolderPlus className={cn(SOURCE_TEXT_W_3_5_H_3_5)} />
-                <span>
-                  {text.PENDING_FOLDERS_CONFIRM}
-                  {selectedPendingFolders.length > 0 && SOURCE_TEMPLATE_SYMBOL_28(SOURCE_TEMPLATE_SYMBOL_86(`${selectedPendingFolders.length}`))}
-                </span>
-              </Button>
-            </div>
           </div>
         </div>
       </Modal>

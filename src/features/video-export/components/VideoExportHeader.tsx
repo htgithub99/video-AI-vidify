@@ -11,15 +11,13 @@ export const VideoExportHeader: FC<VideoExportHeaderProps> = ({ text, isAiConfig
   <StudioHeader
     icon={Film}
     title={<>{text.HEADER_TITLE}</>}
-    description={<>{text.HEADER_DESC}</>}
     badge={<>{text.HEADER_BADGE}</>}
     actions={
-      <>
-        <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_SELF_START_SM_SELF_AUTO)}>
-          <Tooltip content={text.AI_CONFIG_TOOLTIP} align={VIDEO_EXPORT_TEXT_END}>
-            <StudioDisclosureButton id={VIDEO_EXPORT_TEXT_VIDEO_EXPORT_AI_CONFIG_TOGGLE} type={VIDEO_EXPORT_TEXT_BUTTON} onClick={onToggleAiConfig} disabled={disabled} expanded={isAiConfigOpen} label={<>{text.AI_CONFIG_TITLE}</>} />
-          </Tooltip>
-        </div>
-      </>
-    }></StudioHeader>
+      <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_SELF_START_SM_SELF_AUTO)}>
+        <Tooltip content={text.AI_CONFIG_TOOLTIP} align={VIDEO_EXPORT_TEXT_END}>
+          <StudioDisclosureButton id={VIDEO_EXPORT_TEXT_VIDEO_EXPORT_AI_CONFIG_TOGGLE} type={VIDEO_EXPORT_TEXT_BUTTON} onClick={onToggleAiConfig} disabled={disabled} expanded={isAiConfigOpen} label={<>{text.AI_CONFIG_TITLE}</>} />
+        </Tooltip>
+      </div>
+    }
+  />
 );

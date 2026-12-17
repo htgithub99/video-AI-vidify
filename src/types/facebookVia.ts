@@ -92,6 +92,7 @@ export interface FacebookCatalogPage {
   assignedViaLabels: string[];
 }
 export interface FacebookPage {
+  followerHistory?: {at:string;count:number}[];
   viaId: string;
   folderName: string;
   folderPath: string;
@@ -164,7 +165,14 @@ export interface FacebookPostMetricsInsights {
   negativeFeedback?: number;
   sampleComments?: string[];
 }
+export interface WebOutcome {
+  clicks?: number; impressions?: number; sessions?: number; views?: number; revenue?: number;
+  delay?: number; campaign?: string; strategy?: string; subject?: string; placement?: string; goal?: number;
+}
+export interface MetricSample { at: string; reactions: number; comments: number; shares: number; reach?: number }
 export interface FacebookPostMetrics {
+  web?: WebOutcome;
+  history?: MetricSample[];
   reach: number;
   reactions: number;
   comments: number;
@@ -209,6 +217,7 @@ export interface FacebookSyncOverdueResult {
   posts?: FacebookPost[];
 }
 export interface FacebookPostPatch {
+  web?: WebOutcome;
   status?: FacebookPostStatus;
   scheduledAt?: string | null;
   postedAt?: string | null;
@@ -237,7 +246,8 @@ export interface FacebookFetchPageFollowersResult {
 export type FacebookAiImageSourceMode = "REAL_HD" | "AI_GENERATED" | "FB_NATIVE_COLOR";
 export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
 export interface FacebookAiMarketingSlotPlan {
-  slotNumber: 1 | 2 | 3;
+  slotNumber: 1 | 2 | 3 | 4;
+  strategy?: string;
   postCategory?: FacebookPostRoleCategory;
   postSequenceRole: string;
   timeVn: string;
@@ -261,6 +271,7 @@ export interface FacebookAiMarketingSlotPlan {
   blogReadNextSuggestion?: string;
 }
 export interface FacebookAiMarketingPlan {
+  weekly?: string; monthly?: string;
   generatedAt: string;
   providerModel: string;
   basedOnTrackedPosts: number;

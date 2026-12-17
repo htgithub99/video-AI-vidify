@@ -111,7 +111,28 @@ export function FacebookSelectedPostsDeleteModal({
   const actionBase = hardDelete ? t.deleteHardConfirmPrefix : t.remove;
   const confirmLabel = deleting ? t.working : targets.length > 1 ? FB_VIA_UI.deleteCountLabel(actionBase, targets.length) : actionBase;
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={modalTitle} maxWidth={FB_VIA_UI.MODAL_XL}>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={modalTitle}
+      maxWidth={FB_VIA_UI.MODAL_XL}
+      footer={
+        <>
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={deleting} onClick={onClose}>
+            <span className={S.TRUNCATE}>{t.cancel}</span>
+          </Button>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={confirmLabel}
+            className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)}
+            disabled={deleting || !targets.length}
+            onClick={() => onConfirm(targets.map((item) => item.folderName), hardDelete)}>
+            {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+            <span className={S.TRUNCATE}>{confirmLabel}</span>
+          </Button>
+        </>
+      }>
       <div className={S.SPACE_Y_4}>
         <FacebookDeleteModePicker hardDelete={hardDelete} disabled={deleting} t={t} onChange={setHardDelete} />
         <div className={S.DELETE_LIST_SCROLL}>
@@ -132,21 +153,6 @@ export function FacebookSelectedPostsDeleteModal({
           })}
         </div>
         <p className={S.DELETE_HINT}>{hintText}</p>
-        <div className={S.MODAL_FOOTER}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={deleting} onClick={onClose}>
-            <span className={S.TRUNCATE}>{t.cancel}</span>
-          </Button>
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            type={FB_VIA_UI.TYPE_BUTTON}
-            title={confirmLabel}
-            className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)}
-            disabled={deleting || !targets.length}
-            onClick={() => onConfirm(targets.map((item) => item.folderName), hardDelete)}>
-            {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{confirmLabel}</span>
-          </Button>
-        </div>
       </div>
     </Modal>
   );
@@ -218,7 +224,28 @@ export function FacebookOldItemsCleanupModal({
   const actionBase = hardDelete ? t.deleteHardConfirmPrefix : t.remove;
   const confirmLabel = deleting ? t.working : FB_VIA_UI.deleteCountLabel(actionBase, selectedFolders.length);
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={isBlog ? t.deleteOldBlogsModalTitle : t.deleteOldPostsModalTitle} maxWidth={FB_VIA_UI.MODAL_XL}>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={isBlog ? t.deleteOldBlogsModalTitle : t.deleteOldPostsModalTitle}
+      maxWidth={FB_VIA_UI.MODAL_XL}
+      footer={
+        <>
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={deleting} onClick={onClose}>
+            <span className={S.TRUNCATE}>{t.cancel}</span>
+          </Button>
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={confirmLabel}
+            className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)}
+            disabled={deleting || !selectedFolders.length}
+            onClick={() => onConfirm(selectedFolders, hardDelete)}>
+            {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+            <span className={S.TRUNCATE}>{confirmLabel}</span>
+          </Button>
+        </>
+      }>
       <div className={S.SPACE_Y_4}>
         <div className={PS.OLD_CLEANUP_MODES_ROW}>
           {modeOptions.map((opt) => {
@@ -290,21 +317,6 @@ export function FacebookOldItemsCleanupModal({
           </div>
         )}
         <p className={S.DELETE_HINT}>{hintText}</p>
-        <div className={S.MODAL_FOOTER}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.cancel} className={S.BTN} disabled={deleting} onClick={onClose}>
-            <span className={S.TRUNCATE}>{t.cancel}</span>
-          </Button>
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            type={FB_VIA_UI.TYPE_BUTTON}
-            title={confirmLabel}
-            className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)}
-            disabled={deleting || !selectedFolders.length}
-            onClick={() => onConfirm(selectedFolders, hardDelete)}>
-            {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{confirmLabel}</span>
-          </Button>
-        </div>
       </div>
     </Modal>
   );

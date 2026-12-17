@@ -9,6 +9,7 @@ import { StudioCanvas, StudioHeader, StudioInput, StudioPage, StudioSelect } fro
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
 import { emptyFacebookViaCredentials, emptyFacebookViaForm, FB_PAGE_TAB_STYLES as TS, FB_VIA_PAGINATION, FB_VIA_PARSER, FB_VIA_REFRESH_MS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
+import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import type { Lang } from "../../../lib/lang.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { cn } from "../../../lib/utils.js";
@@ -17,6 +18,7 @@ import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
 import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import { prefetchFacebookPageTab, warmFacebookPageAllTabs } from "../services/facebookPagePrefetch.js";
 import { FacebookAssignPagesModal } from "./FacebookAssignPagesModal.js";
 import { FacebookCollapsibleChips, type FacebookChipEntry } from "./FacebookCollapsibleChips.js";
 import { FacebookAdsTab, FacebookBlogsTab, FacebookBrandingTab, FacebookWritingRulesTab } from "./FacebookPageOverviewTabs.js";
@@ -136,10 +138,17 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   }, []);
   useEffect(() => {
     mounted.current = true;
+    holdInitialAppLoading("fb-pages");
     return () => {
       mounted.current = false;
+      releaseInitialAppLoading("fb-pages");
     };
   }, []);
+  useEffect(() => {
+    if (workspaceReady && bootstrapped) {
+      releaseInitialAppLoading("fb-pages");
+    }
+  }, [workspaceReady, bootstrapped]);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
     const data = await requestFacebookViaApi<FacebookPaginatedViasResult>(FB_VIA_ROUTES.viasPaginated(viaPage, viaPageSize, query, selectedViaIdRef.current));
@@ -172,9 +181,15 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         }
         if (!mounted.current) return;
         const canRestorePosts = Boolean(resolvedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder && initialPagesData?.allPages.some((page) => page.folderName === selectedPageFolder));
-        if (!canRestorePosts && activeView === FB_VIA_UI.VIEW_POSTS) {
+        if (canRestorePosts && resolvedVia && selectedPageFolder) {
+          await prefetchFacebookPageTab(resolvedVia.id, selectedPageFolder, activePageTab);
+          warmFacebookPageAllTabs(resolvedVia.id, selectedPageFolder);
+        } else if (!canRestorePosts && activeView === FB_VIA_UI.VIEW_POSTS) {
           setActiveView(FB_VIA_UI.VIEW_PAGES);
           setSelectedPageFolder(null);
+        }
+        if (resolvedVia && initialPagesData?.items.length) {
+          initialPagesData.items.slice(0, 3).forEach((pageItem) => warmFacebookPageAllTabs(resolvedVia.id, pageItem.folderName));
         }
         lastViasQueryKeyRef.current = `${viasData.page}-${viasData.pageSize}-${query}`;
         applyViasPayload(viasData);
@@ -664,6 +679,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     setCheckedViaIds((current) => Array.from(new Set([...current, ...allFilteredViaIds])));
   };
   const openPosts = (page: FacebookPage) => {
+    if (selectedVia) {
+      warmFacebookPageAllTabs(selectedVia.id, page.folderName);
+    }
     setBlogJumpRequest(null);
     setActiveSelectedPage(page);
     setSelectedPageFolder(page.folderName);
@@ -738,6 +756,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       });
   };
   if (!workspaceReady || !bootstrapped) {
+    if (!recoveryError && isInitialAppLoadingActive()) {
+      return null;
+    }
     return (
       <StudioPage className={S.RECOVERING_PAGE}>
         {recoveryError ? (
@@ -750,12 +771,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             </Button>
           </>
         ) : (
-          <>
-            <LoadingIcon className={S.RECOVERING_SPINNER} />
-            <p role={FB_VIA_UI.ROLE_STATUS} className={S.RECOVERING_LABEL}>
-              {t.working}
-            </p>
-          </>
+          <LoadingIcon className={S.RECOVERING_SPINNER} />
         )}
       </StudioPage>
     );
@@ -810,7 +826,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         <StudioHeader
           icon={Users}
           title={t.title}
-          description={t.subtitle}
           badge={t.badge}
           className={S.HEADER_COMPACT}
           actions={
@@ -824,7 +839,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 <Download className={S.ICON_4_PURPLE} />
                 <span className={S.TRUNCATE}>{t.import}</span>
               </Button>
-              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON)} aria-label={t.refresh} title={t.refresh} disabled={refreshing} onClick={handleManualRefresh}>
+              <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_HEADER_ICON)} aria-label={t.refresh} title={t.refresh} disabled={refreshing} onClick={handleManualRefresh}>
                 {refreshing ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <RefreshCw className={S.ICON_3_5} />}
               </Button>
             </div>
@@ -852,8 +867,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             <div className={S.POSTS_VIEW_WRAP}>
               <div className={S.POSTS_TOP_BAR}>
                 <div className={S.POSTS_TOP_LEFT}>
-                  <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.backToPages} onClick={backToPages}>
-                    <span className={S.TRUNCATE}>{t.backToPages}</span>
+                  <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, "shrink-0")} title={t.backToPages} onClick={backToPages}>
+                    <span className="whitespace-nowrap">{t.backToPages}</span>
                   </Button>
                   <div className={cn(S.POSTS_PAGE_AVATAR, selectedAvatarUrl && S.ZOOMABLE)} title={selectedAvatarUrl ? t.zoomImage : undefined} onClick={selectedAvatarUrl ? () => openImagePreview(selectedAvatarUrl) : undefined}>
                     {selectedAvatarUrl ? (
@@ -865,7 +880,16 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     )}
                   </div>
                   {allViaPages.length > 1 ? (
-                    <StudioSelect aria-label={t.switchPageAria} value={selectedPageFolder} onChange={(event) => setSelectedPageFolder(event.target.value)} className={S.POSTS_PAGE_SELECT}>
+                    <StudioSelect
+                      aria-label={t.switchPageAria}
+                      value={selectedPageFolder}
+                      onChange={(event) => {
+                        const nextFolder = event.target.value;
+                        warmFacebookPageAllTabs(selectedVia.id, nextFolder);
+                        setSelectedPageFolder(nextFolder);
+                      }}
+                      className={S.POSTS_PAGE_SELECT}
+                    >
                       {allViaPages.map((page) => (
                         <option key={page.folderName} value={page.folderName}>
                           {page.name}
@@ -1238,6 +1262,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                         resetKey={selectedVia.id}
                         className={S.VIA_CHIPS_LIST}
                         expandedClassName={S.VIA_CHIPS_LIST_EXPANDED}
+                        toggleButtonClassName={S.CHIP_TOGGLE_BTN_INLINE}
                         items={(
                           [
                             selectedVia.uid
@@ -1338,14 +1363,14 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                           {checkedPages.length > 0 && (
                             <>
                               <span className={S.BULK_SELECT_COUNT}>{FB_VIA_UI.selectedCountLabel(t.selectedCount, checkedPages.length)}</span>
-                              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)} className={S.BULK_DELETE_BTN} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeletePageTargets(checkedPages)}>
+                              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)} className={cn(S.BULK_DELETE_BTN, "!h-10 !min-h-[40px] !max-h-[40px] px-3.5 rounded-xl text-xs")} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={() => setDeletePageTargets(checkedPages)}>
                                 <Trash2 className={S.ICON_3} />
                                 <span className={S.TRUNCATE}>{FB_VIA_UI.deleteCountLabel(t.remove, checkedPages.length)}</span>
                               </Button>
                             </>
                           )}
                           {allViaPages.length > 0 && !isPagesFetching && (
-                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allPagesChecked} title={allPagesChecked ? t.clearSelection : t.selectAll} className={cn(S.SIDEBAR_SELECT_ALL_BTN, allPagesChecked && S.BTN_ACTIVE)} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllPages}>
+                            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allPagesChecked} title={allPagesChecked ? t.clearSelection : t.selectAll} className={cn(S.RESTORE_PAGES_BTN, allPagesChecked && S.BTN_ACTIVE)} disabled={deletingPages} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllPages}>
                               <span className={S.TRUNCATE}>{allPagesChecked ? t.clearSelection : t.selectAll}</span>
                             </Button>
                           )}
@@ -1378,7 +1403,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     ) : isPagesFetching ? (
                       <div className={S.PAGES_LOADING_BOX}>
                         <LoadingIcon className={S.ICON_6_SPIN_PURPLE} />
-                        <p className={S.TEXT_LOADING}>{t.working}</p>
                       </div>
                     ) : pagesError ? (
                       <div className={S.PAGES_ERROR_BOX}>
@@ -1534,7 +1558,23 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         onClose={closeBulkImport}
         onSubmit={(rows) => void submitBulkImport(rows)}
       />
-      <Modal isOpen={deleteTargets.length > 0} onClose={closeDeleteModal} title={deleteTargets.length > 1 ? FB_VIA_UI.deleteBulkModalTitle(t.deleteBulkPrefix, deleteTargets.length, t.deleteBulkSuffix) : t.deleteTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+      <Modal
+        isOpen={deleteTargets.length > 0}
+        onClose={closeDeleteModal}
+        title={deleteTargets.length > 1 ? FB_VIA_UI.deleteBulkModalTitle(t.deleteBulkPrefix, deleteTargets.length, t.deleteBulkSuffix) : t.deleteTitle}
+        maxWidth={FB_VIA_UI.MODAL_MD}
+        footer={
+          <>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={deleting} onClick={closeDeleteModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deleting} onClick={() => void confirmDelete()}>
+              {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove}</span>
+            </Button>
+          </>
+        }
+      >
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_LIST_SCROLL}>
             {deleteTargets.map((target) => (
@@ -1548,18 +1588,25 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             ))}
           </div>
           <p className={S.DELETE_HINT}>{deleteTargets.length > 1 ? t.deleteBulkHint : t.deleteHint}</p>
-          <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={deleting} onClick={closeDeleteModal}>
-              <span className={S.TRUNCATE}>{t.cancel}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deleting} onClick={() => void confirmDelete()}>
-              {deleting ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{deleting ? t.working : deleteTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deleteTargets.length) : t.remove}</span>
-            </Button>
-          </div>
         </div>
       </Modal>
-      <Modal isOpen={deletePageTargets.length > 0} onClose={closeDeletePagesModal} title={deletePageTargets.length > 1 ? FB_VIA_UI.deleteBulkModalTitle(t.deleteBulkPrefix, deletePageTargets.length, t.deletePageBulkSuffix) : t.deletePageTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+      <Modal
+        isOpen={deletePageTargets.length > 0}
+        onClose={closeDeletePagesModal}
+        title={deletePageTargets.length > 1 ? FB_VIA_UI.deleteBulkModalTitle(t.deleteBulkPrefix, deletePageTargets.length, t.deletePageBulkSuffix) : t.deletePageTitle}
+        maxWidth={FB_VIA_UI.MODAL_MD}
+        footer={
+          <>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={deletingPages} onClick={closeDeletePagesModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deletingPages} onClick={() => void confirmDeletePages()}>
+              {deletingPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove}</span>
+            </Button>
+          </>
+        }
+      >
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_LIST_SCROLL}>
             {deletePageTargets.map((targetPage) => (
@@ -1573,18 +1620,25 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             ))}
           </div>
           <p className={S.DELETE_HINT}>{deletePageTargets.length > 1 ? t.deletePageBulkHint : t.deletePageHint}</p>
-          <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={deletingPages} onClick={closeDeletePagesModal}>
-              <span className={S.TRUNCATE}>{t.cancel}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove} className={cn(S.BTN, S.BTN_DANGER, S.BTN_PX_4)} disabled={deletingPages} onClick={() => void confirmDeletePages()}>
-              {deletingPages ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Trash2 className={S.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{deletingPages ? t.working : deletePageTargets.length > 1 ? FB_VIA_UI.deleteCountLabel(t.remove, deletePageTargets.length) : t.remove}</span>
-            </Button>
-          </div>
         </div>
       </Modal>
-      <Modal isOpen={Boolean(syncViaCutoffLabel && selectedVia)} onClose={closeSyncViaOverdueModal} title={t.syncOverdueModalTitle} maxWidth={FB_VIA_UI.MODAL_MD}>
+      <Modal
+        isOpen={Boolean(syncViaCutoffLabel && selectedVia)}
+        onClose={closeSyncViaOverdueModal}
+        title={t.syncOverdueModalTitle}
+        maxWidth={FB_VIA_UI.MODAL_MD}
+        footer={
+          <>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={syncingViaOverdue} onClick={closeSyncViaOverdueModal}>
+              <span className={S.TRUNCATE}>{t.cancel}</span>
+            </Button>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingViaOverdue} onClick={() => void handleSyncViaOverdue()}>
+              {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
+              <span className={S.TRUNCATE}>{syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
+            </Button>
+          </>
+        }
+      >
         <div className={S.SPACE_Y_4}>
           {selectedVia && (
             <div className={S.DELETE_LIST_SCROLL}>
@@ -1600,15 +1654,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             </div>
           )}
           <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverdueViaHint, syncViaCutoffLabel)}</p>
-          <div className={S.MODAL_FOOTER}>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={t.cancel} className={S.BTN} disabled={syncingViaOverdue} onClick={closeSyncViaOverdueModal}>
-              <span className={S.TRUNCATE}>{t.cancel}</span>
-            </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} title={syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn} className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)} disabled={syncingViaOverdue} onClick={() => void handleSyncViaOverdue()}>
-              {syncingViaOverdue ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Check className={S.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{syncingViaOverdue ? t.working : t.syncOverdueConfirmBtn}</span>
-            </Button>
-          </div>
         </div>
       </Modal>
       <ImagePreviewModal imageUrl={previewImage?.url ?? null} images={previewImage?.urls} currentLang={currentLang} onClose={() => setPreviewImage(null)} />

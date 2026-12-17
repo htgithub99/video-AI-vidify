@@ -9,7 +9,6 @@ import _ from "lodash";
 import {
   SOURCE_TEMPLATE_00_00,
   SOURCE_TEMPLATE_FLOWCLIP,
-  SOURCE_TEMPLATE_SYMBOL,
   SOURCE_TEMPLATE_SYMBOL_5,
   SOURCE_TEMPLATE_SYMBOL_6,
   SOURCE_TEXT_0,
@@ -18,13 +17,9 @@ import {
   SOURCE_TEXT_02,
   SOURCE_TEXT_03,
   SOURCE_TEXT_AI_FLOW,
-  SOURCE_TEXT_AI_VIET_PROMPT_TU_YEU_CAU,
-  SOURCE_TEXT_AI_WRITES_PROMPTS_FROM_YOUR_CONCEPT,
   SOURCE_TEXT_APPLICATION_JSON,
   SOURCE_TEXT_BOLERO_TRU_TINH,
   SOURCE_TEXT_BUTTON,
-  SOURCE_TEXT_CINEMATIC,
-  SOURCE_TEXT_CONTAINER,
   SOURCE_TEXT_COPIED,
   SOURCE_TEXT_CYBERPUNK_NEON,
   SOURCE_TEXT_DA_SAO_CHEP,
@@ -33,7 +28,6 @@ import {
   SOURCE_TEXT_LO_FI_CHILLOUT,
   SOURCE_TEXT_METADATA,
   SOURCE_TEXT_POST,
-  SOURCE_TEXT_PUT,
   SOURCE_TEXT_SECONDARY,
   SOURCE_TEXT_SYMBOL_2,
   SOURCE_TEXT_SYMBOL_3,
@@ -56,13 +50,12 @@ import { getErrorMessage } from "../../../utils/errorUtils";
 import { useEffect, useState } from "react";
 import { Film, FolderOpen, Sparkles, Check, Trash2, AlertTriangle, Video, Play, Flame, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { MotionLoadingIcon } from "../../../components/studio/StudioControls.js";
 import { recordWorkflowActivity } from "../../../services/workflowActivity";
 import { WORKFLOW_ACTIVITY_CONFIG, WORKFLOW_ACTIVITY_EVENT } from "../../../constants/workflowActivity";
 import { stringifyJson } from "../../../lib/jsonStringify";
 import { API_ROUTES, FLOW_BUSY_STATES, FLOW_CLIP_STATUSES, FLOW_DIRECT_VIDEO_CONFIG, FLOW_VIDEO_MEDIA_CONFIG, FLOW_VIDEO_TEXTS, LANGUAGE_CODES } from "../../../constants";
 import { Lang } from "../../../lib/lang";
-import { AiPlanningChatModel, AiPlanningExecutionMode, AiPlanningFallbackProvider, AspectRatio, GenerateType, ImageGenerationMode, ImageGeneratorEngine, StoryboardScene, VideoProject } from "../../../types";
+import { AiPlanningChatModel, AiPlanningExecutionMode, AiPlanningFallbackProvider, GenerateType, ImageGenerationMode, ImageGeneratorEngine, StoryboardScene, VideoProject } from "../../../types";
 import { submitProjectFlowVideoBatch, recoverProjectFlowVideo, isPersistedProjectVideoUrl } from "../../../services/projectImageGenerationService";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock";
 import { useChatExecutionPolicy } from "../../../hooks/useChatExecutionPolicy";
@@ -91,6 +84,7 @@ interface PersistedState {
   productionConfig?: FlowVideoProductionConfig;
 }
 const LOCAL_STORAGE_KEY = SOURCE_TEXT_FLOW_VIDEO_CREATOR_STATE_V1;
+const DEFAULT_FLOW_WORKSPACE_ID = "flow-video-workspace";
 const loadPersistedFlowVideoState = () => jsonUtils.getItem<PersistedState>(LOCAL_STORAGE_KEY, {});
 const resolveClipTitle = (clip: Clip): string => {
   if (clip.title?.trim()) return clip.title.trim();
@@ -106,10 +100,10 @@ const SAMPLE_PROMPTS = [
   { title: SOURCE_TEXT_THIEN_NHIEN_4K, text: SOURCE_TEXT_TAO_10_VIDEO_FLYCAM_GOC_RONG },
   { title: SOURCE_TEXT_CYBERPUNK_NEON, text: SOURCE_TEXT_TAO_10_VIDEO_THANH_PHO_TUONG },
 ];
-export default function FlowVideoCreator({ currentLang, projects, selectedProjectId }: { currentLang: Lang; projects: VideoProject[]; selectedProjectId: string | null }) {
+export default function FlowVideoCreator({ currentLang }: { currentLang: Lang }) {
   const flowTexts = FLOW_VIDEO_TEXTS[currentLang === LANGUAGE_CODES.VI ? LANGUAGE_CODES.VI : LANGUAGE_CODES.EN];
   const [saved] = useState(loadPersistedFlowVideoState);
-  const [projectId, setProjectId] = useState<string>(saved.projectId || "");
+  const [projectId] = useState<string>(saved.projectId || DEFAULT_FLOW_WORKSPACE_ID);
   const [request, setRequest] = useState<string>(saved.request || "");
   const [folderPath, setFolderPath] = useState<string>(saved.folderPath || "");
   const [clips, setClips] = useState<Clip[]>(saved.clips || []);
@@ -119,12 +113,11 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
   const [chromeHeadless, setChromeHeadless] = useState<boolean>(saved.chromeHeadless ?? true);
   const { policy: chatPolicy, blockProps: chatPolicyProps } = useChatExecutionPolicy(CHAT_EXECUTION_POLICY.SCREENS.FLOW);
   const [productionConfig, setProductionConfig] = useState<FlowVideoProductionConfig>(() => {
-    const projectVisual = _.find(projects, (project) => project.id === (saved.projectId || selectedProjectId))?.visualConfig;
     const stored = saved.productionConfig;
-    const requestedEngine = stored?.engine || projectVisual?.imageGeneratorEngine || ImageGeneratorEngine.Veo3;
+    const requestedEngine = stored?.engine || ImageGeneratorEngine.Veo3;
     const engine = _.some(FLOW_VIDEO_MODEL_OPTIONS, (option) => option.value === requestedEngine) ? requestedEngine : ImageGeneratorEngine.Veo3;
-    const normalized = normalizeVideoModelSettings(engine, { duration: stored?.duration || projectVisual?.videoDuration, resolution: stored?.resolution || projectVisual?.videoResolution, aspectRatio: stored?.aspectRatio || (projectVisual?.aspectRatio as AspectRatio) });
-    return { engine, duration: normalized.duration, resolution: normalized.resolution, aspectRatio: normalized.aspectRatio, chromeHeadless: stored?.chromeHeadless ?? projectVisual?.chromeHeadless ?? true };
+    const normalized = normalizeVideoModelSettings(engine, { duration: stored?.duration, resolution: stored?.resolution, aspectRatio: stored?.aspectRatio });
+    return { engine, duration: normalized.duration, resolution: normalized.resolution, aspectRatio: normalized.aspectRatio, chromeHeadless: stored?.chromeHeadless ?? true };
   });
   const [showSettings, setShowSettings] = useState(false);
   const [busy, setBusy] = useState<"planning" | "generating" | null>(null);
@@ -150,13 +143,6 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
   useEffect(() => {
     jsonUtils.setItem(LOCAL_STORAGE_KEY, { projectId, request, folderPath, clips, provider, model, executionMode, chromeHeadless, productionConfig });
   }, [projectId, request, folderPath, clips, provider, model, executionMode, chromeHeadless, productionConfig]);
-  useEffect(() => {
-    if (!projectId) {
-      const selected = _.find(projects, (project) => project.id === selectedProjectId);
-      const film = _.find(projects, (project) => project.parentId === selectedProjectId && project.projectKind === SOURCE_TEXT_CINEMATIC) || _.find(projects, (project) => project.projectKind === SOURCE_TEXT_CINEMATIC);
-      setProjectId(selected?.projectKind === SOURCE_TEXT_CONTAINER ? film?.id || "" : selected?.id || film?.id || "");
-    }
-  }, [selectedProjectId, projectId, projects]);
   useEffect(() => {
     let active = true;
     setCharacterImagesLoaded(false);
@@ -282,10 +268,37 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
     const clipDurationSeconds = Number.parseInt(productionConfig.duration, 10);
     setBusy(FLOW_BUSY_STATES.GENERATING);
     try {
-      const response = await fetch(SOURCE_TEMPLATE_SYMBOL(`${API_ROUTES.PROJECTS}`, `${encodeURIComponent(projectId)}`));
-      if (!response.ok) throw new Error(flowTexts.LOAD_PROJECT_FAILED);
-      const project: VideoProject = await response.json();
-      const existing = project.storyboard || [];
+      const requestedScenes: StoryboardScene[] = _.map(
+        _.filter(clips, (clip) => !clip.savedPath),
+        (clip) => ({
+          id: clip.id,
+          chapterId: SOURCE_TEXT_FLOW_VIDEO_CLIPS,
+          startTime: SOURCE_TEXT_00_00_00,
+          endTime: SOURCE_TEMPLATE_00_00(`${String(clipDurationSeconds).padStart(2, SOURCE_TEXT_0)}`),
+          duration: clipDurationSeconds,
+          script: clip.prompt,
+          subtitle: "",
+          prompt: clip.prompt,
+          assetName: resolveClipTitle(clip),
+          cameraMotion: "",
+          assetType: GenerateType.Video,
+        }),
+      );
+      const syncResponse = await post(API_ROUTES.PIPELINE_SYNC_FLOW_WORKSPACE, {
+        workspaceId: projectId,
+        scenes: requestedScenes,
+        visualConfig: {
+          generationMode: ImageGenerationMode.LabsFlow,
+          imageGeneratorEngine: productionConfig.engine,
+          generateType: GenerateType.Video,
+          aspectRatio: productionConfig.aspectRatio,
+          videoDuration: productionConfig.duration,
+          videoResolution: productionConfig.resolution,
+          chromeHeadless: productionConfig.chromeHeadless,
+        },
+      });
+      const nextProject: VideoProject = syncResponse.project;
+      const existing = nextProject.storyboard || [];
       const workClips = _.map(clips, (clip) => {
         if (clip.savedPath) return clip;
         const scene = _.find(existing, (item) => item.id === clip.id && item.prompt === clip.prompt);
@@ -294,31 +307,7 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
         return { ...clip, url, remoteMediaIds };
       });
       setClips(workClips);
-      const pending = _.filter(workClips, (clip) => !clip.savedPath && !clip.url && !clip.remoteMediaIds?.length);
-      const scenes: StoryboardScene[] = _.map(pending, (clip) => ({
-        id: clip.id,
-        chapterId: SOURCE_TEXT_FLOW_VIDEO_CLIPS,
-        startTime: SOURCE_TEXT_00_00_00,
-        endTime: SOURCE_TEMPLATE_00_00(`${String(clipDurationSeconds).padStart(2, SOURCE_TEXT_0)}`),
-        duration: clipDurationSeconds,
-        script: clip.prompt,
-        subtitle: "",
-        prompt: clip.prompt,
-        assetName: resolveClipTitle(clip),
-        cameraMotion: "",
-        assetType: GenerateType.Video,
-      }));
-      const nextProject: VideoProject = {
-        ...project,
-        storyboard: [..._.filter(existing, (scene) => !_.some(pending, (clip) => clip.id === scene.id)), ...scenes],
-        visualConfig: { ...project.visualConfig, generationMode: ImageGenerationMode.LabsFlow, imageGeneratorEngine: productionConfig.engine, generateType: GenerateType.Video, aspectRatio: productionConfig.aspectRatio, videoDuration: productionConfig.duration, videoResolution: productionConfig.resolution, chromeHeadless: productionConfig.chromeHeadless },
-        updatedAt: new Date().toISOString(),
-      };
-      if (pending.length) {
-        const save = await fetch(SOURCE_TEMPLATE_SYMBOL(`${API_ROUTES.PROJECTS}`, `${encodeURIComponent(projectId)}`), { method: SOURCE_TEXT_PUT, headers: { "Content-Type": SOURCE_TEXT_APPLICATION_JSON }, body: stringifyJson(nextProject) });
-        if (!save.ok) throw new Error(flowTexts.SAVE_PROMPTS_FAILED);
-      }
-      let flowProjectId = project.visualConfig?.flowProjectId;
+      let flowProjectId = nextProject.visualConfig?.flowProjectId;
       for (let index = 0; index < workClips.length; index++) {
         const clip = workClips[index];
         if (clip.savedPath) continue;
@@ -430,16 +419,13 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
         <StudioHeader
           icon={Film}
           title={<>{flowTexts.VIDEO_CREATOR_TITLE}</>}
-          description={<>{isVi ? SOURCE_TEXT_AI_VIET_PROMPT_TU_YEU_CAU : SOURCE_TEXT_AI_WRITES_PROMPTS_FROM_YOUR_CONCEPT}</>}
           badge={<>{SOURCE_TEXT_AI_FLOW}</>}
           actions={
-            <>
-              <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_SELF_START_SM_SELF_AUTO)}>
-                <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={() => setShowSettings(!showSettings)} disabled={!!busy} expanded={showSettings} label={<>{flowTexts.AI_SETTINGS}</>} />
-              </div>
-            </>
+            <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_SELF_START_SM_SELF_AUTO)}>
+              <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={() => setShowSettings(!showSettings)} disabled={!!busy} expanded={showSettings} label={<>{flowTexts.AI_SETTINGS}</>} />
+            </div>
           }
-        ></StudioHeader>
+        />
         {showSettings && (
           <StudioFieldset disabled={!!busy} className={cn(RT_FLOW.GLASS_CARD_ROUNDED_2XL_P_4_BG_SLATE_900_80)}>
             <ChatPlanningSettingsBlock
@@ -532,35 +518,38 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
               <FlowVideoProductionSettings config={productionConfig} onChange={setProductionConfig} disabled={!!busy} texts={flowTexts} hasCharacterImages={characterImages.length > 0} />
               <FlowVideoCharacterImages images={characterImages} disabled={!!busy || !projectId || !characterImagesLoaded || isReadingCharacterImages} texts={flowTexts} onAdd={addCharacterImages} onRemove={(id) => setCharacterImages((current) => _.filter(current, (image) => image.id !== id))} />
               <div className={cn(RT_FLOW.GRID_GRID_COLS_1_SM_GRID_COLS_12_GAP_2)}>
-                <div onClick={!busy && !isSelectingFolder ? chooseFolder : undefined} aria-busy={isSelectingFolder} className={cn(RT_FLOW.SM_COL_SPAN_7_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP, { "border-purple-500/40 hover:border-purple-500": folderPath, "border-dashed border-slate-700 hover:border-purple-500/60": !folderPath }, { "opacity-50 cursor-not-allowed": busy, "cursor-pointer": !busy })}>
-                  <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_MIN_W_0)}>
-                    {isSelectingFolder ? <MotionLoadingIcon /> : <FolderOpen className={cn(RT_SHARED.W_4_H_4_TEXT_PURPLE_400_SHRINK_0)} />}
-                    <span className={cn(RT_FLOW.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_200_TRUNCATE)}>{folderPath || flowTexts.SELECT_FOLDER}</span>
-                  </div>
-                  <span className={cn(RT_FLOW.TEXT_11PX_FONT_SEMIBOLD_TEXT_PURPLE_300_SHRINK_0)}>{folderPath ? flowTexts.CHANGE : flowTexts.BROWSE}</span>
-                </div>
                 <Button
-                  variant={SOURCE_TEXT_UNSTYLED}
+                  variant="outline"
                   type={SOURCE_TEXT_BUTTON}
-                  disabled={!!busy || !characterImagesLoaded || isReadingCharacterImages || (!readyClipsCount && !recoverableVideosCount && !unsavedVideosCount) || !folderPath}
-                  onClick={generate}
-                  className={cn(RT_FLOW.SM_COL_SPAN_5_H_FULL_MIN_H_42PX_PX, {
-                    "border border-slate-800 bg-slate-800/40 text-slate-500 cursor-not-allowed shadow-none": (!readyClipsCount && !recoverableVideosCount && !unsavedVideosCount) || !folderPath,
-                    "border border-rose-500/40 bg-rose-950/80 text-rose-300 cursor-wait animate-pulse": !((!readyClipsCount && !recoverableVideosCount && !unsavedVideosCount) || !folderPath) && busy === FLOW_BUSY_STATES.GENERATING,
-                    "border border-rose-500/40 bg-gradient-to-r from-rose-600 via-red-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white shadow-rose-600/30 cursor-pointer active:scale-98": !((!readyClipsCount && !recoverableVideosCount && !unsavedVideosCount) || !folderPath) && !(busy === FLOW_BUSY_STATES.GENERATING),
-                  })}
+                  disabled={!!busy}
+                  isLoading={isSelectingFolder}
+                  onClick={chooseFolder}
+                  className="sm:col-span-7 flex w-full items-center justify-between gap-2 px-3.5"
                 >
-                  {busy === FLOW_BUSY_STATES.GENERATING ? (
-                    <>
-                      <Sparkles className={cn(RT_FLOW.W_4_H_4_ANIMATE_SPIN_SHRINK_0_TEXT_WHITE)} />
-                      <span className={cn(RT_SHARED.TRUNCATE)}>{progress || flowTexts.RENDERING}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Video className={cn(RT_SHARED.W_4_H_4_SHRINK_0)} />
-                      <span className={cn(RT_SHARED.TRUNCATE)}>{recoverableVideosCount ? flowTexts.RESUME_VIDEOS(recoverableVideosCount) : unsavedVideosCount ? flowTexts.SAVE_REMAINING_VIDEOS(unsavedVideosCount) : flowTexts.CREATE_VIDEOS(readyClipsCount)}</span>
-                    </>
-                  )}
+                  <span className="inline-flex min-w-0 items-center gap-2">
+                    <FolderOpen className="h-4 w-4 shrink-0 text-violet-400" />
+                    <span className="truncate text-xs font-semibold text-slate-200">{folderPath || flowTexts.SELECT_FOLDER}</span>
+                  </span>
+                  <span className="shrink-0 text-xs font-bold text-violet-400">{folderPath ? flowTexts.CHANGE : flowTexts.BROWSE}</span>
+                </Button>
+                <Button
+                  variant="primary"
+                  type={SOURCE_TEXT_BUTTON}
+                  isLoading={busy === FLOW_BUSY_STATES.GENERATING}
+                  disabled={(!!busy && busy !== FLOW_BUSY_STATES.GENERATING) || !characterImagesLoaded || isReadingCharacterImages || (!readyClipsCount && !recoverableVideosCount && !unsavedVideosCount) || !folderPath}
+                  onClick={generate}
+                  className="sm:col-span-5 w-full"
+                >
+                  <Video className={cn(RT_SHARED.W_4_H_4_SHRINK_0)} />
+                  <span className={cn(RT_SHARED.TRUNCATE)}>
+                    {busy === FLOW_BUSY_STATES.GENERATING
+                      ? progress || flowTexts.RENDERING
+                      : recoverableVideosCount
+                        ? flowTexts.RESUME_VIDEOS(recoverableVideosCount)
+                        : unsavedVideosCount
+                          ? flowTexts.SAVE_REMAINING_VIDEOS(unsavedVideosCount)
+                          : flowTexts.CREATE_VIDEOS(readyClipsCount)}
+                  </span>
                 </Button>
               </div>
             </div>
@@ -733,15 +722,18 @@ export default function FlowVideoCreator({ currentLang, projects, selectedProjec
         </StudioCard>
       </StudioCanvas>
       {previewVideoUrl && (
-        <Modal isOpen={Boolean(previewVideoUrl)} onClose={() => setPreviewVideoUrl(null)} title={flowTexts.PREVIEW} maxWidth={SOURCE_TEXT_XL}>
-          <div className={cn(RT_FLOW.SPACE_Y_4_P_2)}>
-            <StudioVideoPlayer key={previewVideoUrl} src={previewVideoUrl} aspect={productionConfig.aspectRatio.replace(":", "/")} className="w-full max-h-[70vh]" autoPlay badge={previewPosition} onPrev={previewUrls.length > 1 ? () => stepPreview(-1) : undefined} onNext={previewUrls.length > 1 ? () => stepPreview(1) : undefined} />
-            <div className={cn(RT_FLOW.FLEX_ITEMS_CENTER_JUSTIFY_END)}>
-              <Button type={SOURCE_TEXT_BUTTON} variant={SOURCE_TEXT_SECONDARY} onClick={() => setPreviewVideoUrl(null)}>
-                {flowTexts.CLOSE}
-              </Button>
-            </div>
-          </div>
+        <Modal
+          isOpen={Boolean(previewVideoUrl)}
+          onClose={() => setPreviewVideoUrl(null)}
+          title={flowTexts.PREVIEW}
+          maxWidth={SOURCE_TEXT_XL}
+          footer={
+            <Button type={SOURCE_TEXT_BUTTON} variant={SOURCE_TEXT_SECONDARY} onClick={() => setPreviewVideoUrl(null)}>
+              {flowTexts.CLOSE}
+            </Button>
+          }
+        >
+          <StudioVideoPlayer key={previewVideoUrl} src={previewVideoUrl} aspect={productionConfig.aspectRatio.replace(":", "/")} className="w-full max-h-[68vh]" autoPlay badge={previewPosition} onPrev={previewUrls.length > 1 ? () => stepPreview(-1) : undefined} onNext={previewUrls.length > 1 ? () => stepPreview(1) : undefined} />
         </Modal>
       )}
       <ConfirmDeleteModal isOpen={Boolean(clipToDelete)} onClose={() => setClipToDelete(null)} onConfirm={confirmDeleteClip} title={flowTexts.CONFIRM_DELETE} message={flowTexts.CONFIRM_DELETE_BODY} warning={flowTexts.IRREVERSIBLE} cancelLabel={flowTexts.CANCEL} confirmLabel={flowTexts.DELETE}>

@@ -26,6 +26,16 @@ export const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message,
         <Trash2 className={C.TITLE_ICON} />
         <span className={C.TITLE_TEXT}>{title}</span>
       </span>
+    }
+    footer={
+      <>
+        <Button type={SOURCE_TEXT_BUTTON} variant={SOURCE_TEXT_OUTLINE} size={SOURCE_TEXT_SM} onClick={onClose} className={C.CANCEL}>
+          {cancelLabel}
+        </Button>
+        <Button type={SOURCE_TEXT_BUTTON} variant={SOURCE_TEXT_DANGER} size={SOURCE_TEXT_SM} disabled={busy} onClick={onConfirm} className={C.CONFIRM}>
+          {confirmLabel}
+        </Button>
+      </>
     }>
     <div className={C.BODY}>
       <p className={C.MESSAGE}>{message}</p>
@@ -33,14 +43,6 @@ export const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message,
       <div className={C.WARNING}>
         <AlertTriangle className={C.WARNING_ICON} />
         <span>{warning}</span>
-      </div>
-      <div className={C.ACTIONS}>
-        <Button type={SOURCE_TEXT_BUTTON} variant={SOURCE_TEXT_OUTLINE} size={SOURCE_TEXT_SM} onClick={onClose} className={C.CANCEL}>
-          {cancelLabel}
-        </Button>
-        <Button type={SOURCE_TEXT_BUTTON} variant={SOURCE_TEXT_DANGER} size={SOURCE_TEXT_SM} disabled={busy} onClick={onConfirm} className={C.CONFIRM}>
-          {confirmLabel}
-        </Button>
       </div>
     </div>
   </Modal>

@@ -188,6 +188,17 @@ export const MotionSeoCard: FC<MotionSeoCardProps> = ({ seo, busy, seoBusy, canG
                     {t.thumb} {zoomModal.optionIndex !== undefined ? MR.MOTION_TEMPLATE_SYMBOL_45(t.thumbFor, zoomModal.optionIndex + 1) : ""}
                   </span>
                 </div>
+              }
+              footer={
+                <>
+                  <a href={zoomModal.image} download={MR.MOTION_TEMPLATE_THUMBNAIL_OPTION_PNG((zoomModal.optionIndex ?? 0) + 1)} className={MR.MOTION_TEXT_H_9_PX_4_PY_2_ROUNDED_XL_TEXT_XS_FONT_BOLD_INLINE_FLEX_ITEMS_CENT}>
+                    <Download className={MR.MOTION_TEXT_W_3_5_H_3_5} />
+                    <span>{t.download}</span>
+                  </a>
+                  <Button variant={MR.MOTION_TEXT_UNSTYLED} type={MR.MOTION_TEXT_BUTTON} onClick={() => setZoomModal(null)} className={MR.MOTION_TEXT_H_9_PX_4_PY_2_ROUNDED_XL_TEXT_XS_FONT_BOLD_INLINE_FLEX_ITEMS_CENT_2}>
+                    {t.close}
+                  </Button>
+                </>
               }>
               <div className={MR.MOTION_TEXT_SPACE_Y_4}>
                 <div className={MR.MOTION_TEXT_RELATIVE_W_FULL_ROUNDED_2XL_OVERFLOW_HIDDEN_BG_BLACK_95_BORDER_BO_2}>
@@ -208,15 +219,6 @@ export const MotionSeoCard: FC<MotionSeoCardProps> = ({ seo, busy, seoBusy, canG
                     <p className={MR.TEXT_XS_TEXT_SLATE_200_LEADING_RELAXED_FONT_SANS}>{zoomModal.prompt}</p>
                   </div>
                 )}
-                <div className={MR.MOTION_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_END_GAP_2_5_PT_3_BORDER_T_BORDER_SLATE_}>
-                  <a href={zoomModal.image} download={MR.MOTION_TEMPLATE_THUMBNAIL_OPTION_PNG((zoomModal.optionIndex ?? 0) + 1)} className={MR.MOTION_TEXT_H_9_PX_4_PY_2_ROUNDED_XL_TEXT_XS_FONT_BOLD_INLINE_FLEX_ITEMS_CENT}>
-                    <Download className={MR.MOTION_TEXT_W_3_5_H_3_5} />
-                    <span>{t.download}</span>
-                  </a>
-                  <Button variant={MR.MOTION_TEXT_UNSTYLED} type={MR.MOTION_TEXT_BUTTON} onClick={() => setZoomModal(null)} className={MR.MOTION_TEXT_H_9_PX_4_PY_2_ROUNDED_XL_TEXT_XS_FONT_BOLD_INLINE_FLEX_ITEMS_CENT_2}>
-                    {t.close}
-                  </Button>
-                </div>
               </div>
             </Modal>
           )}

@@ -1,36 +1,25 @@
-import { RUNTIME_TEXT as RT_UI } from "../constants/runtime/ui.js";
 import { StudioSelect } from "./ui/Studio.js";
 import {
   SOURCE_TEMPLATE_SYMBOL_170,
   SOURCE_TEMPLATE_SYMBOL_28,
   SOURCE_TEMPLATE_SYMBOL_29,
-  SOURCE_TEXT_ACTIVITY_COUNT,
-  SOURCE_TEXT_ACTIVITY_TAB,
   SOURCE_TEXT_BG_AMBER_500_20_TEXT_AMBER,
   SOURCE_TEXT_BG_AMBER_500_25_TEXT_AMBER,
   SOURCE_TEXT_BG_CYAN_500_20_TEXT_CYAN_300,
-  SOURCE_TEXT_BG_EMERALD_500_15_TEXT_EMERALD_200_BORDER,
   SOURCE_TEXT_BG_EMERALD_500_20_TEXT_EMERALD,
   SOURCE_TEXT_BG_EMERALD_500_25_TEXT_EMERALD,
   SOURCE_TEXT_BG_EMERALD_500_25_TEXT_EMERALD_300,
-  SOURCE_TEXT_BG_GRADIENT_TO_R_FROM_PURPLE_600_VIA,
   SOURCE_TEXT_BG_INDIGO_500_20_TEXT_INDIGO_300,
   SOURCE_TEXT_BG_PURPLE_500_20_TEXT_PURPLE,
   SOURCE_TEXT_BG_PURPLE_500_20_TEXT_PURPLE_300,
   SOURCE_TEXT_BG_PURPLE_500_25_TEXT_PURPLE,
-  SOURCE_TEXT_BG_PURPLE_600_20_TEXT_PURPLE_200_BORDER,
-  SOURCE_TEXT_BG_ROSE_500_15_TEXT_ROSE_200_BORDER,
   SOURCE_TEXT_BG_ROSE_500_25_TEXT_ROSE,
   SOURCE_TEXT_BG_ROSE_500_25_TEXT_ROSE_2,
   SOURCE_TEXT_BG_ROSE_500_25_TEXT_ROSE_300,
   SOURCE_TEXT_BG_ROSE_950_80_BORDER_BORDER_ROSE,
   SOURCE_TEXT_BG_SKY_500_20_TEXT_SKY,
   SOURCE_TEXT_BG_SKY_500_25_TEXT_SKY,
-  SOURCE_TEXT_BG_SLATE_800_TEXT_SLATE_400_BORDER,
-  SOURCE_TEXT_BG_SLATE_900_80_BORDER_SLATE_800_TEXT,
   SOURCE_TEXT_BG_SLATE_955_80_BORDER_BORDER_SLATE,
-  SOURCE_TEXT_BG_WHITE_10,
-  SOURCE_TEXT_BG_WHITE_20_TEXT_WHITE,
   SOURCE_TEXT_BORDER_L_4_BORDER_L_AMBER,
   SOURCE_TEXT_BORDER_L_4_BORDER_L_EMERALD,
   SOURCE_TEXT_BORDER_L_4_BORDER_L_PURPLE,
@@ -41,8 +30,6 @@ import {
   SOURCE_TEXT_BUTTON,
   SOURCE_TEXT_END,
   SOURCE_TEXT_FLEX_FLEX_WRAP_ITEMS_CENTER_GAP_2,
-  SOURCE_TEXT_FLEX_FLEX_WRAP_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_1_5_FLEX,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP,
@@ -54,45 +41,33 @@ import {
   SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_GAP_1_5_4,
   SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_GAP_1_PX_2,
   SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_PX_2_PY,
-  SOURCE_TEXT_MAX_H_MIN_65VH_540PX_OVERFLOW_Y,
   SOURCE_TEXT_MIN_W_0_FLEX_1_SPACE_Y,
   SOURCE_TEXT_ML_1_TEXT_10PX_FONT_MONO_FONT,
-  SOURCE_TEXT_P_1_ROUNDED_2XL_BG_SLATE_900_90,
   SOURCE_TEXT_P_2_5_ROUNDED_XL_TEXT_11PX,
-  SOURCE_TEXT_PX_2_5_PY_1_5_ROUNDED_LG,
-  SOURCE_TEXT_PX_2_5_PY_1_5_ROUNDED_LG_2,
   SOURCE_TEXT_PY_14_PX_4_FLEX_FLEX_COL,
   SOURCE_TEXT_SPACE_Y_1,
-  SOURCE_TEXT_SPACE_Y_3_5,
   SOURCE_TEXT_SR_ONLY,
-  SOURCE_TEXT_STATUS_BUTTON,
   SOURCE_TEXT_TEXT_10_5PX_FONT_MONO_TEXT_SLATE,
   SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_400_MAX_W,
   SOURCE_TEXT_TEXT_9_5PX_TEXT_SLATE_500_HIDDEN,
   SOURCE_TEXT_TEXT_AMBER_200_FONT_BOLD_TEXT,
   SOURCE_TEXT_TEXT_EMERALD_200_FONT_BOLD_TEXT,
-  SOURCE_TEXT_TEXT_EMERALD_400,
   SOURCE_TEXT_TEXT_PURPLE_200_FONT_BOLD_TEXT,
   SOURCE_TEXT_TEXT_ROSE_200_FONT_BOLD_TEXT,
   SOURCE_TEXT_TEXT_ROSE_400,
   SOURCE_TEXT_TEXT_SKY_200_FONT_BOLD_TEXT,
   SOURCE_TEXT_TEXT_SLATE_400,
-  SOURCE_TEXT_TEXT_SLATE_400_HOVER_TEXT_SLATE_100,
-  SOURCE_TEXT_TEXT_SLATE_500,
-  SOURCE_TEXT_TEXT_WHITE,
   SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_100,
   SOURCE_TEXT_TRUE,
   SOURCE_TEXT_W_1_H_1_ROUNDED_FULL_BG,
   SOURCE_TEXT_W_12_H_12_ROUNDED_2XL_BG_2,
   SOURCE_TEXT_W_3_5_H_3_5,
-  SOURCE_TEXT_W_3_5_H_3_5_SHRINK_3,
   SOURCE_TEXT_W_3_5_H_3_5_SHRINK_4,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_15,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_16,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_17,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_2,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_3,
-  SOURCE_TEXT_W_3_5_H_3_5_TEXT_ROSE,
   SOURCE_TEXT_W_3_H_3,
   SOURCE_TEXT_W_3_H_3_TEXT_AMBER_300,
   SOURCE_TEXT_W_3_H_3_TEXT_PURPLE_300,
@@ -187,44 +162,45 @@ export default function WorkflowActivityDialog({ isOpen, onClose, language }: Wo
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      bodyClassName="!p-0 !overflow-hidden flex flex-col"
       title={
-        <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5)}>
+        <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5, "min-w-0 flex-1 overflow-hidden")}>
           <div className={cn(SOURCE_TEXT_W_8_H_8_ROUNDED_XL_BG_2)}>
             <ClipboardList className={cn(SOURCE_TEXT_W_4_H_4)} />
           </div>
-          <span className={cn(SOURCE_TEXT_FONT_EXTRABOLD_TRACKING_WIDE_TEXT_SM)}>{t.title}</span>
-          {entries.length > 0 && <span className={cn(SOURCE_TEXT_ML_1_TEXT_10PX_FONT_MONO_FONT)}>{entries.length}</span>}
+          <span className={cn(SOURCE_TEXT_FONT_EXTRABOLD_TRACKING_WIDE_TEXT_SM, "truncate")}>{t.title}</span>
+          {entries.length > 0 && <span className={cn(SOURCE_TEXT_ML_1_TEXT_10PX_FONT_MONO_FONT, "shrink-0")}>{entries.length}</span>}
         </div>
       }
       maxWidth={WORKFLOW_ACTIVITY_CONFIG.MODAL_MAX_WIDTH}>
-      <div className={cn(SOURCE_TEXT_SPACE_Y_3_5)}>
-        <div className={SOURCE_TEXT_P_1_ROUNDED_2XL_BG_SLATE_900_90} role={WORKFLOW_ACTIVITY_CONFIG.A11Y.ROLE_GROUP} aria-label={t.title}>
+      <div className="flex min-h-0 max-h-[calc(90vh-66px)] flex-1 flex-col overflow-hidden p-5 gap-3.5">
+        <div className="studio-segmented w-full shrink-0" role={WORKFLOW_ACTIVITY_CONFIG.A11Y.ROLE_GROUP} aria-label={t.title}>
           {_.map(areaTabs, (tab) => {
             const TabIcon = tab.icon;
             const isActive = filter === tab.id;
             return (
-              <Button key={tab.id} type={SOURCE_TEXT_BUTTON} variant={WORKFLOW_ACTIVITY_CONFIG.BUTTON_VARIANT_UNSTYLED} aria-pressed={isActive} onClick={() => setFilter(tab.id)} className={cn(SOURCE_TEXT_ACTIVITY_TAB, isActive ? SOURCE_TEXT_BG_GRADIENT_TO_R_FROM_PURPLE_600_VIA : SOURCE_TEXT_TEXT_SLATE_400_HOVER_TEXT_SLATE_100)}>
-                <TabIcon className={cn(SOURCE_TEXT_W_3_5_H_3_5_SHRINK_3, isActive ? SOURCE_TEXT_TEXT_WHITE : SOURCE_TEXT_TEXT_SLATE_400)} />
-                <span>{tab.label}</span>
-                <span className={cn(SOURCE_TEXT_ACTIVITY_COUNT, isActive ? SOURCE_TEXT_BG_WHITE_20_TEXT_WHITE : SOURCE_TEXT_BG_SLATE_800_TEXT_SLATE_400_BORDER)}>{tab.count}</span>
+              <Button key={tab.id} type={SOURCE_TEXT_BUTTON} variant={WORKFLOW_ACTIVITY_CONFIG.BUTTON_VARIANT_UNSTYLED} aria-pressed={isActive} onClick={() => setFilter(tab.id)} className="studio-segment">
+                <TabIcon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{tab.label}</span>
+                <span className="text-[10px] font-mono opacity-85">({tab.count})</span>
               </Button>
             );
           })}
         </div>
-        <div className={SOURCE_TEXT_FLEX_FLEX_WRAP_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP}>
-          <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_1_5_FLEX}>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="studio-segmented">
             {[
-              { id: WORKFLOW_ACTIVITY_CONFIG.STATUS_FILTER_KEYS.all, label: t.statusFilter.all, count: entries.length, icon: null, iconClass: "", activeClass: SOURCE_TEXT_BG_PURPLE_600_20_TEXT_PURPLE_200_BORDER },
-              { id: WORKFLOW_ACTIVITY_CONFIG.STATUS_FILTER_KEYS.success, label: t.statusFilter.success, count: summary.success, icon: CheckCircle2, iconClass: SOURCE_TEXT_TEXT_EMERALD_400, activeClass: SOURCE_TEXT_BG_EMERALD_500_15_TEXT_EMERALD_200_BORDER },
-              { id: WORKFLOW_ACTIVITY_CONFIG.STATUS_FILTER_KEYS.error, label: t.statusFilter.error, count: summary.fail, icon: XCircle, iconClass: SOURCE_TEXT_TEXT_ROSE_400, activeClass: SOURCE_TEXT_BG_ROSE_500_15_TEXT_ROSE_200_BORDER },
+              { id: WORKFLOW_ACTIVITY_CONFIG.STATUS_FILTER_KEYS.all, label: t.statusFilter.all, count: entries.length, icon: null },
+              { id: WORKFLOW_ACTIVITY_CONFIG.STATUS_FILTER_KEYS.success, label: t.statusFilter.success, count: summary.success, icon: CheckCircle2 },
+              { id: WORKFLOW_ACTIVITY_CONFIG.STATUS_FILTER_KEYS.error, label: t.statusFilter.error, count: summary.fail, icon: XCircle },
             ].map((st) => {
               const isActive = statusFilter === st.id;
               const Icon = st.icon;
               return (
-                <Button key={st.id} type={SOURCE_TEXT_BUTTON} variant={WORKFLOW_ACTIVITY_CONFIG.BUTTON_VARIANT_UNSTYLED} onClick={() => setStatusFilter(st.id as StatusFilterType)} className={cn(SOURCE_TEXT_STATUS_BUTTON, isActive ? st.activeClass : SOURCE_TEXT_BG_SLATE_900_80_BORDER_SLATE_800_TEXT)}>
-                  {Icon && <Icon className={cn(SOURCE_TEXT_W_3_5_H_3_5_SHRINK_3, st.iconClass)} />}
+                <Button key={st.id} type={SOURCE_TEXT_BUTTON} variant={WORKFLOW_ACTIVITY_CONFIG.BUTTON_VARIANT_UNSTYLED} aria-pressed={isActive} onClick={() => setStatusFilter(st.id as StatusFilterType)} className="studio-segment">
+                  {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
                   <span>{st.label}</span>
-                  <span className={cn(RT_UI.TEXT_10PX_FONT_MONO_PX_1_5_PY_0_2, isActive ? SOURCE_TEXT_BG_WHITE_10 : SOURCE_TEXT_TEXT_SLATE_500)}>{st.count}</span>
+                  <span className="text-[10px] font-mono opacity-85">({st.count})</span>
                 </Button>
               );
             })}
@@ -236,20 +212,20 @@ export default function WorkflowActivityDialog({ isOpen, onClose, language }: Wo
           </div>
           <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2}>
             <Tooltip content={t.copyAll} align={SOURCE_TEXT_END}>
-              <Button type={SOURCE_TEXT_BUTTON} variant={WORKFLOW_ACTIVITY_CONFIG.BUTTON_VARIANT_UNSTYLED} aria-label={t.copyAll} disabled={!shown.length} onClick={() => void copy(_.map(_.slice(shown).reverse(), format).join(WORKFLOW_ACTIVITY_CONFIG.COPY_NEWLINE), WORKFLOW_ACTIVITY_CONFIG.AREAS.all)} className={SOURCE_TEXT_PX_2_5_PY_1_5_ROUNDED_LG}>
+              <Button type={SOURCE_TEXT_BUTTON} variant="outline" size="sm" aria-label={t.copyAll} disabled={!shown.length} onClick={() => void copy(_.map(_.slice(shown).reverse(), format).join(WORKFLOW_ACTIVITY_CONFIG.COPY_NEWLINE), WORKFLOW_ACTIVITY_CONFIG.AREAS.all)}>
                 {hasCopiedAll ? <Check className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_2} /> : <Copy className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_15} />}
                 <span className={SOURCE_TEXT_HIDDEN_SM_INLINE}>{hasCopiedAll ? t.copied : t.copyAll}</span>
               </Button>
             </Tooltip>
             <Tooltip content={t.clear} align={SOURCE_TEXT_END}>
-              <Button type={SOURCE_TEXT_BUTTON} variant={WORKFLOW_ACTIVITY_CONFIG.BUTTON_VARIANT_UNSTYLED} aria-label={t.clear} disabled={!entries.length} onClick={clearWorkflowActivities} className={SOURCE_TEXT_PX_2_5_PY_1_5_ROUNDED_LG_2}>
-                <Trash2 className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_ROSE} />
+              <Button type={SOURCE_TEXT_BUTTON} variant="danger" size="sm" aria-label={t.clear} disabled={!entries.length} onClick={clearWorkflowActivities}>
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
                 <span className={SOURCE_TEXT_HIDDEN_SM_INLINE}>{t.clear}</span>
               </Button>
             </Tooltip>
           </div>
         </div>
-        <div className={cn(SOURCE_TEXT_MAX_H_MIN_65VH_540PX_OVERFLOW_Y)} role={WORKFLOW_ACTIVITY_CONFIG.A11Y.ROLE_LOG} aria-live={WORKFLOW_ACTIVITY_CONFIG.A11Y.ARIA_LIVE_POLITE}>
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pr-1" role={WORKFLOW_ACTIVITY_CONFIG.A11Y.ROLE_LOG} aria-live={WORKFLOW_ACTIVITY_CONFIG.A11Y.ARIA_LIVE_POLITE}>
           {!shown.length ? (
             <div className={cn(SOURCE_TEXT_PY_14_PX_4_FLEX_FLEX_COL)}>
               <div className={cn(SOURCE_TEXT_W_12_H_12_ROUNDED_2XL_BG_2)}>

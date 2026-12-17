@@ -204,15 +204,16 @@ export const VoiceSelectionDialog: React.FC<VoiceSelectionDialogProps> = ({ isOp
       isOpen={isOpen}
       onClose={onClose}
       maxWidth={SOURCE_TEXT_6XL}
+      bodyClassName="!p-0 !overflow-hidden flex flex-col"
       title={
         <Tooltip content={dialogTexts.TITLE_TOOLTIP} position={REFACTOR_CONSTANTS.POSITION_BOTTOM} align={REFACTOR_CONSTANTS.ALIGN_START}>
-          <div className={cn(RT_UI.FLEX_ITEMS_CENTER_GAP_3_CURSOR_HELP_UPPERCASE_TRACKING_WIDER)}>
-            <Mic className={cn(RT_UI.W_5_H_5_TEXT_ROSE_500)} />
-            <span className={cn(RT_UI.UPPERCASE_FONT_EXTRABOLD_TRACKING_WIDER)}>{String(dialogTexts.TITLE).toUpperCase()}</span>
+          <div className={cn(RT_UI.FLEX_ITEMS_CENTER_GAP_3_CURSOR_HELP_UPPERCASE_TRACKING_WIDER, "min-w-0 overflow-hidden")}>
+            <Mic className={cn(RT_UI.W_5_H_5_TEXT_ROSE_500, "shrink-0")} />
+            <span className={cn(RT_UI.UPPERCASE_FONT_EXTRABOLD_TRACKING_WIDER, "truncate")}>{String(dialogTexts.TITLE).toUpperCase()}</span>
           </div>
         </Tooltip>
       }>
-      <div className={cn(RT_UI.FLEX_FLEX_COL_H_FULL_MIN_H_520PX_BG_SLATE)}>
+      <div className={cn(RT_UI.FLEX_FLEX_COL_H_FULL_MIN_H_520PX_BG_SLATE, "flex-1 min-h-0 max-h-[calc(90vh-66px)] overflow-hidden")}>
         <div className={cn(RT_UI.W_FULL_BG_SLATE_900_90_BORDER_B_BORDER_SLATE)}>
           <div className={cn(RT_UI.GRID_GRID_COLS_1_SM_GRID_COLS_2_MD_GRID)}>
             <div className={cn(RT_SHARED.SPACE_Y_1_5)}>

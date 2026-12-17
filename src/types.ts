@@ -1015,6 +1015,8 @@ export interface IBaseModalProps {
   onClose: () => void;
   title?: string | React.ReactNode;
   children?: React.ReactNode;
+  footer?: React.ReactNode;
+  bodyClassName?: string;
   maxWidth?: string;
 }
 export interface ITooltipProps {
@@ -1025,7 +1027,7 @@ export interface ITooltipProps {
 export interface IBaseButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   isLoading?: boolean;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg" | "icon";
 }
 export enum BackgroundMode {
   Auto = "auto",

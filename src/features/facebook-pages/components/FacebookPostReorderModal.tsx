@@ -314,7 +314,7 @@ export function FacebookPostReorderModal({
                     disabled={reordering}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={handleToggleShowLocked}
-                    className={cn(S.SIDEBAR_SELECT_ALL_BTN, showLocked && S.BTN_ACTIVE)}>
+                    className={cn(S.SIDEBAR_SELECT_ALL_BTN, "!h-8 !min-h-[32px] !max-h-[32px] px-2.5", showLocked && S.BTN_ACTIVE)}>
                     <Lock className={S.ICON_3} />
                     <span className={S.TRUNCATE}>{toggleLockedLabel}</span>
                   </Button>

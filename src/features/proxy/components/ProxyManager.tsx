@@ -1,4 +1,5 @@
-import { StudioHeader, StudioPage, StudioCanvas, StudioCard, StudioInput, StudioSelect, StudioTextarea } from "../../../components/ui/Studio.js";
+import { StudioHeader, StudioPage, StudioCanvas, StudioCard, StudioInput, StudioSelect, StudioTextarea, StudioSegmentedControl, StudioSegmentButton } from "../../../components/ui/Studio.js";
+import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
@@ -6,7 +7,6 @@ import { recordWorkflowActivity } from "../../../services/workflowActivity";
 import { WORKFLOW_ACTIVITY_CONFIG, WORKFLOW_ACTIVITY_EVENT } from "../../../constants/workflowActivity";
 import {
   SOURCE_TEMPLATE_OPEN_2,
-  SOURCE_TEXT_W_4_H_4_TEXT_EMERALD_400_3,
   SOURCE_TEXT_BG_WHITE_20_TEXT_WHITE_BORDER_WHITE,
   SOURCE_TEXT_TEXT_PURPLE_100,
   SOURCE_TEXT_TEXT_PURPLE_100_HOVER_TEXT_WHITE,
@@ -79,7 +79,6 @@ import {
   SOURCE_TEXT_W_4_H_4_TEXT_AMBER_400_2,
   SOURCE_TEXT_ROUNDED_XL_BORDER_BORDER_ROSE_500_30_3,
   SOURCE_TEXT_W_4_H_4_TEXT_ROSE_400_2,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_END_GAP_2,
   SOURCE_TEXT_PX_5_PY_2_5_TEXT_XS,
   SOURCE_TEXT_W_3_5_H_3_5_ANIMATE_2,
   SOURCE_TEXT_W_3_5_H_3_5_SHRINK_2,
@@ -125,47 +124,30 @@ import {
   SOURCE_TEXT_MIN_W_0,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP,
   SOURCE_TEXT_W_2_5_H_2_5_TEXT,
-  SOURCE_TEXT_PX_2_PY_0_5_ROUNDED_FULL_2,
-  SOURCE_TEXT_ANTI_DETECT_ISOLATED,
-  SOURCE_TEXT_PX_3_5_PY_2,
   SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400,
   SOURCE_TEXT_W_4_H_4_TEXT_EMERALD_400,
-  SOURCE_TEXT_P_2,
   SOURCE_TEXT_W_3_5_H_3_5,
   SOURCE_TEXT_GRID_GRID_COLS_2_LG_GRID_COLS,
   SOURCE_TEXT_TEXT_PURPLE_400,
   SOURCE_TEXT_BG_PURPLE_500_10_BORDER_PURPLE_500,
-  SOURCE_TEXT_HO_SO_DA_LUU_AN_TOAN,
   SOURCE_TEXT_TEXT_EMERALD_400,
   SOURCE_TEXT_BG_EMERALD_500_10_BORDER_EMERALD_500,
-  SOURCE_TEXT_KET_NOI_HOAT_DONG_TOT,
   SOURCE_TEXT_TEXT_CYAN_400,
   SOURCE_TEXT_BG_CYAN_500_10_BORDER_CYAN_500,
-  SOURCE_TEXT_TRINH_DUYET_DANG_MO,
   SOURCE_TEXT_TEXT_AMBER_400,
   SOURCE_TEXT_BG_AMBER_500_10_BORDER_AMBER_500,
-  SOURCE_TEXT_CHUA_TEST_HOAC_LOI,
   SOURCE_TEXT_P_4_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN,
   SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_SLATE_400,
   SOURCE_TEXT_TEXT_XL_SM_TEXT_2XL_FONT_BLACK,
-  SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO,
   SOURCE_TEXT_W_10_H_10_ROUNDED_XL_BORDER,
   SOURCE_TEXT_ABSOLUTE_TOP_1_RIGHT_1_W_2,
   SOURCE_TEXT_ROUNDED_XL_BORDER_BORDER_ROSE_500_30,
-  SOURCE_TEXT_P_16_FLEX_FLEX_COL_ITEMS_CENTER,
-  SOURCE_TEXT_W_8_H_8_ANIMATE_SPIN_TEXT,
-  SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_400,
   SOURCE_TEXT_GRID_GRID_COLS_1_LG_GRID_COLS,
   SOURCE_TEXT_LG_COL_SPAN_5_P_4_SM,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2,
   SOURCE_TEXT_TEXT_SM_FONT_BLACK_UPPERCASE_TRACKING_WIDER,
   SOURCE_TEXT_PX_2_PY_0_2_ROUNDED_FULL,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_1_P_1,
-  SOURCE_TEXT_FLEX_1_PY_1_PX_2_ROUNDED,
-  SOURCE_TEXT_BG_PURPLE_600_20_TEXT_PURPLE_300,
-  SOURCE_TEXT_TEXT_SLATE_400_HOVER_TEXT_SLATE_200,
-  SOURCE_TEXT_ML_1_OPACITY_60_TEXT_9PX_FONT,
   SOURCE_TEXT_SYMBOL_47,
   SOURCE_TEXT_SYMBOL_12,
   SOURCE_TEXT_RELATIVE,
@@ -312,7 +294,6 @@ import {
   SOURCE_TEXT_PR_11,
   SOURCE_TEXT_SYMBOL_49,
   SOURCE_TEXT_TEXT_XS_TEXT_ROSE_300_FONT_BOLD,
-  SOURCE_TEXT_FLEX_JUSTIFY_END_GAP_2_PT_2,
   SOURCE_TEXT_SUBMIT,
   SOURCE_TEXT_TEXT_XS_TEXT_SLATE_400_LEADING_RELAXED_2,
   SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_PURPLE_400,
@@ -397,6 +378,15 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
     if (workspaceReady) setSelectedId((id) => (data.some((profile) => profile.id === id) ? id : data[0]?.id || null));
     setLoadError("");
   }, [workspaceReady, setSelectedId]);
+  useEffect(() => {
+    holdInitialAppLoading("proxy");
+    return () => releaseInitialAppLoading("proxy");
+  }, []);
+  useEffect(() => {
+    if (workspaceReady && !loading) {
+      releaseInitialAppLoading("proxy");
+    }
+  }, [workspaceReady, loading]);
   useEffect(() => {
     mounted.current = true;
     refresh()
@@ -582,7 +572,10 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
         else toast.success(t.opened);
       }
     });
-  if (!workspaceReady) {
+  if (!workspaceReady || loading) {
+    if (!recoveryError && isInitialAppLoadingActive()) {
+      return null;
+    }
     return (
       <StudioPage className={SOURCE_TEXT_CREATION_WORKSPACE_W_FULL_H_FULL_FLEX}>
         {recoveryError ? (
@@ -595,12 +588,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
             </Button>
           </>
         ) : (
-          <>
-            <Sparkles className={SOURCE_TEXT_W_7_H_7_ANIMATE_SPIN_TEXT} />
-            <p role={SOURCE_TEXT_STATUS} className={SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_300}>
-              {t.recovering}
-            </p>
-          </>
+          <Sparkles className={SOURCE_TEXT_W_7_H_7_ANIMATE_SPIN_TEXT} />
         )}
       </StudioPage>
     );
@@ -611,49 +599,43 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
         <StudioHeader
           icon={Globe}
           title={<>{t.title}</>}
-          description={<>{t.subtitle}</>}
           badge={<>{t.badge}</>}
           actions={
-            <>
-              <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP}>
-                <Button variant={SOURCE_TEXT_UNSTYLED} className={cn(actionBtnClass, primaryBtnClass, SOURCE_TEXT_PX_3_5_PY_2)} onClick={() => openEditor()}>
-                  <Plus className={SOURCE_TEXT_W_4_H_4} />
-                  <span>{t.add}</span>
-                </Button>
-                <Button
-                  variant={SOURCE_TEXT_UNSTYLED}
-                  className={actionBtnClass}
-                  onClick={() => {
-                    setImportOpen(true);
-                    setImportError("");
-                  }}>
-                  <Download className={SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400} />
-                  <span>{t.import}</span>
-                </Button>
-                <Button variant={SOURCE_TEXT_UNSTYLED} className={actionBtnClass} disabled={checkingAll || !profiles.length} onClick={checkAll}>
-                  {checkingAll ? <Sparkles className={SOURCE_TEXT_W_4_H_4_TEXT_EMERALD_400_3} /> : <RefreshCw className={SOURCE_TEXT_W_4_H_4_TEXT_EMERALD_400} />}
-                  <span>{t.checkAll}</span>
-                </Button>
-                <Button variant={SOURCE_TEXT_UNSTYLED} className={cn(actionBtnClass, SOURCE_TEXT_P_2)} aria-label={t.refresh} onClick={() => refresh().catch(() => setLoadError(t.loadError))}>
-                  <RefreshCw className={SOURCE_TEXT_W_3_5_H_3_5} />
-                </Button>
-              </div>
-            </>
-          }>
-          <span className={SOURCE_TEXT_PX_2_PY_0_5_ROUNDED_FULL_2}>{SOURCE_TEXT_ANTI_DETECT_ISOLATED}</span>
-        </StudioHeader>
+            <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP}>
+              <Button variant="primary" onClick={() => openEditor()}>
+                <Plus className={SOURCE_TEXT_W_4_H_4} />
+                <span>{t.add}</span>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setImportOpen(true);
+                  setImportError("");
+                }}>
+                <Download className={SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400} />
+                <span>{t.import}</span>
+              </Button>
+              <Button variant="outline" isLoading={checkingAll} disabled={!profiles.length} onClick={checkAll}>
+                <RefreshCw className={SOURCE_TEXT_W_4_H_4_TEXT_EMERALD_400} />
+                <span>{t.checkAll}</span>
+              </Button>
+              <Button variant="outline" size="icon" aria-label={t.refresh} title={t.refresh} onClick={() => refresh().catch(() => setLoadError(t.loadError))}>
+                <RefreshCw className={SOURCE_TEXT_W_3_5_H_3_5} />
+              </Button>
+            </div>
+          }
+        />
         <div className={SOURCE_TEXT_GRID_GRID_COLS_2_LG_GRID_COLS}>
           {[
-            { label: t.total, value: counts.total, icon: Globe, color: SOURCE_TEXT_TEXT_PURPLE_400, bg: SOURCE_TEXT_BG_PURPLE_500_10_BORDER_PURPLE_500, desc: SOURCE_TEXT_HO_SO_DA_LUU_AN_TOAN },
-            { label: t.healthy, value: counts.ok, icon: ShieldCheck, color: SOURCE_TEXT_TEXT_EMERALD_400, bg: SOURCE_TEXT_BG_EMERALD_500_10_BORDER_EMERALD_500, desc: SOURCE_TEXT_KET_NOI_HOAT_DONG_TOT },
-            { label: t.sessions, value: counts.open, icon: Monitor, color: SOURCE_TEXT_TEXT_CYAN_400, bg: SOURCE_TEXT_BG_CYAN_500_10_BORDER_CYAN_500, desc: SOURCE_TEXT_TRINH_DUYET_DANG_MO, hasPulse: counts.open > 0 },
-            { label: t.issues, value: counts.issues, icon: AlertTriangle, color: SOURCE_TEXT_TEXT_AMBER_400, bg: SOURCE_TEXT_BG_AMBER_500_10_BORDER_AMBER_500, desc: SOURCE_TEXT_CHUA_TEST_HOAC_LOI },
+            { label: t.total, value: counts.total, icon: Globe, color: SOURCE_TEXT_TEXT_PURPLE_400, bg: SOURCE_TEXT_BG_PURPLE_500_10_BORDER_PURPLE_500 },
+            { label: t.healthy, value: counts.ok, icon: ShieldCheck, color: SOURCE_TEXT_TEXT_EMERALD_400, bg: SOURCE_TEXT_BG_EMERALD_500_10_BORDER_EMERALD_500 },
+            { label: t.sessions, value: counts.open, icon: Monitor, color: SOURCE_TEXT_TEXT_CYAN_400, bg: SOURCE_TEXT_BG_CYAN_500_10_BORDER_CYAN_500, hasPulse: counts.open > 0 },
+            { label: t.issues, value: counts.issues, icon: AlertTriangle, color: SOURCE_TEXT_TEXT_AMBER_400, bg: SOURCE_TEXT_BG_AMBER_500_10_BORDER_AMBER_500 },
           ].map((item) => (
             <StudioCard key={item.label} className={cn(panelClass, SOURCE_TEXT_P_4_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN)}>
               <div className={SOURCE_TEXT_MIN_W_0}>
                 <p className={SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_SLATE_400}>{item.label}</p>
                 <p className={SOURCE_TEXT_TEXT_XL_SM_TEXT_2XL_FONT_BLACK}>{item.value}</p>
-                <p className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO}>{item.desc}</p>
               </div>
               <div className={cn(SOURCE_TEXT_W_10_H_10_ROUNDED_XL_BORDER, item.bg, item.color)}>
                 <item.icon className={SOURCE_TEXT_W_5_H_5} />
@@ -670,13 +652,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
             </Button>
           </div>
         )}
-        {loading ? (
-          <StudioCard className={cn(panelClass, SOURCE_TEXT_P_16_FLEX_FLEX_COL_ITEMS_CENTER)}>
-            <Sparkles aria-label={t.working} className={SOURCE_TEXT_W_8_H_8_ANIMATE_SPIN_TEXT} />
-            <p className={SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_400}>{t.working}</p>
-          </StudioCard>
-        ) : (
-          <div className={SOURCE_TEXT_GRID_GRID_COLS_1_LG_GRID_COLS}>
+        <div className={SOURCE_TEXT_GRID_GRID_COLS_1_LG_GRID_COLS}>
             <section className={cn(panelClass, SOURCE_TEXT_LG_COL_SPAN_5_P_4_SM)}>
               <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2}>
                 <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2}>
@@ -687,23 +663,23 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   <span className={SOURCE_TEXT_PX_2_PY_0_2_ROUNDED_FULL}>{visible.length}</span>
                 </div>
               </div>
-              <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_1_P_1}>
+              <StudioSegmentedControl className="w-full">
                 {[
                   { key: SOURCE_TEXT_ALL, label: t.all, count: counts.total },
                   { key: SOURCE_TEXT_OK, label: t.filterOk, count: counts.ok },
                   { key: SOURCE_TEXT_OPEN, label: t.filterOpen, count: counts.open },
                   { key: SOURCE_TEXT_ISSUES, label: t.filterError, count: counts.issues },
                 ].map((tab) => (
-                  <Button key={tab.key} variant={SOURCE_TEXT_UNSTYLED} onClick={() => setFilterTab(tab.key as typeof filterTab)} className={cn(SOURCE_TEXT_FLEX_1_PY_1_PX_2_ROUNDED, filterTab === tab.key ? SOURCE_TEXT_BG_PURPLE_600_20_TEXT_PURPLE_300 : SOURCE_TEXT_TEXT_SLATE_400_HOVER_TEXT_SLATE_200)}>
+                  <StudioSegmentButton key={tab.key} selected={filterTab === tab.key} onClick={() => setFilterTab(tab.key as typeof filterTab)}>
                     <span>{tab.label}</span>
-                    <span className={SOURCE_TEXT_ML_1_OPACITY_60_TEXT_9PX_FONT}>
+                    <span className="opacity-70 text-[10px]">
                       {SOURCE_TEXT_SYMBOL_47}
                       {tab.count}
                       {SOURCE_TEXT_SYMBOL_12}
                     </span>
-                  </Button>
+                  </StudioSegmentButton>
                 ))}
-              </div>
+              </StudioSegmentedControl>
               <div className={PROXY_BULK_STYLES.ROW} title={t.openAllHint}>
                 {[
                   { destination: SOURCE_TEXT_BROWSER, label: t.openAll, icon: <Monitor className={SOURCE_TEXT_W_4_H_4} />, primary: true },
@@ -726,7 +702,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                 <Search className={SOURCE_TEXT_ABSOLUTE_LEFT_3_TOP_3_W_4} />
                 <StudioInput aria-label={t.search} placeholder={t.search} value={query} onChange={(event) => setQuery(event.target.value)} className={cn(controlClass, SOURCE_TEXT_PL_9_PR_8_TEXT_XS)} />
                 {query && (
-                  <Button variant={SOURCE_TEXT_UNSTYLED} onClick={() => setQuery("")} className={SOURCE_TEXT_ABSOLUTE_RIGHT_2_5_TOP_2_5}>
+                  <Button variant={SOURCE_TEXT_UNSTYLED} onClick={() => setQuery("")} className={cn("btn-icon-tiny !h-6 !w-6 !min-w-[24px] !min-h-[24px] !max-h-[24px] !p-0", SOURCE_TEXT_ABSOLUTE_RIGHT_2_5_TOP_2_5)}>
                     <X className={SOURCE_TEXT_W_3_5_H_3_5} />
                   </Button>
                 )}
@@ -754,7 +730,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                             handleCopy(SOURCE_TEMPLATE_SYMBOL_78(`${profile.host}`, `${profile.port}`), profile.id);
                           }}
                           title={t.copyHostPort}
-                          className={cn(SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800, isSelected && SOURCE_TEXT_TEXT_PURPLE_100_HOVER_TEXT_WHITE)}>
+                          className={cn("btn-icon-tiny !h-6 !w-6 !min-w-[24px] !min-h-[24px] !max-h-[24px] !p-0", SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800, isSelected && SOURCE_TEXT_TEXT_PURPLE_100_HOVER_TEXT_WHITE)}>
                           {copiedKey === profile.id ? <Check className={SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400} /> : <Copy className={SOURCE_TEXT_W_3_H_3} />}
                         </Button>
                       </div>
@@ -882,13 +858,13 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                       <h2 className={SOURCE_TEXT_TEXT_LG_SM_TEXT_XL_FONT_BLACK}>{selected.name}</h2>
                       <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_MT_1}>
                         <p className={SOURCE_TEXT_TEXT_XS_TEXT_SLATE_400_FONT_MONO}>{proxyServer(selected)}</p>
-                        <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={() => handleCopy(SOURCE_TEMPLATE_SYMBOL_78(`${selected.host}`, `${selected.port}`), SOURCE_TEXT_SELECTED_HOST)} title={t.copyHostPort} className={SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800_2}>
+                        <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={() => handleCopy(SOURCE_TEMPLATE_SYMBOL_78(`${selected.host}`, `${selected.port}`), SOURCE_TEXT_SELECTED_HOST)} title={t.copyHostPort} className={cn("btn-icon-tiny !h-6 !w-6 !min-w-[24px] !min-h-[24px] !max-h-[24px] !p-0", SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800_2)}>
                           {copiedKey === SOURCE_TEXT_SELECTED_HOST ? <Check className={SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400} /> : <Copy className={SOURCE_TEXT_W_3_H_3} />}
                         </Button>
                       </div>
                     </div>
                     <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP_2}>
-                      {<ProxyConnectionBadge profile={selected} checking={pending[selected.id] === SOURCE_TEXT_CHECK} texts={t} />}
+                      {<ProxyConnectionBadge profile={selected} checking={pending[selected.id] === SOURCE_TEXT_CHECK} texts={t} className="box-border h-10 rounded-xl px-3.5 text-xs" />}
                       <Button variant={SOURCE_TEXT_UNSTYLED} className={actionBtnClass} disabled={locked} onClick={() => check(selected.id)} title={t.check}>
                         {pending[selected.id] === SOURCE_TEXT_CHECK ? <Sparkles className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_10} /> : <Activity className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_2} />}
                         <span>{pending[selected.id] === SOURCE_TEXT_CHECK ? t.checking : t.check}</span>
@@ -955,7 +931,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                       <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_1}>
                         <p className={SOURCE_TEXT_TEXT_XS_FONT_BOLD_FONT_MONO_TEXT}>{selected.check?.ip || SOURCE_TEXT_SYMBOL_48}</p>
                         {selected.check?.ip && (
-                          <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={() => handleCopy(selected.check!.ip!, SOURCE_TEXT_IP)} title={t.copyIp} className={SOURCE_TEXT_P_1_TEXT_SLATE_500_HOVER_TEXT}>
+                          <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={() => handleCopy(selected.check!.ip!, SOURCE_TEXT_IP)} title={t.copyIp} className={cn("btn-icon-tiny !h-6 !w-6 !min-w-[24px] !min-h-[24px] !max-h-[24px] !p-0", SOURCE_TEXT_P_1_TEXT_SLATE_500_HOVER_TEXT)}>
                             {copiedKey === SOURCE_TEXT_IP ? <Check className={SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400} /> : <Copy className={SOURCE_TEXT_W_3_H_3} />}
                           </Button>
                         )}
@@ -1019,7 +995,6 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
               )}
             </section>
           </div>
-        )}
         <div className={SOURCE_TEXT_PT_2_BORDER_T_BORDER_SLATE_800_2}>
           <div role={SOURCE_TEXT_STATUS} className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2, draftStatus === SOURCE_TEXT_ERROR ? SOURCE_TEXT_TEXT_ROSE_300 : draftStatus === SOURCE_TEXT_SAVING ? SOURCE_TEXT_TEXT_PURPLE_300 : SOURCE_TEXT_TEXT_SLATE_500)}>
             {draftStatus === SOURCE_TEXT_SAVING ? <Sparkles className={SOURCE_TEXT_W_3_5_H_3_5_ANIMATE} /> : <ShieldCheck className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_2} />}
@@ -1045,16 +1020,17 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
           }
         }}
         title={
-          <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5}>
+          <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5, "min-w-0 flex-1 overflow-hidden")}>
             <div className={SOURCE_TEXT_W_8_H_8_ROUNDED_XL_BG}>{editor?.id ? <Pencil className={SOURCE_TEXT_W_4_H_4} /> : <Plus className={SOURCE_TEXT_W_4_H_4} />}</div>
-            <div className={SOURCE_TEXT_MIN_W_0_TEXT_LEFT}>
-              <span className={SOURCE_TEXT_TEXT_SM_FONT_BLACK_TRACKING_WIDER_TEXT}>{editor?.id ? t.editTitle : t.add}</span>
-              <p className={SOURCE_TEXT_TEXT_10PX_FONT_MEDIUM_TEXT_SLATE_400_2}>{editor?.id ? SOURCE_TEXT_CAP_NHAT_CAU_HINH_KET_NOI_PROXY : SOURCE_TEXT_THEM_CAU_HINH_PROXY_MOI_VAO_HE}</p>
+            <div className={cn(SOURCE_TEXT_MIN_W_0_TEXT_LEFT, "flex-1 overflow-hidden")}>
+              <span className={cn(SOURCE_TEXT_TEXT_SM_FONT_BLACK_TRACKING_WIDER_TEXT, "block truncate")}>{editor?.id ? t.editTitle : t.add}</span>
+              <p className={cn(SOURCE_TEXT_TEXT_10PX_FONT_MEDIUM_TEXT_SLATE_400_2, "block truncate")}>{editor?.id ? SOURCE_TEXT_CAP_NHAT_CAU_HINH_KET_NOI_PROXY : SOURCE_TEXT_THEM_CAU_HINH_PROXY_MOI_VAO_HE}</p>
             </div>
           </div>
         }
         maxWidth={SOURCE_TEXT_XL}>
-        <form onSubmit={save} className={SOURCE_TEXT_SPACE_Y_4}>
+        <form onSubmit={save} className="modal-form-shell flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className={cn("flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5", SOURCE_TEXT_SPACE_Y_4)}>
           <label className={SOURCE_TEXT_BLOCK_SPACE_Y_1_5_TEXT_XS}>
             <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN}>
               <span className={SOURCE_TEXT_FONT_BOLD_TEXT_SLATE_200_FLEX_ITEMS}>
@@ -1072,7 +1048,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                     event.preventDefault();
                     if (form.name) setForm({ ...form, name: form.name.toLocaleUpperCase() });
                   }}
-                  className={SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_PURPLE_400}>
+                  className={cn("btn-tag !h-6 !min-h-[24px] !max-h-[24px] !px-2", SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_PURPLE_400)}>
                   <CaseUpper className={SOURCE_TEXT_W_3_5_H_3_5} />
                   {t.upperName}
                 </Button>
@@ -1146,7 +1122,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                 onChange={(event) => setForm({ ...form, password: event.target.value })}
                 placeholder={editor?.hasPassword ? t.savedPassword : SOURCE_TEXT_SYMBOL_49}
               />
-              <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} aria-label={showPassword ? t.hidePassword : t.showPassword} onClick={() => setShowPassword(!showPassword)} className={SOURCE_TEXT_ABSOLUTE_RIGHT_2_5_TOP_1_2}>
+              <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} aria-label={showPassword ? t.hidePassword : t.showPassword} onClick={() => setShowPassword(!showPassword)} className={cn("btn-icon-tiny !h-7 !w-7 !min-w-[28px] !min-h-[28px] !max-h-[28px] !p-0", SOURCE_TEXT_ABSOLUTE_RIGHT_2_5_TOP_1_2)}>
                 {showPassword ? <EyeOff className={SOURCE_TEXT_W_4_H_4} /> : <Eye className={SOURCE_TEXT_W_4_H_4} />}
               </Button>
             </div>
@@ -1212,7 +1188,8 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
               <span>{formError}</span>
             </div>
           )}
-          <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_END_GAP_2}>
+          </div>
+          <div className="shrink-0 flex items-center justify-end gap-2.5 px-5 py-3.5 border-t border-[var(--studio-border)] bg-[var(--studio-surface-raised)]">
             <Button
               variant={SOURCE_TEXT_UNSTYLED}
               type={SOURCE_TEXT_BUTTON}
@@ -1240,11 +1217,29 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
           }
         }}
         title={t.import}
-        maxWidth={SOURCE_TEXT_XL}>
+        maxWidth={SOURCE_TEXT_XL}
+        footer={
+          <>
+            <Button
+              variant={SOURCE_TEXT_UNSTYLED}
+              className={actionBtnClass}
+              disabled={saving}
+              onClick={() => {
+                setImportOpen(false);
+                setImportText("");
+              }}>
+              {t.cancel}
+            </Button>
+            <Button variant={SOURCE_TEXT_UNSTYLED} className={cn(actionBtnClass, primaryBtnClass)} disabled={saving || !validCount || validCount !== importRows.length || validCount > 200} onClick={importList}>
+              {saving && <Sparkles className={SOURCE_TEXT_W_3_5_H_3_5_ANIMATE_3} />}
+              <span>{t.importConfirm}</span>
+            </Button>
+          </>
+        }>
         <div className={SOURCE_TEXT_SPACE_Y_4}>
           <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2}>
             <p className={SOURCE_TEXT_TEXT_XS_TEXT_SLATE_400_LEADING_RELAXED_2}>{t.importHint}</p>
-            <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={handlePasteSampleImport} className={SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_PURPLE_400}>
+            <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={handlePasteSampleImport} className={cn("btn-tag !h-7 !min-h-[28px] !max-h-[28px] !px-2.5", SOURCE_TEXT_TEXT_11PX_FONT_BOLD_TEXT_PURPLE_400)}>
               <ClipboardPaste className={SOURCE_TEXT_W_3_5_H_3_5} />
               {t.sampleImport}
             </Button>
@@ -1299,22 +1294,6 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
               {importError}
             </p>
           )}
-          <div className={SOURCE_TEXT_FLEX_JUSTIFY_END_GAP_2_PT_2}>
-            <Button
-              variant={SOURCE_TEXT_UNSTYLED}
-              className={actionBtnClass}
-              disabled={saving}
-              onClick={() => {
-                setImportOpen(false);
-                setImportText("");
-              }}>
-              {t.cancel}
-            </Button>
-            <Button variant={SOURCE_TEXT_UNSTYLED} className={cn(actionBtnClass, primaryBtnClass)} disabled={saving || !validCount || validCount !== importRows.length || validCount > 200} onClick={importList}>
-              {saving && <Sparkles className={SOURCE_TEXT_W_3_5_H_3_5_ANIMATE_3} />}
-              <span>{t.importConfirm}</span>
-            </Button>
-          </div>
         </div>
       </Modal>
       <Modal
@@ -1322,14 +1301,9 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
         onClose={() => {
           if (!deleteProfile || !pending[deleteProfile.id]) setDeleteProfile(null);
         }}
-        title={t.deleteTitle}>
-        <div className={SOURCE_TEXT_SPACE_Y_4}>
-          <div className={SOURCE_TEXT_P_3_ROUNDED_XL_BG_SLATE_950}>
-            <p className={SOURCE_TEXT_TEXT_SM_FONT_BOLD_TEXT_SLATE_100}>{deleteProfile?.name}</p>
-            <p className={SOURCE_TEXT_TEXT_XS_FONT_MONO_TEXT_SLATE_400}>{deleteProfile ? proxyServer(deleteProfile) : ""}</p>
-          </div>
-          <p className={SOURCE_TEXT_TEXT_XS_TEXT_SLATE_400_LEADING_RELAXED_2}>{t.deleteHint}</p>
-          <div className={SOURCE_TEXT_FLEX_JUSTIFY_END_GAP_2_PT_2}>
+        title={t.deleteTitle}
+        footer={
+          <>
             <Button variant={SOURCE_TEXT_UNSTYLED} className={actionBtnClass} disabled={Boolean(deleteProfile && pending[deleteProfile.id])} onClick={() => setDeleteProfile(null)}>
               {t.cancel}
             </Button>
@@ -1350,7 +1324,14 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
               <Trash2 className={SOURCE_TEXT_W_3_5_H_3_5} />
               <span>{t.remove}</span>
             </Button>
+          </>
+        }>
+        <div className={SOURCE_TEXT_SPACE_Y_4}>
+          <div className={SOURCE_TEXT_P_3_ROUNDED_XL_BG_SLATE_950}>
+            <p className={SOURCE_TEXT_TEXT_SM_FONT_BOLD_TEXT_SLATE_100}>{deleteProfile?.name}</p>
+            <p className={SOURCE_TEXT_TEXT_XS_FONT_MONO_TEXT_SLATE_400}>{deleteProfile ? proxyServer(deleteProfile) : ""}</p>
           </div>
+          <p className={SOURCE_TEXT_TEXT_XS_TEXT_SLATE_400_LEADING_RELAXED_2}>{t.deleteHint}</p>
         </div>
       </Modal>
     </StudioPage>

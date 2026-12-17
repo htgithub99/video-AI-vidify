@@ -165,7 +165,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
         <span className={cn(RT_VIDEO_EXPORT.TEXT_XS_FONT_MEDIUM_TEXT_SLATE_300)}>{label}</span>
         {badge && <span className={cn(RT_VIDEO_EXPORT.PX_1_5_PY_0_2_ROUNDED_TEXT_10PX_FONT)}>{badge}</span>}
       </div>
-      <Button variant={VIDEO_EXPORT_TEXT_UNSTYLED} type={VIDEO_EXPORT_TEXT_BUTTON} disabled={disabled} onClick={() => setIsModalOpen(true)} className={cn(RT_VIDEO_EXPORT.W_FULL_P_2_5_ROUNDED_2XL_BORDER_TRANSITION_ALL, RT_VIDEO_EXPORT.BG_SLATE_955_70_BORDER_SLATE_800_HOVER_BORDER_CYAN_500_5)}>
+      <Button variant={VIDEO_EXPORT_TEXT_UNSTYLED} type={VIDEO_EXPORT_TEXT_BUTTON} disabled={disabled} onClick={() => setIsModalOpen(true)} className={cn("studio-media-tile", RT_VIDEO_EXPORT.W_FULL_P_2_5_ROUNDED_2XL_BORDER_TRANSITION_ALL, RT_VIDEO_EXPORT.BG_SLATE_955_70_BORDER_SLATE_800_HOVER_BORDER_CYAN_500_5)}>
         <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_5_MIN_W_0)}>
           <div className={cn(RT_VIDEO_EXPORT.W_10_H_10_ROUNDED_XL_FLEX_ITEMS_CENTER_JUSTIFY)}>
             <div className={RT_VIDEO_EXPORT.ABSOLUTE_TOP_1_LEFT_1_TEXT_9PX}>{VIDEO_EXPORT_TEXT_SYMBOL_9}</div>
@@ -185,7 +185,24 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
         </div>
       </Button>
       {isModalOpen && (
-        <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={text.VISUAL_MODAL_TITLE(label)} maxWidth={VIDEO_EXPORT_TEXT_5XL}>
+        <Modal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          title={text.VISUAL_MODAL_TITLE(label)}
+          maxWidth={VIDEO_EXPORT_TEXT_5XL}
+          bodyClassName="!p-0 !overflow-hidden flex flex-col"
+          footer={
+            <div className="flex w-full items-center justify-between gap-3 min-w-0">
+              <span className="truncate text-xs font-bold text-[var(--studio-text-secondary)]">
+                {selectedItem?.label || text.VISUAL_SELECT_UNSELECTED}
+              </span>
+              <Button variant="primary" size="sm" type={VIDEO_EXPORT_TEXT_BUTTON} onClick={() => setIsModalOpen(false)}>
+                <Check className="h-4 w-4 shrink-0" />
+                <span>{VIDEO_EXPORT_TEXT_DA_CHON}</span>
+              </Button>
+            </div>
+          }
+        >
           <div className={RT_VIDEO_EXPORT.FLEX_FLEX_COL_H_75VH_MAX_H_750PX_SELECT_NONE}>
             <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_PX_4_PY_2_5}>
               <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_SM_GAP_2_OVERFLOW_X}>

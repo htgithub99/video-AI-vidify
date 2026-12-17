@@ -26,6 +26,16 @@ import type {
 } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookAdsAssetUrl, facebookBlogAssetUrl, facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
+import {
+  buildInitialBlogsRoute,
+  buildInitialBlogSlotsSummaryRoute,
+  getCachedPageAds,
+  getCachedPaginatedPosts,
+  getCachedWritingRules,
+  setCachedPageAds,
+  setCachedPaginatedPosts,
+  setCachedWritingRules,
+} from "../services/facebookPagePrefetch.js";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldBlogCandidates } from "./FacebookPostDeleteModals.js";
@@ -276,7 +286,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
               <Globe2 className={S.ICON_3_5_PURPLE} />
               <span className={S.TRUNCATE}>{t.brandingInfoTitle}</span>
             </span>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyPageInfo} className={cn(S.INLINE_COPY_BTN, copiedKey === allCopyKey && S.BTN_ACTIVE)} onClick={() => copy(fullInfoBlock, allCopyKey)}>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyPageInfo} className={cn(PS.BTN, copiedKey === allCopyKey && S.BTN_ACTIVE)} onClick={() => copy(fullInfoBlock, allCopyKey)}>
               {copiedKey === allCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
               <span className={S.TRUNCATE}>{t.copyPageInfo}</span>
             </Button>
@@ -331,8 +341,9 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
   );
 }
 export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, onPreviewImage }: { viaId: string; pageFolder: string; pageName: string; currentLang: Lang; t: FbViaTextSet; onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void }) {
-  const [ads, setAds] = useState<FacebookPageAdsOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialAds = getCachedPageAds(viaId, pageFolder) ?? null;
+  const [ads, setAds] = useState<FacebookPageAdsOverview | null>(() => initialAds);
+  const [loading, setLoading] = useState(() => !initialAds);
   const [loadError, setLoadError] = useState("");
   const [copyingFile, setCopyingFile] = useState<string | null>(null);
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
@@ -345,13 +356,20 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
   useEffect(() => () => clearTimeout(fileTimerRef.current), []);
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
-    setLoading(true);
+    const cached = getCachedPageAds(viaId, pageFolder);
+    if (cached) {
+      setAds(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setLoadError("");
     try {
       const data = await requestFacebookViaApi<FacebookPageAdsOverview>(FB_VIA_ROUTES.pageAds(viaId, pageFolder));
+      setCachedPageAds(viaId, pageFolder, data);
       if (seq === seqRef.current) setAds(data);
     } catch (error) {
-      if (seq === seqRef.current) setLoadError(getErrorMessage(error, t.loadError));
+      if (seq === seqRef.current && !cached) setLoadError(getErrorMessage(error, t.loadError));
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
@@ -394,7 +412,6 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
     return (
       <div className={PS.LOADING_BOX}>
         <LoadingIcon className={PS.LOADING_ICON} />
-        <p className={PS.LOADING_TEXT}>{t.working}</p>
       </div>
     );
   }
@@ -461,7 +478,7 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
                     )}
                   </div>
                 </div>
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyAdBundle} className={cn(S.INLINE_COPY_BTN, copiedKey === bundleCopyKey && S.BTN_ACTIVE)} onClick={() => copy(bundleText, bundleCopyKey)}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyAdBundle} className={cn(PS.BTN, copiedKey === bundleCopyKey && S.BTN_ACTIVE)} onClick={() => copy(bundleText, bundleCopyKey)}>
                   {copiedKey === bundleCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.copyAdBundle}</span>
                 </Button>
@@ -720,13 +737,13 @@ const BlogCard = ({
         </div>
         <div className={TS.BLOG_HEAD_RIGHT}>
           <div className={cn(PS.TOGGLE_GROUP, isUploaded ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS}>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleNotUploaded} disabled={saving} aria-pressed={!isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_NOT_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogFilterNotUploaded} disabled={saving} aria-pressed={!isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_NOT_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
               {saving && !isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{t.blogToggleNotUploaded}</span>
+              <span>{t.blogToggleNotUploaded}</span>
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogToggleUploaded} disabled={saving} aria-pressed={isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, isUploaded ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogFilterUploaded} disabled={saving} aria-pressed={isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, isUploaded ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
               {saving && isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
-              <span className={S.TRUNCATE}>{t.blogToggleUploaded}</span>
+              <span>{t.blogToggleUploaded}</span>
             </Button>
           </div>
           <Button
@@ -737,7 +754,7 @@ const BlogCard = ({
             disabled={deleting}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onDeleteSingle(post)}
-            className={cn(PS.CARD_HEADER_DELETE_ICON_BTN, isUploaded && PS.POSTED_INTERACTIVE)}>
+            className={cn(PS.CARD_DELETE_ICON_BTN, isUploaded && PS.POSTED_INTERACTIVE)}>
             <Trash2 className={PS.ICON_3_5} />
           </Button>
         </div>
@@ -858,16 +875,18 @@ export function FacebookBlogsTab({
   onCountsChanged?: () => void;
 }) {
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
-  const [items, setItems] = useState<FacebookPost[]>([]);
+  const initialBlogsCached = !jumpSearchRequest?.query ? getCachedPaginatedPosts(buildInitialBlogsRoute(viaId, pageFolder)) : undefined;
+  const initialSlotsCached = getCachedPaginatedPosts(buildInitialBlogSlotsSummaryRoute(viaId, pageFolder));
+  const [items, setItems] = useState<FacebookPost[]>(() => (initialBlogsCached ? initialBlogsCached.items.filter(hasPostBlogContent) : []));
   const [page, setPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [pageSize, setPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
-  const [filteredTotal, setFilteredTotal] = useState(0);
-  const [allTotalCount, setAllTotalCount] = useState(0);
-  const [uploadedCount, setUploadedCount] = useState(0);
-  const [notUploadedCount, setNotUploadedCount] = useState(0);
-  const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>([]);
-  const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>([]);
-  const [allPostSlots, setAllPostSlots] = useState<FacebookPostSummaryOption[]>([]);
+  const [filteredTotal, setFilteredTotal] = useState(() => initialBlogsCached?.totalCount ?? 0);
+  const [allTotalCount, setAllTotalCount] = useState(() => initialBlogsCached?.allTotalCount ?? 0);
+  const [uploadedCount, setUploadedCount] = useState(() => initialBlogsCached?.blogUploadedTotalCount ?? 0);
+  const [notUploadedCount, setNotUploadedCount] = useState(() => initialBlogsCached?.blogNotUploadedTotalCount ?? 0);
+  const [allFilteredFolders, setAllFilteredFolders] = useState<string[]>(() => initialBlogsCached?.allFilteredFolderNames ?? []);
+  const [allItemsSummary, setAllItemsSummary] = useState<FacebookPostSummaryOption[]>(() => initialBlogsCached?.allItemsSummary ?? []);
+  const [allPostSlots, setAllPostSlots] = useState<FacebookPostSummaryOption[]>(() => initialSlotsCached?.allItemsSummary ?? initialBlogsCached?.allItemsSummary ?? []);
   const [checkedFolders, setCheckedFolders] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<FacebookPostSummaryOption[]>([]);
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
@@ -875,8 +894,8 @@ export function FacebookBlogsTab({
   const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
   const [reordering, setReordering] = useState(false);
   const [reorderEpoch, setReorderEpoch] = useState(0);
-  const [loadedKey, setLoadedKey] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(() => (initialBlogsCached ? targetKey : ""));
+  const [loading, setLoading] = useState(() => !initialBlogsCached);
   const [refreshingList, setRefreshingList] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [blogFilter, setBlogFilter] = useState<"all" | FacebookPostBlogStatus>(FB_VIA_UI.BLOG_FILTER_ALL);
@@ -889,29 +908,45 @@ export function FacebookBlogsTab({
   const load = useCallback(
     async (silent = false) => {
       const seq = ++seqRef.current;
-      if (!silent && loadedKey !== targetKey) setLoading(true);
-      else if (!silent) setRefreshingList(true);
+      const blogsRoute = FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+        scope: FB_VIA_SCAN.SCOPE_BLOG,
+        page,
+        pageSize,
+        blogFilter,
+        query,
+      });
+      const slotsRoute = FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+        scope: FB_VIA_SCAN.SCOPE_POST,
+        page: FB_VIA_PAGINATION.FIRST_PAGE,
+        pageSize: FB_VIA_PAGINATION.FIRST_PAGE,
+        dateFilter: FB_VIA_UI.FILTER_ALL,
+      });
+      const cachedBlogs = getCachedPaginatedPosts(blogsRoute);
+      const cachedSlots = getCachedPaginatedPosts(slotsRoute);
+      if (cachedBlogs && loadedKey !== targetKey) {
+        setItems(cachedBlogs.items.filter(hasPostBlogContent));
+        setFilteredTotal(cachedBlogs.totalCount);
+        setAllTotalCount(cachedBlogs.allTotalCount);
+        setUploadedCount(cachedBlogs.blogUploadedTotalCount);
+        setNotUploadedCount(cachedBlogs.blogNotUploadedTotalCount);
+        setAllFilteredFolders(cachedBlogs.allFilteredFolderNames);
+        setAllItemsSummary(cachedBlogs.allItemsSummary);
+        setAllPostSlots(cachedSlots ? cachedSlots.allItemsSummary : cachedBlogs.allItemsSummary);
+        setLoadedKey(targetKey);
+        setLoading(false);
+      } else if (!silent && loadedKey !== targetKey) {
+        setLoading(true);
+      } else if (!silent && !cachedBlogs) {
+        setRefreshingList(true);
+      }
       setLoadError("");
       try {
         const [data, postScopeSummary] = await Promise.all([
-          requestFacebookViaApi<FacebookPaginatedPostsResult>(
-            FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
-              scope: FB_VIA_SCAN.SCOPE_BLOG,
-              page,
-              pageSize,
-              blogFilter,
-              query,
-            }),
-          ),
-          requestFacebookViaApi<FacebookPaginatedPostsResult>(
-            FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
-              scope: FB_VIA_SCAN.SCOPE_POST,
-              page: FB_VIA_PAGINATION.FIRST_PAGE,
-              pageSize: FB_VIA_PAGINATION.FIRST_PAGE,
-              dateFilter: FB_VIA_UI.FILTER_ALL,
-            }),
-          ).catch(() => null),
+          requestFacebookViaApi<FacebookPaginatedPostsResult>(blogsRoute),
+          requestFacebookViaApi<FacebookPaginatedPostsResult>(slotsRoute).catch(() => null),
         ]);
+        setCachedPaginatedPosts(blogsRoute, data);
+        if (postScopeSummary) setCachedPaginatedPosts(slotsRoute, postScopeSummary);
         if (seq !== seqRef.current) return;
         setItems(data.items.filter(hasPostBlogContent));
         setFilteredTotal(data.totalCount);
@@ -1108,7 +1143,6 @@ export function FacebookBlogsTab({
     return (
       <div className={PS.LOADING_BOX}>
         <LoadingIcon className={PS.LOADING_ICON} />
-        <p className={PS.LOADING_TEXT}>{t.working}</p>
       </div>
     );
   }
@@ -1271,25 +1305,28 @@ const parseRuleLines = (rulesText: string): string[] =>
     .map((line) => line.replace(/^[-–—•*]+\s*/, "").trim())
     .filter(Boolean);
 export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang; t: FbViaTextSet }) {
-  const [savedRules, setSavedRules] = useState<FacebookWebWritingRules | null>(null);
-  const [title, setTitle] = useState<string>(FB_DEFAULT_WEB_WRITING_RULES.TITLE);
-  const [intro, setIntro] = useState<string>(FB_DEFAULT_WEB_WRITING_RULES.INTRO);
-  const [rulesText, setRulesText] = useState<string>(FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT);
-  const [loading, setLoading] = useState(true);
+  const initialRules = getCachedWritingRules();
+  const [savedRules, setSavedRules] = useState<FacebookWebWritingRules | null>(() => initialRules);
+  const [title, setTitle] = useState<string>(() => initialRules?.title ?? FB_DEFAULT_WEB_WRITING_RULES.TITLE);
+  const [intro, setIntro] = useState<string>(() => initialRules?.intro ?? FB_DEFAULT_WEB_WRITING_RULES.INTRO);
+  const [rulesText, setRulesText] = useState<string>(() => initialRules?.rulesText ?? FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT);
+  const [loading, setLoading] = useState(() => !initialRules);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
   const loadRules = useCallback(async () => {
-    setLoading(true);
+    const cached = getCachedWritingRules();
+    if (!cached) setLoading(true);
     setLoadError("");
     try {
       const data = await requestFacebookViaApi<FacebookWebWritingRules>(FB_VIA_ROUTES.WEB_WRITING_RULES);
+      setCachedWritingRules(data);
       setSavedRules(data);
       setTitle(data.title);
       setIntro(data.intro);
       setRulesText(data.rulesText);
     } catch (error) {
-      setLoadError(getErrorMessage(error, t.loadError));
+      if (!cached) setLoadError(getErrorMessage(error, t.loadError));
     } finally {
       setLoading(false);
     }
@@ -1309,6 +1346,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
     setSaving(true);
     try {
       const updated = await requestFacebookViaApi<FacebookWebWritingRules>(FB_VIA_ROUTES.WEB_WRITING_RULES, FB_VIA_ROUTES.METHOD_PUT, { title, intro, rulesText });
+      setCachedWritingRules(updated);
       setSavedRules(updated);
       setTitle(updated.title);
       setIntro(updated.intro);
@@ -1329,6 +1367,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
         intro: FB_DEFAULT_WEB_WRITING_RULES.INTRO,
         rulesText: FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT,
       });
+      setCachedWritingRules(updated);
       setSavedRules(updated);
       setTitle(updated.title);
       setIntro(updated.intro);
@@ -1344,7 +1383,6 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
     return (
       <div className={PS.LOADING_BOX}>
         <LoadingIcon className={PS.LOADING_ICON} />
-        <p className={PS.LOADING_TEXT}>{t.working}</p>
       </div>
     );
   }
@@ -1373,7 +1411,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
               </h3>
               <p className={TS.RULES_CARD_SUB}>{t.rulesPreviewSub}</p>
             </div>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.rulesCopyAllBtn} disabled={!fullCopyText} className={cn(S.INLINE_COPY_BTN, copiedKey === allCopyKey && S.BTN_ACTIVE)} onClick={() => copy(fullCopyText, allCopyKey)}>
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.rulesCopyAllBtn} disabled={!fullCopyText} className={cn(PS.BTN, copiedKey === allCopyKey && S.BTN_ACTIVE)} onClick={() => copy(fullCopyText, allCopyKey)}>
               {copiedKey === allCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
               <span className={S.TRUNCATE}>{t.rulesCopyAllBtn}</span>
             </Button>

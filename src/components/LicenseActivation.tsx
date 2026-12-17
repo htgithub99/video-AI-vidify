@@ -1,13 +1,15 @@
 import { RUNTIME_TEXT as RT_UI } from "../constants/runtime/ui.js";
 import { RUNTIME_TEXT as RT_SHARED } from "../constants/runtime/shared.js";
-import { StudioCard, StudioInput } from "./ui/Studio.js";
+import { StudioCard, StudioInput } from "../shared/ui/index.js";
+import { PageLoadingSpinner } from "../shared/ui/LoadingIcon.js";
 import { SOURCE_TEXT_BG_EMERALD_500, SOURCE_TEXT_BG_EMERALD_500_10, SOURCE_TEXT_BG_ROSE_500, SOURCE_TEXT_BG_ROSE_500_10, SOURCE_TEXT_ERROR, SOURCE_TEXT_SHADOW_EMERALD_950_20, SOURCE_TEXT_SHADOW_ROSE_950_20, SOURCE_TEXT_STATUS, SOURCE_TEXT_SUCCESS, SOURCE_TEXT_TEXT_EMERALD_500, SOURCE_TEXT_TEXT_ROSE_500, SOURCE_TEXT_UNSTYLED } from "../constants/sourceText";
 import React, { useState, useEffect, FC, FormEvent, useCallback, useMemo } from "react";
 import { useLicense } from "../contexts/LicenseContext";
-import { KeyRound, Sparkles, AlertCircle, Check, X } from "lucide-react";
+import { KeyRound, AlertCircle, Check, X } from "lucide-react";
 import { SecurityMessages, SecurityConstants, LicenseStatus, getClientEnvironmentLicenseKey } from "../constants/security";
 import _ from "lodash";
 import { motion, AnimatePresence } from "framer-motion";
+import { holdInitialAppLoading, releaseInitialAppLoading } from "../lib/appStartupGate.js";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
 interface ToastMessageProps {
@@ -46,7 +48,12 @@ export const LicenseActivation: FC<{ children: React.ReactNode }> = ({ children 
   const [successMsg, setSuccessMsg] = useState<string>(SecurityConstants.EMPTY_STRING);
   const [isActivating, setIsActivating] = useState<boolean>(false);
   useEffect(() => {
-    if (!isLoading && _.isNil(licenseInfo)) {
+    if (isLoading) {
+      holdInitialAppLoading("license");
+      return () => releaseInitialAppLoading("license");
+    }
+    releaseInitialAppLoading("license");
+    if (_.isNil(licenseInfo)) {
       const loader = document.getElementById(SecurityConstants.DOM_ID_APP_LOADING);
       if (!_.isNil(loader)) {
         loader.classList.add(SecurityConstants.CLASS_FADE_OUT);
@@ -76,51 +83,44 @@ export const LicenseActivation: FC<{ children: React.ReactNode }> = ({ children 
   );
   const isRevoked = useMemo(() => _.isEqual(_.get(licenseInfo, SOURCE_TEXT_STATUS), LicenseStatus.REVOKED), [licenseInfo]);
   if (isLoading) {
-    return (
-      <div className={cn(RT_UI.FLEX_ITEMS_CENTER_JUSTIFY_CENTER_MIN_H_SCREEN_BG_SLATE)}>
-        <StudioCard className={cn(RT_UI.W_FULL_MAX_W_MD_GLASS_CARD_ROUNDED_3XL_P)}>
-          <div className={cn(RT_UI.FLEX_FLEX_COL_ITEMS_CENTER_SPACE_Y_4)}>
-            <div className={cn(RT_UI.W_18_H_18_ROUNDED_3XL_SKELETON_SHIMMER)} />
-            <div className={cn(RT_UI.W_48_H_6_ROUNDED_XL_SKELETON_SHIMMER)} />
-            <div className={cn(RT_UI.W_64_H_3_5_ROUNDED_LG_SKELETON_SHIMMER)} />
-          </div>
-          <div className={cn(RT_UI.SPACE_Y_4_PT_2)}>
-            <div className={cn(RT_UI.W_FULL_H_12_ROUNDED_2XL_SKELETON_SHIMMER)} />
-            <div className={cn(RT_UI.W_FULL_H_12_ROUNDED_2XL_SKELETON_SHIMMER)} />
-          </div>
-        </StudioCard>
-      </div>
-    );
+    if (typeof document !== "undefined" && document.getElementById(SecurityConstants.DOM_ID_APP_LOADING)) {
+      return null;
+    }
+    return <PageLoadingSpinner className="min-h-screen w-full bg-slate-950" />;
   }
   if (_.isNil(licenseInfo)) {
     return (
       <>
-        <div className={cn(RT_UI.FLEX_ITEMS_CENTER_JUSTIFY_CENTER_MIN_H_SCREEN_BG_SLATE)}>
-          <div className={cn(RT_UI.ABSOLUTE_TOP_1_4_LEFT_1_2_TRANSLATE_X_1)} />
-          <div className={cn(RT_UI.ABSOLUTE_BOTTOM_10_RIGHT_10_W_96_H_96_BG)} />
-          <StudioCard className={cn(RT_UI.W_FULL_MAX_W_MD_GLASS_CARD_ROUNDED_3XL_P_C97FAA)}>
-            <div className={cn(RT_UI.FLEX_FLEX_COL_ITEMS_CENTER_TEXT_CENTER_MB_8)}>
-              <div className={cn(RT_UI.W_18_H_18_BG_GRADIENT_TO_TR_FROM_ROSE)}>
-                <KeyRound className={cn(RT_UI.W_9_H_9_TEXT_WHITE)} />
+        <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
+          <StudioCard className="w-full max-w-md space-y-6 p-6 sm:p-8">
+            <div className="flex flex-col items-center space-y-2 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-violet-500/30 bg-violet-500/15 text-violet-400">
+                <KeyRound className="h-6 w-6" />
               </div>
-              <h2 className={cn(RT_UI.TEXT_2XL_FONT_EXTRABOLD_TEXT_WHITE_MB_2_FONT_LOGO)}>{SecurityMessages.ACTIVATION_TITLE}</h2>
-              <p className={cn(RT_UI.TEXT_XS_TEXT_SLATE_400_MAX_W_XS_LEADING_RELAXED)} title={SecurityMessages.ACTIVATION_SUBTITLE_TOOLTIP}>
+              <h2 className="text-lg font-extrabold text-slate-100">{SecurityMessages.ACTIVATION_TITLE}</h2>
+              <p className="max-w-xs text-xs leading-relaxed text-slate-400" title={SecurityMessages.ACTIVATION_SUBTITLE_TOOLTIP}>
                 {SecurityMessages.ACTIVATION_SUBTITLE_SHORT}
               </p>
             </div>
-            <form onSubmit={handleFormSubmit} className={cn(RT_UI.SPACE_Y_5)}>
-              <div>
-                <StudioInput type={SecurityConstants.INPUT_TYPE_TEXT} value={inputKey} onChange={(e) => setInputKey(e.target.value)} placeholder={SecurityMessages.INPUT_PLACEHOLDER_SHORT} title={SecurityMessages.INPUT_PLACEHOLDER_TOOLTIP} className={cn(RT_UI.W_FULL_PX_4_PY_3_BG_SLATE_950_80)} required />
-              </div>
-              <Button variant={SOURCE_TEXT_UNSTYLED} type={SecurityConstants.BUTTON_TYPE_SUBMIT} title={SecurityMessages.ACTIVATE_BUTTON} disabled={_.some([isActivating, _.isEmpty(_.trim(inputKey))])} className={cn(RT_UI.W_FULL_FLEX_ITEMS_CENTER_JUSTIFY_CENTER_PY_3_5, isActivating && RT_UI.BUTTON_SKELETON_LOADING_OPACITY_90_CURSOR_WAIT)}>
-                {isActivating ? (
-                  <span className={cn(RT_UI.INLINE_FLEX_ITEMS_CENTER_GAP_2_RELATIVE_Z_10)}>
-                    <Sparkles className={cn(RT_UI.W_4_H_4_ANIMATE_SPIN)} />
-                    <span className={cn(RT_UI.ANIMATE_PULSE)}>{SecurityMessages.ACTIVATING_BUTTON}</span>
-                  </span>
-                ) : (
-                  SecurityMessages.ACTIVATE_BUTTON
-                )}
+            <form onSubmit={handleFormSubmit} className="space-y-3">
+              <StudioInput
+                type={SecurityConstants.INPUT_TYPE_TEXT}
+                value={inputKey}
+                onChange={(e) => setInputKey(e.target.value)}
+                placeholder={SecurityMessages.INPUT_PLACEHOLDER_SHORT}
+                title={SecurityMessages.INPUT_PLACEHOLDER_TOOLTIP}
+                className="w-full"
+                required
+              />
+              <Button
+                variant="primary"
+                type={SecurityConstants.BUTTON_TYPE_SUBMIT}
+                title={SecurityMessages.ACTIVATE_BUTTON}
+                isLoading={isActivating}
+                disabled={_.isEmpty(_.trim(inputKey))}
+                className="w-full"
+              >
+                {SecurityMessages.ACTIVATE_BUTTON}
               </Button>
             </form>
           </StudioCard>

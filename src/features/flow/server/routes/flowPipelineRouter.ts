@@ -38,7 +38,7 @@ import { FeatureType, SecurityConstants } from "../../../../constants/security.j
 import { stringifyJson } from "../../../../lib/jsonStringify.js";
 import { createAppError, getMessage, logger } from "../../../../lib/logger.js";
 import { resolveFlowVideoPlanningModel } from "../../../../services/flowVideoPlanningModel.js";
-import { AiPlanningExecutionMode, AiPlanningFallbackProvider, GenerateType, SceneAssetStatus } from "../../../../types.js";
+import { AiPlanningExecutionMode, AiPlanningFallbackProvider, AspectRatio, AssetsMode, AudioType, AgeGroup, Gender, GenerateType, HookPosition, ImageGenerationMode, ImageGeneratorEngine, ProjectInputType, ProjectKind, ProjectLanguage, PromptInputMethod, SceneAssetStatus, StoryboardScene, VideoProject } from "../../../../types.js";
 import { getErrorMessage } from "../../../../utils/errorUtils";
 import { requireLicense } from "../../../../server/middlewares/requireLicense.js";
 import { beginChatPlanningRun, closeChatBrowserIfIdle, closeChatPlanningRoom, generatePlanningWithChatUi } from "../../../../server/services/chatUiPlanningService.js";
@@ -49,6 +49,93 @@ import { getProjectDetailFromDb, saveProjectDetailToDb } from "../../../../serve
 import { safeParseJSON } from "../../../../server/utils/helpers.js";
 import { incrementFeatureUsage, requireBatchVisualLicense, persistProjectVideo, getPersistedProjectVideoVariantUrl, persistRecoveredFlowScene, activeVideoProjectKeys } from "../../../../server/controllers/pipelineShared.js";
 const router = express.Router();
+const DEFAULT_FLOW_WORKSPACE_ID = "flow-video-workspace";
+const SYNC_FLOW_WORKSPACE_ROUTE = "/sync-flow-workspace";
+const buildDefaultFlowWorkspaceProject = (workspaceId: string): VideoProject => {
+  const now = new Date().toISOString();
+  return {
+    id: workspaceId,
+    projectKind: ProjectKind.Auto,
+    name: "Flow Video Workspace",
+    description: "",
+    createdAt: now,
+    updatedAt: now,
+    input: { type: ProjectInputType.Idea, content: "" },
+    config: {
+      genre: "Storytelling",
+      language: ProjectLanguage.VI,
+      duration: "1m",
+      rewriteLevel: 50,
+      similarityReduction: 5,
+      creativityLevel: 6,
+      factCheck: false,
+      audience: "General",
+      writingStyle: "Cinematic",
+    },
+    hookConfig: { type: "Question", duration: 5, count: 1, positions: HookPosition.Start, versions: [] },
+    voiceConfig: {
+      provider: "gemini",
+      audioType: AudioType.TTS,
+      gender: Gender.Male,
+      age: AgeGroup.Adult,
+      emotion: "Neutral",
+      speed: 1,
+      pitch: 1,
+      volume: 1,
+      voiceURI: "",
+    },
+    visualConfig: {
+      source: "ai",
+      style: "cinematic_photoreal",
+      quality: "1080p",
+      density: 5,
+      characterConsistency: true,
+      assetsMode: AssetsMode.Mixed,
+      generationMode: ImageGenerationMode.LabsFlow,
+      imageGeneratorEngine: ImageGeneratorEngine.Veo3,
+      generateType: GenerateType.Video,
+      aspectRatio: AspectRatio.SixteenNine,
+      promptInputMethod: PromptInputMethod.Paste,
+      generateCount: 1,
+    },
+    storyboard: [],
+    creditsUsed: 0,
+  };
+};
+router.post(SYNC_FLOW_WORKSPACE_ROUTE, requireLicense(FeatureType.VIDEO), async (req: Request, res: Response) => {
+  try {
+    const safeWorkspaceId = path.basename(_.trim(_.toString(req.body?.workspaceId)) || DEFAULT_FLOW_WORKSPACE_ID);
+    const existing = (await getProjectDetailFromDb(safeWorkspaceId)) || buildDefaultFlowWorkspaceProject(safeWorkspaceId);
+    const existingById = new Map(_.map(existing.storyboard || [], (scene) => [_.toString(scene.id), scene]));
+    const incomingScenes = _.map(
+      _.filter(_.castArray(req.body?.scenes || []), (scene): scene is StoryboardScene => Boolean(scene?.id && scene?.prompt)),
+      (scene) => {
+        const previous = existingById.get(_.toString(scene.id));
+        if (previous && previous.prompt === scene.prompt && (previous.assetUrl || previous.remoteVideoMediaId || previous.remoteVideoMediaIds?.length)) {
+          return { ...previous, assetName: scene.assetName || previous.assetName, duration: scene.duration || previous.duration };
+        }
+        return scene;
+      },
+    );
+    const incomingIds = new Set(_.map(incomingScenes, (scene) => _.toString(scene.id)));
+    const nextStoryboard: StoryboardScene[] = [..._.filter(existing.storyboard || [], (scene) => !incomingIds.has(_.toString(scene.id))), ...incomingScenes];
+    const requestedVisual = _.isPlainObject(req.body?.visualConfig) ? req.body.visualConfig : {};
+    const nextProject: VideoProject = {
+      ...existing,
+      storyboard: nextStoryboard,
+      visualConfig: {
+        ...existing.visualConfig,
+        ...requestedVisual,
+        flowProjectId: requestedVisual.flowProjectId || existing.visualConfig?.flowProjectId,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    await saveProjectDetailToDb(nextProject);
+    return res.json({ success: true, project: nextProject });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: getErrorMessage(error, FLOW_VIDEO_MEDIA_CONFIG.INVALID_MEDIA_ERROR) });
+  }
+});
 router.post(SOURCE_TEXT_RECOVER_FLOW_VIDEO, requireLicense(FeatureType.VIDEO), async (req: Request, res: Response) => {
   try {
     const localProjectId = path.basename(_.toString(req.body?.projectId));

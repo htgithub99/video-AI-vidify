@@ -1,5 +1,6 @@
 import { FC } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
+import { LoadingIcon } from "../../shared/ui/LoadingIcon.js";
 import { STUDIO_DOWNLOAD as D, STUDIO_DOWNLOAD_TEXT } from "../../constants/studioTheme.js";
 import { cn } from "../../lib/utils.js";
 import { Button } from "../ui/Button.js";
@@ -10,7 +11,7 @@ export const StudioDownloadButton: FC<StudioDownloadButtonProps> = ({ onClick, b
   const text = downloadText();
   const body = (
     <>
-      {busy ? <Loader2 className={D.SPIN} /> : <Download className={D.ICON} />}
+      {busy ? <LoadingIcon className={D.SPIN} /> : <Download className={D.ICON} />}
       <span>{busy ? text.BUSY : text.LABEL}</span>
     </>
   );

@@ -24,6 +24,7 @@ import {
 import { appLog } from "../../lib/logger.js";
 import _ from "lodash";
 import { BACKEND_MESSAGES } from "../../constants/messages.js";
+import { COMMON_STRINGS, MULTIPLE_SPACES_REGEX, SAFE_FOLDER_CHARS_REGEX, VIETNAMESE_ACCENT_MARKS_REGEX, VIETNAMESE_D_LETTER_REGEX } from "../../constants/index.js";
 const repairJsonStringControls = (value: string): string => {
   let insideString = false;
   let escaped = false;
@@ -118,4 +119,16 @@ export const formatTime = (secs: number): string => {
   const minutes = _.floor(totalSecs / 60);
   const remainingSecs = totalSecs % 60;
   return SOURCE_TEMPLATE_SYMBOL_8(`${_.padStart(_.toString(minutes), 2, SOURCE_TEXT_0)}`, `${_.padStart(_.toString(remainingSecs), 2, SOURCE_TEXT_0)}`);
+};
+export const getSafeFolderName = (name: string): string => {
+  if (_.isEmpty(name)) return COMMON_STRINGS.PROJECT_DEFAULT_NAME;
+  const safeName = name
+    .normalize(COMMON_STRINGS.NORMALIZATION_FORM)
+    .replace(VIETNAMESE_ACCENT_MARKS_REGEX, "")
+    .replace(VIETNAMESE_D_LETTER_REGEX, "d")
+    .replace(SAFE_FOLDER_CHARS_REGEX, "")
+    .trim()
+    .replace(MULTIPLE_SPACES_REGEX, "_")
+    .toUpperCase();
+  return safeName || COMMON_STRINGS.PROJECT_DEFAULT_NAME;
 };

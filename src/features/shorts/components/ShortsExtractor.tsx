@@ -347,17 +347,15 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
         <StudioHeader
           icon={Scissors}
           title={<>{text.HEADER_TITLE}</>}
-          description={<>{text.HEADER_DESC}</>}
           badge={<>{text.HEADER_BADGE}</>}
           actions={
-            <>
-              <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_SELF_START_SM_SELF_AUTO)}>
-                <Tooltip content={text.AI_CONFIG_TOOLTIP} align={SOURCE_TEXT_END}>
-                  <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={() => setIsAiConfigOpen(!isAiConfigOpen)} disabled={isProcessing} expanded={isAiConfigOpen} label={<>{text.AI_CONFIG_TITLE}</>} />
-                </Tooltip>
-              </div>
-            </>
-          }></StudioHeader>
+            <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_SELF_START_SM_SELF_AUTO)}>
+              <Tooltip content={text.AI_CONFIG_TOOLTIP} align={SOURCE_TEXT_END}>
+                <StudioDisclosureButton type={SOURCE_TEXT_BUTTON} onClick={() => setIsAiConfigOpen(!isAiConfigOpen)} disabled={isProcessing} expanded={isAiConfigOpen} label={<>{text.AI_CONFIG_TITLE}</>} />
+              </Tooltip>
+            </div>
+          }
+        />
         {isAiConfigOpen && (
           <StudioFieldset disabled={isProcessing} className={cn(RT_SHARED.GLASS_CARD_ROUNDED_2XL_P_4_BG_SLATE_900_80)}>
             <ChatPlanningSettingsBlock {...chatPolicyProps} provider={aiProvider} model={aiModel} executionMode={aiExecutionMode} chromeHeadless={aiChromeHeadless} onProviderChange={setAiProvider} onModelChange={setAiModel} onExecutionModeChange={setAiExecutionMode} onChromeHeadlessChange={setAiChromeHeadless} currentLang={currentLang} />
@@ -697,7 +695,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
               </div>
             </div>
           ) : !hasClips ? (
-            <StudioEmptyState icon={Scissors} title={text.RESULTS_EMPTY_TITLE} description={text.RESULTS_EMPTY_DESC} />
+            <StudioEmptyState icon={Scissors} title={text.RESULTS_EMPTY_TITLE} />
           ) : (
             <StudioResults
               items={highlightClips}

@@ -1,0 +1,134 @@
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import _ from "lodash";
+import { RUNTIME_TEXT as RT_UI } from "../../constants/runtime/ui.js";
+import {
+  SOURCE_TEMPLATE_PX,
+  SOURCE_TEXT_BOTTOM,
+  SOURCE_TEXT_CENTER,
+  SOURCE_TEXT_END,
+  SOURCE_TEXT_FIXED,
+  SOURCE_TEXT_LEFT,
+  SOURCE_TEXT_NONE,
+  SOURCE_TEXT_RESIZE,
+  SOURCE_TEXT_RIGHT,
+  SOURCE_TEXT_SCROLL,
+  SOURCE_TEXT_START,
+  SOURCE_TEXT_TOP,
+  SOURCE_TEXT_TRANSLATEX_100,
+  SOURCE_TEXT_TRANSLATEX_50,
+  SOURCE_TEXT_TRANSLATEY_100,
+  SOURCE_TEXT_TRANSLATEY_50,
+  SOURCE_TEXT_TRANSLATE_100_100,
+  SOURCE_TEXT_TRANSLATE_100_50,
+  SOURCE_TEXT_TRANSLATE_50_100,
+} from "../../constants/sourceText.js";
+import { cn } from "../../lib/utils.js";
+import type { ITooltipProps } from "../../types.js";
+
+const TOOLTIP_CONFIG = {
+  GAP: 10,
+  Z_INDEX: 999999,
+  POS_TOP: SOURCE_TEXT_TOP,
+  POS_BOTTOM: SOURCE_TEXT_BOTTOM,
+  POS_LEFT: SOURCE_TEXT_LEFT,
+  POS_RIGHT: SOURCE_TEXT_RIGHT,
+  ALIGN_START: SOURCE_TEXT_START,
+  ALIGN_END: SOURCE_TEXT_END,
+} as const;
+
+export const Tooltip: React.FC<ITooltipProps & { align?: "start" | "center" | "end"; className?: string }> = ({
+  content,
+  children,
+  position = TOOLTIP_CONFIG.POS_TOP,
+  align = SOURCE_TEXT_CENTER,
+  className,
+}) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const triggerRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = () => {
+    const triggerEl = triggerRef.current;
+    if (_.isNil(triggerEl)) return;
+    const rect = triggerEl.getBoundingClientRect();
+    const gap = TOOLTIP_CONFIG.GAP;
+    let top = 0;
+    let left = 0;
+    if (_.isEqual(position, TOOLTIP_CONFIG.POS_TOP)) {
+      top = rect.top - gap;
+      left = _.isEqual(align, TOOLTIP_CONFIG.ALIGN_START) ? rect.left : _.isEqual(align, TOOLTIP_CONFIG.ALIGN_END) ? rect.right : rect.left + rect.width / 2;
+    } else if (_.isEqual(position, TOOLTIP_CONFIG.POS_BOTTOM)) {
+      top = rect.bottom + gap;
+      left = _.isEqual(align, TOOLTIP_CONFIG.ALIGN_START) ? rect.left : _.isEqual(align, TOOLTIP_CONFIG.ALIGN_END) ? rect.right : rect.left + rect.width / 2;
+    } else if (_.isEqual(position, TOOLTIP_CONFIG.POS_LEFT)) {
+      top = rect.top + rect.height / 2;
+      left = rect.left - gap;
+    } else if (_.isEqual(position, TOOLTIP_CONFIG.POS_RIGHT)) {
+      top = rect.top + rect.height / 2;
+      left = rect.right + gap;
+    }
+    setCoords({ top, left });
+  };
+
+  useLayoutEffect(() => {
+    if (!isVisible) return;
+    updatePosition();
+    window.addEventListener(SOURCE_TEXT_SCROLL, updatePosition, true);
+    window.addEventListener(SOURCE_TEXT_RESIZE, updatePosition);
+    return () => {
+      window.removeEventListener(SOURCE_TEXT_SCROLL, updatePosition, true);
+      window.removeEventListener(SOURCE_TEXT_RESIZE, updatePosition);
+    };
+  }, [isVisible, position, align]);
+
+  const getTransformStyle = (): React.CSSProperties => {
+    let transform = "";
+    if (_.isEqual(position, TOOLTIP_CONFIG.POS_TOP)) {
+      transform = _.isEqual(align, TOOLTIP_CONFIG.ALIGN_START)
+        ? SOURCE_TEXT_TRANSLATEY_100
+        : _.isEqual(align, TOOLTIP_CONFIG.ALIGN_END)
+          ? SOURCE_TEXT_TRANSLATE_100_100
+          : SOURCE_TEXT_TRANSLATE_50_100;
+    } else if (_.isEqual(position, TOOLTIP_CONFIG.POS_BOTTOM)) {
+      transform = _.isEqual(align, TOOLTIP_CONFIG.ALIGN_START)
+        ? SOURCE_TEXT_NONE
+        : _.isEqual(align, TOOLTIP_CONFIG.ALIGN_END)
+          ? SOURCE_TEXT_TRANSLATEX_100
+          : SOURCE_TEXT_TRANSLATEX_50;
+    } else if (_.isEqual(position, TOOLTIP_CONFIG.POS_LEFT)) {
+      transform = SOURCE_TEXT_TRANSLATE_100_50;
+    } else if (_.isEqual(position, TOOLTIP_CONFIG.POS_RIGHT)) {
+      transform = SOURCE_TEXT_TRANSLATEY_50;
+    }
+    return {
+      position: SOURCE_TEXT_FIXED,
+      top: SOURCE_TEMPLATE_PX(`${coords.top}`),
+      left: SOURCE_TEMPLATE_PX(`${coords.left}`),
+      transform,
+      zIndex: TOOLTIP_CONFIG.Z_INDEX,
+    };
+  };
+
+  return (
+    <div
+      ref={triggerRef}
+      className={cn(RT_UI.RELATIVE_INLINE_FLEX_ITEMS_CENTER_JUSTIFY_CENTER_GROUP, className)}
+      onMouseEnter={() => setIsVisible(true)}
+      onMouseLeave={() => setIsVisible(false)}
+    >
+      {children}
+      {isVisible &&
+        !_.isEmpty(content) &&
+        createPortal(
+          <div
+            style={getTransformStyle()}
+            className="studio-tooltip-box pointer-events-none max-w-xs rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-100 shadow-lg"
+          >
+            {content}
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+};

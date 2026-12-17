@@ -1,8 +1,7 @@
 import { useState, type FC } from "react";
 import { FolderKanban, Mic2, Repeat, Wand2 } from "lucide-react";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock.js";
-import { Button } from "../../../components/ui/Button.js";
-import { StudioCanvas, StudioDisclosureButton, StudioFieldset, StudioHeader, StudioPage } from "../../../components/ui/Studio.js";
+import { StudioCanvas, StudioDisclosureButton, StudioFieldset, StudioHeader, StudioPage, StudioSegmentButton, StudioSegmentedControl } from "../../../components/ui/Studio.js";
 import { Tooltip } from "../../../components/ui/Tooltip.js";
 import { MOTION_VIDEO_TEXTS } from "../../../constants/studioTexts.js";
 import { MOTION_VOICE_CHANNEL_TEXT } from "../../../constants/voiceLibrary.js";
@@ -92,17 +91,16 @@ const ReupVideoCreator: FC<{ currentLang?: Lang }> = ({ currentLang = "vi" as La
           icon={Repeat}
           title={text.TITLE}
           badge={text.BADGE}
-          description={text.SUBTITLE}
           actions={
             <div className={S.HEADER_ACTIONS}>
-              <div className={S.TABS}>
+              <StudioSegmentedControl>
                 {tabs.map(({ id, label, icon: Icon }) => (
-                  <Button key={id} variant="unstyled" onClick={() => setTab(id)} className={cn(S.TAB, tab === id ? S.TAB_ON : S.TAB_OFF)}>
+                  <StudioSegmentButton key={id} selected={tab === id} onClick={() => setTab(id)}>
                     <Icon className={S.ICON} />
                     <span>{label}</span>
-                  </Button>
+                  </StudioSegmentButton>
                 ))}
-              </div>
+              </StudioSegmentedControl>
               <Tooltip content={motionText.AI_CONFIG} align="end">
                 <StudioDisclosureButton type="button" expanded={aiOpen} label={motionText.AI_CONFIG} disabled={studio.running} onClick={() => setAiOpen((v) => !v)} />
               </Tooltip>

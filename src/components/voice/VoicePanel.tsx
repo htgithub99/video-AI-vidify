@@ -656,7 +656,24 @@ export const MotionVoicePanel: FC<{ studio: { voiceChannels: MotionVoiceChannels
           </StudioCard>
         </div>
       </div>
-      <Modal isOpen={Boolean(draft)} onClose={() => setDraft(null)} title={draft?.id ? t.EDIT_CHANNEL_MODAL_TITLE : t.CREATE_CHANNEL_MODAL_TITLE} maxWidth={P.MODAL_WIDTH}>
+      <Modal
+        isOpen={Boolean(draft)}
+        onClose={() => setDraft(null)}
+        title={draft?.id ? t.EDIT_CHANNEL_MODAL_TITLE : t.CREATE_CHANNEL_MODAL_TITLE}
+        maxWidth={P.MODAL_WIDTH}
+        footer={
+          draft ? (
+            <>
+              <ActionBtn icon={X} variant={P.SECONDARY} onClick={() => setDraft(null)}>
+                {t.CANCEL}
+              </ActionBtn>
+              <ActionBtn icon={Check} busy={busy === L.CHANNELS_URL} disabled={!draft.name.trim() || !draft.narratorVoiceId} onClick={saveChannel}>
+                {t.SAVE}
+              </ActionBtn>
+            </>
+          ) : undefined
+        }
+      >
         {draft && (
           <div className={S.MODAL_BODY}>
             <MotionVoiceField label={t.CHANNEL_NAME} className={S.FIELD} labelClassName={S.LABEL}>
@@ -687,14 +704,6 @@ export const MotionVoicePanel: FC<{ studio: { voiceChannels: MotionVoiceChannels
                 <StudioInput type={MR.MOTION_TEXT_CHECKBOX} checked={makeDefaultDraft} onChange={(e) => setMakeDefaultDraft(e.target.checked)} className={S.DEFAULT_CHECKBOX} />
                 <span className={S.DEFAULT_TEXT}>{t.SET_DEFAULT}</span>
               </label>
-            </div>
-            <div className={S.ACTIONS}>
-              <ActionBtn icon={X} variant={P.SECONDARY} onClick={() => setDraft(null)}>
-                {t.CANCEL}
-              </ActionBtn>
-              <ActionBtn icon={Check} busy={busy === L.CHANNELS_URL} disabled={!draft.name.trim() || !draft.narratorVoiceId} onClick={saveChannel}>
-                {t.SAVE}
-              </ActionBtn>
             </div>
           </div>
         )}

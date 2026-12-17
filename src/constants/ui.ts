@@ -1,46 +1,72 @@
 import type { ButtonVariant } from "../types";
-type ButtonSize = "xs" | "sm" | "md" | "lg";
+
+export type ButtonSize = "xs" | "sm" | "md" | "lg" | "icon";
+
 export const BUTTON_CLASS_NAME = {
-  BASE: "inline-flex items-center gap-2 justify-center font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500/40 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm relative overflow-hidden select-none leading-none",
-  LOADING: "button-skeleton-loading !opacity-100 disabled:!opacity-100 cursor-wait active:scale-100 leading-none",
-  LOADING_CONTENT: "inline-flex items-center gap-2 justify-center w-full [&_svg:not(.app-loading-spinner)]:hidden [&_img]:hidden relative z-10 leading-none",
-  LOADING_SPINNER: "w-4 h-4 animate-spin shrink-0 app-loading-spinner inline-block text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.7)]",
-  LOADING_TEXT: "truncate font-extrabold text-white tracking-wide drop-shadow-sm inline-flex items-center leading-none",
+  BASE: "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center justify-center gap-2 rounded-xl font-bold leading-none select-none cursor-pointer shadow-none outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden",
+  LOADING: "!opacity-100 disabled:!opacity-100 cursor-wait active:scale-100 leading-none",
+  LOADING_CONTENT: "relative inline-flex items-center justify-center w-full h-full leading-none",
+  LOADING_SPINNER: "w-4 h-4 animate-spin shrink-0 app-loading-spinner inline-block text-current",
+  LOADING_TEXT: "truncate font-bold text-current inline-flex items-center leading-none",
 } as const;
-export const BUTTON_SIZE_CLASS_NAME: Record<ButtonSize, string> = { xs: "px-3 h-10 min-h-[40px] max-h-[40px] text-xs rounded-xl tracking-wide", sm: "px-3.5 h-10 min-h-[40px] max-h-[40px] text-xs rounded-xl tracking-wide", md: "px-4 h-10 min-h-[40px] max-h-[40px] text-xs rounded-xl tracking-wide", lg: "px-5 h-12 min-h-[48px] max-h-[48px] text-sm rounded-xl font-bold" };
+
+export const BUTTON_SIZE_CLASS_NAME: Record<ButtonSize, string> = {
+  xs: "h-10 min-h-[40px] max-h-[40px] px-3 text-xs rounded-xl",
+  sm: "h-10 min-h-[40px] max-h-[40px] px-3.5 text-xs rounded-xl",
+  md: "h-10 min-h-[40px] max-h-[40px] px-4 text-xs rounded-xl",
+  lg: "h-10 min-h-[40px] max-h-[40px] px-5 text-xs rounded-xl font-bold",
+  icon: "h-10 w-10 min-h-[40px] max-h-[40px] min-w-[40px] p-0 text-xs rounded-xl shrink-0",
+};
+
 export const BUTTON_VARIANT_CLASS_NAME: Record<ButtonVariant, string> = {
-  primary: "bg-gradient-to-r from-rose-600 via-rose-500 to-indigo-600 hover:from-rose-500 hover:via-rose-450 hover:to-indigo-500 active:from-rose-700 active:to-indigo-700 text-white border border-rose-400/30 shadow-lg shadow-rose-600/20",
-  secondary: "bg-slate-900 hover:bg-slate-850 text-slate-100 border border-slate-800 shadow-sm",
-  success: "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:from-emerald-700 active:to-teal-700 text-white border border-emerald-400/30 shadow-md shadow-emerald-600/20",
-  info: "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:from-blue-700 active:to-indigo-700 text-white border border-blue-400/30 shadow-md shadow-blue-600/20",
-  purple: "bg-gradient-to-r from-violet-600 via-purple-600 to-pink-600 hover:from-violet-500 hover:via-purple-500 hover:to-pink-500 active:from-violet-700 active:to-pink-700 text-white border border-purple-400/30 shadow-md shadow-purple-600/20",
-  amber: "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:from-amber-600 active:to-orange-600 text-white border border-amber-400/30 shadow-md shadow-amber-500/20",
-  danger: "bg-gradient-to-r from-rose-600 via-rose-600 to-red-600 hover:from-rose-500 hover:via-rose-500 hover:to-red-500 active:from-rose-700 active:to-red-700 text-white border border-rose-500/40 shadow-md shadow-rose-600/25",
-  ghost: "bg-transparent hover:bg-slate-800/60 active:bg-slate-700/60 text-slate-200 hover:text-slate-100 border border-transparent shadow-none",
-  outline: "bg-slate-900/80 hover:bg-slate-850 text-slate-200 border border-slate-800 shadow-sm backdrop-blur-sm",
+  primary: "bg-gradient-to-r from-violet-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white border border-purple-400/30",
+  secondary: "bg-slate-900 hover:bg-slate-850 text-slate-100 border border-slate-800",
+  success: "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white border border-emerald-400/30",
+  info: "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white border border-blue-400/30",
+  purple: "bg-gradient-to-r from-violet-600 via-purple-600 to-pink-600 hover:from-violet-500 hover:via-purple-500 hover:to-pink-500 text-white border border-purple-400/30",
+  amber: "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white border border-amber-400/30",
+  danger: "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white border border-rose-500/40",
+  ghost: "bg-transparent hover:bg-slate-800/60 text-slate-200 hover:text-slate-100 border border-transparent shadow-none",
+  outline: "bg-slate-900/90 hover:bg-slate-850 text-slate-100 border border-slate-800",
   unstyled: "",
 };
+
 export const MODAL_CLASS_NAME = {
-  OVERLAY: "fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200",
-  CONTENT: "modal-content-card bg-slate-900 border border-purple-500/20 rounded-3xl w-full max-h-[90vh] flex flex-col shadow-2xl relative overflow-hidden animate-in zoom-in-95 duration-200 text-left text-slate-100",
-  TOP_DECORATION: "absolute top-0 right-0 w-64 h-64 bg-rose-500/[0.04] rounded-full blur-3xl pointer-events-none z-0",
-  BOTTOM_DECORATION: "absolute bottom-0 left-0 w-64 h-64 bg-amber-500/[0.03] rounded-full blur-3xl pointer-events-none z-0",
-  HEADER: "modal-header-bar flex items-center justify-between px-6 py-4 border-b border-slate-800/80 relative z-10 bg-slate-850 backdrop-blur-sm",
-  TITLE: "modal-title-text text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2 truncate",
-  CLOSE_BUTTON: "modal-close-button-custom btn-icon-tiny w-8 h-8 rounded-lg aspect-square flex items-center justify-center border shadow-xs bg-slate-800/90 hover:bg-rose-950/80 text-slate-200 hover:text-rose-400 border-slate-700/90 hover:border-rose-500/40 transition-all ml-auto shrink-0 cursor-pointer",
+  OVERLAY: "fixed inset-0 z-[99999] flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-xs",
+  CONTENT: "modal-content-card bg-slate-900 border border-slate-800 rounded-2xl w-full max-h-[90vh] flex flex-col shadow-none relative overflow-hidden text-left text-slate-100",
+  TOP_DECORATION: "hidden",
+  BOTTOM_DECORATION: "hidden",
+  HEADER: "modal-header-bar flex items-center justify-between gap-3 px-5 py-3 border-b border-slate-800 relative z-10 bg-slate-850 shrink-0 min-w-0",
+  TITLE: "modal-title-text min-w-0 flex-1 overflow-hidden text-sm font-extrabold tracking-wide text-slate-100 flex items-center gap-2",
+  TITLE_SPAN: "block min-w-0 flex-1 truncate",
+  CLOSE_BUTTON: "modal-close-button-custom box-border w-10 h-10 min-w-[40px] min-h-[40px] max-h-[40px] rounded-xl flex items-center justify-center border bg-slate-800 text-slate-200 border-slate-700 ml-auto shrink-0 cursor-pointer shadow-none outline-none ring-0",
   CLOSE_ICON: "w-4 h-4 stroke-[2.5]",
-  BODY: "modal-body-area flex-1 overflow-y-auto bg-transparent relative z-10 p-6 text-slate-100",
+  BODY: "modal-body-area custom-scrollbar flex-1 min-h-0 overflow-y-auto bg-transparent relative z-10 p-5 text-slate-100",
+  FOOTER: "modal-footer-bar shrink-0 flex items-center justify-end gap-2.5 px-5 py-3.5 border-t border-slate-800 bg-slate-850 relative z-10 min-w-0",
   DEFAULT_WIDTH: "max-w-2xl",
   WIDTH_PREFIX: "max-w-",
 } as const;
-export const MODAL_SIZE_CLASS_NAME: Record<string, string> = { xs: "max-w-xs", sm: "max-w-sm", md: "max-w-md", lg: "max-w-lg", xl: "max-w-xl", "2xl": "max-w-2xl", "3xl": "max-w-3xl", "4xl": "max-w-4xl", "5xl": "max-w-5xl", "6xl": "max-w-6xl" };
+
+export const MODAL_SIZE_CLASS_NAME: Record<string, string> = {
+  xs: "max-w-xs",
+  sm: "max-w-sm",
+  md: "max-w-md",
+  lg: "max-w-lg",
+  xl: "max-w-xl",
+  "2xl": "max-w-2xl",
+  "3xl": "max-w-3xl",
+  "4xl": "max-w-4xl",
+  "5xl": "max-w-5xl",
+  "6xl": "max-w-6xl",
+};
+
 export const GROUPED_SELECT_CLASS_NAME = {
-  WRAPPER: "space-y-1",
-  LABEL: "text-[10px] text-slate-400 font-mono font-bold uppercase tracking-wider block",
-  CONTROL: "relative flex items-center bg-slate-955 border border-slate-800 rounded-xl px-2.5 h-10 focus-within:border-rose-500/50 transition-colors",
-  ICON: "w-3.5 h-3.5 text-slate-400 mr-2 shrink-0",
-  SELECT: "flex-1 bg-transparent text-slate-200 text-xs font-semibold outline-none cursor-pointer appearance-none pr-5",
-  GROUP: "bg-slate-955 text-slate-400 font-bold",
-  OPTION: "bg-slate-955 text-slate-300 font-normal",
-  CHEVRON: "pointer-events-none absolute right-2 text-slate-500 w-3.5 h-3.5",
+  WRAPPER: "space-y-1.5",
+  LABEL: "text-[11px] text-slate-300 font-bold block",
+  CONTROL: "box-border relative flex items-center bg-slate-955 border border-slate-800 rounded-xl px-3 h-10 min-h-[40px] max-h-[40px]",
+  ICON: "w-4 h-4 text-slate-400 mr-2 shrink-0",
+  SELECT: "flex-1 h-full bg-transparent text-slate-100 text-xs font-semibold outline-none cursor-pointer appearance-none pr-6",
+  GROUP: "bg-slate-900 text-slate-400 font-bold",
+  OPTION: "bg-slate-900 text-slate-100 font-normal",
+  CHEVRON: "pointer-events-none absolute right-2.5 text-slate-400 w-4 h-4",
 } as const;

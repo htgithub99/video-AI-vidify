@@ -1,3 +1,4 @@
+import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import fs from "fs";
 import path from "path";
 import { emptyFacebookPostMetrics, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
@@ -32,6 +33,7 @@ export interface ScannedBranding {
   niche: string;
   followersCount: number;
   talkingAboutCount: number;
+  followerHistory?: {at:string;count:number}[];
   followersDelta: number;
   followersFetchedAt: string | null;
   facebookPageUrl: string;
@@ -97,6 +99,7 @@ interface DiskPageJson {
   niche?: string;
   followersCount?: number;
   talkingAboutCount?: number;
+  followerHistory?: {at:string;count:number}[];
   followersDelta?: number;
   followersFetchedAt?: string | null;
   facebookPageUrl?: string;
@@ -200,6 +203,8 @@ export const normalizePostMetrics = (raw?: Partial<FacebookPostMetrics> | null):
   const fetchedAt = typeof raw.fetchedAt === "string" && raw.fetchedAt.trim() ? raw.fetchedAt.trim() : null;
   const insights = normalizeMetricsInsights(raw.insights);
   return {
+    history: samples(raw),
+    web: cleanWeb(raw.web),
     reach: clampMetricInt(raw.reach),
     reactions: clampMetricInt(raw.reactions),
     comments: clampMetricInt(raw.comments),
@@ -310,6 +315,7 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     niche: parsedJson?.niche?.trim() || txtFields.niche || "",
     followersCount: clampMetricInt(parsedJson?.followersCount),
     talkingAboutCount: clampMetricInt(parsedJson?.talkingAboutCount),
+    followerHistory: Array.isArray(parsedJson?.followerHistory)?parsedJson.followerHistory.filter(v=>v && Number.isFinite(Date.parse(v.at)) && Number.isFinite(v.count)).slice(-365):[],
     followersDelta: Number.isFinite(Number(parsedJson?.followersDelta)) ? Math.round(Number(parsedJson?.followersDelta)) : 0,
     followersFetchedAt: typeof parsedJson?.followersFetchedAt === "string" && parsedJson.followersFetchedAt.trim() ? parsedJson.followersFetchedAt.trim() : null,
     facebookPageUrl: parsedJson?.facebookPageUrl?.trim() || "",
@@ -326,13 +332,14 @@ export async function writePageMetaJsonFile(
   const prevFollowers = clampMetricInt(existing.followersCount);
   const nextFollowers = patch.followersCount !== undefined ? clampMetricInt(patch.followersCount) : prevFollowers;
   const computedDelta =
-    patch.followersCount !== undefined && prevFollowers > 0 && nextFollowers !== prevFollowers
+    patch.followersCount !== undefined && prevFollowers > 0
       ? nextFollowers - prevFollowers
       : Number.isFinite(Number(existing.followersDelta))
         ? Math.round(Number(existing.followersDelta))
         : 0;
   const nextPayload: Record<string, unknown> = {
     ...existing,
+    ...(patch.followersFetchedAt && patch.followersCount!==undefined ? {followerHistory:[...(Array.isArray(existing.followerHistory)?existing.followerHistory:[]),{at:patch.followersFetchedAt,count:nextFollowers}].slice(-365)}:{}),
     ...(patch.followersCount !== undefined ? { followersCount: nextFollowers, followersDelta: computedDelta } : {}),
     ...(patch.talkingAboutCount !== undefined && clampMetricInt(patch.talkingAboutCount) > 0
       ? { talkingAboutCount: clampMetricInt(patch.talkingAboutCount) }

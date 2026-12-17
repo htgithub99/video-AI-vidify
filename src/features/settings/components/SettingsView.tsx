@@ -2,7 +2,7 @@ import { RUNTIME_TEXT as RT_SHARED } from "../../../constants/runtime/shared.js"
 import { RUNTIME_TEXT as RT_SETTINGS } from "../constants/runtimeText.js";
 import { STUDIO_UI } from "../../../constants/studioTheme.js";
 import { StudioInput, StudioPage, StudioCard, StudioHeader, StudioCanvas } from "../../../components/ui/Studio.js";
-import { SOURCE_TEMPLATE_SYMBOL_16, SOURCE_TEXT_BOTTOM, SOURCE_TEXT_DANGER, SOURCE_TEXT_EN, SOURCE_TEXT_PRIMARY, SOURCE_TEXT_SM, SOURCE_TEXT_START, SOURCE_TEXT_SYMBOL_11, SOURCE_TEXT_SYMBOL_12, SOURCE_TEXT_SYMBOL_18, SOURCE_TEXT_UNSTYLED } from "../../../constants/sourceText";
+import { SOURCE_TEMPLATE_SYMBOL_16, SOURCE_TEXT_BOTTOM, SOURCE_TEXT_DANGER, SOURCE_TEXT_EN, SOURCE_TEXT_PRIMARY, SOURCE_TEXT_SM, SOURCE_TEXT_START, SOURCE_TEXT_SYMBOL_18, SOURCE_TEXT_UNSTYLED } from "../../../constants/sourceText";
 import { cn } from "../../../lib/utils";
 import { useState, useEffect, FC } from "react";
 import { Lang, translations } from "../../../lib/lang.js";
@@ -156,11 +156,9 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
   const logoutTooltip = isVietnamese ? SecurityMessages.LOGOUT_LABEL_TOOLTIP : SecurityConstants.LOGOUT_TOOLTIP_EN;
   const logoutLabel = isVietnamese ? SecurityMessages.LOGOUT_LABEL_SHORT : SecurityConstants.LOGOUT_LABEL_EN;
   const apiKeyTooltip = _.isEqual(currentLang, SOURCE_TEXT_EN) ? REFACTOR_CONSTANTS.API_KEY_DESC_TOOLTIP_EN : REFACTOR_CONSTANTS.API_KEY_DESC_TOOLTIP_VI;
-  const apiKeyShort = _.isEqual(currentLang, SOURCE_TEXT_EN) ? REFACTOR_CONSTANTS.API_KEY_DESC_SHORT_EN : REFACTOR_CONSTANTS.API_KEY_DESC_SHORT_VI;
   const recoveryPlaceholder = _.isEqual(currentLang, SOURCE_TEXT_EN) ? REFACTOR_CONSTANTS.RECOVERY_PLACEHOLDER_SHORT_EN : REFACTOR_CONSTANTS.RECOVERY_PLACEHOLDER_SHORT_VI;
   const recoveryTooltip = _.isEqual(currentLang, SOURCE_TEXT_EN) ? REFACTOR_CONSTANTS.RECOVERY_PLACEHOLDER_TOOLTIP_EN : REFACTOR_CONSTANTS.RECOVERY_PLACEHOLDER_TOOLTIP_VI;
   const systemTooltip = _.isEqual(currentLang, SOURCE_TEXT_EN) ? REFACTOR_CONSTANTS.SYSTEM_DESC_TOOLTIP_EN : REFACTOR_CONSTANTS.SYSTEM_DESC_TOOLTIP_VI;
-  const systemShort = _.isEqual(currentLang, SOURCE_TEXT_EN) ? REFACTOR_CONSTANTS.SYSTEM_DESC_SHORT_EN : REFACTOR_CONSTANTS.SYSTEM_DESC_SHORT_VI;
   const settingsExt = _.get(SETTINGS_EXTENDED_TEXTS, currentLang, SETTINGS_EXTENDED_TEXTS.vi);
   return (
     <StudioPage>
@@ -196,14 +194,11 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
                 <div className={cn(RT_SETTINGS.P_2_BG_AMBER_500_15_BORDER_BORDER_AMBER_500)}>
                   <Key className={cn(RT_SHARED.W_4_H_4)} />
                 </div>
-                <div className={cn(RT_SHARED.MIN_W_0)}>
-                  <h3 className={cn(RT_SETTINGS.TEXT_XS_FONT_BLACK_TEXT_SLATE_100_UPPERCASE_FONT_MONO)} title={t.apiKeysConfig}>
+                <Tooltip content={apiKeyTooltip} position={SOURCE_TEXT_BOTTOM} align={SOURCE_TEXT_START}>
+                  <h3 className={cn(RT_SETTINGS.TEXT_XS_FONT_BLACK_TEXT_SLATE_100_UPPERCASE_FONT_MONO, "cursor-help")} title={t.apiKeysConfig}>
                     {t.apiKeysConfig}
                   </h3>
-                  <Tooltip content={apiKeyTooltip} position={SOURCE_TEXT_BOTTOM} align={SOURCE_TEXT_START}>
-                    <p className={cn(RT_SETTINGS.TEXT_10PX_TEXT_SLATE_400_MT_0_5_CURSOR_HELP)}>{apiKeyShort}</p>
-                  </Tooltip>
-                </div>
+                </Tooltip>
               </div>
             </div>
             <div className={cn(RT_SHARED.SPACE_Y_4_FLEX_1)}>
@@ -213,8 +208,15 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
               <ApiKeyField label={settingsExt.AI33_KEY_LABEL} value={ai33Key} placeholder={texts.AI33_PLACEHOLDER} onChange={setAi33Key} />
             </div>
             <div className={cn(RT_SETTINGS.PT_4_MT_4_BORDER_T_BORDER_SLATE_800_80)}>
-              <Button variant={SecurityConstants.BTN_VARIANT_PRIMARY} onClick={handleSaveKeys} disabled={isSavingKeys || _.every([geminiKey, cerebrasKey, groqKey, ai33Key], (key) => _.isEmpty(_.trim(key)))} title={texts.SAVE_BTN_TOOLTIP} className={cn(RT_SETTINGS.ROUNDED_XL_FLEX_ITEMS_CENTER_GAP_2_FONT_BOLD)}>
-                {isSavingKeys ? <div className={cn(RT_SETTINGS.W_3_5_H_3_5_BORDER_2_BORDER_WHITE)} /> : <Save className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />}
+              <Button
+                variant={SecurityConstants.BTN_VARIANT_PRIMARY}
+                isLoading={isSavingKeys}
+                onClick={handleSaveKeys}
+                disabled={_.every([geminiKey, cerebrasKey, groqKey, ai33Key], (key) => _.isEmpty(_.trim(key)))}
+                title={texts.SAVE_BTN_TOOLTIP}
+                className={cn(RT_SETTINGS.ROUNDED_XL_FLEX_ITEMS_CENTER_GAP_2_FONT_BOLD)}
+              >
+                <Save className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />
                 <span className={cn(RT_SHARED.TRUNCATE)}>{texts.SAVE_BTN}</span>
               </Button>
             </div>
@@ -225,19 +227,11 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
                 <div className={cn(RT_SETTINGS.P_2_BG_BLUE_500_15_BORDER_BORDER_BLUE_500)}>
                   <Users className={cn(RT_SHARED.W_4_H_4)} />
                 </div>
-                <div className={cn(RT_SHARED.MIN_W_0)}>
-                  <h3 className={cn(RT_SETTINGS.TEXT_XS_FONT_BLACK_TEXT_SLATE_100_UPPERCASE_FONT_MONO)} title={texts.ACCOUNTS_TITLE}>
-                    {texts.ACCOUNTS_TITLE}
+                <Tooltip content={systemTooltip} position={SOURCE_TEXT_BOTTOM} align={SOURCE_TEXT_START}>
+                  <h3 className={cn(RT_SETTINGS.TEXT_XS_FONT_BLACK_TEXT_SLATE_100_UPPERCASE_FONT_MONO, "cursor-help")} title={texts.ACCOUNTS_TITLE}>
+                    {texts.ACCOUNTS_TITLE} ({accounts.length})
                   </h3>
-                  <Tooltip content={systemTooltip} position={SOURCE_TEXT_BOTTOM} align={SOURCE_TEXT_START}>
-                    <p className={cn(RT_SETTINGS.TEXT_10PX_TEXT_SLATE_400_MT_0_5_CURSOR_HELP)}>
-                      {systemShort}
-                      {SOURCE_TEXT_SYMBOL_11}
-                      {accounts.length}
-                      {SOURCE_TEXT_SYMBOL_12}
-                    </p>
-                  </Tooltip>
-                </div>
+                </Tooltip>
               </div>
             </div>
             <div className={cn(RT_SETTINGS.SPACE_Y_3_FLEX_1_FLEX_FLEX_COL)}>

@@ -1,0 +1,88 @@
+import type { FacebookPost as Post, FacebookPostMetrics as Metrics, WebOutcome, MetricSample } from "../../../types/facebookVia";
+
+export function cleanWeb(raw?: WebOutcome) {
+  const data: WebOutcome = {};
+  for (const k of ["clicks","impressions","sessions","views","revenue","delay","goal"] as const) {
+    const n = raw?.[k];
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0 && (k === "revenue" || Number.isSafeInteger(n))) data[k] = n;
+  }
+  for (const k of ["campaign","strategy","subject","placement"] as const) {
+    const v = raw?.[k];
+    if (typeof v === "string" && v.trim()) data[k] = v.trim().slice(0,120);
+  }
+  return data;
+}
+
+export function samples(m: Partial<Metrics>): MetricSample[] {
+  const list = Array.isArray(m.history) ? m.history.slice(-200).filter(x=>x && typeof x.at === "string" && Number.isFinite(Date.parse(x.at)) && [x.reactions,x.comments,x.shares].every(n=>Number.isFinite(n)&&n>=0)) : [];
+  if (m.fetchedAt && Number.isFinite(Date.parse(m.fetchedAt)) && list.at(-1)?.at !== m.fetchedAt) {
+    list.push({at:m.fetchedAt,reactions:m.reactions??0,comments:m.comments??0,shares:m.shares??0,...(m.reach?{reach:m.reach}:{})});
+  }
+  return list.slice(-200);
+}
+
+export const measured = (m: Metrics) => !!(m.fetchedAt && Number.isFinite(Date.parse(m.fetchedAt))) ||
+  [m.reach,m.reactions,m.comments,m.shares,m.linkClicks].some(n=>n>0);
+export const published = (p:Post) => Date.parse(p.metrics.insights?.fbPublishedAt || p.postedAt || p.scheduledAt || "");
+export const clicks = (p:Post) => p.metrics.web?.clicks ?? (p.metrics.linkClicks>0?p.metrics.linkClicks:undefined);
+export const impressions = (p:Post) => p.metrics.web?.impressions ?? p.metrics.insights?.impressions;
+export function linkType(p:Post) {
+  if (p.metrics.web?.placement) return p.metrics.web.placement;
+  const urls = (p.caption+" "+p.comment).match(/https?:\/\/[^\s]+/gi) || [];
+  if (urls.some(u=>{try{return !/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i.test(new URL(u).hostname)}catch{return false}})) return "Có link";
+  return p.blogUrl || p.blogBody || p.blogTitle || p.blogAssets.length || /\[LINK_BLOG/i.test(p.comment) ? "Chưa rõ" : "0-Link";
+}
+export const isLink = (p:Post) => !["0-Link","Chưa rõ"].includes(linkType(p));
+export function median(a:number[]) {
+  const s=[...a].sort((x,y)=>x-y);
+  return s.length?(s[Math.floor((s.length-1)/2)]+s[Math.floor(s.length/2)])/2:null;
+}
+export function total(a:(number|undefined)[]) {
+  const v=a.filter((n):n is number=>n!=null && Number.isFinite(n));
+  return v.length?v.reduce((a,b)=>a+b,0):null;
+}
+export function stats(posts:Post[]) {
+  const tracked=posts.filter(p=>measured(p.metrics));
+  const r=tracked.map(p=>p.metrics.reactions);
+  const pairs=posts.filter(p=>clicks(p)!=null && (impressions(p)??0)>0);
+  const views=posts.filter(p=>p.metrics.web?.revenue!=null && (p.metrics.web.views??0)>0);
+  return {n:posts.length, measured:r.length, median:median(r), mean:r.length?Math.round((total(r)??0)/r.length):null,
+    reach:median(tracked.flatMap(p=>p.metrics.reach>0?[p.metrics.reach]:[])),
+    top2:total(r)?Math.round(100*([...r].sort((a,b)=>b-a).slice(0,2).reduce((a,b)=>a+b,0))/total(r)!):null,
+    comments:median(tracked.map(p=>p.metrics.comments)),shares:median(tracked.map(p=>p.metrics.shares)),
+    clicks:total(posts.map(clicks)),ctrN:pairs.length,ctr:pairs.length?100*total(pairs.map(clicks))!/total(pairs.map(impressions))!:null,
+    sessions:total(posts.map(p=>p.metrics.web?.sessions)),views:total(posts.map(p=>p.metrics.web?.views)),
+    revenue:total(posts.map(p=>p.metrics.web?.revenue)),rpm:views.length?1000*total(views.map(p=>p.metrics.web!.revenue))!/total(views.map(p=>p.metrics.web!.views))!:null};
+}
+export const day=86400000;
+export function period(posts:readonly Post[],days:number,now=Date.now()){
+  return posts.filter(p=>p.status==="posted" && published(p)<=now && published(p)>now-days*day);
+}
+export function segment(posts:Post[],key:(p:Post)=>string){
+  const groups=new Map<string,Post[]>();
+  for(const p of posts){const k=key(p);if(!groups.has(k))groups.set(k,[]);groups.get(k)!.push(p)}
+  return [...groups].map(([name,v])=>({name,...stats(v)})).sort((a,b)=>b.measured-a.measured);
+}
+export const strategies=["Engagement","Golden Storytelling","Hybrid"];
+export const style=(p:Post)=>p.metrics.web?.strategy || (p.caption.trim().split(/\s+/).length>=200?"Kể chuyện dài (ước tính)":isLink(p)?"Link ngắn / vừa":"Chưa gán");
+export function decision(posts:readonly Post[],now=Date.now()){
+  const recent=period(posts,30,now), all=stats(recent), links=recent.filter(isLink), base=recent.filter(p=>linkType(p)==="0-Link");
+  const link=stats(links), zero=stats(base);
+  const strong=period(posts,7,now).filter(p=>p.metrics.reactions>=500).length;
+  const mature=links.filter(p=>p.metrics.reach>0 && clicks(p)!=null && Date.parse(p.metrics.fetchedAt||"")-published(p)>=day);
+  const current=stats(period(mature,7,now)), prior=stats(period(mature,7,now-7*day));
+  const fall=current.n>=3 && prior.n>=3 && ((current.reach??0)<.75*(prior.reach??0) || current.clicks!/current.n<.75*prior.clicks!/prior.n);
+  const proof=mature.filter(p=>(clicks(p)??0)>0).length;
+  const covered=all.n>0 && all.measured/all.n>=.75;
+  let stage=strong>=2 || proof>=3 ? 2:1;
+  if(covered && proof>=5 && current.n>=3) stage=3;
+  if(stage===3 && proof>=10 && prior.n>=3 && current.sessions && current.sessions>0) stage=4;
+  if(stage===4 && proof>=16 && (current.revenue??0)>0 && (prior.revenue??0)>0) stage=5;
+  if(fall)stage=Math.max(1,stage-1);
+  const count=stage<=2?3:4;
+  const quota=stage-1;
+  const past=segment(recent,style);
+  const reason=fall?"Reach trung vị hoặc click/bài giảm trên 25% so với tuần trước. Giảm một mức thử nghiệm.":!covered?"Độ phủ dưới 75%. Bổ sung dữ liệu trước khi mở rộng.":stage<3?"Cần ít nhất 5 bài link có click và Reach sau 24h, trong đó 3 bài đủ dữ liệu tuần này.":"Theo dõi Reach, click/bài, phiên và doanh thu ở hai tuần gần nhất.";
+  return {stage,count,quota,reason,all,link,zero,strong,proof,current,prior,past};
+}
+

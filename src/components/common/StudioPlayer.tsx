@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FC, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import _ from "lodash";
-import { ChevronRight, Eye, Loader2, Maximize, Minimize, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, type LucideIcon } from "lucide-react";
+import { ChevronRight, Eye, Maximize, Minimize, Pause, Play, SkipBack, SkipForward, Sparkles, Volume1, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import { STUDIO_PLAYER as P, STUDIO_PLAYER_HOVER_WORDS, STUDIO_PLAYER_PLAY_EVENT, STUDIO_PLAYER_STEP_SECONDS, STUDIO_PLAYER_TEXT } from "../../constants/studioTheme.js";
 import { cn } from "../../lib/utils.js";
 const playerText = () => (document.documentElement.lang === "en" ? STUDIO_PLAYER_TEXT.en : STUDIO_PLAYER_TEXT.vi);
@@ -43,7 +43,7 @@ interface StudioPlayerFrameProps {
   thumbnail?: (seconds: number) => Promise<CanvasImageSource | null>;
   children: ReactNode;
 }
-export const StudioPlayerFrame: FC<StudioPlayerFrameProps> = ({ aspect, className, playing, time, duration, onToggle, onSeek, disabled, loading, loadingIcon: LoadingIcon = Loader2, badge, badgeIcon: BadgeIcon = Eye, chapters, onPrev, onNext, volume = 1, muted, onVolume, onMute, thumbnail, children }) => {
+export const StudioPlayerFrame: FC<StudioPlayerFrameProps> = ({ aspect, className, playing, time, duration, onToggle, onSeek, disabled, loading, loadingIcon: LoadingIcon = Sparkles, badge, badgeIcon: BadgeIcon = Eye, chapters, onPrev, onNext, volume = 1, muted, onVolume, onMute, thumbnail, children }) => {
   const frame = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [fullscreen, setFullscreen] = useState(false);

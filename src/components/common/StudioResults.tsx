@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { LoadingIcon } from "../../shared/ui/LoadingIcon.js";
 import { toast } from "sonner";
 import { Button } from "../ui/Button.js";
 import { Modal } from "../ui/Modal.js";
@@ -162,8 +163,19 @@ export const StudioResults = <T,>({ items, lang, getId, getTitle, remove, render
         title={
           <div className={S.MODAL_TITLE}>
             <Trash2 className={S.MODAL_TITLE_ICON} />
-            <span>{text.CONFIRM_TITLE}</span>
+            <span className="truncate">{text.CONFIRM_TITLE}</span>
           </div>
+        }
+        footer={
+          <>
+            <Button variant="unstyled" type="button" onClick={() => setConfirm(null)} disabled={busy} className={S.MODAL_CANCEL}>
+              {text.CANCEL}
+            </Button>
+            <Button variant="unstyled" type="button" onClick={() => void run()} disabled={busy} className={S.MODAL_CONFIRM}>
+              {busy ? <LoadingIcon className={S.MODAL_SPIN} /> : <Trash2 className={S.MODAL_ICON} />}
+              <span>{text.CONFIRM_YES}</span>
+            </Button>
+          </>
         }>
         <div className={S.MODAL_BODY}>
           {confirm && !confirm.all && (
@@ -180,15 +192,6 @@ export const StudioResults = <T,>({ items, lang, getId, getTitle, remove, render
             </p>
           )}
           <div className={S.MODAL_WARNING}>{text.IRREVERSIBLE}</div>
-          <div className={S.MODAL_ACTIONS}>
-            <Button variant="unstyled" type="button" onClick={() => setConfirm(null)} disabled={busy} className={S.MODAL_CANCEL}>
-              {text.CANCEL}
-            </Button>
-            <Button variant="unstyled" type="button" onClick={() => void run()} disabled={busy} className={S.MODAL_CONFIRM}>
-              {busy ? <Loader2 className={S.MODAL_SPIN} /> : <Trash2 className={S.MODAL_ICON} />}
-              <span>{text.CONFIRM_YES}</span>
-            </Button>
-          </div>
         </div>
       </Modal>
     </div>

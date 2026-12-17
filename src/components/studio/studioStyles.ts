@@ -336,7 +336,7 @@ export const MOTION_STYLES = {
   SFX_TOGGLE_CONTAINER_DISABLED: "opacity-50 cursor-not-allowed pointer-events-none",
   TEXT_PURPLE_400: "text-purple-400",
   TEXT_SLATE_400: "text-slate-400",
-  RENDER_CONTROL_CARD: "w-full px-3 py-2 rounded-xl bg-slate-955/70 border border-slate-800 hover:border-purple-500/50 hover:bg-slate-900/80 transition-all flex items-center justify-between gap-2 cursor-pointer select-none text-left shadow-2xs",
+  RENDER_CONTROL_CARD: "box-border h-10 min-h-[40px] max-h-[40px] w-full px-3 py-0 rounded-xl bg-slate-955/70 border border-slate-800 hover:border-purple-500/50 hover:bg-slate-900/80 transition-all flex items-center justify-between gap-2 cursor-pointer select-none text-left",
   RENDER_CONTROL_INFO: "flex items-center gap-2 min-w-0 flex-1",
   RENDER_CONTROL_LABEL: "text-xs font-semibold text-slate-200 truncate",
   ZOOM_HOVER_ICON_WRAPPER: "absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none z-5",

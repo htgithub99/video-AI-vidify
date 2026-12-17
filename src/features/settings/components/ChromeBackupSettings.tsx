@@ -5,6 +5,7 @@ import { StudioCard, StudioInput, StudioSelect } from "../../../components/ui/St
 import { Button } from "../../../components/ui/Button.js";
 import { ToggleIndicator } from "../../../components/common/ToggleIndicator.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
+import { holdInitialAppLoading, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import { stringifyJson } from "../../../lib/jsonStringify.js";
 import { cn } from "../../../lib/utils.js";
 import { lowSpecPollMs, setLowSpecEnabled } from "../../../lib/lowSpecClient.js";
@@ -62,7 +63,11 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
     }
   };
   useEffect(() => {
-    void call().catch((error: Error) => toast.error(String(error.message)));
+    holdInitialAppLoading("chrome-backup-settings");
+    void call()
+      .catch((error: Error) => toast.error(String(error.message)))
+      .finally(() => releaseInitialAppLoading("chrome-backup-settings"));
+    return () => releaseInitialAppLoading("chrome-backup-settings");
   }, []);
   useEffect(() => {
     if (dragIndex !== null) return;
@@ -125,7 +130,7 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
           ) : (
             <div role={C.UI.STATUS_ROLE} className={U.ACTIVE_CHIP}>
               <span className={U.LIVE_DOT} />
-              {settings ? M.ACTIVE_STATUS[lang](chromes.find((chrome) => chrome.id === active)?.name || active) : C.UI.LOADING}
+              {settings ? M.ACTIVE_STATUS[lang](chromes.find((chrome) => chrome.id === active)?.name || active) : C.MAIN_NAME}
             </div>
           )}
           <Button variant={C.UI.SECONDARY} size={C.UI.SMALL} disabled={busy} isLoading={isPending(U.KEY.ALL)} onClick={() => void checkAll()}>
@@ -303,6 +308,7 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
                 aria-checked={route.enabled}
                 aria-label={route.enabled ? T.ON[lang] : T.OFF[lang]}
                 disabled={locked}
+                className="inline-flex items-center justify-center shrink-0"
                 onClick={() =>
                   saveChain(
                     chain.map((item) => (item.provider === route.provider ? { ...item, enabled: !item.enabled } : item)),

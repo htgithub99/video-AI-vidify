@@ -1,3 +1,4 @@
+import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
@@ -450,6 +451,7 @@ const toFacebookPageDto = (viaId: string, page: ScannedPage, hasGraphToken = fal
   followersCount: page.branding?.followersCount ?? 0,
   talkingAboutCount: page.branding?.talkingAboutCount ?? 0,
   followersDelta: page.branding?.followersDelta ?? 0,
+  followerHistory: page.branding?.followerHistory,
   followersFetchedAt: page.branding?.followersFetchedAt ?? null,
   facebookPageUrl: page.branding?.facebookPageUrl || "",
   hasGraphToken,
@@ -1107,7 +1109,7 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
   const nextStatus = patch.status ?? current.status;
   const isUpdatingLockedFbFields = patch.scheduledAt !== undefined || patch.notes !== undefined;
-  const hasUnlockedPatchFields =
+  const hasUnlockedPatchFields = patch.web !== undefined ||
     patch.postUrl !== undefined ||
     patch.metrics !== undefined ||
     patch.blogStatus !== undefined ||
@@ -1151,7 +1153,7 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
     postedAt: resolvedPostedAt,
     postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl.trim(),
     notes: patch.notes === undefined ? current.notes : patch.notes,
-    metrics: nextMetrics,
+    metrics: { ...nextMetrics, history: samples({...nextMetrics,history:currentMetrics.history}), web: patch.web === undefined ? currentMetrics.web : cleanWeb(patch.web) },
     blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
     updatedAt: now,
   };
@@ -1366,7 +1368,7 @@ export async function fetchFacebookPagePostMetrics(viaId: string, postId: string
   const nextMeta: DiskPostJson = {
     ...current,
     postUrl: fetched.normalizedUrl,
-    metrics: mergedMetrics,
+    metrics: { ...mergedMetrics, web: prevMetrics.web, history: samples({...mergedMetrics,history:prevMetrics.history}) },
     updatedAt: now,
   };
   await writePostJsonFile(entry.folderPath, nextMeta);
@@ -1536,6 +1538,7 @@ export async function fetchAllFacebookPagePostMetrics(
         ...target.meta,
         postUrl: fetched.normalizedUrl,
         metrics: {
+          web: prevMetrics.web, history: samples({...fetched.metrics,history:prevMetrics.history}),
           reach: fetched.metrics.reach > 0 ? fetched.metrics.reach : prevMetrics.reach,
           reactions: fetched.metrics.reactions,
           comments: fetched.metrics.comments,

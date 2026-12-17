@@ -30,41 +30,80 @@
   color: var(--studio-text-secondary);
 }
 :root:is(.light, .dark) .studio-icon-frame {
-  background: linear-gradient(135deg, var(--color-violet-600), var(--color-pink-600));
+  background: var(--studio-primary);
 }
 :root:is(.light, .dark) .studio-icon-inner {
-  background: var(--studio-input);
+  background: var(--studio-surface-raised);
   color: var(--studio-accent);
 }
 :root:is(.light, .dark) .studio-badge {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
   background: var(--studio-accent-soft);
   color: var(--studio-accent);
+  border: 1px solid var(--studio-border);
 }
 :root:is(.light, .dark) .studio-button {
+  box-sizing: border-box;
   border-radius: 12px;
-  transition:
-    background-color 160ms,
-    color 160ms,
-    box-shadow 160ms;
+  box-shadow: none !important;
+  outline: none !important;
+  transform: none !important;
+  scale: 1 !important;
+  --tw-scale-x: 1 !important;
+  --tw-scale-y: 1 !important;
+  transition: none !important;
 }
+:root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile) {
+  align-items: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile):not([data-icon-only="true"]) > span:not(.sr-only):not([class*="shrink-0"]) {
+  min-width: 0;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:is(.light, .dark) .studio-button:is([class*="flex-col"], .studio-media-tile) {
+  white-space: normal !important;
+  align-items: stretch;
+  max-width: 100%;
+}
+:root:is(.light, .dark) .studio-button[class*="flex-col"][class*="items-center"] {
+  align-items: center;
+}
+:root:is(.light, .dark) .studio-button:not(.btn-icon-tiny):not(.btn-tag):not(.studio-segment):not(.toggle-switch):not([role="switch"]):not([data-close-button]):not(.toast-close-btn):not(.studio-player-ctrl):not(.studio-player-pill):not(.studio-media-tile):not([class*="aspect-video"]):not([class*="aspect-square"]):not([class*="flex-col"]) {
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  box-sizing: border-box !important;
+}
+:root:is(.light, .dark) .studio-pagination-button,
 :root:is(.light, .dark) .studio-pagination-button[aria-current="page"] {
-  min-width: 44px !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  max-height: 32px !important;
+  min-width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
   padding: 0 12px !important;
-  border-radius: 10px !important;
+  border-radius: 12px !important;
+  box-sizing: border-box !important;
 }
 :root:is(.light, .dark) .studio-button[data-variant="primary"],
 :root:is(.light, .dark) .studio-button[data-variant="purple"],
 :root:is(.light, .dark) .studio-button[data-variant="info"],
 :root:is(.light, .dark) .studio-button[data-variant="amber"] {
-  background: var(--studio-primary);
-  color: var(--studio-on-primary);
-  border: 1px solid transparent;
-}
-:root:is(.light, .dark) .studio-button:is([data-variant="primary"], [data-variant="purple"], [data-variant="info"], [data-variant="amber"]):hover:not(:disabled) {
-  background: var(--studio-primary-hover);
+  background: var(--studio-primary) !important;
+  background-image: none !important;
+  color: var(--studio-on-primary) !important;
+  border: 1px solid transparent !important;
 }
 :root:is(.light, .dark) .studio-button:is([data-variant="secondary"], [data-variant="outline"]),
 :root:is(.light, .dark) .studio-disclosure {
@@ -72,8 +111,6 @@
   color: var(--studio-text);
   border: 1px solid var(--studio-border);
 }
-:root:is(.light, .dark) .studio-button:is([data-variant="secondary"], [data-variant="outline"]):hover:not(:disabled),
-:root:is(.light, .dark) .studio-disclosure:hover:not(:disabled),
 :root:is(.light, .dark) .studio-disclosure[aria-expanded="true"] {
   background: var(--studio-accent-soft);
   color: var(--studio-accent);
@@ -83,12 +120,9 @@
   background: transparent;
   color: var(--studio-text-secondary);
 }
-:root:is(.light, .dark) .studio-button[data-variant="ghost"]:hover:not(:disabled) {
-  background: var(--studio-accent-soft);
-  color: var(--studio-accent);
-}
 :root:is(.light, .dark) .studio-button[data-variant="danger"] {
   background: var(--studio-danger-soft);
+  background-image: none !important;
   color: var(--studio-danger);
   border: 1px solid currentColor;
 }
@@ -97,12 +131,8 @@
   color: var(--studio-accent);
   border: 1px solid var(--studio-border);
 }
-:root:is(.light, .dark) .studio-button.studio-download:not(:hover) {
+:root:is(.light, .dark) .studio-button.studio-download {
   background: linear-gradient(var(--studio-accent-soft), var(--studio-accent-soft)), var(--studio-surface-raised);
-}
-:root:is(.light, .dark) .studio-button[data-variant="accent"]:hover:not(:disabled) {
-  background: var(--studio-primary);
-  color: var(--studio-on-primary);
 }
 :root:is(.light, .dark) .studio-button:is([data-variant="primary"], [data-variant="purple"], [data-variant="info"], [data-variant="amber"], [data-variant="danger"], [data-variant="accent"]) :is(span, svg) {
   color: inherit;
@@ -119,6 +149,14 @@
   border: 1px solid var(--studio-border) !important;
   border-radius: 12px;
   box-shadow: var(--studio-input-shadow) !important;
+  box-sizing: border-box !important;
+}
+:root:is(.light, .dark) input.studio-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not(.bg-transparent):not(.search-input-clean),
+:root:is(.light, .dark) select.studio-select:not([multiple]):not(.bg-transparent) {
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  box-sizing: border-box !important;
 }
 :root:is(.light, .dark) .studio-input::placeholder,
 :root:is(.light, .dark) .studio-textarea::placeholder {
@@ -130,11 +168,34 @@
   opacity: 0.82;
   cursor: default;
 }
-:root:is(.light, .dark) select.studio-select.bg-transparent {
+:root:is(.light, .dark) div:has(> select.studio-select.bg-transparent),
+:root:is(.light, .dark) div:has(> input.studio-input.search-input-clean) {
+  position: relative;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  border: 0 !important;
+  box-sizing: border-box !important;
+}
+:root:is(.light, .dark) div:has(> select.studio-select.bg-transparent)::before,
+:root:is(.light, .dark) div:has(> input.studio-input.search-input-clean)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--studio-border);
+  pointer-events: none;
+  z-index: 0;
+}
+:root:is(.light, .dark) select.studio-select.bg-transparent,
+:root:is(.light, .dark) input.studio-input.search-input-clean {
+  position: relative;
+  z-index: 1;
   min-width: 0;
   max-width: 100%;
-  min-height: 0 !important;
-  height: 100% !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
   padding-block: 0;
   background: transparent !important;
   border: 0 !important;
@@ -142,18 +203,33 @@
   box-shadow: none !important;
 }
 :root:is(.light, .dark) .studio-segmented {
+  position: relative;
   display: inline-flex;
-  align-items: stretch;
-  gap: 2px;
-  height: 40px;
+  align-items: stretch !important;
+  gap: 0 !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
   max-width: 100%;
   min-width: 0;
-  padding: 3px;
+  padding: 0 !important;
+  overflow: hidden !important;
   box-sizing: border-box;
-  border: 1px solid var(--studio-border);
+  border: 0 !important;
   border-radius: 12px;
   background: var(--studio-input);
   vertical-align: middle;
+  box-shadow: none !important;
+}
+:root:is(.light, .dark) .studio-segmented::before,
+:root:is(.light, .dark) .fb-segmented-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--studio-border);
+  pointer-events: none;
+  z-index: 0;
 }
 :root:is(.light, .dark) .studio-segmented > * {
   display: flex;
@@ -164,6 +240,8 @@
   height: 100%;
 }
 :root:is(.light, .dark) .studio-segmented .studio-segment {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -172,58 +250,85 @@
   min-width: 0;
   min-height: 0 !important;
   height: 100% !important;
-  padding: 0 10px !important;
+  max-height: 100% !important;
+  padding: 0 12px !important;
   box-sizing: border-box;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: 0 !important;
   background: transparent !important;
   color: var(--studio-text-secondary) !important;
   box-shadow: none !important;
+  outline: none !important;
   transform: none !important;
   font-size: 12px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.35;
   white-space: nowrap;
   transition: none !important;
 }
 :root:is(.light, .dark) .studio-segmented .studio-segment[aria-pressed="true"] {
-  background: var(--studio-accent-soft) !important;
-  color: var(--studio-accent) !important;
+  background: var(--studio-primary) !important;
+  color: var(--studio-on-primary) !important;
 }
 :root:is(.light, .dark) .studio-segmented .studio-segment :is(span, svg) {
   color: inherit !important;
 }
-:root:is(.light, .dark) .studio-segmented .studio-segment:focus-visible {
-  outline-offset: -2px;
+:root:is(.light, .dark) .fb-segmented-bar {
+  position: relative;
+  border: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  align-items: stretch !important;
+}
+:root:is(.light, .dark) .fb-segmented-bar > .studio-button {
+  position: relative;
+  z-index: 1;
+  border-radius: 0 !important;
+  border: 0 !important;
+  margin: 0 !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
 }
 :root:is(.light, .dark) .studio-select option,
 :root:is(.light, .dark) .studio-select optgroup {
   background: var(--studio-surface-raised) !important;
   color: var(--studio-text) !important;
 }
-:root :is(button, a, [tabindex]):focus-visible {
-  outline: 2px solid var(--studio-accent) !important;
-  outline-offset: 3px;
+:root :is(button, a, input, select, textarea, [tabindex], [role="button"], [role="switch"], [role="menuitem"]),
+:root :is(button, a, input, select, textarea, [tabindex], [role="button"], [role="switch"], [role="menuitem"]):is(:focus, :focus-visible, :focus-within, :hover, :active) {
+  outline: none !important;
+  box-shadow: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  --tw-shadow: 0 0 #0000 !important;
 }
-:root:is(.light, .dark) button.studio-button[data-icon-only="true"],
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is(:hover, :active, :focus),
-:root:is(.light, .dark) .studio-button[data-icon-only="true"] :is(span, div):has(svg) {
+:root :is(form, .studio-card, .studio-canvas, .modal-content-card, [role="menu"], [role="dialog"]) :is(button, input, select, textarea, label, div, span):not(.toggle-switch-thumb):not(.app-loading-spinner):not(.animate-spin) {
+  box-shadow: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-shadow: 0 0 #0000 !important;
+}
+:root :is(form, .studio-card, .studio-canvas, .modal-content-card, [role="menu"], [role="dialog"]) :is(button, input, select, textarea):not(.toggle-switch):is(:hover, :focus, :focus-visible, :active) {
+  transform: none !important;
+  scale: 1 !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny),
+:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny):is(:hover, :active, :focus),
+:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny) :is(span, div):has(svg) {
   background: transparent !important;
   background-image: none !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
-:root:is(.light, .dark) .studio-button[data-icon-only="true"] {
+:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny) {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  color: var(--studio-accent);
-}
-:root:is(.light, .dark) .studio-button[data-icon-only="true"][data-variant="danger"] {
-  color: var(--studio-danger);
-}
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="secondary"], [data-variant="outline"], [data-variant="ghost"], [data-variant="unstyled"]) {
   color: var(--studio-text-secondary);
+}
+:root:is(.light, .dark) .studio-button[data-icon-only="true"][data-variant="danger"]:is([data-variant="unstyled"], .btn-icon-tiny) {
+  color: var(--studio-danger);
 }
 :root:is(.light, .dark) .studio-button[data-icon-only="true"] :is(svg, span) {
   color: inherit !important;
@@ -231,9 +336,12 @@
 :root:is(.light, .dark) .studio-button[data-icon-only="true"] {
   transform: none !important;
   opacity: 1;
-  transition: color 0.15s ease !important;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease !important;
 }
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is(:hover, :focus-visible):not(:disabled) {
+:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny):is(:hover, :focus-visible):not(:disabled) {
   color: var(--studio-accent-strong) !important;
 }
 :root:is(.light, .dark) .studio-button[data-icon-only="true"][data-variant="danger"]:is(:hover, :focus-visible):not(:disabled) {
@@ -247,7 +355,7 @@
 :root:is(.light, .dark) .studio-button[data-icon-only="true"]::after {
   content: none !important;
 }
-:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) {
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger):not([class*="flex-col"]):not(.studio-media-tile) {
   white-space: nowrap !important;
   overflow: hidden !important;
   max-width: 100%;
@@ -255,54 +363,60 @@
 :root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger):not([data-icon-only="true"]):not(.fb-pagination-num):not(.fb-pagination-num-compact) {
   min-width: 0;
 }
-:root:is(.light, .dark) button.studio-button.fb-pagination-num {
-  min-width: 30px !important;
-  height: 30px !important;
-  min-height: 30px !important;
-  max-height: 30px !important;
-}
+:root:is(.light, .dark) button.studio-button.fb-pagination-num,
 :root:is(.light, .dark) button.studio-button.fb-pagination-num-compact {
-  min-width: 28px !important;
-  height: 28px !important;
-  min-height: 28px !important;
-  max-height: 28px !important;
+  min-width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  padding-inline: 10px !important;
+  box-sizing: border-box !important;
 }
 :root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) > svg {
   flex-shrink: 0;
 }
-:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger) > span:not(.sr-only) {
+:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger):not([class*="flex-col"]):not(.studio-media-tile) > span:not(.sr-only) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is(.fb-action-btn-active, :hover):not(:disabled) {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) {
   background: var(--studio-primary) !important;
-  background-image: var(--studio-primary) !important;
+  background-image: none !important;
   color: var(--studio-on-primary) !important;
   border-color: transparent !important;
-  box-shadow: 0 4px 12px -2px rgba(124, 58, 237, 0.35) !important;
+  box-shadow: none !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):active:not(:disabled),
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is([data-variant="primary"], .fb-action-btn-active):hover:not(:disabled) {
-  background: var(--studio-primary-hover) !important;
-  background-image: var(--studio-primary-hover) !important;
-  color: var(--studio-on-primary) !important;
-  border-color: transparent !important;
-}
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is(.fb-action-btn-active, :hover, :active):not(:disabled) :is(span, svg:not(.fb-copied-icon)) {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) :is(span, svg:not(.fb-copied-icon)) {
   color: var(--studio-on-primary) !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]):is(.fb-action-btn-active, :hover, :active):not(:disabled) .fb-cal-dot {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) .fb-cal-dot {
   background: var(--studio-on-primary) !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn-danger:not([data-icon-only="true"]):is(:hover, :active):not(:disabled) {
-  background: linear-gradient(90deg, #e11d48, #be123c) !important;
-  background-image: linear-gradient(90deg, #e11d48, #be123c) !important;
+:root:is(.light, .dark) :is(
+  [class~="bg-purple-600"],
+  [class~="bg-violet-600"],
+  [class~="bg-pink-600"],
+  [class~="bg-amber-600"],
+  [class*="from-purple-600"]:not([class*="from-purple-600/"]),
+  [class*="from-violet-600"]:not([class*="from-violet-600/"]),
+  [class*="from-cyan-600"]:not([class*="from-cyan-600/"])
+) {
+  background: var(--studio-primary) !important;
+  background-image: none !important;
   color: var(--studio-on-primary) !important;
   border-color: transparent !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn-danger:not([data-icon-only="true"]):is(:hover, :active):not(:disabled) :is(span, svg) {
+:root:is(.light, .dark) :is(
+  [class~="bg-purple-600"],
+  [class~="bg-violet-600"],
+  [class~="bg-pink-600"],
+  [class~="bg-amber-600"],
+  [class*="from-purple-600"]:not([class*="from-purple-600/"]),
+  [class*="from-violet-600"]:not([class*="from-violet-600/"]),
+  [class*="from-cyan-600"]:not([class*="from-cyan-600/"])
+) :is(span, svg:not(.fb-copied-icon)) {
   color: var(--studio-on-primary) !important;
 }
 :root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger)[data-icon-only="true"],
@@ -314,16 +428,15 @@
   box-shadow: none !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger)[data-icon-only="true"]:is(.fb-action-btn-active, :hover, :active, :focus-visible):not(:disabled) {
-  color: #ec4899 !important;
+  color: var(--studio-accent) !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-action-btn-danger[data-icon-only="true"]:is(:hover, :active, :focus-visible):not(:disabled) {
-  color: #f43f5e !important;
+  color: var(--studio-danger) !important;
 }
 :root:is(.light, .dark) button.studio-button svg.fb-copied-icon,
 :root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is(.fb-action-btn-active, :hover, :active, :focus-visible):not(:disabled) svg.fb-copied-icon,
 :root:is(.light, .dark) button.studio-button[data-icon-only="true"] :is(svg.fb-copied-icon, svg.text-emerald-400) {
-  color: #4ade80 !important;
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.32));
+  color: var(--studio-success) !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn {
   background: transparent !important;
@@ -340,7 +453,7 @@
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
-  color: #ec4899 !important;
+  color: var(--studio-accent-strong) !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn :is(span, svg) {
   color: inherit !important;
@@ -493,9 +606,8 @@
 :root:is(.light, .dark) input:is([type="checkbox"], [type="radio"]):not(.sr-only):not(.hidden):not([hidden]):is(:checked, :indeterminate)::before {
   opacity: 1;
 }
-:root:is(.light, .dark) :is(.border-b, .border-b-2, .border-b-4, .border-b-8),
 :root:is(.light, .dark) :is(.app-header, .modal-header-bar) {
-  border-bottom-width: 0 !important;
+  border-bottom: 1px solid var(--studio-border) !important;
 }
 :root:is(.light, .dark) .app-shell,
 :root:is(.light, .dark) .app-main {
@@ -521,10 +633,44 @@
   background: var(--studio-surface) !important;
   color: var(--studio-text) !important;
   border-color: var(--studio-border) !important;
-  box-shadow: var(--studio-shadow) !important;
+  box-shadow: none !important;
 }
 :root:is(.light, .dark) .modal-header-bar {
   background: var(--studio-surface-raised) !important;
+  min-width: 0;
+}
+:root:is(.light, .dark) .modal-footer-bar {
+  background: var(--studio-surface-raised) !important;
+  border-top: 1px solid var(--studio-border) !important;
+}
+:root:is(.light, .dark) .modal-body-area:has(> .modal-form-shell) {
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+:root:is(.light, .dark) .modal-form-shell {
+  margin: 0 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: calc(90vh - 66px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+:root:is(.light, .dark) .modal-title-text,
+:root:is(.light, .dark) .modal-title-text > * {
+  min-width: 0;
+  max-width: 100%;
+}
+:root:is(.light, .dark) .modal-title-text :is(span, p, div):not(:has(svg, div, p, span)) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
 }
 :root:is(.light, .dark) .modal-body-area,
 :root:is(.light, .dark) .modal-body-area p,
