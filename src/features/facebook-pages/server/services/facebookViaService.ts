@@ -544,8 +544,18 @@ const buildScheduledSlotFromConfig = (schedule: FacebookPageScheduleConfig, zero
   const targetClock = slotIndex % FB_VIA_SCHEDULE.POSTS_PER_DAY === 0 ? morning : evening;
   return new Date(baseYear, baseMonthIndex, baseDay + dayOffset, targetClock.hour, targetClock.minute, 0, 0).toISOString();
 };
+const resolveDiskIsAiImage = (rawDisk: DiskPostJson | null | undefined): boolean | undefined => {
+  if (!rawDisk) return undefined;
+  if (typeof rawDisk.isAiImage === "boolean") return rawDisk.isAiImage;
+  const legacyBag = rawDisk as unknown as Record<string, unknown>;
+  const rawOrigin = String(legacyBag.imageSource ?? legacyBag.imageSourceMode ?? legacyBag.imageOrigin ?? "").trim();
+  if (/^(?:ai|ai_generated)$/i.test(rawOrigin)) return true;
+  if (/^(?:real|real_hd|fb_native_color)$/i.test(rawOrigin)) return false;
+  return undefined;
+};
 const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig, index: number, nowIso: string): { meta: DiskPostJson; dirty: boolean } => {
   const existing = entry.diskMeta;
+  const resolvedIsAiImage = resolveDiskIsAiImage(existing);
   const slotZeroIndex = entry.order > 0 ? entry.order - 1 : index;
   const scheduledAt = existing?.scheduledAt || buildScheduledSlotFromConfig(schedule, slotZeroIndex);
   const status = existing?.status || FB_VIA_UI.STATUS_DRAFT;
@@ -563,6 +573,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     schemaVersion: 1,
     order: entry.order,
     contentKind: entry.contentKind,
+    ...(resolvedIsAiImage !== undefined ? { isAiImage: resolvedIsAiImage } : {}),
     mediaFile: primaryMedia,
     status,
     scheduledAt,
@@ -599,6 +610,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     blogNote: blogRemoved ? "" : (meta.blog.note ?? entry.blogNote),
     blogAssets: blogRemoved ? [] : entry.blogAssets,
     contentKind: entry.contentKind,
+    ...(typeof meta.isAiImage === "boolean" ? { isAiImage: meta.isAiImage } : {}),
     assets: entry.assets,
     status: meta.status,
     scheduledAt: meta.scheduledAt,

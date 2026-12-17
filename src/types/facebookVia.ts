@@ -192,6 +192,7 @@ export interface FacebookPost {
   blogNote: string;
   blogAssets: FacebookPostAsset[];
   contentKind: FacebookPostContentKind;
+  isAiImage?: boolean;
   assets: FacebookPostAsset[];
   status: FacebookPostStatus;
   scheduledAt: string | null;
@@ -245,6 +246,7 @@ export interface FacebookAiMarketingSlotPlan {
   weaponCode: string;
   weaponTitle: string;
   imageSourceMode: FacebookAiImageSourceMode;
+  photoCountSuggestion?: number;
   topicAndHookAngle: string;
   whyOrderAndTiming: string;
   visualDirection: string;

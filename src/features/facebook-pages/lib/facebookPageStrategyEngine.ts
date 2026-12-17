@@ -87,6 +87,20 @@ export interface FacebookDailySlotsMixSummary {
   label: string;
 }
 
+export interface FacebookImageOriginDuelSummary {
+  aiTotalPosts: number;
+  aiExplicitTaggedPosts: number;
+  aiTrackedPosts: number;
+  aiAvgReactions: number;
+  aiMaxReactions: number;
+  aiAvgComments: number;
+  realTotalPosts: number;
+  realTrackedPosts: number;
+  realAvgReactions: number;
+  realMaxReactions: number;
+  realAvgComments: number;
+}
+
 export function resolveWeaponRoleCategory(weaponCode: string, isLinkSlot?: boolean): FacebookPostRoleCategory {
   if (
     isLinkSlot === true ||
@@ -135,6 +149,10 @@ export function summarizeDailySlotsMix(
 
 export const CAPTION_LINK_BAIT_REGEX =
   /\b(?:(?:read\s+(?:the\s+)?(?:full\s+)?)?(?:analysis|story|article|details|report|more|link)\s+in\s+(?:the\s+)?(?:first\s+)?comments?|check\s+(?:out\s+)?(?:the\s+)?(?:first\s+)?comments?|see\s+(?:the\s+)?first\s+comment|read\s+more\s+below|full\s+story\s+below|click\s+(?:the\s+)?link(?:\s+below)?|link\s+below)\b|👇\s*👇+/i;
+
+// Meta Content Distribution Guidelines demotion triggers: Withholding-info clickbait, sensational AI clichés, and explicit react/share/tag bait.
+export const META_DEMOTION_PHRASE_REGEX =
+  /\b(?:you\s+won['’]?t\s+believe|will\s+leave\s+you\s+speechless|left\s+(?:everyone|fans)\s+speechless|has\s+the\s+entire\s+[a-z0-9]+\s+talking|sent\s+shockwaves\s+through|shocked\s+the\s+(?:entire\s+)?(?:sports\s+|music\s+)?world|broke\s+the\s+internet|what\s+happened\s+next\s+will|share\s+this\s+with\s+\d+\s+friends|tag\s+someone\s+who|like\s+if\s+you.+love\s+if\s+you)\b/i;
 
 const REPETITIVE_YES_BAIT_ASCII_REGEX = /\b(?:hit\s+a\s+big\s+yes|say\s+yes\s+if)\b/i;
 
@@ -213,6 +231,7 @@ export interface FacebookPageStrategyReport {
   linkReadinessSummary: string;
   whenToOpenLinkAdvice: string;
   dailyMixSummary: string;
+  imageOriginDuel: FacebookImageOriginDuelSummary;
   weaponRows: FacebookWeaponPerformanceRow[];
   auditFindings: FacebookStrategyAuditFinding[];
   nextDaySlots: FacebookNextDaySlotPlan[];
@@ -272,20 +291,20 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_W2,
-    shortTag: "Ghép 3 ảnh",
-    name: "Ghép 3 ảnh thật HD sạch 0 chữ (1 lớn trái + 2 nhỏ phải)",
-    benchmarkLabel: "Kỳ vọng thực tế 35 Page: 1.200 – 3.100+ lượt thích · Facebook ưu tiên phân phối tự nhiên",
+    shortTag: "Album / Ghép 3 ảnh",
+    name: "Album 3–5 ảnh thật HD rời (Photo Dump) hoặc Ghép 3 ảnh thật 0 chữ",
+    benchmarkLabel: "Kỳ vọng thực tế: Hút lượt bấm xem từng ảnh (Photo Clicks x3 Dwell Time) · Rất tự nhiên như Page chính chủ",
     isEngagementWeapon: true,
     imageSourceMode: "REAL_HD",
     slot1Bonus: 60,
     slot3Bonus: 25,
     priorityRank: 3,
     buildVisualSpec: (subject) =>
-      `[100% ẢNH THẬT HD · 1080×1350] Ghép 1 ảnh thật lớn bên trái (56%) + 2 ảnh thật nhỏ xếp chồng bên phải (44%) của ${subject}, viền trắng 6–8px, rõ nét mặt, SẠCH 0 CHỮ đè lên ảnh, 0 watermark, không dùng ảnh AI.`,
+      `[100% ẢNH THẬT HD · SẠCH 0 CHỮ] Nếu trong ngày chưa có bài Album nhiều ảnh: có thể đăng Album 3–4 file ảnh thật rời (media_1.jpg..media_4.jpg) hậu trường/đời thường của ${subject}; nếu trong ngày đã có bài Album nhiều ảnh thì BẮT BUỘC dùng 1 ảnh ghép 3 khung (1 lớn trái 56% + 2 nhỏ phải 44%, viền trắng 6–8px) để giữ trần tối đa 1 Album/ngày.`,
     buildCaptionSpec: (subject) =>
-      `Đúng 1 dòng in đậm Unicode duy nhất: 𝗛𝗜𝗧 𝗔 𝗕𝗜𝗚 𝗬𝗘𝗦 𝗜𝗙 𝗬𝗢𝗨’𝗥𝗘 𝗦𝗧𝗜𝗟𝗟 𝗔 𝗙𝗔𝗡 𝗢𝗙 ${subject.toUpperCase()} ❤️🔥`,
+      `SIÊU NGẮN 1 DÒNG (4–18 TỪ, chuẩn Steelers "Back to work 🫡"): câu cảm thán đời thường tự nhiên hoặc hỏi nhanh khoảnh khắc yêu thích của ${subject} — tuyệt đối không viết nhiều đoạn, không dùng câu dụ thả tim/chia sẻ phạm luật Engagement Bait của Meta.`,
     buildCommentSpec: (subject) =>
-      `@followers YES FOREVER! ❤️ Drop a YES below if ${subject} will always have a special place in your heart! 👇`,
+      `@followers Slide #1 hits different! ❤️ Which moment of ${subject} is your favorite? Drop it below! 👇`,
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_W5,
@@ -300,7 +319,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[100% ẢNH THẬT HD · 1080×1350] Chọn 1 trong 3 bố cục ảnh thật: (1) Thẻ BE HONEST: 62% chân dung thật + 38% đáy trắng dòng cuối đỏ; (2) Tin nóng tràn viền + đáy tối mượt + font Candara Bold Sentence Case 0 hộp viền; hoặc (3) Lưới 9 ô A–I khoảnh khắc thật của ${subject}.`,
     buildCaptionSpec: (subject) =>
-      `Với thẻ BE HONEST: "Can we get 1,000 comments saying '...' Let's make it happen! 👇" (không lặp chữ BE HONEST trên caption). Với Tin nóng / A–I: 2 câu ngắn ép fan chọn 1 phương án về ${subject}.`,
+      `Chuẩn Luật Meta (Authentic Discussion, tránh Comment Bait máy móc): Với thẻ BE HONEST hoặc Tin nóng / Lưới A–I, viết 1–2 câu ngắn gọn (15–30 từ) đặt câu hỏi thảo luận mở hai chiều thật sự về ${subject} (hạn chế ép gõ lặp 1 cụm từ máy móc khi Page đã mở Link).`,
     buildCommentSpec: (subject) =>
       `@followers Tough choice! I'm locking in my pick first — what's your honest answer for ${subject}? Let's hear it below! 👇🔥`,
   },
@@ -324,34 +343,34 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK,
     shortTag: "Kể chuyện",
-    name: "Bài kể chuyện trọn vẹn 0-Link (Nuôi thói quen đọc & đẩy đề xuất)",
-    benchmarkLabel: "Giữ chân độc giả Mỹ đọc sáng sớm · Xóa sạch thư mục blog/ cho bài 0-Link",
+    name: "Bài kể chuyện trọn vẹn 0-Link (Album 3–5 ảnh thật rời hoặc Ghép đôi HD)",
+    benchmarkLabel: "Giữ chân độc giả Mỹ bấm lướt ảnh & đọc sâu · Xóa sạch thư mục blog/ cho bài 0-Link",
     isEngagementWeapon: false,
     imageSourceMode: "REAL_HD",
     slot1Bonus: 0,
     slot3Bonus: 0,
     priorityRank: 6,
     buildVisualSpec: (subject) =>
-      `[100% ẢNH THẬT HD · 1080×1350] Ghép đôi 2 ảnh thật HD sáng rõ, chính diện giàu cảm xúc của ${subject}, SẠCH 0 CHỮ (cấm ghi LINK IN COMMENTS, không dùng ảnh AI).`,
+      `[100% ẢNH THẬT HD · SẠCH 0 CHỮ] Nếu đây là bài duy nhất dùng Album trong ngày: đăng Album 3–4 file ảnh thật rời (media_1.jpg..media_4.jpg) của ${subject}; ngược lại dùng 1 ảnh ghép đôi 2 ảnh thật HD 1080×1350 (tối đa 1 bài Album nhiều ảnh/ngày).`,
     buildCaptionSpec: (subject) =>
-      `10 từ đầu tiên mở ngay bằng CON SỐ hoặc TRÍCH DẪN THẬT về ${subject}; kể trọn vẹn câu chuyện trong 4–5 đoạn ngắn tách dòng (1–2 câu/đoạn, cấm bỏ lửng cụt ngủn), kết bằng 1 câu hỏi cảm xúc/tranh luận.`,
+      `Bài 0-Link đọc trên tường Page (45–85 từ · 2–3 đoạn ngắn súc tích): mở đầu trực diện bằng sự kiện/phát ngôn thật 100% của ${subject} (0% giật tít phóng đại phạm luật Meta), kết bằng 1 câu hỏi cảm xúc tự nhiên.`,
     buildCommentSpec: (subject) =>
-      `@followers That moment still gives chills! What do you remember most about this chapter of ${subject}? 👇`,
+      `@followers Pure class on and off the field! What do you admire most about this chapter of ${subject}? 👇`,
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK,
     shortTag: "Bài gắn link Web",
-    name: "Bài kể chuyện + gắn Link Blog ở Comment #1 (Chuẩn 35 Page)",
-    benchmarkLabel: "Kéo traffic sang Website an toàn qua Comment #1 · 0% từ khóa câu link trên Caption",
+    name: "Bài kể chuyện + gắn Link Blog trễ 10–15p (Ưu tiên Album 3–5 ảnh thật rời)",
+    benchmarkLabel: "Album 3–5 ảnh thật rời giúp tăng Photo Clicks giữ Reach vòng 15 phút đầu cho bài có Link",
     isEngagementWeapon: false,
     imageSourceMode: "REAL_HD",
     slot1Bonus: 0,
     slot3Bonus: 0,
     priorityRank: 7,
     buildVisualSpec: (subject) =>
-      `[100% ẢNH THẬT HD · 1080×1350] Ảnh sự kiện thật sắc nét, rõ mặt về ${subject} (0% AI, 0 watermark, tuyệt đối không đăng dạng Link Card). Bài Blog đi kèm dài 700–950 từ, tách mỗi đoạn đúng 1 câu (~70 từ/ads) + đủ 4 ảnh thật 1280×720.`,
+      `[100% ẢNH THẬT HD · ƯU TIÊN DÀNH SUẤT ALBUM DUY NHẤT TRONG NGÀY CHO BÀI LINK] Xuất Album 3–5 file ảnh sự kiện thật sắc nét (media_1.jpg..media_4.jpg sạch 0 chữ: 1 ảnh chính diện ${subject} + 2–3 ảnh khoảnh khắc chi tiết) để tăng Photo Clicks bảo vệ Reach vòng đầu (nếu tin nóng 1 khoảnh khắc hoặc ngày đã có Album khác thì dùng 1 ảnh thật 4:5 cận mặt). Bài Blog đi kèm dài 700–950 từ + 4 ảnh thật 1280×720.`,
     buildCaptionSpec: (subject) =>
-      `12 từ đầu dòng 1 BẮT BUỘC đánh thẳng TÊN NHÂN VẬT (${subject}) + CON SỐ THẬT / PHÁT NGÔN TRỰC TIẾP. Kể 4 đoạn ngắn (70% diễn biến thật, neo lại 30% tình tiết đắt giá cho Blog) và KẾT BẰNG 1 CÂU HỎI CHIA PHE ĐÚNG/SAI để giữ bình luận 15 phút đầu — CẤM TUYỆT ĐỐI mọi từ nhắc đến link/comments hay 👇👇👇.`,
+      `CHUẨN LUẬT META & CÔNG THỨC STEELERS — NGẮN GỌN 22–50 TỪ (1–2 ĐOẠN SÚC TÍCH, KHÔNG BỊ CẮT 'SEE MORE'): Câu 1–2 tóm tắt rõ ràng, minh bạch, đúng sự thật 100% về hành động/phát ngôn của ${subject} (CẤM giấu thông tin câu mồi Withholding Clickbait, CẤM phóng đại mùi AI kiểu "JUST IN... has the ENTIRE NFL talking", CẤM từ khóa nhắc đến link/comments/👇👇👇); có thể kèm 1 câu hỏi thảo luận tự nhiên (8–14 từ) để đẩy khung Bình luận sát ngay dưới ảnh.`,
     buildCommentSpec: (subject, linkDomainHint) =>
       `[Phút 0 mở bát giữ 0-Link] @followers Honest question — whose side are you taking on this ${subject} move? 👇\n[Sau 10–15p có tương tác đầu mới thả Link]\nRead more:\n${linkDomainHint || "https://feji.in/..."}`,
   },
@@ -394,6 +413,18 @@ export function classifyFacebookPostWeapon(post: FacebookPost): FacebookWeaponCo
   const comment = post.comment.trim();
   const notes = post.notes.trim();
   const combinedLower = `${caption}\n${comment}\n${notes}`.toLowerCase();
+
+  // Authoritative AI image tag from post.json routes strictly to AI weapons (W1 or W3).
+  if (post.isAiImage === true) {
+    if (
+      /check\s*in\b|checking\s*in\s*from|fair-weather|fair weather|still riding with|loyal for life/.test(combinedLower) ||
+      (/^#[a-z0-9_#\s]+$/i.test(caption) && caption.length <= 80)
+    ) {
+      return FB_STRATEGY_CONSTANTS.WEAPON_W3;
+    }
+    return FB_STRATEGY_CONSTANTS.WEAPON_W1;
+  }
+
   const paragraphCount = caption.split(/\r?\n\s*\r?\n/).filter((block) => Boolean(block.trim())).length;
 
   if (paragraphCount >= 3 || caption.length > 260) {
@@ -406,19 +437,22 @@ export function classifyFacebookPostWeapon(post: FacebookPost): FacebookWeaponCo
   ) {
     return FB_STRATEGY_CONSTANTS.WEAPON_W4;
   }
+  // Real photo posts (post.isAiImage !== true) never fall into AI_GENERATED W1/W3 buckets, keeping UI tags & analytics 100% consistent.
   if (
-    /check\s*in\b|checking\s*in\s*from|fair-weather|fair weather|still riding with|loyal for life/.test(combinedLower) ||
-    (/^#[a-z0-9_#\s]+$/i.test(caption) && caption.length <= 80)
+    /be honest:|do you still support|breaking|just in|1,000 comments|pick 3|choose 3|a[–-]i\b|grid|check\s*in\b|checking\s*in\s*from/.test(
+      combinedLower,
+    )
   ) {
-    return FB_STRATEGY_CONSTANTS.WEAPON_W3;
-  }
-  if (/holding sign|cầm bảng|bảng giấy|be honest with me|did you love my|do i still have fans|rate my/.test(combinedLower)) {
-    return FB_STRATEGY_CONSTANTS.WEAPON_W1;
-  }
-  if (/be honest:|do you still support|breaking|just in|1,000 comments|pick 3|choose 3|a[–-]i\b|grid/.test(combinedLower)) {
     return FB_STRATEGY_CONSTANTS.WEAPON_W5;
   }
   return FB_STRATEGY_CONSTANTS.WEAPON_W2;
+}
+
+export function isEffectiveAiImagePost(post: FacebookPost): boolean {
+  if (post.contentKind === FB_VIA_SCAN.CONTENT_VIDEO || post.assets.some((asset) => asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO)) {
+    return false;
+  }
+  return post.isAiImage === true;
 }
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
@@ -1126,6 +1160,56 @@ export function analyzeFacebookPageStrategy(
     });
   }
 
+  const metaDemotionPosts = sortedPosts.filter((post) => META_DEMOTION_PHRASE_REGEX.test(post.caption.normalize("NFKD")));
+  if (metaDemotionPosts.length > 0) {
+    const codes = metaDemotionPosts.slice(-3).map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    auditFindings.push({
+      id: "meta-distribution-demotion-phrase",
+      severity: "warn",
+      title: `Phát hiện cụm chữ giật gân / văn mẫu AI dễ bị Meta giảm phân phối (${codes})`,
+      detail:
+        "Theo Meta Content Distribution Guidelines, các cụm phóng đại/giấu thông tin ('has the entire NFL talking', 'sent shockwaves', 'you won't believe', 'left fans speechless') hoặc dụ share/tag sẽ bị hạ đề xuất Suggested for you. Hãy viết súc tích, minh bạch như báo chí thật.",
+    });
+  }
+
+  const overlyLongLinkPosts = sortedPosts.filter((post) => {
+    if (classifyFacebookPostWeapon(post) !== FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK) return false;
+    const wordCount = post.caption.trim().split(/\s+/).filter(Boolean).length;
+    return wordCount > 75;
+  });
+  if (overlyLongLinkPosts.length > 0) {
+    const codes = overlyLongLinkPosts.slice(-3).map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    auditFindings.push({
+      id: "long-link-post-caption",
+      severity: "warn",
+      title: `Caption bài gắn Link đang quá dài (> 75 từ) làm đẩy khuất khung Bình luận chứa Link (${codes})`,
+      detail:
+        "Chuẩn Page Mỹ lớn (Pittsburgh Steelers): Caption bài có Link chỉ nên gọn 22–50 từ (1–2 câu sự thật sắc gọn + tối đa 1 câu hỏi ngắn) để không bị cắt 'See more' và giữ khung Bình luận chứa Link nằm ngay sát dưới ảnh trên điện thoại.",
+    });
+  }
+
+  const albumsByDay = new Map<string, number[]>();
+  sortedPosts
+    .filter((post) => post.assets.filter((a) => a.mediaType === FB_VIA_SCAN.MEDIA_IMAGE).length >= 3)
+    .forEach((post) => {
+      const dayKey = extractLocalDayKey(post.scheduledAt || post.postedAt);
+      if (!dayKey) return;
+      const list = albumsByDay.get(dayKey) ?? [];
+      list.push(post.order);
+      albumsByDay.set(dayKey, list);
+    });
+  const overcrowdedAlbumDays = Array.from(albumsByDay.entries()).filter(([, orders]) => orders.length >= 2);
+  if (overcrowdedAlbumDays.length > 0) {
+    const [latestAlbumDay, albumOrders] = overcrowdedAlbumDays[overcrowdedAlbumDays.length - 1];
+    auditFindings.push({
+      id: "multiple-albums-same-day",
+      severity: "warn",
+      title: `Ngày ${latestAlbumDay} đang dùng ${albumOrders.length} bài Album nhiều ảnh (${albumOrders.map((n) => `Bài ${String(n).padStart(3, "0")}`).join(", ")})`,
+      detail:
+        "Mỗi ngày chỉ nên dùng tối đa 1 bài Album 3–5 ảnh rời (ưu tiên cho Bài Post gắn Link), còn 2 bài kia dùng 1 ảnh đơn hoặc Status nền màu để tường Page tương phản đẹp và thao tác đăng nhanh.",
+    });
+  }
+
   const accidentalLinkCards = trackedPosts.filter((post) => post.metrics.insights?.fbAttachmentType === "link_card");
   if (accidentalLinkCards.length > 0) {
     const codes = accidentalLinkCards.map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
@@ -1137,11 +1221,22 @@ export function analyzeFacebookPageStrategy(
     });
   }
 
+  const aiOnLinkPosts = sortedPosts.filter(
+    (post) => post.isAiImage === true && classifyFacebookPostWeapon(post) === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK,
+  );
+  if (aiOnLinkPosts.length > 0) {
+    const codes = aiOnLinkPosts.map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    auditFindings.push({
+      id: "ai-image-on-link-post",
+      severity: "warn",
+      title: `Phát hiện bài gắn Link Web đang dùng Ảnh AI (${codes})`,
+      detail:
+        "Bài mở Link Blog bắt buộc dùng 100% Ảnh Thật HD sự kiện (ưu tiên Album 3–5 ảnh thật rời) để giữ độ tin cậy báo chí giúp fan Mỹ bấm đọc Blog cao nhất.",
+    });
+  }
+
   const recentWindowForAiAudit = sortedPosts.slice(-FB_STRATEGY_CONSTANTS.AI_OVERUSE_WINDOW_POSTS);
-  const recentAiGeneratedPosts = recentWindowForAiAudit.filter((post) => {
-    const code = classifyFacebookPostWeapon(post);
-    return WEAPON_META_MAP.get(code)?.imageSourceMode === "AI_GENERATED";
-  });
+  const recentAiGeneratedPosts = recentWindowForAiAudit.filter((post) => isEffectiveAiImagePost(post));
   if (isLinkReady && recentAiGeneratedPosts.length >= FB_STRATEGY_CONSTANTS.AI_OVERUSE_MIN_COUNT) {
     auditFindings.push({
       id: "ai-image-overuse-link-stage",
@@ -1194,6 +1289,34 @@ export function analyzeFacebookPageStrategy(
       actionCodeLabel: codeLabel,
       actionCopyText: suggestedComment,
       actionPostUrl: topHijack.postUrl.trim(),
+    });
+  }
+
+  const duplicateCaptionPairs: string[] = [];
+  const seenFingerprints = new Map<string, number>();
+  sortedPosts.forEach((post) => {
+    const rawKey = (post.blogTitle.trim() || post.caption.split(/\r?\n/)[0] || "")
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 72);
+    if (rawKey.length < 24) return;
+    const prevOrder = seenFingerprints.get(rawKey);
+    if (prevOrder !== undefined) {
+      duplicateCaptionPairs.push(`#${String(prevOrder).padStart(3, "0")} & #${String(post.order).padStart(3, "0")}`);
+    } else {
+      seenFingerprints.set(rawKey, post.order);
+    }
+  });
+  if (duplicateCaptionPairs.length > 0) {
+    auditFindings.push({
+      id: "duplicate-post-topic",
+      severity: "warn",
+      title: `Phát hiện bài viết có dấu hiệu trùng câu mở đầu / tiêu đề: ${duplicateCaptionPairs.slice(-3).join(", ")}`,
+      detail:
+        "Đăng trùng nội dung hoặc xào lại cùng một câu mở đầu dễ bị Facebook giảm phân phối (Originality Penalty). Hãy đổi sang sự kiện hoặc góc khai thác khác.",
     });
   }
 
@@ -1358,6 +1481,42 @@ export function analyzeFacebookPageStrategy(
     };
   });
 
+  const aiPostsAll = sortedPosts.filter((post) => isEffectiveAiImagePost(post));
+  const aiExplicitTaggedPosts = sortedPosts.filter((post) => post.isAiImage === true).length;
+  const realPostsAll = sortedPosts.filter(
+    (post) =>
+      !isEffectiveAiImagePost(post) &&
+      classifyFacebookPostWeapon(post) !== FB_STRATEGY_CONSTANTS.WEAPON_W4 &&
+      classifyFacebookPostWeapon(post) !== FB_STRATEGY_CONSTANTS.WEAPON_REEL,
+  );
+  const aiTrackedList = aiPostsAll.filter(hasTrackedMetrics);
+  const realTrackedList = realPostsAll.filter(hasTrackedMetrics);
+  const imageOriginDuel: FacebookImageOriginDuelSummary = {
+    aiTotalPosts: aiPostsAll.length,
+    aiExplicitTaggedPosts,
+    aiTrackedPosts: aiTrackedList.length,
+    aiAvgReactions:
+      aiTrackedList.length > 0
+        ? Math.round(aiTrackedList.reduce((sum, p) => sum + p.metrics.reactions, 0) / aiTrackedList.length)
+        : 0,
+    aiMaxReactions: aiTrackedList.reduce((max, p) => Math.max(max, p.metrics.reactions), 0),
+    aiAvgComments:
+      aiTrackedList.length > 0
+        ? Math.round(aiTrackedList.reduce((sum, p) => sum + p.metrics.comments, 0) / aiTrackedList.length)
+        : 0,
+    realTotalPosts: realPostsAll.length,
+    realTrackedPosts: realTrackedList.length,
+    realAvgReactions:
+      realTrackedList.length > 0
+        ? Math.round(realTrackedList.reduce((sum, p) => sum + p.metrics.reactions, 0) / realTrackedList.length)
+        : 0,
+    realMaxReactions: realTrackedList.reduce((max, p) => Math.max(max, p.metrics.reactions), 0),
+    realAvgComments:
+      realTrackedList.length > 0
+        ? Math.round(realTrackedList.reduce((sum, p) => sum + p.metrics.comments, 0) / realTrackedList.length)
+        : 0,
+  };
+
   const dailyMixSummary = summarizeDailySlotsMix(nextDaySlots).label;
 
   return {
@@ -1388,6 +1547,7 @@ export function analyzeFacebookPageStrategy(
     linkReadinessSummary,
     whenToOpenLinkAdvice,
     dailyMixSummary,
+    imageOriginDuel,
     weaponRows,
     auditFindings,
     nextDaySlots,
@@ -1411,18 +1571,23 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
         subjectLabel: page.niche || page.name,
       })
     : null;
+  const photoCountNote =
+    slot.photoCountSuggestion && slot.photoCountSuggestion >= 3
+      ? ` · **Bố cục Album ${slot.photoCountSuggestion} file ảnh thật rời (\`media_1.jpg .. media_${slot.photoCountSuggestion}.jpg\`)**`
+      : "";
+  const isAiSlot = slot.imageSourceMode === "AI_GENERATED";
   const lines = [
     `# LỆNH SẢN XUẤT BÀI #${slot.slotNumber} (${slot.timeVn} VN / ${slot.timeUtc}) — ${page.name}`,
     `- **Phân loại bài:** ${roleName}`,
     `- **Thứ tự & Vai trò chiến thuật:** ${slot.postSequenceRole}`,
     `- **Chế độ Link:** ${slot.isLinkSlot ? "THẢ BÌNH LUẬN MỞ BÁT @followers Ở PHÚT 0 (GIỮ 0-LINK QUA VÒNG 15 PHÚT ĐẦU) -> SAU 10–15 PHÚT MỚI THẢ LINK BLOG SẠCH 2 DÒNG (Tuyệt đối 0% từ nhắc đến link/comments trên Caption)" : '100% 0-LINK (Xóa sạch thư mục blog/, đặt blog.status = "none")'}`,
     `- **Vũ khí chuẩn Skill 35 Page:** ${slot.weaponTitle} (${slot.weaponCode})`,
-    `- **Nguồn hình ảnh bắt buộc:** ${AI_SLOT_IMAGE_MODE_LABELS[slot.imageSourceMode]}`,
+    `- **Nguồn hình ảnh bắt buộc:** ${AI_SLOT_IMAGE_MODE_LABELS[slot.imageSourceMode]}${photoCountNote} · **Ghi vào \`post.json\`:** \`"isAiImage": ${isAiSlot ? "true" : "false"}\``,
     `- **Chủ đề & Góc đánh tâm lý (Hook):** ${slot.topicAndHookAngle}`,
     `- **Lý do xếp ở vị trí này:** ${slot.whyOrderAndTiming}`,
     `- **Chỉ đạo sản xuất Hình ảnh (1080×1350 · 4:5):** ${slot.visualDirection}`,
     `- **Chỉ đạo viết Caption thu hút:** ${slot.captionDirection}`,
-    ...(slot.curiosityGapHook ? [`- **Cầu nối Khoảng trống tò mò 70/30 (Curiosity Gap kéo bấm Link):** ${slot.curiosityGapHook}`] : []),
+    ...(slot.curiosityGapHook ? [`- **Phân vai Tóm tắt minh bạch trên FB → Chiều sâu trên Blog (Chuẩn Luật Meta):** ${slot.curiosityGapHook}`] : []),
     ...(slot.debateClosingQuestion ? [`- **Câu hỏi chia phe cuối bài (Giữ bình luận 15 phút đầu chống tụt Velocity):** ${slot.debateClosingQuestion}`] : []),
     `- **Caption tiếng Anh mẫu định hướng:**`,
     slot.sampleEnglishCaption,

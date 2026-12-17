@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -195,7 +195,6 @@ const PostCard = ({
   const [postedAt, setPostedAt] = useState(() => toInputDateTime(post.postedAt));
   const [postUrl, setPostUrl] = useState(post.postUrl);
   const [notes, setNotes] = useState(post.notes);
-  const [metricsDraft, setMetricsDraft] = useState<FacebookPostMetrics>(post.metrics);
   const [saving, setSaving] = useState(false);
   const [fetchingMetrics, setFetchingMetrics] = useState(false);
   const [copyingImage, setCopyingImage] = useState(false);
@@ -213,8 +212,7 @@ const PostCard = ({
     setPostedAt(toInputDateTime(post.postedAt));
     setPostUrl(post.postUrl);
     setNotes(post.notes);
-    setMetricsDraft(post.metrics);
-  }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes, post.metrics]);
+  }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes]);
   useEffect(() => {
     setSelectedFile((current) => (current && post.assets.some((asset) => asset.fileName === current) ? current : resolvePrimaryAsset(post)?.fileName || ""));
   }, [post]);
@@ -299,13 +297,6 @@ const PostCard = ({
     if (isPosted) {
       void persistPatch({
         postUrl: postUrl.trim(),
-        metrics: {
-          reach: metricsDraft.reach,
-          reactions: metricsDraft.reactions,
-          comments: metricsDraft.comments,
-          shares: metricsDraft.shares,
-          linkClicks: metricsDraft.linkClicks,
-        },
       });
       return;
     }
@@ -315,13 +306,6 @@ const PostCard = ({
       postedAt: postedAt ? new Date(postedAt).toISOString() : null,
       postUrl: postUrl.trim(),
       notes,
-      metrics: {
-        reach: metricsDraft.reach,
-        reactions: metricsDraft.reactions,
-        comments: metricsDraft.comments,
-        shares: metricsDraft.shares,
-        linkClicks: metricsDraft.linkClicks,
-      },
     });
   };
   const handleFetchMetrics = async () => {
@@ -334,7 +318,6 @@ const PostCard = ({
     try {
       const result = await requestFacebookViaApi<FacebookFetchPostMetricsResult>(FB_VIA_ROUTES.postFetchMetrics(post.viaId, post.id), FB_VIA_ROUTES.METHOD_POST, { postUrl: postUrl.trim() });
       setPostUrl(result.post.postUrl);
-      setMetricsDraft(result.post.metrics);
       onUpdated(result.post);
       toast.success(
         result.source === FB_VIA_UI.METRICS_SOURCE_GRAPH_API
@@ -459,10 +442,35 @@ const PostCard = ({
                   node: (
                     <span className={isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO}>
                       {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
-                      <span>{isVideoPost ? t.mediaVideo : t.mediaPhoto}</span>
+                      <span>
+                        {isVideoPost
+                          ? t.mediaVideo
+                          : post.assets.length > 1
+                            ? FB_VIA_UI.withCountToken(t.mediaAlbumCount, post.assets.length)
+                            : t.mediaPhoto}
+                      </span>
                     </span>
                   ),
                 },
+                ...(!isVideoPost
+                  ? [
+                      {
+                        key: FB_VIA_UI.CHIP_KEY_AI_IMAGE,
+                        node:
+                          post.isAiImage === true ? (
+                            <span className={PS.ORIGIN_BADGE_AI} title={t.postOriginAiHint}>
+                              <Sparkles className={PS.ICON_3_FUCHSIA} />
+                              <span>{t.postOriginAiBadge}</span>
+                            </span>
+                          ) : (
+                            <span className={PS.ORIGIN_BADGE_REAL} title={t.postOriginRealHint}>
+                              <ImageIcon className={PS.ICON_3_EMERALD} />
+                              <span>{t.postOriginRealBadge}</span>
+                            </span>
+                          ),
+                      },
+                    ]
+                  : []),
                 {
                   key: FB_VIA_UI.CHIP_KEY_BLOG,
                   node: (
@@ -651,7 +659,6 @@ const PostCard = ({
                       onClick={() => {
                         if (isPosted && !isThumbImage) return;
                         setSelectedFile(asset.fileName);
-                        if (isThumbImage) onPreviewImage(thumbUrl, postImageUrls);
                       }}
                       className={cn(PS.THUMB_BTN_BASE, selected ? PS.THUMB_BTN_ACTIVE : PS.THUMB_BTN_IDLE, isThumbImage && PS.ZOOMABLE, isPosted && (isThumbImage ? PS.POSTED_INTERACTIVE : PS.POSTED_MUTED))}>
                       {asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? <Film className={PS.ICON_4} /> : <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />}
@@ -789,41 +796,15 @@ const PostCard = ({
               </Button>
             </div>
           </label>
-          <div className={PS.MANAGE_METRICS_GRID}>
-            {(
-              [
-                { key: "reach", label: t.metricReach },
-                { key: "reactions", label: t.metricReactions },
-                { key: "comments", label: t.metricComments },
-                { key: "shares", label: t.metricShares },
-                { key: "linkClicks", label: t.metricLinkClicks },
-              ] as const
-            ).map((field) => (
-              <label key={field.key} className={PS.MANAGE_FIELD}>
-                <span>{field.label}</span>
-                <StudioInput
-                  type={FB_VIA_UI.TYPE_NUMBER}
-                  min={0}
-                  value={metricsDraft[field.key] > 0 ? String(metricsDraft[field.key]) : ""}
-                  placeholder="0"
-                  onChange={(event) => {
-                    const parsed = Math.max(0, Math.round(Number(event.target.value) || 0));
-                    setMetricsDraft((prev) => ({ ...prev, [field.key]: parsed }));
-                  }}
-                  className={PS.CONTROL}
-                />
-              </label>
-            ))}
-          </div>
           <label className={PS.MANAGE_FIELD}>
             <span>{t.postNotes}</span>
             <StudioTextarea rows={2} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
           </label>
           <div className={PS.MANAGE_FOOTER_BETWEEN}>
             {isPosted ? <span className={PS.MANAGE_READONLY_HINT}>{t.scheduleReadOnlyBadge}</span> : <span />}
-            <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : isPosted ? t.saveLinkAndMetricsBtn : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving || fetchingMetrics}>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : isPosted ? t.savePostLinkBtn : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving || fetchingMetrics}>
               {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
-              <span className={S.TRUNCATE}>{saving ? t.working : isPosted ? t.saveLinkAndMetricsBtn : t.saveStatus}</span>
+              <span className={S.TRUNCATE}>{saving ? t.working : isPosted ? t.savePostLinkBtn : t.saveStatus}</span>
             </Button>
           </div>
         </div>

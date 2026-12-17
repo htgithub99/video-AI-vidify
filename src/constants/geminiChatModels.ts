@@ -7,7 +7,7 @@ export const GEMINI_MODEL_UI = {
   PRIMARY_MODEL_SELECTOR: 'button[data-test-id="bard-mode-menu-button"], button[data-testid="bard-mode-menu-button"], button[aria-label^="Mở công cụ chọn chế độ"], button[aria-label^="Open mode picker" i]',
   ARIA_LABEL: "aria-label",
   EDITABLE_INPUT_SELECTOR: "textarea, input, [contenteditable]:not(.ql-clipboard)",
-  PRIMARY_INPUT_SELECTOR: "rich-textarea [contenteditable]:not(.ql-clipboard), rich-textarea textarea, rich-textarea input",
+  PRIMARY_INPUT_SELECTOR: '[data-test-id="prompt-input"][contenteditable="true"], [data-testid="prompt-input"][contenteditable="true"], rich-textarea [contenteditable]:not(.ql-clipboard), rich-textarea textarea, rich-textarea input',
   FOCUS_ATTEMPTS: 3,
   FOCUS_RETRY_MS: 1000,
   FOCUS_TIMEOUT_MS: 1000,

@@ -69,6 +69,7 @@ export interface DiskPostJson {
   schemaVersion: number;
   order: number;
   contentKind: FacebookPostContentKind;
+  isAiImage?: boolean;
   mediaFile: string;
   status: FacebookPostStatus;
   scheduledAt: string | null;

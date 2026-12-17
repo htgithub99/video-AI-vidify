@@ -1451,6 +1451,10 @@ function FacebookPostLinkHijackModal({
           <div className={SS.SCAN_FOOTER_STATUS}>
             <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
             <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>{t.scanEngineIsolatedNote}</span>
+            <span className={SS.HIJACK_ENGINE_BADGE} title={t.aiEngineChromeNeonHint}>
+              <Sparkles className={PS.ICON_3} />
+              <span>{plan?.providerModel || t.aiEngineChromeNeonBadge}</span>
+            </span>
           </div>
           <div className={SS.SCAN_FOOTER_ACTIONS}>
             <Button
@@ -1496,6 +1500,7 @@ function PostSyncCompactRow({
   const [manualOpen, setManualOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const isAiTagged = post.isAiImage === true;
 
   useEffect(() => {
     setUrlDraft(post.postUrl);
@@ -1624,6 +1629,18 @@ function PostSyncCompactRow({
             <span className={SS.SYNC_WEAPON_TAG} title={weaponName}>
               {weaponTag}
             </span>
+            {post.contentKind !== FB_VIA_SCAN.CONTENT_VIDEO &&
+              (isAiTagged ? (
+                <span className={SS.SYNC_ORIGIN_BADGE_AI} title={t.postOriginAiHint}>
+                  <Sparkles className={PS.ICON_3_FUCHSIA} />
+                  <span>{t.postOriginAiBadge}</span>
+                </span>
+              ) : (
+                <span className={SS.SYNC_ORIGIN_BADGE_REAL} title={t.postOriginRealHint}>
+                  <ImageIcon className={PS.ICON_3_EMERALD} />
+                  <span>{t.postOriginRealBadge}</span>
+                </span>
+              ))}
             {sourceBadge && <span className={sourceBadge.cls}>{sourceBadge.label}</span>}
           </div>
           <span className={SS.SYNC_CAPTION} title={post.caption || post.blogTitle}>
@@ -2365,6 +2382,18 @@ export function FacebookStrategyTab({
                 </p>
               </div>
               <div className={SS.AI_DIRECTOR_BAR_RIGHT}>
+                {!analyzingAiPlan && aiPlan.providerModel && (
+                  <span
+                    className={
+                      aiPlan.providerModel.includes(FB_STRATEGY_CONSTANTS.CHROME_CHAT_DETECT_TOKEN)
+                        ? SS.AI_PROVIDER_MODEL_PILL
+                        : SS.AI_PROVIDER_FALLBACK_PILL
+                    }
+                    title={t.aiEngineChromeNeonHint}>
+                    <Sparkles className={PS.ICON_3} />
+                    <span>{aiPlan.providerModel}</span>
+                  </span>
+                )}
                 {analyzingAiPlan ? (
                   <span className={SS.AI_ANALYZING_PILL}>
                     <LoadingIcon className={PS.ICON_3_5_SPIN} />
@@ -2440,8 +2469,15 @@ export function FacebookStrategyTab({
                 ]
                   .filter(Boolean)
                   .join("\n\n");
+                const isMultiPhotoSlot =
+                  slot.imageSourceMode === "REAL_HD" && (slot.photoCountSuggestion ?? 1) >= 3;
                 const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
-                  REAL_HD: { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
+                  REAL_HD: isMultiPhotoSlot
+                    ? {
+                        cls: SS.AI_IMG_MODE_ALBUM,
+                        label: FB_VIA_UI.withCountToken(t.aiImgModeAlbumBadge, slot.photoCountSuggestion ?? 4),
+                      }
+                    : { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
                   AI_GENERATED: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeAiBadge },
                   FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
                 };
@@ -2709,17 +2745,27 @@ export function FacebookStrategyTab({
         ) : (
           <div className={SS.AI_EMPTY_PANEL}>
             <div className={SS.AI_EMPTY_ICON_BOX}>
-              <Sparkles className={S.ICON_5} />
+              {analyzingAiPlan ? <LoadingIcon className={S.ICON_5} /> : <Sparkles className={S.ICON_5} />}
             </div>
-            <span className={SS.AI_UNANALYZED_BADGE}>
-              <Clock className={PS.ICON_3_5_AMBER} />
-              <span>{t.aiUnanalyzedBadge}</span>
-            </span>
-            <h4 className={SS.AI_EMPTY_TITLE}>{t.aiUnanalyzedTitle}</h4>
+            <div className={SS.HIJACK_HERO_BADGES}>
+              <span className={SS.AI_UNANALYZED_BADGE}>
+                <Clock className={PS.ICON_3_5_AMBER} />
+                <span>{analyzingAiPlan ? t.aiBarAnalyzingLive : t.aiUnanalyzedBadge}</span>
+              </span>
+              <span className={SS.HIJACK_ENGINE_BADGE} title={t.aiEngineChromeNeonHint}>
+                <Sparkles className={PS.ICON_3} />
+                <span>{t.aiEngineChromeNeonBadge}</span>
+              </span>
+            </div>
+            <h4 className={SS.AI_EMPTY_TITLE}>
+              {analyzingAiPlan ? t.aiAnalyzingFirstTitle : t.aiUnanalyzedTitle}
+            </h4>
             <p className={SS.AI_EMPTY_DESC}>
-              {report.trackedPostsCount > 0
-                ? FB_VIA_UI.withCountToken(t.aiUnanalyzedHasStatsDesc, report.trackedPostsCount)
-                : t.aiUnanalyzedNoStatsDesc}
+              {analyzingAiPlan
+                ? t.aiAnalyzingFirstDesc
+                : report.trackedPostsCount > 0
+                  ? FB_VIA_UI.withCountToken(t.aiUnanalyzedHasStatsDesc, report.trackedPostsCount)
+                  : t.aiUnanalyzedNoStatsDesc}
             </p>
             <div className={SS.AI_EMPTY_STEPS_ROW}>
               <span>{t.aiUnanalyzedFlow1}</span>
@@ -2732,7 +2778,7 @@ export function FacebookStrategyTab({
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
-                disabled={syncingAll}
+                disabled={syncingAll || analyzingAiPlan}
                 title={t.fetchAllMetricsTitle}
                 onClick={() => setScanModalOpen(true)}
                 className={PS.BTN}>
@@ -2750,11 +2796,13 @@ export function FacebookStrategyTab({
                 title={t.aiAnalyzeTitle}
                 onClick={() => void handleRunAiMarketingPlan()}
                 className={SS.BTN_AI_ANALYZE_HERO}>
-                <Sparkles className={S.ICON_4} />
+                {analyzingAiPlan ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Sparkles className={S.ICON_4} />}
                 <span className={S.TRUNCATE}>
-                  {report.trackedPostsCount > 0
-                    ? FB_VIA_UI.withCountToken(t.aiAnalyzeWithCountBtn, report.trackedPostsCount)
-                    : t.aiAnalyzeBtn}
+                  {analyzingAiPlan
+                    ? t.aiAnalyzingBtn
+                    : report.trackedPostsCount > 0
+                      ? FB_VIA_UI.withCountToken(t.aiAnalyzeWithCountBtn, report.trackedPostsCount)
+                      : t.aiAnalyzeBtn}
                 </span>
               </Button>
             </div>
@@ -2837,6 +2885,36 @@ export function FacebookStrategyTab({
                   <span>{t.strategyWeaponsTitle}</span>
                 </h4>
                 <p className={SS.SECTION_SUB}>{t.strategyWeaponsSub}</p>
+              </div>
+            </div>
+            <div className={SS.ORIGIN_DUEL_GRID}>
+              <div className={SS.ORIGIN_DUEL_CARD_AI}>
+                <span className={SS.ORIGIN_DUEL_LABEL_AI}>
+                  <Sparkles className={PS.ICON_3_FUCHSIA} />
+                  <span>{t.originDuelAiTitle}</span>
+                </span>
+                <div className={SS.ORIGIN_DUEL_STATS}>
+                  <span className={SS.FORMAT_COUNT_TAG}>
+                    {`${report.imageOriginDuel.aiTotalPosts} ${t.strategyWeaponPostsUnit}`}
+                  </span>
+                  <span className={SS.FORMAT_AVG_TAG}>
+                    {FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, report.imageOriginDuel.aiAvgReactions)}
+                  </span>
+                </div>
+              </div>
+              <div className={SS.ORIGIN_DUEL_CARD_REAL}>
+                <span className={SS.ORIGIN_DUEL_LABEL_REAL}>
+                  <ImageIcon className={PS.ICON_3_EMERALD} />
+                  <span>{t.originDuelRealTitle}</span>
+                </span>
+                <div className={SS.ORIGIN_DUEL_STATS}>
+                  <span className={SS.FORMAT_COUNT_TAG}>
+                    {`${report.imageOriginDuel.realTotalPosts} ${t.strategyWeaponPostsUnit}`}
+                  </span>
+                  <span className={SS.FORMAT_AVG_TAG}>
+                    {FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, report.imageOriginDuel.realAvgReactions)}
+                  </span>
+                </div>
               </div>
             </div>
             <div className={SS.FORMAT_LIST}>

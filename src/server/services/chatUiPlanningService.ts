@@ -697,7 +697,11 @@ export const getChatResponseSnapshots = async (page: Page, responseSelector: str
         },
         {
           knownIds: [...knownText.keys()],
-          preferCodeBlocks: responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_RESPONSE_SELECTOR || responseSelector === D.RESPONSE || responseSelector === M.RESPONSE,
+          preferCodeBlocks:
+            responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_RESPONSE_SELECTOR ||
+            responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CLAUDE_RESPONSE_SELECTOR ||
+            responseSelector === D.RESPONSE ||
+            responseSelector === M.RESPONSE,
           filterVisibleCodeBlocks: responseSelector === M.RESPONSE,
           contentSelector: responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_SELECTOR ? CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_CONTENT_SELECTOR : MR.MOTION_TEXT_EMPTY,
           currentMessageIdAttribute: responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_SELECTOR ? CINEMATIC_CHAT_PLANNING_CONFIG.CHATGPT_RESPONSE_ID_ATTRIBUTE : MR.MOTION_TEXT_EMPTY,
@@ -1162,17 +1166,26 @@ const waitForSubmissionConfirmation = async (input: Locator, page: Page, respons
   }
   return false;
 };
-const waitGeminiUserTurn = async (page: Page, before: number, signal?: AbortSignal): Promise<boolean> => {
+const waitGeminiUserTurn = async (page: Page, before: number, signal?: AbortSignal, initialResponseCount = 0): Promise<boolean> => {
   const deadline = Date.now() + CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_USER_TURN_WAIT_MS;
   while (Date.now() < deadline) {
     throwIfPlanningCancelled(signal);
-    if (
-      (await page
+    const [turnCount, busyCount, responseCount] = await Promise.all([
+      page
         .locator(CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_USER_TURN_SELECTOR)
         .count()
-        .catch(() => 0)) > before
-    )
-      return true;
+        .catch(() => 0),
+      page
+        .locator(CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_BUSY_SELECTOR)
+        .filter({ visible: true })
+        .count()
+        .catch(() => 0),
+      page
+        .locator(CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_RESPONSE_SELECTOR)
+        .count()
+        .catch(() => 0),
+    ]);
+    if (turnCount > before || busyCount > 0 || responseCount > initialResponseCount) return true;
     await delayAsync(CINEMATIC_CHAT_PLANNING_CONFIG.SUBMISSION_POLL_MS);
   }
   return false;
@@ -1660,12 +1673,12 @@ const submitPrompt = async (
               await input.press(ST.SOURCE_TEXT_ENTER).catch(() => undefined);
               submissionConfirmed = await waitForSubmissionConfirmation(input, page, responseSelector, initialResponseSnapshots, CINEMATIC_CHAT_PLANNING_CONFIG.SUBMISSION_VERIFY_TIMEOUT_MS, signal);
             }
-            if (isGemini && submissionConfirmed && !(await waitGeminiUserTurn(page, userTurnsBefore, signal))) {
+            if (isGemini && submissionConfirmed && !(await waitGeminiUserTurn(page, userTurnsBefore, signal, initialCount))) {
               appLog(CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_RESEND_LOG);
               await writeComposer(page, input, submittedPrompt, responseDirective, requestId, signal);
               await delayAsync(CINEMATIC_CHAT_PLANNING_CONFIG.HUMAN_ACTION_SETTLE_MS);
               await clickSendButton(page, page.locator(sendSelector).filter({ visible: true }).last(), signal);
-              submissionConfirmed = (await waitForSubmissionConfirmation(input, page, responseSelector, initialResponseSnapshots, CINEMATIC_CHAT_PLANNING_CONFIG.SUBMISSION_VERIFY_TIMEOUT_MS, signal)) && (await waitGeminiUserTurn(page, userTurnsBefore, signal));
+              submissionConfirmed = (await waitForSubmissionConfirmation(input, page, responseSelector, initialResponseSnapshots, CINEMATIC_CHAT_PLANNING_CONFIG.SUBMISSION_VERIFY_TIMEOUT_MS, signal)) && (await waitGeminiUserTurn(page, userTurnsBefore, signal, initialCount));
             }
             await writeMusicDiagnostic(SOURCE_TEXT_CHAT_SUBMISSION_CHECKED, { runId: diagnosticRunId, stage: artifactType, status: submissionConfirmed ? SOURCE_TEXT_CONFIRMED : SOURCE_TEXT_UNCONFIRMED, attachmentCount: attachments.length });
             if (submission?.pending && new URL(submission.pending.url).origin === new URL(page.url()).origin) submission.pending.url = page.url();
