@@ -1,5 +1,5 @@
 import { LayoutLibrary, LayoutPreview } from "./PhotoLayouts.js";
-import { isLayout, layouts } from "../lib/photoLayouts.js";
+import { isLayout, layoutBrief } from "../lib/photoLayouts.js";
 import { MarketingDashboard } from "./MarketingDashboard";
 import { decision } from "../lib/marketingAnalytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2494,36 +2494,48 @@ export function FacebookStrategyTab({
                           </span>
                           <span className={imgBadge.cls}>{imgBadge.label}</span>
                         </div>
-                        {isLayout(slot.layoutId) ? (
-                          <div className="flex items-start gap-3 pt-1">
-                            <LayoutPreview id={slot.layoutId} count={slot.photoCountSuggestion} />
-                            <div className="min-w-0 flex-1 space-y-2">
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-xs font-extrabold text-[var(--studio-accent)]">
-                                    {layouts[slot.layoutId][0]}
-                                  </span>
-                                  <span className="text-[11px] font-semibold text-[var(--studio-text-muted)]">
-                                    · 1080×1350
-                                  </span>
+                        {isLayout(slot.layoutId) ? (() => {
+                          const brief = layoutBrief(slot.layoutId, slot.photoCountSuggestion);
+                          const isRanked = Boolean(slot.layoutReason && !slot.layoutReason.startsWith("Thử nghiệm"));
+                          return (
+                            <div className="space-y-2.5 pt-1">
+                              <div className="flex items-stretch gap-3.5 !rounded-[10px] border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5">
+                                <LayoutPreview id={slot.layoutId} count={slot.photoCountSuggestion} />
+                                <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex h-[22px] items-center !rounded-[5px] border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-1.5 text-[11px] font-extrabold leading-none text-[var(--studio-accent)]">
+                                      {slot.layoutId}
+                                    </span>
+                                    <span className="text-xs font-extrabold leading-none text-[var(--studio-text)]">
+                                      {brief.name}
+                                    </span>
+                                    {slot.layoutReason && (
+                                      <span
+                                        title={slot.layoutReason}
+                                        className="ml-auto inline-flex h-[22px] items-center !rounded-[5px] bg-[var(--studio-surface-raised)] px-2 text-[10px] font-semibold leading-none text-[var(--studio-text-muted)]"
+                                      >
+                                        {isRanked ? "★ Hiệu quả cao" : "Luân phiên"}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] font-semibold leading-snug text-[var(--studio-text-secondary)]">
+                                    {slot.layoutId === "L10"
+                                      ? `${brief.sources} ảnh nguồn · ${brief.sources} tệp rời`
+                                      : `${brief.sources} ảnh nguồn · 1 tệp · 4:5 (1080×1350)`}
+                                  </p>
+                                  <p className="border-t border-[var(--studio-border)]/60 pt-1.5 text-[11px] leading-snug text-[var(--studio-text-muted)]">
+                                    {brief.instruction}
+                                  </p>
                                 </div>
-                                <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
-                                  {layouts[slot.layoutId][2]}
-                                </p>
                               </div>
                               {slot.photoSubject && (
-                                <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2.5 py-2 text-xs leading-relaxed text-[var(--studio-text)]">
+                                <p className="border-l-2 border-[var(--studio-accent)] pl-2.5 text-xs leading-relaxed text-[var(--studio-text)]">
                                   {slot.photoSubject}
-                                </div>
-                              )}
-                              {slot.layoutReason && (
-                                <p className="text-[11px] leading-snug text-[var(--studio-text-muted)]">
-                                  {slot.layoutReason}
                                 </p>
                               )}
                             </div>
-                          </div>
-                        ) : <p className={SS.PLAN_STEP_BODY}>{slot.visualDirection}</p>}
+                          );
+                        })() : <p className={SS.PLAN_STEP_BODY}>{slot.visualDirection}</p>}
                       </div>
 
                       <div className={SS.PLAN_STEP_BOX}>
