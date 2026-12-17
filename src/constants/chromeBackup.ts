@@ -176,7 +176,7 @@ export const CHAT_ROOM_RECOVERY = {
   RETRY_MENU_NAME: /^(?:(?:refresh|autorenew|replay)\s+)?(?:khôi phục|thử lại|làm lại|tạo lại|regenerate|redo|retry)(?:\s|$)/iu,
   RETRY_MENU_SELECTOR: 'gem-menu[role="menu"]:visible, [role="menu"]:visible, .mat-mdc-menu-panel:visible, .cdk-overlay-pane:visible',
   GEMINI_REGENERATE_SELECTOR:
-    'regenerate-button [data-test-id="regenerate-button"], [data-test-id="regenerate-button"], [data-test-id="regenerate-button"] button, [data-testid="regenerate-button"], [data-testid="regenerate-button"] button, regenerate-button gem-icon-button[fonticonname="refresh"], gem-icon-button[fonticonname="refresh"], gem-icon-button[fonticonname="refresh"] button, gem-icon-button[arialabel*="Khôi phục" i], gem-icon-button[arialabel*="Khôi phục" i] button, gem-icon-button[arialabel*="Làm lại" i], gem-icon-button[arialabel*="Làm lại" i] button, button[aria-label*="Khôi phục" i], button[aria-label*="Làm lại" i]',
+    '[data-test-id="response-regenerate-button"], [data-testid="response-regenerate-button"], regenerate-button [data-test-id="regenerate-button"], [data-test-id="regenerate-button"], [data-test-id="regenerate-button"] button, [data-testid="regenerate-button"], [data-testid="regenerate-button"] button, regenerate-button gem-icon-button[fonticonname="refresh"], gem-icon-button[fonticonname="refresh"], gem-icon-button[fonticonname="refresh"] button, gem-icon-button[arialabel*="Khôi phục" i], gem-icon-button[arialabel*="Khôi phục" i] button, gem-icon-button[arialabel*="Làm lại" i], gem-icon-button[arialabel*="Làm lại" i] button, button[aria-label*="Khôi phục" i], button[aria-label*="Làm lại" i], button[aria-label*="Regenerate" i], button[aria-label*="Try again" i]',
   GEMINI_RETRY_OPTION_SELECTOR:
     '[data-test-id="regenerate-option"], [data-testid="regenerate-option"], gem-menu-item[data-test-id="regenerate-option"]:has(mat-icon[fonticon="refresh"]), gem-menu-item[data-test-id="regenerate-option"]:has(mat-icon[data-mat-icon-name="refresh"]), gem-menu-item:has(mat-icon[fonticon="refresh"]), gem-menu-item:has(mat-icon[data-mat-icon-name="refresh"]), [role="menuitem"]:has(mat-icon[fonticon="refresh"]), [role="menuitem"]:has(mat-icon[data-mat-icon-name="refresh"]), button.mat-mdc-menu-item:has(mat-icon[fonticon="refresh"]), button.mat-mdc-menu-item:has(mat-icon[data-mat-icon-name="refresh"])',
   SNACKBAR_SELECTOR: 'bard-simple-snack-bar, mat-snack-bar-container, [role="alert"], [role="status"]',
@@ -187,7 +187,8 @@ export const CHAT_ROOM_RECOVERY = {
   ARIA_CONTROLS: "aria-controls",
   ARIA_DISABLED: "aria-disabled",
   POPUP_VALUES: ["true", "menu"],
-  GENERIC_REFUSAL: /(?:chỉ là một mô hình ngôn ngữ|(?:Tôi|Mình) là một mô hình ngôn ngữ[^\n]{0,180}?(?:ngoài mục đích|không thể)|(?:just|only) (?:a |an )?(?:language|text[- ]based) model|can['’]t help with (?:that|this) image)/iu,
+  GENERIC_REFUSAL:
+    /(?:chỉ là một mô hình ngôn ngữ|(?:Tôi|Mình) (?:là một mô hình ngôn ngữ[^\n]{0,180}?(?:ngoài mục đích|không thể|không được)|không (?:thể|được (?:thiết kế|lập trình) để) (?:giúp|hỗ trợ|trợ giúp|thực hiện|tạo))|(?:just|only) (?:a |an )?(?:language|text[- ]based) model|I (?:cannot|can['’]t|am unable to) (?:help|assist|fulfill|comply|generate|create)|can['’]t help with (?:that|this) image)/iu,
   TURN_SELECTOR: 'model-response, [data-test-id="model-response"], [data-testid="model-response"], [data-message-author-role="assistant"], [data-testid="assistant-message"], .ds-message, [data-is-streaming]',
   CONTAINER_SELECTOR: 'model-response, [data-test-id="model-response"], [data-testid="model-response"], article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"]), [data-virtual-list-item-key]:has(.ds-message)',
   PARENT: "..",

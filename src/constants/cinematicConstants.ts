@@ -96,6 +96,8 @@ export const CINEMATIC_CHAT_PLANNING_CONFIG = {
   PROMPT_LIMIT_RESPONSE_ERROR: "chat_planning_prompt_too_long",
   PROMPT_LIMIT_MESSAGE_PATTERN: /^(?:The message you submitted was too long, please edit it and resubmit\.?|Your message is too long\.?|Tin nhắn (?:bạn gửi )?quá dài[.!]?)$/i,
   REFUSAL_RESPONSE_ERROR: "chat_planning_refusal_response",
+  THINKING_STALL_ERROR: "chat_planning_thinking_stall_timeout",
+  THINKING_PLACEHOLDER_PATTERN: /^(?:Đang tư duy[….]{0,3}|Thinking[….]{0,3}|Đã tư duy[^\n]{0,48}|Thought for[^\n]{0,48})\s*$/iu,
   REFUSAL_RESPONSE_PATTERN:
     /^\s*[*_]*(?:(?:(?:I(?:'m| am) )?sorry[,.:!]?\s*)?I (?:cannot|can['’]t|am unable to) (?:help|assist|fulfill|comply|generate|create)|(?:As (?:a|an)|I(?:'m| am) (?:just|only) a) (?:text[- ]based|language|AI)[\s\S]{0,300}?(?:cannot|can['’]t|unable|outside the purpose)|(?:Là một mô hình ngôn ngữ[,.:!]?\s*)?(?:Xin lỗi[,.:!]?\s*)?(?:Tôi|Mình) (?:là một mô hình ngôn ngữ[^\n]{0,180}?(?:ngoài mục đích|không thể|không được)|không được (?:thiết kế|lập trình) để (?:giúp|hỗ trợ|trợ giúp|thực hiện|làm)|không thể (?:giúp|hỗ trợ|trợ giúp|thực hiện|tạo)|chỉ là[^\n]{0,200}?(?:văn bản|ngôn ngữ)[^\n]{0,120}?không thể))/i,
   PROVIDER_ERROR_ROOM_RELOAD_ERROR: "chat_planning_provider_error_room_reload",

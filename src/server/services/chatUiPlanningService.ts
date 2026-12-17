@@ -198,6 +198,7 @@ interface ChatPlanningRequest {
   allowDefaultGeminiModel?: boolean;
   submission?: ChatPlanningSubmission;
   reloadPendingResponse?: boolean;
+  thinkingStallTimeoutMs?: number;
 }
 interface ChatPlanningRoomIdentity {
   provider: AiPlanningFallbackProvider;
@@ -821,7 +822,7 @@ const metaTurnFailed = async (page: Page, prompt?: string): Promise<string | und
     )
     .catch(() => undefined);
 };
-export const waitForStableResponse = async (page: Page, responseSelector: string, busySelector: string, initialCount: number, expectedSceneIds: string[], initialResponseSnapshots: ChatResponseSnapshot[], completionMarker?: string, artifactType?: string, requestId?: string, signal?: AbortSignal, prompt?: string, waitForSession?: () => Promise<number>, regenerating = false): Promise<string> => {
+export const waitForStableResponse = async (page: Page, responseSelector: string, busySelector: string, initialCount: number, expectedSceneIds: string[], initialResponseSnapshots: ChatResponseSnapshot[], completionMarker?: string, artifactType?: string, requestId?: string, signal?: AbortSignal, prompt?: string, waitForSession?: () => Promise<number>, regenerating = false, thinkingStallTimeoutMs?: number): Promise<string> => {
   const startedAt = Date.now();
   let absoluteDeadline = startedAt + CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_MAX_TIMEOUT_MS;
   let activityDeadline = startedAt + CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_TIMEOUT_MS;
@@ -923,6 +924,34 @@ export const waitForStableResponse = async (page: Page, responseSelector: string
     if (responseSelector === CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_RESPONSE_SELECTOR && !isBusy && !parseableJsonResponse && count <= initialCount && Date.now() - startedAt > CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_TURN_CHECK_MS && (await geminiTurnLost(page))) throw new Error(CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_TURN_LOST_ERROR);
     if (responseProgressed || isBusy) {
       activityDeadline = _.min([absoluteDeadline, Date.now() + CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_ACTIVITY_GRACE_MS]) || absoluteDeadline;
+    }
+    if (
+      thinkingStallTimeoutMs &&
+      thinkingStallTimeoutMs > 0 &&
+      Date.now() - startedAt >= thinkingStallTimeoutMs &&
+      !parseableJsonResponse &&
+      !latestText.includes("{") &&
+      (_.isEmpty(_.trim(latestText)) || CINEMATIC_CHAT_PLANNING_CONFIG.THINKING_PLACEHOLDER_PATTERN.test(_.trim(latestText)))
+    ) {
+      if (isBusy) {
+        await page
+          .locator(busySelector)
+          .filter({ visible: true })
+          .first()
+          .click({ timeout: 2000 })
+          .catch(_.noop);
+      }
+      throw _.assign(new Error(CINEMATIC_CHAT_PLANNING_CONFIG.THINKING_STALL_ERROR), {
+        diagnostics: {
+          responseCount: count,
+          initialCount,
+          candidateChars: latestText.length,
+          busy: isBusy,
+          identityMatch: false,
+          elapsedMs: Date.now() - startedAt,
+          lastCandidate: latestText,
+        },
+      });
     }
     if (isBusy && !busyWaitLogged && Date.now() - startedAt >= CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_TIMEOUT_MS) {
       busyWaitLogged = true;
@@ -1357,6 +1386,7 @@ const submitPrompt = async (
   submission?: ChatPlanningSubmission,
   promptMessageLimit?: number,
   onUploadProgress?: (progress: import("../../types/musicDownloadProgress.js").MusicUploadProgress) => void,
+  thinkingStallTimeoutMs?: number,
 ): Promise<string> => {
   let referenceKeys: string[] = [];
   if (inputSelector === CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_INPUT_SELECTOR) {
@@ -1706,7 +1736,7 @@ const submitPrompt = async (
       try {
         const responseSignal = submission && !submissionConfirmed && AIR.REPLAYABLE_ARTIFACT.test(artifactType || MR.MOTION_TEXT_EMPTY) ? AbortSignal.any(_.compact([signal, AbortSignal.timeout(AIR.UNCONFIRMED_RESPONSE_MS)])) : signal;
         const responseStarted = Date.now();
-        const response = await waitForStableResponse(page, responseSelector, busySelector, initialCount, expectedSceneIds, initialResponseSnapshots, completionMarker, artifactType, requestId, responseSignal, submittedPrompt, waitForSession);
+        const response = await waitForStableResponse(page, responseSelector, busySelector, initialCount, expectedSceneIds, initialResponseSnapshots, completionMarker, artifactType, requestId, responseSignal, submittedPrompt, waitForSession, false, thinkingStallTimeoutMs);
         await writeMusicDiagnostic(CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_DIAGNOSTIC, { runId: diagnosticRunId, stage: artifactType, promptChars: submittedPrompt.length, responseChars: response.length, elapsedMs: Date.now() - responseStarted, attachmentCount: attachments.length });
         pendingRoomResponses.delete(roomKey);
         if (submission) submission.completed = true;
@@ -1765,7 +1795,7 @@ const resumeChatPlanningResponseTask = async (request: ChatPlanningRequest): Pro
     }
     pending.page = page;
     if (new URL(pending.url).origin === new URL(page.url()).origin) pending.url = page.url();
-    const text = await waitForStableResponse(page, pending.responseSelector, pending.busySelector, pending.initialCount, pending.expectedSceneIds, pending.initialResponseSnapshots, pending.completionMarker, pending.artifactType, pending.requestId, request.signal, pending.prompt, undefined, pending.regenerating);
+    const text = await waitForStableResponse(page, pending.responseSelector, pending.busySelector, pending.initialCount, pending.expectedSceneIds, pending.initialResponseSnapshots, pending.completionMarker, pending.artifactType, pending.requestId, request.signal, pending.prompt, undefined, pending.regenerating, request.thinkingStallTimeoutMs);
     submission.completed = true;
     pendingRoomResponses.delete(getPlanningRoomKey(request));
     saveChatResponse({ projectId: request.projectId, workerId: request.workerId, requestId: request.requestId, artifactType: request.artifactType }, text);
@@ -2082,6 +2112,7 @@ const generateWithGeminiChat = async (request: ChatPlanningRequest): Promise<str
       request.submission,
       request.promptMessageLimit,
       request.onUploadProgress,
+      request.thinkingStallTimeoutMs,
     );
     scheduleChatBrowserCleanup();
     ok = true;

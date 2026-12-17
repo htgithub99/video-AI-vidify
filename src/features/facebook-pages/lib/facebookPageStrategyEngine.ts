@@ -44,17 +44,20 @@ export interface FacebookStrategyAuditFinding {
   severity: "critical" | "warn" | "ok";
   title: string;
   detail: string;
+  actionPostId?: string;
   actionCodeLabel?: string;
   actionCopyText?: string;
   actionPostUrl?: string;
 }
 
 export interface FacebookHijackCandidate {
+  postId: string;
   order: number;
   codeLabel: string;
   reactions: number;
   comments: number;
   postUrl: string;
+  hasVerifiedHijackPlan: boolean;
   suggestedComment: string;
 }
 
@@ -155,6 +158,25 @@ export const META_DEMOTION_PHRASE_REGEX =
   /\b(?:you\s+won['’]?t\s+believe|will\s+leave\s+you\s+speechless|left\s+(?:everyone|fans)\s+speechless|has\s+the\s+entire\s+[a-z0-9]+\s+talking|sent\s+shockwaves\s+through|shocked\s+the\s+(?:entire\s+)?(?:sports\s+|music\s+)?world|broke\s+the\s+internet|what\s+happened\s+next\s+will|share\s+this\s+with\s+\d+\s+friends|tag\s+someone\s+who|like\s+if\s+you.+love\s+if\s+you)\b/i;
 
 const REPETITIVE_YES_BAIT_ASCII_REGEX = /\b(?:hit\s+a\s+big\s+yes|say\s+yes\s+if)\b/i;
+
+const normalizeComparableEnglishTokens = (raw: string): string =>
+  (raw || "")
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+export const isDebateQuestionRedundantInCaption = (
+  debateQuestion: string | null | undefined,
+  sampleCaption: string | null | undefined,
+): boolean => {
+  const normQ = normalizeComparableEnglishTokens(debateQuestion || "");
+  if (!normQ) return true;
+  const normCap = normalizeComparableEnglishTokens(sampleCaption || "");
+  if (!normCap) return false;
+  return normCap.includes(normQ);
+};
 
 export const hasRepetitiveYesBaitPhrase = (rawText: string): boolean => {
   if (!rawText) return false;
@@ -430,9 +452,17 @@ export function classifyFacebookPostWeapon(post: FacebookPost): FacebookWeaponCo
   if (paragraphCount >= 3 || caption.length > 260) {
     return FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK;
   }
+  const isNativeTwoClauseQuestionStatus =
+    post.assets.length <= 1 &&
+    paragraphCount === 1 &&
+    caption.length >= 18 &&
+    caption.length <= FB_STRATEGY_CONSTANTS.COLORED_STATUS_MAX_CHARS &&
+    /\?\s*$/.test(caption) &&
+    /#[a-z0-9_]+/i.test(caption);
   if (
     post.assets.length === 0 ||
-    /nền màu|colored status|background status/.test(combinedLower) ||
+    /nền màu|colored status|background status|native color|phông nền màu/.test(combinedLower) ||
+    isNativeTwoClauseQuestionStatus ||
     (caption.length > 0 && caption.length <= FB_STRATEGY_CONSTANTS.COLORED_STATUS_MAX_CHARS && /only (?:listen to|keep|pick|choose) one\b/i.test(caption))
   ) {
     return FB_STRATEGY_CONSTANTS.WEAPON_W4;
@@ -1271,23 +1301,32 @@ export function analyzeFacebookPageStrategy(
   if (hotZeroLinkHijackPosts.length > 0) {
     const topHijack = [...hotZeroLinkHijackPosts].sort((a, b) => b.metrics.reactions - a.metrics.reactions)[0];
     const codeLabel = String(topHijack.order).padStart(3, "0");
-    const suggestedComment = `For everyone asking about what happened behind the scenes with ${subjectLabel} this week, full story here:\n${linkDomainHint}`;
+    const savedHijack = topHijack.linkHijackPlan;
+    const verifiedMatchedUrl = savedHijack?.matchedBlog?.blogUrl?.trim() || "";
+    const hasVerifiedHijackPlan = Boolean(savedHijack && verifiedMatchedUrl);
+    const suggestedComment =
+      hasVerifiedHijackPlan && savedHijack
+        ? injectUrlIntoHijackComment(savedHijack.matchedCommentTemplateEn, verifiedMatchedUrl, linkDomainHint)
+        : "";
     topHijackCandidate = {
+      postId: topHijack.id,
       order: topHijack.order,
       codeLabel,
       reactions: topHijack.metrics.reactions,
       comments: topHijack.metrics.comments,
       postUrl: topHijack.postUrl.trim(),
+      hasVerifiedHijackPlan,
       suggestedComment,
     };
     auditFindings.push({
       id: "free-traffic-hijack-opportunity",
       severity: "ok",
-      title: `Cơ hội bắt sóng miễn phí: Bài #${codeLabel} (0-Link) đang nổ ${topHijack.metrics.reactions.toLocaleString("en-US")} thích!`,
+      title: `Cơ hội đón độc giả tự nhiên: Bài #${codeLabel} (0-Link) đạt ${topHijack.metrics.reactions.toLocaleString("en-US")} thích!`,
       detail:
-        "Bài 0-Link này đã nằm chắc trong luồng đề xuất mạnh — thả thêm 1 bình luận phụ gắn Link bài Blog cùng chủ đề bên dưới để hứng click tự nhiên 0% rủi ro bóp Reach.",
+        "Bài 0-Link này đang có đà đề xuất mạnh — nhấn mở AI Gắn Link để đối sánh bài Web tương thích (hoặc tạo đề xuất bài Blog mới sát chủ đề) rồi thả bình luận dẫn độc giả.",
+      actionPostId: topHijack.id,
       actionCodeLabel: codeLabel,
-      actionCopyText: suggestedComment,
+      ...(hasVerifiedHijackPlan && suggestedComment ? { actionCopyText: suggestedComment } : {}),
       actionPostUrl: topHijack.postUrl.trim(),
     });
   }
@@ -1588,7 +1627,9 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `- **Chỉ đạo sản xuất Hình ảnh (1080×1350 · 4:5):** ${slot.visualDirection}`,
     `- **Chỉ đạo viết Caption thu hút:** ${slot.captionDirection}`,
     ...(slot.curiosityGapHook ? [`- **Phân vai Tóm tắt minh bạch trên FB → Chiều sâu trên Blog (Chuẩn Luật Meta):** ${slot.curiosityGapHook}`] : []),
-    ...(slot.debateClosingQuestion ? [`- **Câu hỏi chia phe cuối bài (Giữ bình luận 15 phút đầu chống tụt Velocity):** ${slot.debateClosingQuestion}`] : []),
+    ...(slot.debateClosingQuestion && !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, slot.sampleEnglishCaption)
+      ? [`- **Câu hỏi thảo luận cuối bài (Giữ bình luận 15 phút đầu):** ${slot.debateClosingQuestion}`]
+      : []),
     `- **Caption tiếng Anh mẫu định hướng:**`,
     slot.sampleEnglishCaption,
     ...(slot.isLinkSlot && linkComments

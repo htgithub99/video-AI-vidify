@@ -19,7 +19,6 @@ import {
   Link2,
   Lock,
   MessageCircle,
-  Pencil,
   RefreshCw,
   Share2,
   ShieldAlert,
@@ -80,6 +79,7 @@ import {
   filterPeriodPostsForScanModal,
   hasTrackedPostMetrics,
   injectUrlIntoHijackComment,
+  isDebateQuestionRedundantInCaption,
   resolveDefaultMetricsScanRange,
   resolveLinkSlotCommentPair,
   resolveWeaponRoleCategory,
@@ -137,6 +137,7 @@ function FacebookAiMarketingDiagnosisModal({
   t,
   onReanalyze,
   onCopyFullPlan,
+  onOpenHijackMatcher,
   onCopyHijackComment,
   onClose,
 }: {
@@ -152,6 +153,7 @@ function FacebookAiMarketingDiagnosisModal({
   t: FbViaTextSet;
   onReanalyze: () => void;
   onCopyFullPlan: () => void;
+  onOpenHijackMatcher: () => void;
   onCopyHijackComment: () => void;
   onClose: () => void;
 }) {
@@ -303,14 +305,27 @@ function FacebookAiMarketingDiagnosisModal({
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
-                    title={FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, topHijackCandidate.codeLabel)}
-                    onClick={onCopyHijackComment}
-                    className={cn(SS.AUDIT_ACTION_BTN, copiedHijack && S.BTN_ACTIVE)}>
-                    {copiedHijack ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                    title={FB_VIA_UI.withCodeToken(t.aiHijackOpenMatcherBtn, topHijackCandidate.codeLabel)}
+                    onClick={onOpenHijackMatcher}
+                    className={SS.AUDIT_ACTION_BTN}>
+                    <Sparkles className={PS.ICON_3_5} />
                     <span className={S.TRUNCATE}>
-                      {FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, topHijackCandidate.codeLabel)}
+                      {FB_VIA_UI.withCodeToken(t.aiHijackOpenMatcherBtn, topHijackCandidate.codeLabel)}
                     </span>
                   </Button>
+                  {topHijackCandidate.hasVerifiedHijackPlan && topHijackCandidate.suggestedComment && (
+                    <Button
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      title={FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, topHijackCandidate.codeLabel)}
+                      onClick={onCopyHijackComment}
+                      className={cn(SS.AUDIT_ACTION_BTN, copiedHijack && S.BTN_ACTIVE)}>
+                      {copiedHijack ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                      <span className={S.TRUNCATE}>
+                        {FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, topHijackCandidate.codeLabel)}
+                      </span>
+                    </Button>
+                  )}
                   {openableHijackUrl && (
                     <Button
                       variant={FB_VIA_UI.UNSTYLED}
@@ -483,16 +498,20 @@ function FacebookLinkMilestonesGuideModal({
                       <span className={S.TRUNCATE}>{stage.actionTitle}</span>
                     </div>
                     <div className={SS.GUIDE_SLOTS_MINI_GRID}>
-                      <span className={SS.GUIDE_SLOT_CHIP_0LINK} title={t.strategyGuideSlotMorning0Link}>
-                        {t.strategyGuideSlotMorning0Link}
+                      <span
+                        className={stage.step === 3 ? SS.GUIDE_SLOT_CHIP_LINK : SS.GUIDE_SLOT_CHIP_0LINK}
+                        title={stage.step === 3 ? t.strategyGuideSlotFlexMorning : t.strategyGuideSlotMorning0Link}>
+                        {stage.step === 3 ? t.strategyGuideSlotFlexMorning : t.strategyGuideSlotMorning0Link}
                       </span>
                       <span
                         className={stage.opensLink ? SS.GUIDE_SLOT_CHIP_LINK : SS.GUIDE_SLOT_CHIP_0LINK}
                         title={stage.opensLink ? t.strategyGuideSlotMiddayLink : t.strategyGuideSlotMidday0Link}>
                         {stage.opensLink ? t.strategyGuideSlotMiddayLink : t.strategyGuideSlotMidday0Link}
                       </span>
-                      <span className={SS.GUIDE_SLOT_CHIP_0LINK} title={t.strategyGuideSlotNight0Link}>
-                        {t.strategyGuideSlotNight0Link}
+                      <span
+                        className={stage.step === 3 ? SS.GUIDE_SLOT_CHIP_LINK : SS.GUIDE_SLOT_CHIP_0LINK}
+                        title={stage.step === 3 ? t.strategyGuideSlotFlexNight : t.strategyGuideSlotNight0Link}>
+                        {stage.step === 3 ? t.strategyGuideSlotFlexNight : t.strategyGuideSlotNight0Link}
                       </span>
                     </div>
                   </div>
@@ -1497,16 +1516,13 @@ function PostSyncCompactRow({
   onOpenHijackModal: (target: FacebookPost) => void;
 }) {
   const [urlDraft, setUrlDraft] = useState(post.postUrl);
-  const [metricsDraft, setMetricsDraft] = useState<FacebookPostMetrics>(post.metrics);
-  const [manualOpen, setManualOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [fetching, setFetching] = useState(false);
   const isAiTagged = post.isAiImage === true;
 
   useEffect(() => {
     setUrlDraft(post.postUrl);
-    setMetricsDraft(post.metrics);
-  }, [post.postUrl, post.metrics]);
+  }, [post.postUrl]);
 
   const handleAutoSaveUrlOnBlur = async () => {
     const cleanUrl = urlDraft.trim();
@@ -1518,30 +1534,6 @@ function PostSyncCompactRow({
       });
       onPostUpdated(updated);
       if (cleanUrl) toast.success(t.linkAutoSavedToast);
-    } catch (error) {
-      toast.error(getErrorMessage(error, t.loadError));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSaveManual = async () => {
-    if (saving || fetching) return;
-    setSaving(true);
-    try {
-      const updated = await requestFacebookViaApi<FacebookPost>(FB_VIA_ROUTES.postItem(post.viaId, post.id), FB_VIA_ROUTES.METHOD_PUT, {
-        postUrl: urlDraft.trim(),
-        metrics: {
-          reach: metricsDraft.reach,
-          reactions: metricsDraft.reactions,
-          comments: metricsDraft.comments,
-          shares: metricsDraft.shares,
-          linkClicks: metricsDraft.linkClicks,
-        },
-      });
-      onPostUpdated(updated);
-      setManualOpen(false);
-      toast.success(t.metricsSavedToast);
     } catch (error) {
       toast.error(getErrorMessage(error, t.loadError));
     } finally {
@@ -1631,7 +1623,12 @@ function PostSyncCompactRow({
               {weaponTag}
             </span>
             {post.contentKind !== FB_VIA_SCAN.CONTENT_VIDEO &&
-              (isAiTagged ? (
+              (weaponCode === FB_STRATEGY_CONSTANTS.WEAPON_W4 ? (
+                <span className={SS.SYNC_ORIGIN_BADGE_COLOR} title={t.postOriginColorHint}>
+                  <FileText className={PS.ICON_3_AMBER} />
+                  <span>{t.postOriginColorBadge}</span>
+                </span>
+              ) : isAiTagged ? (
                 <span className={SS.SYNC_ORIGIN_BADGE_AI} title={t.postOriginAiHint}>
                   <Sparkles className={PS.ICON_3_FUCHSIA} />
                   <span>{t.postOriginAiBadge}</span>
@@ -1728,58 +1725,8 @@ function PostSyncCompactRow({
               <span>{t.hijackRowBtn}</span>
             </Button>
           )}
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            type={FB_VIA_UI.TYPE_BUTTON}
-            aria-pressed={manualOpen}
-            title={t.strategyManualEditTitle}
-            aria-label={t.strategyManualEditTitle}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setManualOpen((prev) => !prev)}
-            className={cn(PS.INLINE_ROW_ICON_BTN, manualOpen && S.BTN_ACTIVE)}>
-            <Pencil className={PS.ICON_3_5} />
-          </Button>
         </div>
       </div>
-
-      {manualOpen && (
-        <div className={SS.MANUAL_DRAWER}>
-          {(
-            [
-              { key: "reactions", label: t.metricReactions },
-              { key: "comments", label: t.metricComments },
-              { key: "shares", label: t.metricShares },
-              { key: "reach", label: t.metricReach },
-              { key: "linkClicks", label: t.metricLinkClicks },
-            ] as const
-          ).map((field) => (
-            <label key={field.key} className={SS.MANUAL_FIELD}>
-              <span className={SS.MANUAL_LABEL}>{field.label}</span>
-              <StudioInput
-                type={FB_VIA_UI.TYPE_NUMBER}
-                min={0}
-                placeholder="0"
-                value={metricsDraft[field.key] > 0 ? String(metricsDraft[field.key]) : ""}
-                onChange={(event) => {
-                  const parsed = Math.max(0, Math.round(Number(event.target.value) || 0));
-                  setMetricsDraft((prev) => ({ ...prev, [field.key]: parsed }));
-                }}
-                className={SS.MANUAL_INPUT}
-              />
-            </label>
-          ))}
-          <Button
-            variant={FB_VIA_UI.UNSTYLED}
-            type={FB_VIA_UI.TYPE_BUTTON}
-            title={t.saveLinkAndMetricsBtn}
-            disabled={saving || fetching}
-            onClick={() => void handleSaveManual()}
-            className={cn(PS.BTN, PS.BTN_PRIMARY)}>
-            {saving ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Check className={PS.ICON_3_5} />}
-            <span className={S.TRUNCATE}>{t.saveLinkAndMetricsBtn}</span>
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
@@ -1914,6 +1861,15 @@ export function FacebookStrategyTab({
 
   const report = useMemo(() => analyzeFacebookPageStrategy(page, posts), [page, posts]);
   const funnelKpis = useMemo(() => computeBlogFunnelKpis(page, posts), [page, posts]);
+  const uploadedBlogUrlSet = useMemo(() => {
+    const set = new Set<string>();
+    posts.forEach((item) => {
+      if (item.blogStatus !== FB_VIA_SCAN.BLOG_UPLOADED) return;
+      const resolved = resolveHttpUrl(item.blogUrl);
+      if (resolved) set.add(resolved.replace(/\/+$/, "").toLowerCase());
+    });
+    return set;
+  }, [posts]);
   const effectiveHeatPct = aiPlan?.talkingAboutRatioPct ?? funnelKpis.talkingAboutRatioPct;
   const activePlanMarkdown = aiPlan?.productionBriefMarkdown || "";
 
@@ -2538,11 +2494,14 @@ export function FacebookStrategyTab({
                       subjectLabel: report.subjectLabel,
                     })
                   : null;
-                const openableSlotLinkUrl = slot.isLinkSlot
+                const candidateSlotUrl = slot.isLinkSlot
                   ? (resolvedLinkPair?.openableLinkUrl ? resolveHttpUrl(resolvedLinkPair.openableLinkUrl) : "") ||
-                    extractOpenableHttpUrl(slot.sampleFirstComment) ||
-                    resolveHttpUrl(page.websiteUrl)
+                    extractOpenableHttpUrl(slot.sampleFirstComment)
                   : "";
+                const openableSlotLinkUrl =
+                  candidateSlotUrl && uploadedBlogUrlSet.has(candidateSlotUrl.replace(/\/+$/, "").toLowerCase())
+                    ? candidateSlotUrl
+                    : "";
                 return (
                   <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
                     <div className={SS.PLAN_TOP_STACK}>
@@ -2639,12 +2598,13 @@ export function FacebookStrategyTab({
                             <span>{slot.curiosityGapHook}</span>
                           </div>
                         )}
-                        {slot.debateClosingQuestion && (
-                          <div className={SS.SLOT_DEBATE_BOX}>
-                            <span className={SS.SLOT_DEBATE_LABEL}>{t.aiDebateQuestionLabel}</span>
-                            <span>{slot.debateClosingQuestion}</span>
-                          </div>
-                        )}
+                        {slot.debateClosingQuestion &&
+                          !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, slot.sampleEnglishCaption) && (
+                            <div className={SS.SLOT_DEBATE_BOX}>
+                              <span className={SS.SLOT_DEBATE_LABEL}>{t.aiDebateQuestionLabel}</span>
+                              <span>{slot.debateClosingQuestion}</span>
+                            </div>
+                          )}
                         {slot.sampleEnglishCaption && (
                           <div className={SS.SLOT_COPY_SURFACE}>
                             <p className={SS.SLOT_ENGLISH_COPY}>{slot.sampleEnglishCaption}</p>
@@ -2755,18 +2715,6 @@ export function FacebookStrategyTab({
                           )}
                         </div>
                       )}
-                    </div>
-
-                    <div className={SS.PLAN_FOOTER}>
-                      <Button
-                        variant={FB_VIA_UI.UNSTYLED}
-                        type={FB_VIA_UI.TYPE_BUTTON}
-                        title={t.copySlotPlanBtn}
-                        onClick={() => void copyText(slotMarkdown, slotCardCopyKey, t.copied)}
-                        className={cn(PS.BTN, copiedKey === slotCardCopyKey && S.BTN_ACTIVE)}>
-                        {copiedKey === slotCardCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                        <span className={S.TRUNCATE}>{t.copySlotPlanBtn}</span>
-                      </Button>
                     </div>
                   </div>
                 );
@@ -3012,17 +2960,30 @@ export function FacebookStrategyTab({
                     <div className={S.MIN_W_0_FLEX_1}>
                       <p className={S.CLEAR_TITLE_BASE}>{finding.title}</p>
                       <p className={S.HUB_STEP_DESC}>{finding.detail}</p>
-                      {finding.actionCopyText && actionCode && (
+                      {(finding.actionPostId || finding.actionCopyText || findingOpenUrl) && actionCode && (
                         <div className={SS.AUDIT_ACTION_ROW}>
-                          <Button
-                            variant={FB_VIA_UI.UNSTYLED}
-                            type={FB_VIA_UI.TYPE_BUTTON}
-                            title={FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, actionCode)}
-                            onClick={() => void copyText(finding.actionCopyText || "", findingCopyKey, t.copied)}
-                            className={cn(SS.AUDIT_ACTION_BTN, copiedKey === findingCopyKey && S.BTN_ACTIVE)}>
-                            {copiedKey === findingCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                            <span className={S.TRUNCATE}>{FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, actionCode)}</span>
-                          </Button>
+                          {finding.actionPostId && (
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={FB_VIA_UI.withCodeToken(t.aiHijackOpenMatcherBtn, actionCode)}
+                              onClick={() => setHijackModalPostId(finding.actionPostId!)}
+                              className={SS.AUDIT_ACTION_BTN}>
+                              <Sparkles className={PS.ICON_3_5} />
+                              <span className={S.TRUNCATE}>{FB_VIA_UI.withCodeToken(t.aiHijackOpenMatcherBtn, actionCode)}</span>
+                            </Button>
+                          )}
+                          {finding.actionCopyText && (
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, actionCode)}
+                              onClick={() => void copyText(finding.actionCopyText || "", findingCopyKey, t.copied)}
+                              className={cn(SS.AUDIT_ACTION_BTN, copiedKey === findingCopyKey && S.BTN_ACTIVE)}>
+                              {copiedKey === findingCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                              <span className={S.TRUNCATE}>{FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, actionCode)}</span>
+                            </Button>
+                          )}
                           {findingOpenUrl && (
                             <Button
                               variant={FB_VIA_UI.UNSTYLED}
@@ -3202,8 +3163,13 @@ export function FacebookStrategyTab({
         t={t}
         onReanalyze={() => void handleRunAiMarketingPlan()}
         onCopyFullPlan={() => void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
+        onOpenHijackMatcher={() => {
+          if (!report.topHijackCandidate) return;
+          setAiDiagnosisModalOpen(false);
+          setHijackModalPostId(report.topHijackCandidate.postId);
+        }}
         onCopyHijackComment={() =>
-          report.topHijackCandidate &&
+          report.topHijackCandidate?.suggestedComment &&
           void copyText(report.topHijackCandidate.suggestedComment, hijackCommentCopyKey, t.copied)
         }
         onClose={() => setAiDiagnosisModalOpen(false)}

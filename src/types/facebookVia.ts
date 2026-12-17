@@ -279,6 +279,7 @@ export interface FacebookAiMarketingPlan {
   freeTrafficHijackTip: string;
   orderStrategyRationale: string;
   slots: FacebookAiMarketingSlotPlan[];
+  recentProposedTopics?: string[];
   productionBriefMarkdown: string;
 }
 export interface FacebookAiMarketingPlanStatusResult {
