@@ -35,6 +35,7 @@ import {
   resolveFacebookCatalogBrandingAsset,
   resolveFacebookPostAsset,
   restoreFacebookViaPages,
+  cancelFacebookPageAiMarketingPlan,
   runFacebookPageAiMarketingPlan,
   runFacebookPostLinkHijackPlan,
   saveFacebookVia,
@@ -221,6 +222,10 @@ router.post(
   FB_VIA_ROUTES.PAGE_FETCH_FOLLOWERS,
   handle((req) => fetchAndSaveFacebookPageFollowers(req.params.id, req.params.pageFolder, req.body?.pageUrl)),
 );
+router.post(
+  FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN_CANCEL,
+  handle((req) => cancelFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder, req.body?.runId)),
+);
 router.get(
   FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN_STATUS,
   handle((req) => getFacebookPageAiMarketingPlanStatus(req.params.id, req.params.pageFolder)),
@@ -231,7 +236,7 @@ router.get(
 );
 router.post(
   FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,
-  handle((req) => runFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder)),
+  handle((req) => runFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder, req.body?.runId, req.body?.attachOnly === true)),
 );
 router.get(
   FB_VIA_ROUTES.ADS_BY_PAGE,

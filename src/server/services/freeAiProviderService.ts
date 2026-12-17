@@ -87,7 +87,7 @@ const requestModel = async (provider: ProviderCandidate, model: string, request:
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FREE_AI_PROVIDER_CONFIG.REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(provider.url, { method: SOURCE_TEXT_POST, headers: { [FREE_AI_PROVIDER_CONFIG.AUTHORIZATION_HEADER]: `${FREE_AI_PROVIDER_CONFIG.BEARER_PREFIX}${provider.apiKey}`, [FREE_AI_PROVIDER_CONFIG.CONTENT_TYPE_HEADER]: FREE_AI_PROVIDER_CONFIG.JSON_CONTENT_TYPE }, body: jsonUtils.safeStringify(createRequestBody(model, request)), signal: controller.signal });
+    const response = await fetch(provider.url, { method: SOURCE_TEXT_POST, headers: { [FREE_AI_PROVIDER_CONFIG.AUTHORIZATION_HEADER]: `${FREE_AI_PROVIDER_CONFIG.BEARER_PREFIX}${provider.apiKey}`, [FREE_AI_PROVIDER_CONFIG.CONTENT_TYPE_HEADER]: FREE_AI_PROVIDER_CONFIG.JSON_CONTENT_TYPE }, body: jsonUtils.safeStringify(createRequestBody(model, request)), signal: request.config?.abortSignal ? AbortSignal.any([controller.signal,request.config.abortSignal]) : controller.signal });
     const data: any = await response.json().catch(() => ({}));
     if (!response.ok) throw createProviderError(data, response.status);
     const text = _.toString(_.get(data, SOURCE_TEXT_CHOICES_0_MESSAGE_CONTENT));
@@ -125,6 +125,7 @@ export const generateWithFreeProviders = async (request: FreeProviderRequest, ke
       const circuitKey = SOURCE_TEMPLATE_SYMBOL_8(`${provider.id}`, `${model}`);
       if (isCircuitOpen(circuitKey)) continue;
       try {
+        request.config?.abortSignal?.throwIfAborted();
         log(FREE_AI_PROVIDER_LOGS.CALLING(provider.id, model));
         const response = await requestModel(provider, model, normalizedRequest, fallbackIndex);
         recordModelSuccess(circuitKey);
@@ -133,6 +134,7 @@ export const generateWithFreeProviders = async (request: FreeProviderRequest, ke
         response.rotationLogs = rotationLogs;
         return { response, rotationLogs };
       } catch (error: any) {
+        request.config?.abortSignal?.throwIfAborted();
         lastError = error;
         const status = _.toNumber(error?.status);
         log(FREE_AI_PROVIDER_LOGS.FAILED(provider.id, model, _.toString(error?.message || error)));

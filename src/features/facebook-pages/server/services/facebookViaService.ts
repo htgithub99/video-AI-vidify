@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
-import { FB_DEFAULT_WEB_WRITING_RULES, FB_VIA_BROWSER, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_ERRORS, FB_VIA_PAGINATION, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
+import { FB_STRATEGY_CONSTANTS, FB_DEFAULT_WEB_WRITING_RULES, FB_VIA_BROWSER, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_ERRORS, FB_VIA_PAGINATION, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { getPagination } from "../../../../lib/pagination.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
@@ -1274,7 +1275,7 @@ const mergePostMetricsInsights = (
   };
   return Object.keys(merged).length > 0 ? merged : undefined;
 };
-const inFlightPageMarketingPlans = new Map<string, { promise: Promise<FacebookAiMarketingPlan>; startedAt: string }>();
+const inFlightPageMarketingPlans = new Map<string, { promise: Promise<FacebookAiMarketingPlan>; controller: AbortController; runId: string; clients: Set<string>; saving: boolean; startedAt: string }>();
 const inFlightPostHijackPlans = new Map<string, Promise<FacebookGeneratePostLinkHijackResult>>();
 const normalizePlanFlightKey = (folderPath: string): string => path.resolve(folderPath).toLowerCase();
 
@@ -1287,6 +1288,7 @@ export async function getFacebookPageAiMarketingPlanStatus(
   const existing = inFlightPageMarketingPlans.get(normalizePlanFlightKey(pageFolderPath));
   return {
     analyzing: Boolean(existing),
+    runId: existing?.runId,
     startedAt: existing?.startedAt ?? null,
   };
 }
@@ -1298,7 +1300,14 @@ export async function getFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
   if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
   return readSavedFacebookAiMarketingPlan(pageFolderPath);
 }
-export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: string): Promise<FacebookAiMarketingPlan> {
+export async function cancelFacebookPageAiMarketingPlan(viaId: string, pageFolder: string, runId: string) {
+  const root = await resolveViaPagesRoot(viaId);
+  const flight = inFlightPageMarketingPlans.get(normalizePlanFlightKey(containedPath(root, pageFolder)));
+  if (!flight || !flight.clients.has(runId) || flight.saving) return { cancelled: false };
+  flight.controller.abort(new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN));
+  return { cancelled: true };
+}
+export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: string, requestedId?: string, attachOnly = false): Promise<FacebookAiMarketingPlan> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
   const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
@@ -1306,8 +1315,13 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
   const flightKey = normalizePlanFlightKey(pageFolderPath);
   const activeFlight = inFlightPageMarketingPlans.get(flightKey);
   if (activeFlight) {
+    if (attachOnly && requestedId !== activeFlight.runId) throw new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN);
+    if (requestedId && /^[a-zA-Z0-9-]{8,80}$/.test(requestedId)) activeFlight.clients.add(requestedId);
     return activeFlight.promise;
   }
+  if (attachOnly) throw new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN);
+  const runId = typeof requestedId === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(requestedId) ? requestedId : randomUUID();
+  const controller = new AbortController();
   const taskPromise = (async () => {
     const [pages, posts, webWritingRules] = await Promise.all([
       listFacebookViaPages(viaId),
@@ -1316,14 +1330,18 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
     ]);
     const page = pages.find((item) => item.folderName === pageFolder);
     if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+    controller.signal.throwIfAborted();
     return generateAndSaveFacebookAiMarketingPlan({
+      signal: controller.signal,
+      runId,
+      onSaving: () => { const flight = inFlightPageMarketingPlans.get(flightKey); if (flight?.controller === controller) flight.saving = true; },
       pageFolderPath,
       page,
       posts,
       webWritingRules,
     });
   })();
-  inFlightPageMarketingPlans.set(flightKey, { promise: taskPromise, startedAt: new Date().toISOString() });
+  inFlightPageMarketingPlans.set(flightKey, { promise: taskPromise, controller, runId, clients: new Set([runId]), saving: false, startedAt: new Date().toISOString() });
   try {
     return await taskPromise;
   } finally {

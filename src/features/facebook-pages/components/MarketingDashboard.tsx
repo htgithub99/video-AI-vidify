@@ -1,80 +1,761 @@
-import { useState } from "react";
-import type { FacebookPost as Post, FacebookPage, FacebookAiMarketingPlan, WebOutcome } from "../../../types/facebookVia";
-import { FB_VIA_ROUTES } from "../../../constants/facebookVia";
-import { requestFacebookViaApi } from "../services/facebookViaApi";
-import { clicks, day, decision, impressions, isLink, linkType, median, period, published, samples, segment, stats, strategies, style } from "../lib/marketingAnalytics";
-import { classifyFacebookPostWeapon } from "../lib/facebookPageStrategyEngine";
+import { useState, type FormEvent } from "react";
+import {
+  Activity,
+  BarChart3,
+  Calendar,
+  Check,
+  Clock,
+  DollarSign,
+  Eye,
+  Flame,
+  Globe2,
+  Layers,
+  MousePointerClick,
+  Target,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Badge, Button, StudioInput, StudioSelect } from "../../../shared/ui/index.js";
+import { FB_POST_STYLES as PS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_UI } from "../../../constants/facebookVia.js";
+import { cn } from "../../../lib/utils.js";
+import type {
+  FacebookAiMarketingPlan,
+  FacebookPage,
+  FacebookPost as Post,
+  WebOutcome,
+} from "../../../types/facebookVia.js";
+import { classifyFacebookPostWeapon } from "../lib/facebookPageStrategyEngine.js";
+import {
+  clicks,
+  day,
+  decision,
+  impressions,
+  isLink,
+  linkType,
+  median,
+  period,
+  published,
+  samples,
+  segment,
+  stats,
+  strategies,
+  style,
+} from "../lib/marketingAnalytics.js";
+import { requestFacebookViaApi } from "../services/facebookViaApi.js";
+import { MarketingImport } from "./MarketingImport.js";
 
-const box="rounded-xl border border-current/10 bg-current/[.025] p-4 space-y-3";
-const input="rounded-lg border border-current/20 bg-transparent px-3 py-2 min-w-0 text-sm [&>option]:bg-slate-900 [&>option]:text-white";
-const fmt=(n?:number|null,s="")=>n==null?"—":n.toLocaleString("vi-VN",{maximumFractionDigits:2})+s;
-const pct=(x:number,y:number)=>fmt(y?100*x/y:null,"%");
-const fields={clicks:"Click link",impressions:"Lượt hiển thị",sessions:"Phiên GA4",views:"Lượt xem trang",revenue:"Doanh thu USD",delay:"Trễ link (phút)",goal:"Mục tiêu click"};
-const labels=["Tổng quan","Tăng trưởng","Nội dung","Traffic & doanh thu","Nhật ký thử nghiệm"];
-const phases=["Xây nền","Thử link","Xác nhận","Mở rộng","Duy trì"];
-const hour=(p:Post)=>new Date(published(p)+7*3600000).getUTCHours();
-const code=(p:Post)=>"#"+String(p.order).padStart(3,"0");
-function Table({rows}:{rows:ReturnType<typeof segment>}){
- return <div className="overflow-auto"><table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
- <thead><tr>{["Nhóm","Đã đo / tổng","TB cảm xúc","Trung vị","BL¹","Chia sẻ¹","Reach¹","Click","CTR","Phiên","USD"].map((h,i)=><th className={"p-2 "+(!i?"text-left":"")} key={h}>{h}</th>)}</tr></thead>
- <tbody>{rows.map(r=><tr className="border-t border-current/10" key={r.name}><td className="p-2 text-left">{r.name}</td><td>{r.measured}/{r.n}{r.measured<5?" · ít mẫu":""}</td>{[r.mean,r.median,r.comments,r.shares,r.reach,r.clicks,r.ctr,r.sessions,r.revenue].map((v,i)=><td className="p-2" key={i}>{fmt(v,i===6?"%":"")}</td>)}</tr>)}</tbody></table>
- <p className="text-xs opacity-70 mt-2">¹ Trung vị. Dấu — là thiếu số liệu. Tổng chỉ cộng bài có dữ liệu. CTR dùng click và lượt hiển thị cùng bài.</p></div>
+const CARD_SURFACE = "rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 space-y-3";
+const SUB_SURFACE = "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3 space-y-1.5";
+const PERIOD_OPTIONS = [7, 14, 30, 90] as const;
+const AGE_BUCKETS_HOURS = [0.25, 1, 3, 6, 12, 24, 48, 72] as const;
+const PLACEMENT_OPTIONS = ["0-Link", "Trực tiếp", "Rút gọn", "Tên miền thương hiệu", "Chưa rõ"] as const;
+
+type ChartMetricKey = "median" | "reach" | "clicks" | "sessions" | "revenue";
+
+const CHART_METRIC_OPTIONS: ReadonlyArray<{ value: ChartMetricKey; label: string }> = [
+  { value: "median", label: "Trung vị cảm xúc" },
+  { value: "reach", label: "Trung vị Reach" },
+  { value: "clicks", label: "Click link" },
+  { value: "sessions", label: "Phiên GA4" },
+  { value: "revenue", label: "Doanh thu USD" },
+];
+
+const WEB_NUMERIC_FIELDS: ReadonlyArray<{ key: keyof WebOutcome; label: string }> = [
+  { key: "clicks", label: "Click link" },
+  { key: "impressions", label: "Lượt hiển thị" },
+  { key: "sessions", label: "Phiên GA4" },
+  { key: "views", label: "Lượt xem trang" },
+  { key: "revenue", label: "Doanh thu USD" },
+  { key: "delay", label: "Trễ link (phút)" },
+  { key: "goal", label: "Mục tiêu click" },
+];
+
+const DASHBOARD_TABS = [
+  { label: "Tổng quan", icon: Layers },
+  { label: "Tăng trưởng", icon: TrendingUp },
+  { label: "Nội dung", icon: BarChart3 },
+  { label: "Traffic & Doanh thu", icon: Globe2 },
+  { label: "Nhật ký", icon: Clock },
+] as const;
+
+const fmt = (n?: number | null, suffix = ""): string =>
+  n == null ? "—" : n.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + suffix;
+
+const pct = (num: number, den: number): string => fmt(den ? (100 * num) / den : null, "%");
+
+const resolveVnHour = (p: Post): number => new Date(published(p) + 7 * 3600000).getUTCHours();
+
+const formatPostCode = (p: Post): string => `#${String(p.order).padStart(3, "0")}`;
+
+function MetricsTable({ rows }: { rows: ReturnType<typeof segment> }) {
+  const headers = ["Nhóm", "Đã đo", "TB ♥", "Trung vị ♥", "BL¹", "Share¹", "Reach¹", "Click", "CTR", "Phiên", "USD"];
+  return (
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)]">
+        <table className="w-full whitespace-nowrap text-right text-xs tabular-nums">
+          <thead>
+            <tr className="border-b border-[var(--studio-border)] text-[11px] font-extrabold uppercase tracking-wider text-[var(--studio-text-muted)]">
+              {headers.map((header, idx) => (
+                <th key={header} className={cn("px-3 py-2.5", idx === 0 && "text-left")}>
+                  {header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--studio-border)]">
+            {rows.map((row) => (
+              <tr key={row.name} className="text-[var(--studio-text)]">
+                <td className="px-3 py-2.5 text-left font-bold">{row.name}</td>
+                <td className="px-3 py-2.5 font-mono">
+                  <span>{`${row.measured}/${row.n}`}</span>
+                  {row.measured < 5 && (
+                    <span className="ml-1.5 rounded-md border border-amber-500/35 bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-bold text-amber-400">
+                      Ít mẫu
+                    </span>
+                  )}
+                </td>
+                {[row.mean, row.median, row.comments, row.shares, row.reach, row.clicks, row.ctr, row.sessions, row.revenue].map(
+                  (val, idx) => (
+                    <td key={idx} className="px-3 py-2.5 font-mono text-[var(--studio-text-secondary)]">
+                      {fmt(val, idx === 6 ? "%" : "")}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[11px] text-[var(--studio-text-muted)]">
+        ¹ Trung vị trên các bài đã đo. Dấu — biểu thị chưa có số liệu; CTR tính trên các bài có đủ cả Click và Lượt hiển thị.
+      </p>
+    </div>
+  );
 }
-function Editor({post,onUpdate}:{post:Post;onUpdate:(post:Post)=>void}){
- const [msg,setMsg]=useState("");
- const w=post.metrics.web||{};
- return <form className={box} onSubmit={async e=>{
-   e.preventDefault(); const data=new FormData(e.currentTarget); const web:WebOutcome={};
-   for(const k of Object.keys(fields) as (keyof typeof fields)[]) if(data.get(k)) web[k]=Number(data.get(k));
-   for(const k of ["strategy","placement","campaign","subject"] as const) web[k]=String(data.get(k)||"");
-   setMsg("Đang lưu…");
-   try {onUpdate(await requestFacebookViaApi<Post>(FB_VIA_ROUTES.postItem(post.viaId,post.id),FB_VIA_ROUTES.METHOD_PUT,{web}));setMsg("Đã lưu kết quả cho "+code(post))}
-   catch{setMsg("Chưa lưu được. Kiểm tra kết nối và thử lại.")}
- }}>
- <b>{code(post)} · {post.blogTitle||post.caption.slice(0,105)}</b>
- <p className="opacity-75">Nhập số tích lũy riêng của bài, cùng kỳ đo. Để trống nếu chưa biết. Dữ liệu nhập tay ưu tiên hơn số quét. Gán UTM riêng cho từng bài để đối soát GA4 và AdSense.</p>
- <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
- {Object.entries(fields).map(([k,label])=><label className="grid gap-1" key={k}>{label}<input className={input} type="number" min="0" step={k==="revenue"?"any":1} name={k} defaultValue={w[k as keyof WebOutcome]} placeholder={k==="clicks"?fmt(clicks(post)):k==="impressions"?fmt(impressions(post)):"—"}/></label>)}
- {(["strategy","placement"] as const).map(k=><label className="grid gap-1" key={k}>{k==="strategy"?"Chiến lược":"Link đã đăng"}<select className={input} name={k} defaultValue={w[k]||""}><option value="">Tự nhận diện</option>{(k==="strategy"?strategies:["0-Link","Trực tiếp","Rút gọn","Tên miền thương hiệu","Chưa rõ"]).map(v=><option key={v}>{v}</option>)}</select></label>)}
- <label className="grid gap-1">Chủ đề / nhân vật<input className={input} name="subject" maxLength={120} defaultValue={w.subject}/></label>
- <label className="grid gap-1">UTM content<input className={input} name="campaign" maxLength={120} defaultValue={w.campaign} placeholder={"fb_"+post.order}/></label>
- </div><button disabled={msg==="Đang lưu…"} className="rounded-lg bg-violet-600 text-white px-4 py-2">Lưu kết quả</button> <span role="status">{msg}</span>
- </form>
+
+function PostWebOutcomeEditor({ post, onUpdate }: { post: Post; onUpdate: (post: Post) => void }) {
+  const [saving, setSaving] = useState(false);
+  const currentWeb = post.metrics.web ?? {};
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    const formData = new FormData(event.currentTarget);
+    const web: WebOutcome = {};
+
+    WEB_NUMERIC_FIELDS.forEach(({ key }) => {
+      const raw = String(formData.get(key) ?? "").trim();
+      if (raw !== "") {
+        (web as Record<string, number | string>)[key] = Number(raw);
+      }
+    });
+    (["strategy", "placement", "campaign", "subject"] as const).forEach((key) => {
+      web[key] = String(formData.get(key) ?? "").trim();
+    });
+
+    setSaving(true);
+    try {
+      const updated = await requestFacebookViaApi<Post>(
+        FB_VIA_ROUTES.postItem(post.viaId, post.id),
+        FB_VIA_ROUTES.METHOD_PUT,
+        { web },
+      );
+      onUpdate(updated);
+      toast.success(`Đã lưu số liệu đối soát cho ${formatPostCode(post)}`);
+    } catch {
+      toast.error("Chưa lưu được số liệu. Kiểm tra kết nối và thử lại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form key={`${post.id}:${JSON.stringify(currentWeb)}`} className={CARD_SURFACE} onSubmit={(e) => void handleSubmit(e)}>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--studio-border)]">
+        <div className="min-w-0 flex-1">
+          <h4 className="truncate text-xs font-extrabold text-[var(--studio-text)]">
+            {`${formatPostCode(post)} · ${post.blogTitle || post.caption.slice(0, 100) || "Bài đăng Facebook"}`}
+          </h4>
+          <p className="text-[11px] text-[var(--studio-text-muted)]">
+            Nhập số tích lũy thực tế từ GA4 / AdSense cho riêng bài này (ưu tiên hơn số quét tự động).
+          </p>
+        </div>
+        <Button variant="primary" type="submit" isLoading={saving} disabled={saving}>
+          <Check className="h-3.5 w-3.5" />
+          <span>Lưu kết quả</span>
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {WEB_NUMERIC_FIELDS.map(({ key, label }) => (
+          <label key={key} className="block space-y-1 text-xs">
+            <span className="font-bold text-[var(--studio-text-secondary)]">{label}</span>
+            <StudioInput
+              type="number"
+              min={0}
+              step={key === "revenue" ? "any" : 1}
+              name={key}
+              defaultValue={currentWeb[key] as number | undefined}
+              placeholder={key === "clicks" ? fmt(clicks(post)) : key === "impressions" ? fmt(impressions(post)) : "—"}
+              className="w-full font-mono"
+            />
+          </label>
+        ))}
+
+        <label className="block space-y-1 text-xs">
+          <span className="font-bold text-[var(--studio-text-secondary)]">Chiến lược</span>
+          <StudioSelect name="strategy" defaultValue={currentWeb.strategy || ""} className="w-full">
+            <option value="">Tự nhận diện</option>
+            {strategies.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </StudioSelect>
+        </label>
+
+        <label className="block space-y-1 text-xs">
+          <span className="font-bold text-[var(--studio-text-secondary)]">Loại Link đã đăng</span>
+          <StudioSelect name="placement" defaultValue={currentWeb.placement || ""} className="w-full">
+            <option value="">Tự nhận diện</option>
+            {PLACEMENT_OPTIONS.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </StudioSelect>
+        </label>
+
+        <label className="block space-y-1 text-xs">
+          <span className="font-bold text-[var(--studio-text-secondary)]">Chủ đề / Nhân vật</span>
+          <StudioInput name="subject" maxLength={120} defaultValue={currentWeb.subject ?? ""} placeholder="VD: Dolly Parton" className="w-full" />
+        </label>
+
+        <label className="block space-y-1 text-xs">
+          <span className="font-bold text-[var(--studio-text-secondary)]">Mã UTM Content</span>
+          <StudioInput
+            name="campaign"
+            maxLength={120}
+            defaultValue={currentWeb.campaign ?? ""}
+            placeholder={`fb_${post.order}`}
+            className="w-full font-mono"
+          />
+        </label>
+      </div>
+    </form>
+  );
 }
-export function MarketingDashboard({page,posts,plan,onUpdate}:{page:FacebookPage;posts:Post[];plan:FacebookAiMarketingPlan|null;onUpdate:(post:Post)=>void}){
- const [tab,setTab]=useState(0),[days,setDays]=useState(30),[id,setId]=useState(""),[group,setGroup]=useState(0);
- const now=Date.now(),d=decision(posts,now),list=period(posts,days,now).sort((a,b)=>published(b)-published(a)),prev=period(posts,days,now-days*day);
- const a=stats(list),post=list.find(p=>p.id===id)||list[0], hist=post?samples(post.metrics):[];
- const groups:[string,(p:Post)=>string][]=[["Chiến lược",style],["Chủ đề / nhân vật",p=>p.metrics.web?.subject||"Chưa gán"],["Định dạng",classifyFacebookPostWeapon],["Giờ Việt Nam",p=>hour(p)+"h"],["Loại link",linkType],["Độ dài",p=>{const n=p.caption.trim().split(/\s+/).length;return n<=50?"≤50 từ":n<200?"51–199 từ":"≥200 từ"}],["Hình ảnh",p=>p.isAiImage?"AI":p.assets.length>1?"Nhiều tệp":"Một tệp / khác"],["Thời gian thả link",p=>p.metrics.web?.delay==null?"Chưa đo":p.metrics.web.delay+" phút"]];
- const points=Array.from({length:days},(_,i)=>stats(period(list,1,now-(days-i-1)*day)));
- const max=Math.max(1,...points.map(v=>v.median??0));
- const unplaced=posts.filter(p=>p.status==="posted"&&!Number.isFinite(published(p))).length;
- return <div className="flex-1 min-h-0 overflow-auto space-y-3 text-sm not-italic leading-relaxed pr-2 pb-6">
- <div className="flex items-center gap-2 flex-wrap">{labels.map((label,i)=><button key={label} type="button" aria-pressed={i===tab} className={i===tab?"bg-violet-600 text-white rounded-lg px-3 py-2":input} onClick={()=>setTab(i)}>{label}</button>)}
- <select aria-label="Khoảng thời gian" className={input+" ml-auto"} value={days} onChange={e=>setDays(+e.target.value)}>{[7,14,30,90].map(n=><option value={n} key={n}>{n} ngày</option>)}</select></div>
- <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2">{[["Đã đo",a.measured+"/"+a.n+" · "+pct(a.measured,a.n)],["Trung vị cảm xúc",fmt(a.median)],["Hai bài dẫn đầu",fmt(a.top2,"%")],["Click link",fmt(a.clicks)],["Phiên GA4",fmt(a.sessions)],["Doanh thu USD",fmt(a.revenue)]].map(([k,v])=><div className={box} key={k}><div className="opacity-75">{k}</div><strong className="block text-xl">{v}</strong></div>)}</div>
- {!list.length&&<p>Chưa có bài đã đăng trong kỳ này.</p>}
- {!!unplaced&&<p>{unplaced} bài thiếu ngày đăng, chưa đưa vào so sánh theo kỳ.</p>}
- {tab===0&&<><section className={box}>
- <h3 className="font-semibold text-lg">Giai đoạn {d.stage} · {phases[d.stage-1]} · Đề xuất {d.quota}/{d.count} bài có link</h3>
- <div className="flex gap-2 flex-wrap">{phases.map((v,i)=><span className={"rounded-md px-3 py-1 "+(d.stage===i+1?"bg-violet-600 text-white":"opacity-70 border border-current/20")} key={v}>{v} · {i}/{i<2?3:4}</span>)}</div>
- <p>{d.reason}</p><p>Quy tắc thử nghiệm cố định theo 30 ngày · {d.proof} bài có Reach và click dương sau 24h · {d.strong} bài ≥ 500 cảm xúc trong 7 ngày. Chỉ đề xuất, không tự đăng.</p>
- <details><summary className="cursor-pointer">Cách quyết định và giới hạn dữ liệu</summary><p>Thử 1 link khi có 2 bài ≥ 500 cảm xúc trong tuần hoặc 3 bài có click và Reach sau 24h. Để tăng tiếp cần đo ≥ 75% bài, có 5 / 10 / 16 bài có click và Reach sau 24h. Từ mức 3 cần 3 bài đủ dữ liệu tuần này. Mức 4 cần thêm 3 bài tuần trước và phiên web tuần này. Mức 5 cần doanh thu cả hai tuần. Giảm một mức nếu trung vị Reach hoặc click/bài giảm trên 25% giữa hai tuần đủ mẫu. Đây là ngưỡng thử nghiệm nội bộ. Reach và click có thể cập nhật khác thời điểm. Link suy ra từ caption và bình luận lưu trong ứng dụng, có thể xác nhận thủ công.</p></details>
- </section><section className={box}><b>Hiệu quả theo loại bài · {days} ngày</b><Table rows={segment(list,p=>isLink(p)?"Có link":linkType(p))}/>
- <p>Golden Hits Rewind · 26/11–17/12/2026 · 67/77 bài có URL đích, trung vị 244 cảm xúc so với 565 của 10 bài chưa thấy URL. Không có số Reach hay click đối chứng.</p></section>
- <section className={box}><b>Kế hoạch 7 ngày</b><p>{plan?.weekly||"Thử hai cách kể cùng chủ đề, giữ khung giờ và loại link ổn định. Đo sau 24h và 72h."}</p><b>Mục tiêu 30 ngày</b><p>{plan?.monthly||"So sánh click/bài, phiên và doanh thu giữa các chiến lược trước khi tăng số link."}</p></section></>}
- {tab===1&&<section className={box}><b>Trung vị cảm xúc theo ngày đăng · từ cũ đến mới</b>
- <div className="flex items-end h-36 gap-1 border-b border-current/20">{points.map((v,i)=><div key={i} title={new Date(now-(days-i-1)*day).toLocaleDateString("vi-VN")+" · "+fmt(v.median)+" · "+v.measured+" bài đã đo"} className={"flex-1 rounded-t "+(v.median==null?"bg-current/10":"bg-violet-500")} style={{height:v.median==null?2:Math.max(4,135*v.median/max)}}/>)}</div>
- <p>Mỗi cột là 24 giờ tính ngược từ hiện tại. Cột xám thiếu dữ liệu. Bài mới có ít thời gian tích lũy hơn.</p>
- <Table rows={[{name:"Kỳ này",...a},{name:"Kỳ trước",...stats(prev)}]}/>
- <p>Người theo dõi hiện tại · {fmt(page.followersCount||null)} · Thay đổi lần quét gần nhất {fmt(page.followersDelta)}</p>
- <b>So sánh cùng tuổi bài · trung vị cảm xúc tại lần quét gần mốc (±20%)</b>
- <div className="flex gap-3 flex-wrap">{[.25,1,3,6,12,24,48,72].map(h=>{const values=list.flatMap(p=>{const dist=(v:typeof hist[number])=>Math.abs((Date.parse(v.at)-published(p))/3600000-h);const v=samples(p.metrics).filter(x=>dist(x)<=h*.2).sort((a,b)=>dist(a)-dist(b))[0];return v?[v.reactions]:[]});return <span className={input} key={h}>{h<1?"15p":h+"h"} · {fmt(median(values))} ({values.length})</span>})}</div></section>}
- {tab===2&&<section className={box}><select aria-label="Nhóm phân tích" className={input} value={group} onChange={e=>setGroup(+e.target.value)}>{groups.map(([k],i)=><option key={k} value={i}>{k}</option>)}</select><Table rows={segment(list,groups[group][1])}/><p>Nhóm dưới 5 bài đã đo chỉ mang tính thăm dò. Chủ đề và chiến lược có thể gán ở mục Traffic.</p></section>}
- {tab>=3&&post&&<><select className={input+" w-full"} aria-label="Chọn bài" value={post.id} onChange={e=>setId(e.target.value)}>{list.map(p=><option key={p.id} value={p.id}>{code(p)} · {linkType(p)} · {p.caption.slice(0,85)}</option>)}</select>
- {tab===3?<><p>CTR {fmt(a.ctr,"%")} ({a.ctrN} bài đủ dữ liệu) · {fmt(a.views)} lượt xem trang · RPM {fmt(a.rpm)} USD · Nhập kết quả đối soát thủ công, chưa kết nối tài khoản ngoài.</p><Editor key={post.id} post={post} onUpdate={onUpdate}/></>:<section className={box}><b>Lịch sử quét · {code(post)}</b>
- {!hist.length&&<p>Chưa có lần đo. Lịch sử được ghi khi quét, không nội suy mốc còn thiếu.</p>}
- {hist.slice().reverse().map((v,i)=>{const prev=hist[hist.length-i-2];const hours=prev?(Date.parse(v.at)-Date.parse(prev.at))/3600000:0;return <p key={v.at}>{new Date(v.at).toLocaleString("vi-VN")} · {v.reactions} cảm xúc · {v.comments} BL · {v.shares} chia sẻ · Reach {fmt(v.reach)} · {fmt(hours>0?(v.reactions-prev.reactions)/hours:null)} cảm xúc/giờ</p>})}
- <b>Kết quả theo mục tiêu đã gán</b>{!list.some(p=>p.metrics.web?.goal!=null)&&<p>Gán mục tiêu click ở mục Traffic để theo dõi từng thử nghiệm.</p>}{list.filter(p=>p.metrics.web?.goal!=null).map(p=><p key={p.id}>{code(p)} · {style(p)} · {fmt(clicks(p))}/{p.metrics.web!.goal} click · {clicks(p)==null?"Chờ đo":clicks(p)!>=p.metrics.web!.goal!?"Đạt":"Chưa đạt"}</p>)}</section>}</>}
- </div>
+
+export function MarketingDashboard({
+  page,
+  posts,
+  plan,
+  onUpdate,
+}: {
+  page: FacebookPage;
+  posts: Post[];
+  plan: FacebookAiMarketingPlan | null;
+  onUpdate: (post: Post) => void;
+}) {
+  const [comparison, setComparison] = useState<Array<{ name: string; posts: Post[] }>>([]);
+  const [comparing, setComparing] = useState(false);
+  const [metric, setMetric] = useState<ChartMetricKey>("median");
+  const [tab, setTab] = useState(0);
+  const [days, setDays] = useState<number>(30);
+  const [selectedPostId, setSelectedPostId] = useState("");
+  const [groupIdx, setGroupIdx] = useState(0);
+
+  const now = Date.now();
+  const policy = decision(posts, now);
+  const list = period(posts, days, now).sort((x, y) => published(y) - published(x));
+  const prevPeriodList = period(posts, days, now - days * day);
+  const summary = stats(list);
+  const activePost = list.find((p) => p.id === selectedPostId) ?? list[0] ?? null;
+  const activePostHistory = activePost ? samples(activePost.metrics) : [];
+
+  const segmentDimensions: ReadonlyArray<[string, (p: Post) => string]> = [
+    ["Theo Chiến lược", style],
+    ["Theo Chủ đề / Nhân vật", (p) => p.metrics.web?.subject || "Chưa gán"],
+    ["Theo Định dạng bài", classifyFacebookPostWeapon],
+    ["Theo Khung giờ VN", (p) => `${resolveVnHour(p)}h`],
+    ["Theo Loại Link", linkType],
+    [
+      "Theo Độ dài Caption",
+      (p) => {
+        const wordCount = p.caption.trim().split(/\s+/).filter(Boolean).length;
+        return wordCount <= 50 ? "≤ 50 từ" : wordCount < 200 ? "51–199 từ" : "≥ 200 từ";
+      },
+    ],
+    ["Theo Nguồn ảnh", (p) => (p.isAiImage ? "Ảnh AI" : p.assets.length > 1 ? "Album nhiều ảnh" : "1 ảnh / Khác")],
+    ["Theo Độ trễ thả Link", (p) => (p.metrics.web?.delay == null ? "Chưa đo" : `${p.metrics.web.delay} phút`)],
+  ];
+
+  const chartPoints =
+    tab === 1 ? Array.from({ length: days }, (_, idx) => stats(period(list, 1, now - (days - idx - 1) * day))) : [];
+  const chartMax = Math.max(1, ...chartPoints.map((pt) => pt[metric] ?? 0));
+  const followerSnapshots = (page.followerHistory ?? []).filter((entry) => Date.parse(entry.at) > now - days * day);
+  const undatedPostedCount = posts.filter((p) => p.status === "posted" && !Number.isFinite(published(p))).length;
+
+  const kpiCards = [
+    {
+      label: "Độ phủ đo lường",
+      value: `${summary.measured}/${summary.n}`,
+      sub: `${pct(summary.measured, summary.n)} bài đã đo`,
+      icon: Activity,
+    },
+    {
+      label: "Trung vị cảm xúc",
+      value: fmt(summary.median),
+      sub: `Trung bình ${fmt(summary.mean)} / bài`,
+      icon: Flame,
+    },
+    {
+      label: "Tỷ trọng Top 2",
+      value: fmt(summary.top2, "%"),
+      sub: `${policy.strong} bài ≥ 500 ♥ (7 ngày)`,
+      icon: TrendingUp,
+    },
+    {
+      label: "Click Link",
+      value: fmt(summary.clicks),
+      sub: `CTR ${fmt(summary.ctr, "%")} (${summary.ctrN} bài)`,
+      icon: MousePointerClick,
+    },
+    {
+      label: "Phiên GA4",
+      value: fmt(summary.sessions),
+      sub: `${fmt(summary.views)} lượt xem trang`,
+      icon: Eye,
+    },
+    {
+      label: "Doanh thu USD",
+      value: fmt(summary.revenue),
+      sub: `RPM ${fmt(summary.rpm, " USD")}`,
+      icon: DollarSign,
+    },
+  ] as const;
+
+  const handleCompareViaPages = async () => {
+    if (comparing) return;
+    setComparing(true);
+    try {
+      const viaPages = await requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(page.viaId));
+      const fetched = await Promise.all(
+        viaPages.map(async (item) => ({
+          name: item.name,
+          posts:
+            item.folderName === page.folderName
+              ? posts
+              : await requestFacebookViaApi<Post[]>(FB_VIA_ROUTES.posts(page.viaId, item.folderName)),
+        })),
+      );
+      setComparison(fetched);
+    } catch {
+      toast.error("Không tải đủ dữ liệu các Page cùng Via. Vui lòng thử lại.");
+    } finally {
+      setComparing(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto scrollbar-none space-y-3 pb-4">
+      {/* Unified 40px top toolbar: sub-tabs on left, contextual dimension/metric & period selector on right */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={PS.FILTER_GROUP}>
+          {DASHBOARD_TABS.map((item, idx) => {
+            const active = tab === idx;
+            const Icon = item.icon;
+            return (
+              <Button
+                key={item.label}
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                aria-pressed={active}
+                title={item.label}
+                onClick={() => setTab(idx)}
+                className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                <Icon className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{item.label}</span>
+              </Button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          {tab === 1 && (
+            <StudioSelect
+              aria-label="Chỉ số biểu đồ"
+              value={metric}
+              onChange={(e) => setMetric(e.target.value as ChartMetricKey)}
+              className="w-auto min-w-[165px]">
+              {CHART_METRIC_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </StudioSelect>
+          )}
+
+          {tab === 2 && (
+            <StudioSelect
+              aria-label="Nhóm phân tích"
+              value={groupIdx}
+              onChange={(e) => setGroupIdx(Number(e.target.value))}
+              className="w-auto min-w-[190px]">
+              {segmentDimensions.map(([label], idx) => (
+                <option key={label} value={idx}>
+                  {label}
+                </option>
+              ))}
+            </StudioSelect>
+          )}
+
+          <div className={PS.FILTER_GROUP} role="group" aria-label="Khoảng thời gian">
+            {PERIOD_OPTIONS.map((numDays) => {
+              const active = days === numDays;
+              return (
+                <Button
+                  key={numDays}
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  aria-pressed={active}
+                  onClick={() => setDays(numDays)}
+                  className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                  <span>{`${numDays} ngày`}</span>
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* 6 scannable KPI tiles */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+        {kpiCards.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.label} className={SUB_SURFACE}>
+              <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold text-[var(--studio-text-muted)]">
+                <span className="truncate">{item.label}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" />
+              </div>
+              <p className="truncate font-mono text-lg font-black text-[var(--studio-text)] leading-tight">{item.value}</p>
+              <p className="truncate text-[11px] font-medium text-[var(--studio-text-secondary)]">{item.sub}</p>
+            </div>
+          );
+        })}
+      </div>
+
+      {(!list.length || undatedPostedCount > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {!list.length && (
+            <Badge size="row" tone="warning">
+              {`Chưa có bài đã đăng nào trong ${days} ngày gần nhất`}
+            </Badge>
+          )}
+          {undatedPostedCount > 0 && (
+            <Badge size="row" tone="neutral">
+              {`${undatedPostedCount} bài đã đăng thiếu mốc thời gian (chưa tính vào kỳ)`}
+            </Badge>
+          )}
+        </div>
+      )}
+
+      {/* Tab 0: Overview */}
+      {tab === 0 && (
+        <div className="space-y-3">
+          <section className={CARD_SURFACE}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+                  {`Hiệu quả theo nhóm Link · ${days} ngày`}
+                </h3>
+                <p className="text-[11px] text-[var(--studio-text-muted)]">
+                  Đối chiếu trực tiếp sức mạnh tương tác & chuyển đổi giữa nhóm bài 0-Link và bài gắn Link.
+                </p>
+              </div>
+              <Button variant="outline" type="button" isLoading={comparing} disabled={comparing} onClick={() => void handleCompareViaPages()}>
+                <Layers className="h-3.5 w-3.5 text-[var(--studio-accent)]" />
+                <span>So sánh Page cùng Via</span>
+              </Button>
+            </div>
+
+            <MetricsTable rows={segment(list, (p) => (isLink(p) ? "Có link" : linkType(p)))} />
+
+            {comparison.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-[var(--studio-border)]">
+                <h4 className="text-xs font-extrabold text-[var(--studio-text)]">
+                  {`Đối chiếu các Page cùng Via (${days} ngày)`}
+                </h4>
+                <MetricsTable rows={comparison.map((item) => ({ name: item.name, ...stats(period(item.posts, days, now)) }))} />
+              </div>
+            )}
+          </section>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <section className={CARD_SURFACE}>
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--studio-accent)]">
+                <Calendar className="h-4 w-4 shrink-0" />
+                <span>Trọng tâm 7 ngày tới</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
+                {plan?.weekly || "Thử nghiệm 2 góc tiếp cận trên cùng chủ đề thắng, giữ cố định khung giờ vàng và đo lại sau 24h & 72h."}
+              </p>
+            </section>
+
+            <section className={CARD_SURFACE}>
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--studio-accent)]">
+                <Target className="h-4 w-4 shrink-0" />
+                <span>Mục tiêu 30 ngày</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
+                {plan?.monthly || "Chuẩn hóa đo lường Click/bài, phiên GA4 và RPM giữa các nhóm nội dung trước khi nâng tỷ lệ bài gắn Link."}
+              </p>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 1: Growth */}
+      {tab === 1 && (
+        <div className="space-y-3">
+          <section className={CARD_SURFACE}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+                {`Diễn biến theo ngày đăng (${days} ngày · cũ → mới)`}
+              </h3>
+              <span className="text-[11px] text-[var(--studio-text-muted)]">
+                Mỗi cột tương ứng 24h; rê chuột vào cột để xem chi tiết ngày.
+              </span>
+            </div>
+
+            <div className="flex h-36 items-end gap-1 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 pt-4 pb-2">
+              {chartPoints.map((pt, idx) => {
+                const val = pt[metric];
+                const dateStr = new Date(now - (days - idx - 1) * day).toLocaleDateString("vi-VN");
+                return (
+                  <div
+                    key={idx}
+                    title={`${dateStr} · ${fmt(val)} · ${pt.measured} bài đã đo`}
+                    className={cn(
+                      "flex-1 rounded-t transition-opacity hover:opacity-80",
+                      val == null ? "bg-[var(--studio-border)]" : "bg-[var(--studio-primary)]",
+                    )}
+                    style={{ height: val == null ? 4 : Math.max(6, Math.round((112 * val) / chartMax)) }}
+                  />
+                );
+              })}
+            </div>
+
+            <MetricsTable
+              rows={[
+                { name: `Kỳ này (${days} ngày)`, ...summary },
+                { name: `Kỳ trước (${days} ngày)`, ...stats(prevPeriodList) },
+              ]}
+            />
+          </section>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <section className={CARD_SURFACE}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+                  <Users className="h-4 w-4 text-[var(--studio-accent)]" />
+                  <span>Tăng trưởng Người theo dõi</span>
+                </span>
+                <span className="font-mono text-xs font-extrabold text-[var(--studio-accent)]">
+                  {`${fmt(page.followersCount || null)} follow`}
+                </span>
+              </div>
+              <p className="text-xs text-[var(--studio-text-secondary)]">
+                {`Chênh lệch lần quét gần nhất: ${fmt(page.followersDelta)} · Trong kỳ: ${
+                  followerSnapshots.length > 1
+                    ? fmt(followerSnapshots[followerSnapshots.length - 1].count - followerSnapshots[0].count)
+                    : "Cần ≥ 2 lần quét trong kỳ"
+                }`}
+              </p>
+              {followerSnapshots.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {followerSnapshots.map((snap) => (
+                    <Badge key={snap.at} size="row" tone="neutral">
+                      {`${new Date(snap.at).toLocaleDateString("vi-VN")} · ${fmt(snap.count)}`}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className={CARD_SURFACE}>
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+                Trung vị cảm xúc theo tuổi bài (±20%)
+              </h4>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {AGE_BUCKETS_HOURS.map((targetHours) => {
+                  const bucketReactions = list.flatMap((postItem) => {
+                    const pubMs = published(postItem);
+                    const calcDist = (sample: (typeof activePostHistory)[number]) =>
+                      Math.abs((Date.parse(sample.at) - pubMs) / 3600000 - targetHours);
+                    const closest = samples(postItem.metrics)
+                      .filter((x) => calcDist(x) <= targetHours * 0.2)
+                      .sort((x, y) => calcDist(x) - calcDist(y))[0];
+                    return closest ? [closest.reactions] : [];
+                  });
+                  return (
+                    <div
+                      key={targetHours}
+                      className="box-border flex h-10 items-center justify-between rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-xs">
+                      <span className="font-mono font-bold text-[var(--studio-text-muted)]">
+                        {targetHours < 1 ? "15p" : `${targetHours}h`}
+                      </span>
+                      <span className="font-mono font-extrabold text-[var(--studio-text)]">
+                        {`${fmt(median(bucketReactions))} (${bucketReactions.length})`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 2: Content dimensions */}
+      {tab === 2 && (
+        <section className={CARD_SURFACE}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+              {`Phân tích nội dung · ${segmentDimensions[groupIdx][0]}`}
+            </h3>
+            <span className="text-[11px] text-[var(--studio-text-muted)]">
+              Nhóm dưới 5 bài đã đo mang tính thăm dò; có thể gán Chủ đề & Chiến lược ở tab Traffic & Doanh thu.
+            </span>
+          </div>
+          <MetricsTable rows={segment(list, segmentDimensions[groupIdx][1])} />
+        </section>
+      )}
+
+      {/* Tab 3 & 4: Traffic/Revenue and Experiment Log */}
+      {tab >= 3 && (
+        <div className="space-y-3">
+          {activePost ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <StudioSelect
+                  aria-label="Chọn bài đăng"
+                  value={activePost.id}
+                  onChange={(e) => setSelectedPostId(e.target.value)}
+                  className="min-w-[260px] flex-1">
+                  {list.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {`${formatPostCode(p)} · ${linkType(p)} · ${(p.blogTitle || p.caption).replace(/\s+/g, " ").slice(0, 85)}`}
+                    </option>
+                  ))}
+                </StudioSelect>
+
+                {tab === 3 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge size="row" tone="accent">{`CTR ${fmt(summary.ctr, "%")}`}</Badge>
+                    <Badge size="row" tone="neutral">{`RPM ${fmt(summary.rpm, " USD")}`}</Badge>
+                  </div>
+                )}
+              </div>
+
+              {tab === 3 ? (
+                <>
+                  <MarketingImport posts={posts} onUpdate={onUpdate} />
+                  <PostWebOutcomeEditor key={activePost.id} post={activePost} onUpdate={onUpdate} />
+                </>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <section className={CARD_SURFACE}>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+                      {`Lịch sử các lần quét · ${formatPostCode(activePost)}`}
+                    </h3>
+                    {!activePostHistory.length ? (
+                      <p className="text-xs text-[var(--studio-text-muted)]">
+                        Chưa có bản ghi lịch sử. Hệ thống tự lưu mốc mỗi khi bấm quét số liệu bài viết.
+                      </p>
+                    ) : (
+                      <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                        {activePostHistory
+                          .slice()
+                          .reverse()
+                          .map((entry, idx) => {
+                            const prevEntry = activePostHistory[activePostHistory.length - idx - 2];
+                            const elapsedHours = prevEntry ? (Date.parse(entry.at) - Date.parse(prevEntry.at)) / 3600000 : 0;
+                            const velocity = elapsedHours > 0 ? (entry.reactions - prevEntry.reactions) / elapsedHours : null;
+                            return (
+                              <div
+                                key={entry.at}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-2 text-xs">
+                                <span className="font-mono font-bold text-[var(--studio-text)]">
+                                  {new Date(entry.at).toLocaleString("vi-VN")}
+                                </span>
+                                <span className="font-mono text-[var(--studio-text-secondary)]">
+                                  {`${entry.reactions} ♥ · ${entry.comments} BL · ${entry.shares} Share · Reach ${fmt(entry.reach)} · ${fmt(velocity)} ♥/h`}
+                                </span>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className={CARD_SURFACE}>
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
+                      Tiến độ theo mục tiêu Click đã gán
+                    </h3>
+                    {!list.some((p) => p.metrics.web?.goal != null) ? (
+                      <p className="text-xs text-[var(--studio-text-muted)]">
+                        Gán cột Mục tiêu click ở tab Traffic & Doanh thu để theo dõi kết quả từng bài thử nghiệm.
+                      </p>
+                    ) : (
+                      <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                        {list
+                          .filter((p) => p.metrics.web?.goal != null)
+                          .map((p) => {
+                            const currentClicks = clicks(p);
+                            const goalClicks = p.metrics.web?.goal ?? 0;
+                            const passed = currentClicks != null && currentClicks >= goalClicks;
+                            return (
+                              <div
+                                key={p.id}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-2 text-xs">
+                                <span className="truncate font-semibold text-[var(--studio-text)]">
+                                  {`${formatPostCode(p)} · ${style(p)}`}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-2 font-mono">
+                                  <span className="text-[var(--studio-text-secondary)]">{`${fmt(currentClicks)}/${goalClicks} click`}</span>
+                                  <span
+                                    className={cn(
+                                      "rounded-md border px-2 py-0.5 text-[10px] font-extrabold",
+                                      currentClicks == null
+                                        ? "border-[var(--studio-border)] text-[var(--studio-text-muted)]"
+                                        : passed
+                                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                                          : "border-amber-500/40 bg-amber-500/15 text-amber-400",
+                                    )}>
+                                    {currentClicks == null ? "Chờ đo" : passed ? "Đạt" : "Chưa đạt"}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className={CARD_SURFACE}>
+              <p className="text-xs text-[var(--studio-text-muted)]">
+                Chưa có bài đã đăng nào trong khoảng thời gian đang chọn để nhập số liệu đối soát.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

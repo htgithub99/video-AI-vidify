@@ -130,8 +130,7 @@ export function summarizeDailySlotsMix(
   let postCount = 0;
   let linkCount = 0;
   slots.forEach((slot) => {
-    
-  const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
+    const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
     if (category === "POST") {
       postCount += 1;
     } else {
@@ -385,8 +384,8 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK,
     shortTag: "Bài gắn link Web",
-    name: "Bài kể chuyện + gắn Link Blog trễ 10–15p (Ưu tiên Album 3–5 ảnh thật rời)",
-    benchmarkLabel: "Album 3–5 ảnh thật rời giúp tăng Photo Clicks giữ Reach vòng 15 phút đầu cho bài có Link",
+    name: "Bài có link hoặc nội dung Blog",
+    benchmarkLabel: "So sánh ảnh ghép và album ở cùng tuổi bài. Xác nhận vị trí link trong mục Traffic.",
     isEngagementWeapon: false,
     imageSourceMode: "REAL_HD",
     slot1Bonus: 0,
@@ -858,12 +857,12 @@ export function resolveDefaultMetricsScanRange<T extends MetricsScanCandidate>(
   referenceNowMs?: number,
 ): FacebookMetricsScanRange {
   const hasExplicitStatus = items.some((item) => typeof item.status === "string");
-  const found = FB_STRATEGY_CONSTANTS.SCAN_RANGE_ORDER.find((range) =>
+  const found = FB_STRATEGY_CONSTANTS.SCAN_MODAL_RANGE_ORDER.find((range) =>
     hasExplicitStatus
       ? filterPeriodPostsForScanModal(items, range, { referenceNowMs }).length > 0
       : filterPostsByMetricsScanRange(items, range, { referenceNowMs }).length > 0,
   );
-  return found ?? FB_STRATEGY_CONSTANTS.SCAN_RANGE_3D;
+  return found ?? FB_STRATEGY_CONSTANTS.SCAN_RANGE_7D;
 }
 
 const extractLocalDayKey = (iso: string | null): string => {
@@ -913,15 +912,16 @@ export function analyzeFacebookPageStrategy(
     { reach: 0, reactions: 0, comments: 0, shares: 0, linkClicks: 0, maxReactions: 0 },
   );
 
+  const reached = trackedPosts.filter(p=>p.metrics.reach>0);
   const trackedCount = trackedPosts.length;
   const avgReactions = trackedCount > 0 ? Math.round(totals.reactions / trackedCount) : 0;
-  const avgReach = trackedCount > 0 ? Math.round(totals.reach / trackedCount) : 0;
+  const avgReach = reached.length > 0 ? Math.round(totals.reach / reached.length) : 0;
   const avgComments = trackedCount > 0 ? Math.round(totals.comments / trackedCount) : 0;
   const avgShares = trackedCount > 0 ? Math.round(totals.shares / trackedCount) : 0;
-  const totalEngagements = totals.reactions + totals.comments + totals.shares;
+  const totalEngagements = reached.reduce((sum,p)=>sum+p.metrics.reactions+p.metrics.comments+p.metrics.shares,0);
   const engagementRatePct = totals.reach > 0 ? round1((totalEngagements / totals.reach) * 100) : 0;
-  const commentsPer1kReach = totals.reach > 0 ? round1((totals.comments / totals.reach) * 1000) : 0;
-  const sharesPer1kReach = totals.reach > 0 ? round1((totals.shares / totals.reach) * 1000) : 0;
+  const commentsPer1kReach = totals.reach > 0 ? round1((reached.reduce((sum,p)=>sum+p.metrics.comments,0) / totals.reach) * 1000) : 0;
+  const sharesPer1kReach = totals.reach > 0 ? round1((reached.reduce((sum,p)=>sum+p.metrics.shares,0) / totals.reach) * 1000) : 0;
 
   const refNow = referenceNowMs ?? Date.now();
   const refDate = new Date(refNow);
@@ -1027,8 +1027,8 @@ export function analyzeFacebookPageStrategy(
         ? `Đang có ${draftLinkPosts.length} bài chờ đăng gắn link Web (${codes}) trong lúc cần ngắt link hồi Reach`
         : `Có ${draftLinkPosts.length} bài chờ đăng đang gắn link Web hơi sớm (${codes})`,
       detail: isReachStalledCooldown
-        ? "Tạm gỡ link ở bình luận các bài này trong 1–2 ngày để Page hồi đề xuất rồi mới gắn link trở lại."
-        : "Page chưa tích lũy đủ 2 bài đạt ≥ 500 thích trong 3–7 ngày gần nhất. Bạn nên bỏ link ở bình luận để Page không bị bóp tương tác.",
+        ? "Thử giảm tỷ lệ link rồi đối chiếu kết quả sau 24 giờ."
+        : "Page chưa tích lũy đủ 2 bài đạt ≥ 500 thích trong 3–7 ngày gần nhất. Kiểm tra dữ liệu trước khi tăng tỷ lệ link.",
     });
   }
 
@@ -1073,7 +1073,7 @@ export function analyzeFacebookPageStrategy(
       id: "legacy-reel",
       severity: "warn",
       title: `Trong Page có ${reelPosts.length} bài dạng Video / Reel`,
-      detail: "Với hướng nuôi Page kéo người đọc sang Website, bạn nên tập trung 100% vào bài Ảnh và chữ nền màu để thu hút đúng tệp thích đọc chữ.",
+      detail: "Đối chiếu click và phiên web của Reel với các định dạng khác trước khi điều chỉnh.",
     });
   }
 
@@ -1229,7 +1229,13 @@ export function analyzeFacebookPageStrategy(
   );
   let topHijackCandidate: FacebookHijackCandidate | null = null;
   if (hotZeroLinkHijackPosts.length > 0) {
-    const topHijack = [...hotZeroLinkHijackPosts].sort((a, b) => b.metrics.reactions - a.metrics.reactions)[0];
+    const speed=(p:FacebookPost)=>{
+      const h=p.metrics.history||[],last=h.at(-1),before=h.at(-2);
+      if(!last||!before||refNow-Date.parse(last.at)>86400000)return 0;
+      const dt=Date.parse(last.at)-Date.parse(before.at);
+      return dt>0?(last.reactions-before.reactions)*3600000/dt:0;
+    };
+    const topHijack = [...hotZeroLinkHijackPosts].sort((a,b)=>speed(b)-speed(a)||b.metrics.reactions-a.metrics.reactions)[0];
     const codeLabel = String(topHijack.order).padStart(3, "0");
     const savedHijack = topHijack.linkHijackPlan;
     const verifiedMatchedUrl = savedHijack?.matchedBlog?.blogUrl?.trim() || "";
@@ -1253,7 +1259,7 @@ export function analyzeFacebookPageStrategy(
       severity: "ok",
       title: `Cơ hội đón độc giả tự nhiên: Bài #${codeLabel} (0-Link) đạt ${topHijack.metrics.reactions.toLocaleString("en-US")} thích!`,
       detail:
-        "Bài 0-Link này đang có đà đề xuất mạnh — nhấn mở AI Gắn Link để đối sánh bài Web tương thích (hoặc tạo đề xuất bài Blog mới sát chủ đề) rồi thả bình luận dẫn độc giả.",
+        "Kiểm tra tốc độ tăng ở hai lần quét gần nhất — nhấn mở AI Gắn Link để đối sánh bài Web tương thích (hoặc tạo đề xuất bài Blog mới sát chủ đề) rồi thả bình luận dẫn độc giả.",
       actionPostId: topHijack.id,
       actionCodeLabel: codeLabel,
       ...(hasVerifiedHijackPlan && suggestedComment ? { actionCopyText: suggestedComment } : {}),
@@ -1293,16 +1299,18 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "all-compliant",
       severity: "ok",
-      title: "Lịch bài và cách vận hành Page đang rất chuẩn!",
-      detail: "Tỷ lệ Ảnh Thật HD & Ảnh AI cân đối, không có từ khóa câu link và kiểm soát thời điểm thả Link hợp lý.",
+      title: "Chưa phát hiện cảnh báo trong dữ liệu hiện có",
+      detail: "Tiếp tục theo dõi các mốc 24 giờ và 72 giờ.",
     });
   }
 
+  const tested=policy.past.filter(v=>["Golden Storytelling","Hybrid"].includes(v.name)&&v.ctrN>=5&&v.ctr!=null);
+  const preferShort=tested.length===2 && (tested.find(v=>v.name==="Hybrid")?.ctr??0)>(tested.find(v=>v.name==="Golden Storytelling")?.ctr??0);
   const times = policy.count===3 ? ["07:30","18:00","22:30"] : ["08:30","12:30","18:00","22:15"];
   const order = policy.count===3 ? [1] : [2,3,0,1];
   const nextDaySlots: FacebookNextDaySlotPlan[] = times.map((timeVn,i)=>{
     const isLinkSlot=order.slice(0,policy.quota).includes(i);
-    const golden=isLinkSlot && (order.indexOf(i)%2===0);
+    const golden=isLinkSlot && (order.indexOf(i)%2===(preferShort?1:0));
     const strategy=golden?"Golden Storytelling":isLinkSlot?"Hybrid":"Engagement";
     const weaponCode=isLinkSlot?FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK:i===1?FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK:FB_STRATEGY_CONSTANTS.WEAPON_W5;
     return {slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
@@ -1395,7 +1403,7 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
-  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slot.blogTopicAndAngle,slot.blogReadNextSuggestion].filter(Boolean).join("\n\n");
+  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.weaponTitle,"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slot.blogTopicAndAngle,slot.blogReadNextSuggestion].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot

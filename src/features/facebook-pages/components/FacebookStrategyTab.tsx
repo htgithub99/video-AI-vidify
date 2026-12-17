@@ -3,6 +3,7 @@ import { decision } from "../lib/marketingAnalytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   ArrowUpRight,
@@ -26,6 +27,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  CircleStop,
   Trash2,
   Unlock,
   Users,
@@ -94,7 +96,8 @@ import { requestFacebookViaApi } from "../services/facebookViaApi";
 import { getCachedStrategyBundle, setCachedStrategyBundle } from "../services/facebookPagePrefetch.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 
-type StrategySubview = "overview"
+type StrategySubview =
+  | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW
   | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN
   | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_METRICS
   | typeof FB_STRATEGY_CONSTANTS.SUBVIEW_INSIGHTS;
@@ -139,6 +142,7 @@ function FacebookAiMarketingDiagnosisModal({
   copiedMain,
   copiedHijack,
   t,
+  cancelAction,
   onReanalyze,
   onCopyFullPlan,
   onOpenHijackMatcher,
@@ -155,6 +159,7 @@ function FacebookAiMarketingDiagnosisModal({
   copiedMain: boolean;
   copiedHijack: boolean;
   t: FbViaTextSet;
+  cancelAction: React.ReactNode;
   onReanalyze: () => void;
   onCopyFullPlan: () => void;
   onOpenHijackMatcher: () => void;
@@ -174,7 +179,7 @@ function FacebookAiMarketingDiagnosisModal({
   const heatPct = aiPlan.talkingAboutRatioPct ?? funnelKpis.talkingAboutRatioPct;
   const ctrPct = funnelKpis.avgLinkCtrPct;
   const retentionPct = funnelKpis.linkRetentionPct;
-  const hasMeasuredLinkStats = funnelKpis.measuredLinkPostsCount > 0 || retentionPct > 0;
+  const hasMeasuredLinkStats = funnelKpis.measuredLinkPostsCount > 0 && funnelKpis.zeroLinkAvgReactions>0;
 
   return (
     <Modal
@@ -379,6 +384,7 @@ function FacebookAiMarketingDiagnosisModal({
               {analyzing ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Sparkles className={PS.ICON_3_5} />}
               <span className={S.TRUNCATE}>{analyzing ? t.aiAnalyzingBtn : t.aiReanalyzeBtn}</span>
             </Button>
+            {cancelAction}
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
@@ -432,7 +438,7 @@ function FacebookBatchMetricsScanModal({
   onPostUpdated: (updated: FacebookPost) => void;
   onConfirmScan: (input: FacebookBatchFetchMetricsInput) => void;
 }) {
-  const [selectedRange, setSelectedRange] = useState<FacebookMetricsScanRange>(FB_STRATEGY_CONSTANTS.SCAN_RANGE_3D);
+  const [selectedRange, setSelectedRange] = useState<FacebookMetricsScanRange>(FB_STRATEGY_CONSTANTS.SCAN_RANGE_7D);
   const [onlyUnscanned, setOnlyUnscanned] = useState(false);
   const [modalPage, setModalPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [draftUrls, setDraftUrls] = useState<Record<string, string>>({});
@@ -464,12 +470,9 @@ function FacebookBatchMetricsScanModal({
     () =>
       (
         [
-          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_3D, label: t.scanRange3dTitle, tip: t.scanRange3dSub },
-          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_5D, label: t.scanRange5dTitle, tip: t.scanRange5dSub },
           { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_7D, label: t.scanRange7dTitle, tip: t.scanRange7dSub },
           { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_14D, label: t.scanRange14dTitle, tip: t.scanRange14dSub },
           { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D, label: t.scanRange30dTitle, tip: t.scanRange30dSub },
-          { key: FB_STRATEGY_CONSTANTS.SCAN_RANGE_ALL, label: t.scanRangeAllTitle, tip: t.scanRangeAllSub },
         ] as const
       ).map((tab) => ({
         ...tab,
@@ -477,18 +480,12 @@ function FacebookBatchMetricsScanModal({
       })),
     [
       postsWithDrafts,
-      t.scanRange3dTitle,
-      t.scanRange3dSub,
-      t.scanRange5dTitle,
-      t.scanRange5dSub,
       t.scanRange7dTitle,
       t.scanRange7dSub,
       t.scanRange14dTitle,
       t.scanRange14dSub,
       t.scanRange30dTitle,
       t.scanRange30dSub,
-      t.scanRangeAllTitle,
-      t.scanRangeAllSub,
     ],
   );
 
@@ -647,14 +644,14 @@ function FacebookBatchMetricsScanModal({
             {pagedPeriodPosts.length === 0 ? (
               <div className={SS.SCAN_EMPTY_BOX}>
                 <p className={S.DELETE_HINT}>{t.scanPreviewEmptyRange}</p>
-                {selectedRange !== FB_STRATEGY_CONSTANTS.SCAN_RANGE_ALL && (
+                {selectedRange !== FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D && (
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
                     title={t.scanJumpPasteLinkBtn}
                     disabled={isBusy}
                     onClick={() => {
-                      setSelectedRange(FB_STRATEGY_CONSTANTS.SCAN_RANGE_ALL);
+                      setSelectedRange(FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D);
                       setOnlyUnscanned(false);
                       setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
                     }}
@@ -1598,7 +1595,9 @@ export function FacebookStrategyTab({
   const [posts, setPosts] = useState<FacebookPost[]>(() => initialBundle?.posts ?? []);
   const [loading, setLoading] = useState(() => !initialBundle);
   const [loadError, setLoadError] = useState("");
-  const [activeSubview, setActiveSubview] = useState<StrategySubview>("overview");
+  const [overviewKey, setOverviewKey] = useState(0);
+  const [stageGuideModalOpen, setStageGuideModalOpen] = useState(false);
+  const [activeSubview, setActiveSubview] = useState<StrategySubview>(FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW);
   const [syncFilter, setSyncFilter] = useState<MetricsSyncFilter>(() =>
     initialBundle && !initialBundle.posts.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)
       ? FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL
@@ -1621,12 +1620,14 @@ export function FacebookStrategyTab({
   const [metricsPageSize, setMetricsPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
   const seqRef = useRef(0);
   const activePageKeyRef = useRef(`${viaId}::${page.folderName}`);
-  const attachedFlightKeyRef = useRef("");
+  const flights = useRef(new Map<string,string>());
+  const [cancellingId,setCancellingId] = useState("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
 
   useEffect(() => {
     activePageKeyRef.current = `${viaId}::${page.folderName}`;
+    setAnalyzingAiPlan(flights.current.has(activePageKeyRef.current));
     return () => {
       activePageKeyRef.current = "";
     };
@@ -1637,16 +1638,17 @@ export function FacebookStrategyTab({
   }, [page.folderName, page.facebookPageUrl]);
 
   const executeOrAttachAiMarketingPlan = useCallback(
-    async (focusPlanTabOnSuccess: boolean) => {
+    async (focusPlanTabOnSuccess: boolean, existingId?: string) => {
       const targetKey = `${viaId}::${page.folderName}`;
-      if (attachedFlightKeyRef.current === targetKey) return;
-      attachedFlightKeyRef.current = targetKey;
       setAnalyzingAiPlan(true);
+      if (flights.current.has(targetKey)) return;
+      const runId = existingId || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+      flights.current.set(targetKey,runId);
       try {
         const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
           FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
           FB_VIA_ROUTES.METHOD_POST,
-          {},
+          {runId,attachOnly: !focusPlanTabOnSuccess},
         );
         if (activePageKeyRef.current === targetKey) {
           setNowTick(Date.now());
@@ -1658,18 +1660,19 @@ export function FacebookStrategyTab({
         }
       } catch (error) {
         if (activePageKeyRef.current === targetKey) {
-          toast.error(getErrorMessage(error, t.loadError));
+          const message = getErrorMessage(error,t.loadError);
+          if (message === FB_STRATEGY_CONSTANTS.CANCELLED_PLAN) toast.info(t.aiCancelled);
+          else toast.error(message);
         }
       } finally {
-        if (attachedFlightKeyRef.current === targetKey) {
-          attachedFlightKeyRef.current = "";
-        }
+        flights.current.delete(targetKey);
+        setCancellingId(id => id === runId ? "" : id);
         if (activePageKeyRef.current === targetKey) {
           setAnalyzingAiPlan(false);
         }
       }
     },
-    [viaId, page.folderName, t.aiAnalyzeSuccessToast, t.loadError],
+    [viaId, page.folderName, t.aiAnalyzeSuccessToast, t.aiCancelled, t.loadError],
   );
 
   const loadPosts = useCallback(
@@ -1700,8 +1703,8 @@ export function FacebookStrategyTab({
             setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL);
           }
           if (statusRes?.analyzing) {
-            void executeOrAttachAiMarketingPlan(false);
-          } else if (attachedFlightKeyRef.current !== `${viaId}::${page.folderName}`) {
+            void executeOrAttachAiMarketingPlan(false,statusRes.runId);
+          } else if (!flights.current.has(`${viaId}::${page.folderName}`)) {
             setAnalyzingAiPlan(false);
           }
         }
@@ -1779,6 +1782,35 @@ export function FacebookStrategyTab({
           })
         : null,
     [aiPlan, report.trackedPostsCount, posts, page.followersFetchedAt, freshnessLabels, nowTick],
+  );
+
+  const currentKey = viaId+"::"+page.folderName;
+  const cancelAnalysis = async () => {
+    const runId = flights.current.get(currentKey);
+    if (!runId || cancellingId === runId) return;
+    setCancellingId(runId);
+    try {
+      // A fast click can reach the server before the start request finishes resolving the Page.
+      for (const delay of [0,150,400,900]) {
+        if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
+        if (flights.current.get(currentKey)!==runId) return;
+        const result = await requestFacebookViaApi<{cancelled:boolean}>(
+          FB_VIA_ROUTES.pageAiMarketingPlanCancel(viaId,page.folderName), FB_VIA_ROUTES.METHOD_POST, {runId});
+        if (result.cancelled) return;
+      }
+      if (flights.current.get(currentKey)===runId) throw new Error(t.loadError);
+    } catch (error) {
+      if (flights.current.get(currentKey)===runId && activePageKeyRef.current===currentKey) toast.error(getErrorMessage(error,t.loadError));
+      setCancellingId(id=>id===runId?"":id);
+    }
+  };
+  const cancelling = !!cancellingId && cancellingId===flights.current.get(currentKey);
+  const cancelAction = analyzingAiPlan && (
+    <Button type="button" variant={FB_VIA_UI.UNSTYLED} disabled={cancelling}
+      className={cn(S.BTN,S.BTN_DANGER,"shrink-0 whitespace-nowrap")} onClick={()=>void cancelAnalysis()}>
+      <CircleStop className={PS.ICON_3_5} />
+      <span>{cancelling?t.aiCancelling:t.aiCancelBtn}</span>
+    </Button>
   );
 
   const handleRunAiMarketingPlan = async () => {
@@ -1921,45 +1953,69 @@ export function FacebookStrategyTab({
   const hijackCommentCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "hijack-comment");
   const fallbackDomainHint = page.websiteUrl ? `${page.websiteUrl.replace(/\/+$/, "")}/<slug>` : "https://feji.in/<slug>";
 
-  const milestones = [1,2,3,4,5].map(step=>({step,label:(step-1)+"/"+(step<=2?3:4),tooltip:"Xem quy tắc thử nghiệm",done:step<policy.stage,active:step===policy.stage}));
+  const stageNames = ["Xây nền", "Thử link", "Xác nhận", "Mở rộng", "Duy trì"] as const;
+  const stageDescriptions = [
+    "Chạy 100% 0-Link (3 bài/ngày) để mở đề xuất tự nhiên và kéo độ phủ đo lường ≥ 75%.",
+    "Mở thử 1 bài gắn Link/ngày khi có ≥ 2 bài ≥ 500 cảm xúc (7 ngày) hoặc ≥ 3 bài có Reach & Click sau 24h.",
+    "Tăng lên 2 bài Link/4 bài khi đo ≥ 75% bài và tích lũy ≥ 5 bài có Click & Reach dương (≥ 3 bài tuần này).",
+    "Mở rộng 3 bài Link/4 bài khi tích lũy ≥ 10 bài có Click & Reach dương và ghi nhận phiên GA4 tuần này.",
+    "Duy trì 4/4 bài khi tích lũy ≥ 16 bài hiệu quả và có doanh thu ổn định ở cả 2 tuần liên tiếp.",
+  ] as const;
+  const milestones = [1, 2, 3, 4, 5].map((step) => ({
+    step,
+    phaseName: stageNames[step - 1],
+    ratio: `${step - 1}/${step <= 2 ? 3 : 4}`,
+    label: `${stageNames[step - 1]} ${step - 1}/${step <= 2 ? 3 : 4}`,
+    desc: stageDescriptions[step - 1],
+    tooltip: `${stageNames[step - 1]} (${step - 1}/${step <= 2 ? 3 : 4} bài có link) — ${stageDescriptions[step - 1]}`,
+    done: step < policy.stage,
+    active: step === policy.stage,
+  }));
 
   return (
     <div className={SS.ROOT}>
       <div className={SS.SUMMARY_GRID}>
         <div className={verdictCardClass}>
-          <div className={SS.VERDICT_TOP}>
-            <div className={verdictIconClass}>
-              {isReady ? <Unlock className={S.ICON_5} /> : isWarming ? <Flame className={S.ICON_5} /> : <Lock className={S.ICON_5} />}
-            </div>
-            <div className={SS.VERDICT_MAIN}>
-              <div className={SS.VERDICT_HEAD_ROW}>
-                <h3 className={SS.VERDICT_TITLE}>{verdictTitle}</h3>
-                <div className={SS.VERDICT_HEAD_RIGHT}>
-                  <Button
-                    variant={FB_VIA_UI.UNSTYLED}
-                    type={FB_VIA_UI.TYPE_BUTTON}
-                    title="Xem tổng quan"
-                    onClick={() => setActiveSubview("overview")}
-                    className={SS.VERDICT_GUIDE_TRIGGER}>
-                    <HelpCircle className={PS.ICON_3_5_CYAN} />
-                    <span className={S.TRUNCATE}>Quy tắc 5 mức</span>
-                  </Button>
-                  <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
-                </div>
+          <div className={SS.VERDICT_HEAD_ROW}>
+            <div className={SS.VERDICT_HEAD_LEFT}>
+              <div className={verdictIconClass}>
+                {isReady ? <Unlock className={S.ICON_5} /> : isWarming ? <Flame className={S.ICON_5} /> : <Lock className={S.ICON_5} />}
               </div>
-              <p className={SS.VERDICT_DESC}>{policy.reason}</p>
+              <h3 className={SS.VERDICT_TITLE} title={verdictTitle}>
+                {verdictTitle}
+              </h3>
+            </div>
+            <div className={SS.VERDICT_HEAD_RIGHT}>
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title="Xem chi tiết quy tắc 5 giai đoạn mở link"
+                onClick={() => setStageGuideModalOpen(true)}
+                className={SS.VERDICT_GUIDE_TRIGGER}>
+                <HelpCircle className={PS.ICON_3_5_CYAN} />
+                <span className={S.TRUNCATE}>Quy tắc 5 mức</span>
+              </Button>
+              <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
             </div>
           </div>
-          <div className="grid grid-cols-5 gap-1">
+          <p className={SS.VERDICT_DESC}>{policy.reason}</p>
+          <div className={SS.MILESTONE_GRID}>
             {milestones.map((m) => (
               <Button
                 key={m.step}
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
                 title={m.tooltip}
-                onClick={() => setActiveSubview("overview")}
+                onClick={() => {
+                  setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW);
+                  setOverviewKey((k) => k + 1);
+                }}
                 className={m.done ? SS.MILESTONE_DONE : m.active ? SS.MILESTONE_ACTIVE : SS.MILESTONE_IDLE}>
-                {m.done ? <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} /> : <Clock className={m.active ? PS.ICON_3_5_AMBER : PS.ICON_3_5_SLATE} />}
+                {m.done ? (
+                  <CheckCircle2 className={PS.ICON_3_5_EMERALD_SHRINK} />
+                ) : (
+                  <Clock className={m.active ? PS.ICON_3_5_AMBER : PS.ICON_3_5_SLATE} />
+                )}
                 <span className={S.TRUNCATE}>{m.label}</span>
               </Button>
             ))}
@@ -2030,8 +2086,21 @@ export function FacebookStrategyTab({
 
       <div className={SS.SUBNAV_BAR}>
         <div className={SS.SUBNAV_LEFT}>
-          <button type="button" className={cn(PS.FILTER_SEG_BASE,activeSubview==="overview"?PS.FILTER_SEG_ACTIVE:PS.FILTER_SEG_IDLE)} onClick={()=>setActiveSubview("overview")}>Điều hành</button>
           <div className={PS.FILTER_GROUP}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW}
+              title={t.strategySubviewOverview}
+              onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW)}
+              className={cn(
+                PS.FILTER_SEG_BASE,
+                activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
+              )}>
+              <Activity className={PS.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategySubviewOverview}</span>
+            </Button>
+
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
@@ -2134,6 +2203,7 @@ export function FacebookStrategyTab({
             {analyzingAiPlan ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Sparkles className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>{analyzingAiPlan ? t.aiAnalyzingBtn : aiPlan ? t.aiReanalyzeBtn : t.aiAnalyzeBtn}</span>
           </Button>
+          {cancelAction}
 
           <Button
             variant={FB_VIA_UI.UNSTYLED}
@@ -2152,10 +2222,19 @@ export function FacebookStrategyTab({
         </div>
       </div>
 
-      {activeSubview==="overview" && <MarketingDashboard key={viaId+":"+page.folderName} page={page} posts={posts} plan={aiPlan} onUpdate={handlePostUpdated}/>}
+      {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW && (
+        <MarketingDashboard
+          key={`${viaId}:${page.folderName}:${overviewKey}`}
+          page={page}
+          posts={posts}
+          plan={aiPlan}
+          onUpdate={handlePostUpdated}
+        />
+      )}
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
         aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
+            {!aiPlan.slots[0]?.strategy && <p className="text-amber-500 text-sm">Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc mới.</p>}
             <div className={SS.AI_DIRECTOR_BAR}>
               <div className={SS.AI_DIRECTOR_BAR_LEFT}>
                 <span className={SS.AI_DIRECTOR_BADGE}>
@@ -2287,7 +2366,13 @@ export function FacebookStrategyTab({
             <div className={cn(SS.PLAN_GRID,aiPlan.slots.length===4 && "lg:!grid-cols-4")}>
               {(aiPlan.slots ?? []).map((slot) => {
                 const slotLabel = "Bài "+slot.slotNumber+" · "+slot.timeVn+" VN";
-                const slotSub = slot.strategy || slot.postSequenceRole;
+                const label = slot.strategy || slot.postSequenceRole;
+                const slotSub = currentLang === "vi"
+                  ? ({"Engagement":"Tương tác","Golden Storytelling":"Kể chuyện cảm xúc","Hybrid":"Kết hợp"} as Record<string,string>)[label] || label
+                  : label;
+                const slotTitle = currentLang === "vi" && slot.weaponTitle === label
+                  ? slot.topicAndHookAngle.split(/[:：]/)[0]?.trim() || slotSub
+                  : slot.weaponTitle;
                 const slotCapCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cap`);
                 const slotCmtCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cmt`);
                 const slotCmt2CopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cmt2`);
@@ -2385,8 +2470,8 @@ export function FacebookStrategyTab({
                         </div>
                       </div>
 
-                      <h4 className={SS.PLAN_TITLE} title={slot.weaponTitle}>
-                        {slot.weaponTitle}
+                      <h4 className={SS.PLAN_TITLE} title={slotTitle}>
+                        {slotTitle}
                       </h4>
                     </div>
 
@@ -2971,6 +3056,71 @@ export function FacebookStrategyTab({
         </div>
       </Modal>
 
+      <Modal
+        isOpen={stageGuideModalOpen}
+        onClose={() => setStageGuideModalOpen(false)}
+        maxWidth={FB_VIA_UI.MODAL_3XL}
+        title={
+          <div className={S.MODAL_TITLE_WRAP}>
+            <div className={S.MODAL_TITLE_ICON}>
+              <HelpCircle className={S.ICON_4} />
+            </div>
+            <div className={S.MIN_W_0_LEFT}>
+              <div className={S.MODAL_TITLE_TEXT}>QUY TẮC 5 GIAI ĐOẠN MỞ LINK</div>
+              <p className={S.MODAL_TITLE_SUB}>
+                {`Hiện tại: Giai đoạn ${policy.stage}/5 (${stageNames[policy.stage - 1]}) · ${policy.proof} bài có Reach & Click sau 24h · ${policy.strong} bài ≥ 500 cảm xúc (7 ngày)`}
+              </p>
+            </div>
+          </div>
+        }
+        footer={
+          <Button
+            variant="primary"
+            type={FB_VIA_UI.TYPE_BUTTON}
+            onClick={() => setStageGuideModalOpen(false)}>
+            <Check className={S.ICON_3_5} />
+            <span>{t.strategyGuideCloseBtn}</span>
+          </Button>
+        }>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {milestones.map((m) => (
+              <div
+                key={m.step}
+                className={
+                  m.done
+                    ? SS.GUIDE_CARD_DONE
+                    : m.active
+                      ? SS.GUIDE_CARD_CURRENT
+                      : SS.GUIDE_CARD_IDLE
+                }>
+                <div className={SS.GUIDE_CARD_TOP}>
+                  <div className={SS.GUIDE_CARD_HEAD}>
+                    <span className={SS.GUIDE_STEP_BADGE}>{`Mức ${m.step} · ${m.ratio} Link`}</span>
+                    {m.done ? (
+                      <span className={SS.GUIDE_STAGE_STATUS_DONE}>Đã qua</span>
+                    ) : m.active ? (
+                      <span className={SS.GUIDE_STAGE_STATUS_NEXT}>Hiện tại</span>
+                    ) : null}
+                  </div>
+                  <p className={SS.GUIDE_METRIC_HERO}>{m.phaseName}</p>
+                  <p className={SS.GUIDE_MEANING_TEXT}>{m.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className={SS.GUIDE_RULE_TILE}>
+            <div className={SS.GUIDE_RULE_HEAD}>
+              <ShieldAlert className={PS.ICON_3_5_AMBER} />
+              <span>Cơ chế bảo vệ Reach tự động</span>
+            </div>
+            <p className={SS.GUIDE_RULE_DESC}>
+              Tự động lùi 1 mức khi trung vị Reach hoặc Click/bài giảm trên 25% so với tuần trước (khi hai tuần đủ mẫu ≥ 3 bài). Hệ thống chỉ đề xuất tỷ lệ Link an toàn, không tự động đăng bài.
+            </p>
+          </div>
+        </div>
+      </Modal>
+
       <FacebookBatchMetricsScanModal
         isOpen={scanModalOpen}
         posts={posts}
@@ -2992,6 +3142,7 @@ export function FacebookStrategyTab({
         topHijackCandidate={report.topHijackCandidate}
         freshness={aiFreshness}
         analyzing={analyzingAiPlan}
+        cancelAction={cancelAction}
         syncingAll={syncingAll}
         copiedMain={copiedKey === strategyPromptCopyKey}
         copiedHijack={copiedKey === hijackCommentCopyKey}

@@ -163,6 +163,7 @@ export const generateContentWithRetry = async (params: { contents: string | any;
       try {
         const fullRegenerationDirective = attempt > 0 ? SOURCE_TEXT_YOUR_PREVIOUS_RESPONSE_FAILED_STRICT_JSON : "";
         const candidateResponse = await generatePlanningWithChatUi({
+          signal: params.config?.abortSignal,
           provider: roomExecution.aiRoomProvider!,
           model: roomExecution.aiRoomModel,
           prompt: `${roomPayload.prompt}${schemaContract}${fullRegenerationDirective}`,
@@ -180,6 +181,7 @@ export const generateContentWithRetry = async (params: { contents: string | any;
         }
         roomResponse = candidateResponse;
       } catch (error) {
+        params.config?.abortSignal?.throwIfAborted();
         lastRoomError = error;
         if (_.get(error, CHAT_ROOM_RECOVERY.COMPLETE) || _.get(error, CHROME_BACKUP.ERROR_FLAG)) throw error;
         const message = _.toString(_.get(error, SOURCE_TEXT_MESSAGE, error));
@@ -252,6 +254,7 @@ export const generateContentWithRetry = async (params: { contents: string | any;
     let attempt = 0;
     while (_.lte(attempt, retries)) {
       try {
+        params.config?.abortSignal?.throwIfAborted();
         const callStartedAt = Date.now();
         const response = await generateWithTimeout();
         logStep(SOURCE_TEXT_GEMINI_SUCCESS, model, attempt + 1);
@@ -266,6 +269,7 @@ export const generateContentWithRetry = async (params: { contents: string | any;
         (response as any).aiMetadata = createAiCallMetadata(route, model, i, Date.now() - callStartedAt, (response as any).usageMetadata);
         return response;
       } catch (error: any) {
+        params.config?.abortSignal?.throwIfAborted();
         lastError = error;
         attempt++;
         const errorMessage = error?.message || "";

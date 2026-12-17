@@ -294,6 +294,7 @@ export interface FacebookAiMarketingPlan {
   productionBriefMarkdown: string;
 }
 export interface FacebookAiMarketingPlanStatusResult {
+  runId?: string;
   analyzing: boolean;
   startedAt: string | null;
 }
