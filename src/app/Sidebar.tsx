@@ -58,21 +58,23 @@ const SidebarItem: FC<{
       onClick={() => onSelect(item.id)}
       data-active={isSelected}
       className={cn(
-        "app-nav-item box-border flex h-10 w-full items-center gap-2.5 rounded-xl border px-3 text-xs font-bold transition-colors",
+        "app-nav-item group box-border flex h-11 w-full items-center gap-3 rounded-xl border px-3 text-[15px] font-bold transition-colors",
         isSelected
           ? "border-[var(--studio-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent)]"
-          : "border-transparent text-slate-300 hover:bg-[var(--studio-accent-soft)] hover:text-[var(--studio-accent)]",
+          : "border-transparent text-[var(--studio-text-secondary)] hover:border-[var(--studio-border)] hover:bg-[var(--studio-surface-raised)] hover:text-[var(--studio-text)]",
         isCollapsed ? "justify-center px-0" : "justify-start text-left",
       )}
-      title={item.label}
+      title={isCollapsed ? item.label : undefined}
     >
       <span
         className={cn(
-          "app-nav-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-          isSelected ? "bg-[var(--studio-primary)] text-[var(--studio-on-primary)]" : "text-slate-400",
+          "app-nav-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+          isSelected
+            ? "bg-[var(--studio-primary)] text-[var(--studio-on-primary)]"
+            : "text-[var(--studio-text-muted)] group-hover:text-[var(--studio-accent)]",
         )}
       >
-        <Icon className="h-4 w-4 shrink-0" />
+        <Icon className="h-[18px] w-[18px] shrink-0" />
       </span>
       {!isCollapsed && <span className="truncate">{item.label}</span>}
     </Button>
@@ -121,7 +123,7 @@ export default function Sidebar({ currentLang, activeTab, setActiveTab, isMobile
     <aside
       className={cn(
         "app-sidebar flex h-full flex-col border-r border-slate-800 bg-slate-955 text-slate-100 transition-all duration-200",
-        isCollapsed ? "w-16" : "w-56",
+        isCollapsed ? "w-[68px]" : "w-60",
       )}
     >
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-3">
@@ -147,24 +149,28 @@ export default function Sidebar({ currentLang, activeTab, setActiveTab, isMobile
         )}
       </div>
 
-      <nav className="custom-scrollbar flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+      <nav className="custom-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-3.5">
         {_.map(groups, (group) => {
           const visibleItems = _.filter(group.items, (item) => !item.hide);
           if (!visibleItems.length) return null;
           return (
-            <div key={group.title} className="space-y-1">
+            <div key={group.title} className="space-y-1.5">
               {!isCollapsed && (
-                <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{group.title}</div>
+                <div className="px-3 pb-1 text-[11px] font-extrabold uppercase tracking-wider text-[var(--studio-text-muted)]">
+                  {group.title}
+                </div>
               )}
-              {_.map(visibleItems, (item) => (
-                <SidebarItem
-                  key={item.id}
-                  item={item}
-                  isSelected={_.isEqual(activeTab, item.id)}
-                  isCollapsed={isCollapsed}
-                  onSelect={handleItemSelect}
-                />
-              ))}
+              <div className="flex flex-col gap-2">
+                {_.map(visibleItems, (item) => (
+                  <SidebarItem
+                    key={item.id}
+                    item={item}
+                    isSelected={_.isEqual(activeTab, item.id)}
+                    isCollapsed={isCollapsed}
+                    onSelect={handleItemSelect}
+                  />
+                ))}
+              </div>
             </div>
           );
         })}

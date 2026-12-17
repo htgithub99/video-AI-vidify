@@ -1,3 +1,4 @@
+import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
 import { randomUUID } from "node:crypto";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import { execFile } from "child_process";
@@ -579,6 +580,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     contentKind: entry.contentKind,
     ...(resolvedIsAiImage !== undefined ? { isAiImage: resolvedIsAiImage } : {}),
     mediaFile: primaryMedia,
+    layoutId: existing?.layoutId,
     status,
     scheduledAt,
     postedAt,
@@ -603,6 +605,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     pageFolder,
     folderName: entry.folderName,
     folderPath: entry.folderPath,
+    layoutId: meta.layoutId,
     caption: entry.caption,
     comment: entry.comment,
     blogTitle: blogRemoved ? "" : entry.blogTitle || meta.blog.title || "",
@@ -645,20 +648,26 @@ function containedPath(root: string, ...segments: string[]): string {
 export async function listFacebookPagePosts(viaId: string, pageFolder: string, scope: FacebookAssetScope = FB_VIA_SCAN.SCOPE_POST): Promise<FacebookPost[]> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
-  const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
-  const schedule = branding?.schedule || defaultPageScheduleConfig();
-  const nowIso = new Date().toISOString();
-  const activeEntries = scanned
-    .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => (scope === FB_VIA_SCAN.SCOPE_BLOG ? !entry.blogDeleted && entry.hasBlogContent : !entry.postDeleted));
-  const resolved = await Promise.all(
-    activeEntries.map(async ({ entry, index }) => {
-      const { meta, dirty } = toDiskPostJson(entry, schedule, index, nowIso);
-      if (dirty) await writePostJsonFile(entry.folderPath, meta).catch(() => undefined);
-      return toFacebookPostDto(viaId, pageFolder, entry, meta);
-    }),
-  );
-  return resolved;
+  return withPagePostsLock(pageFolderPath, async () => {
+    const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+    const schedule = branding?.schedule || defaultPageScheduleConfig();
+    const nowIso = new Date().toISOString();
+    const activeEntries = scanned
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => (scope === FB_VIA_SCAN.SCOPE_BLOG ? !entry.blogDeleted && entry.hasBlogContent : !entry.postDeleted));
+    const resolved = await Promise.all(
+      activeEntries.map(async ({ entry, index }) => {
+        const { meta, dirty } = toDiskPostJson(entry, schedule, index, nowIso);
+        if (dirty) await writePostJsonFile(entry.folderPath, meta).catch(() => undefined);
+        return toFacebookPostDto(viaId, pageFolder, entry, meta);
+      }),
+    );
+    if (scope === FB_VIA_SCAN.SCOPE_POST && resolved.length) {
+      const plan = await readSavedFacebookAiMarketingPlan(pageFolderPath);
+      if (plan) attachLayoutSuggestions(resolved, plan.slots);
+    }
+    return resolved;
+  });
 }
 export async function queryFacebookPagePosts(viaId: string, pageFolder: string, options: FacebookPostsQueryOptions = {}): Promise<FacebookPaginatedPostsResult> {
   const activeScope: FacebookAssetScope = options.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
@@ -785,113 +794,106 @@ async function renamePostDirectoryStrict(srcPath: string, destPath: string): Pro
     throw error;
   }
 }
-async function moveDiskPathSafe(srcPath: string, destPath: string): Promise<void> {
-  const stat = await fs.promises.stat(srcPath).catch(() => null);
-  if (!stat) return;
-  await fs.promises.mkdir(path.dirname(destPath), { recursive: true });
-  try {
-    await renameWithWindowsRetry(srcPath, destPath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== FB_VIA_SCAN.ERR_EXDEV) throw error;
-    await fs.promises.cp(srcPath, destPath, { recursive: true, force: false, errorOnExist: true });
-    await fs.promises.rm(srcPath, { recursive: true, force: true });
-  }
-}
-async function removeOrTrashPath(srcPath: string, destPath: string, hardDelete: boolean): Promise<void> {
-  const stat = await fs.promises.stat(srcPath).catch(() => null);
-  if (!stat) return;
-  if (hardDelete) {
-    await fs.promises.rm(srcPath, { recursive: true, force: true });
-    return;
-  }
-  await moveDiskPathSafe(srcPath, destPath);
-}
 export async function deleteFacebookPagePosts(
-  viaId: string,
-  pageFolder: string,
-  rawPostFolders: unknown,
-  scope: FacebookAssetScope = FB_VIA_SCAN.SCOPE_POST,
-  hardDelete = false,
+  viaId: string, pageFolder: string, rawPostFolders: unknown, scope: FacebookAssetScope, hardDelete = false,
 ): Promise<FacebookDeletePostsResult> {
-  const targetFolders = sanitizeFolderList(rawPostFolders).filter((name) => !name.startsWith(FB_VIA_SCAN.UNDERSCORE_PREFIX) && isFacebookPostSubfolder(name));
-  if (!targetFolders.length) throw new Error(FB_VIA_ERRORS.DELETE_POSTS_EMPTY);
   const pagesRoot = await resolveViaPagesRoot(viaId);
-  const pageFolderPath = containedPath(pagesRoot, pageFolder);
-  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
-  const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
-  const schedule = branding?.schedule || defaultPageScheduleConfig();
-  const scannedByName = new Map(scannedList.map((entry, idx) => [entry.folderName, { entry, idx }] as const));
-  const activeScope: FacebookAssetScope = scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
-  const trashScopeSubdir = activeScope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.TRASH_BLOGS_SUBDIR : FB_VIA_SCAN.TRASH_POSTS_SUBDIR;
-  const trashCategoryDir = hardDelete ? "" : path.join(pageFolderPath, FB_VIA_SCAN.TRASH_DIR, trashScopeSubdir);
-  const stamp = String(Date.now());
-  const nowIso = new Date().toISOString();
-  let deletedCount = 0;
-  for (const folderName of targetFolders) {
-    const postFolderPath = containedPath(postsRoot, folderName);
-    const found = scannedByName.get(folderName);
-    if (!found) continue;
-    const { entry, idx } = found;
-    if (activeScope === FB_VIA_SCAN.SCOPE_BLOG && (entry.blogDeleted || !entry.hasBlogContent)) continue;
-    if (activeScope === FB_VIA_SCAN.SCOPE_POST && entry.postDeleted) continue;
-    const { meta } = toDiskPostJson(entry, schedule, idx, nowIso);
-    const itemTrashDir = hardDelete ? "" : path.join(trashCategoryDir, `${folderName}_${stamp}`);
-    if (activeScope === FB_VIA_SCAN.SCOPE_BLOG) {
-      if (!hardDelete) {
-        await fs.promises.mkdir(itemTrashDir, { recursive: true });
-        await performAtomicDiskWrite(
-          path.join(itemTrashDir, FB_VIA_SCAN.TRASH_BLOG_SNAPSHOT_FILE),
-          `${stringifyJson({ folderName, order: meta.order, blog: meta.blog, blogTitle: entry.blogTitle, blogSlug: entry.blogSlug, blogMeta: entry.blogMeta, deletedAt: nowIso }, null, 2)}\n`,
-        );
-      }
-      await removeOrTrashPath(path.join(postFolderPath, FB_VIA_SCAN.BLOG_DIR), path.join(itemTrashDir, FB_VIA_SCAN.BLOG_DIR), hardDelete);
-      await removeOrTrashPath(path.join(postFolderPath, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR), path.join(itemTrashDir, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR), hardDelete);
-      await removeOrTrashPath(path.join(postFolderPath, FB_VIA_SCAN.LEGACY_BLOG_FILE), path.join(itemTrashDir, FB_VIA_SCAN.LEGACY_BLOG_FILE), hardDelete);
-      if (meta.postDeleted === true) {
-        await removeOrTrashPath(path.join(postFolderPath, FB_VIA_SCAN.POST_JSON_FILE), path.join(itemTrashDir, FB_VIA_SCAN.POST_JSON_FILE), hardDelete);
-        await fs.promises.rm(postFolderPath, { recursive: true, force: true }).catch(() => undefined);
-      } else {
-        const nextMeta: DiskPostJson = {
-          ...meta,
-          blogDeleted: true,
-          blog: { status: FB_VIA_SCAN.BLOG_NOT_UPLOADED, title: "", slug: "", metaDescription: "", url: "", note: "" },
-          updatedAt: nowIso,
-        };
-        await writePostJsonFile(postFolderPath, nextMeta);
-      }
-      deletedCount++;
-      continue;
-    }
-    if (!hardDelete) {
-      await fs.promises.mkdir(itemTrashDir, { recursive: true });
-      await performAtomicDiskWrite(
-        path.join(itemTrashDir, FB_VIA_SCAN.TRASH_POST_SNAPSHOT_FILE),
-        `${stringifyJson({ folderName, order: meta.order, status: meta.status, scheduledAt: meta.scheduledAt, postedAt: meta.postedAt, postUrl: meta.postUrl, notes: meta.notes, caption: entry.caption, comment: entry.comment, deletedAt: nowIso }, null, 2)}\n`,
-      );
-    }
-    const postTopFiles = [FB_VIA_SCAN.CAPTION_FILE, FB_VIA_SCAN.LEGACY_CAPTION_FILE, FB_VIA_SCAN.BLOG_STATUS_FILE, ...entry.assets.map((asset) => asset.fileName)];
-    for (const fileName of Array.from(new Set(postTopFiles))) {
-      await removeOrTrashPath(path.join(postFolderPath, fileName), path.join(itemTrashDir, fileName), hardDelete);
-    }
-    const hasRemainingBlogDir = await fs.promises
-      .stat(path.join(postFolderPath, FB_VIA_SCAN.BLOG_DIR))
-      .then((s) => s.isDirectory())
-      .catch(() => false);
-    if (meta.blogDeleted === true || (!hasRemainingBlogDir && !entry.blogBody)) {
-      await removeOrTrashPath(path.join(postFolderPath, FB_VIA_SCAN.POST_JSON_FILE), path.join(itemTrashDir, FB_VIA_SCAN.POST_JSON_FILE), hardDelete);
-      await fs.promises.rm(postFolderPath, { recursive: true, force: true }).catch(() => undefined);
-    } else {
-      const nextMeta: DiskPostJson = {
-        ...meta,
-        postDeleted: true,
-        mediaFile: "",
-        updatedAt: nowIso,
-      };
-      await writePostJsonFile(postFolderPath, nextMeta);
-    }
-    deletedCount++;
+  if (!pageFolder || path.basename(pageFolder) !== pageFolder || pageFolder === "." || pageFolder === "..") throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  return deletePostsFromPageFolder(containedPath(pagesRoot, pageFolder), rawPostFolders, scope, hardDelete);
+}
+
+async function checkDirectory(dir: string) {
+  const stat = await fs.promises.lstat(dir);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+}
+
+export async function deletePostsFromPageFolder(
+  pageFolderPath: string, rawPostFolders: unknown, scope: FacebookAssetScope, hardDelete = false,
+): Promise<FacebookDeletePostsResult> {
+  if (scope !== FB_VIA_SCAN.SCOPE_POST && scope !== FB_VIA_SCAN.SCOPE_BLOG) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  if (!Array.isArray(rawPostFolders) || !rawPostFolders.length) throw new Error(FB_VIA_ERRORS.DELETE_POSTS_EMPTY);
+  const targets = new Set<string>();
+  for (const name of rawPostFolders) {
+    if (typeof name !== "string" || path.basename(name) !== name || name === "." || name === ".." || !isFacebookPostSubfolder(name)) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+    targets.add(name);
   }
-  return { deletedCount, hardDelete, trashDir: trashCategoryDir };
+  return withPagePostsLock(pageFolderPath, async () => {
+    await checkDirectory(pageFolderPath);
+    const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+    await checkDirectory(postsRoot);
+    const [branding, entries] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+    const schedule = branding?.schedule || defaultPageScheduleConfig();
+    const web = scope === FB_VIA_SCAN.SCOPE_BLOG;
+    const trashRoot = path.join(pageFolderPath, FB_VIA_SCAN.TRASH_DIR);
+    const trashDir = hardDelete ? "" : path.join(trashRoot, web ? FB_VIA_SCAN.TRASH_BLOGS_SUBDIR : FB_VIA_SCAN.TRASH_POSTS_SUBDIR);
+    let deletedCount = 0;
+    for (const [index, entry] of entries.entries()) {
+      if (!targets.has(entry.folderName) || (web ? !entry.hasBlogContent : entry.postDeleted)) continue;
+      const folder = entry.folderPath;
+      await checkDirectory(folder);
+      const nowIso = new Date().toISOString();
+      const { meta } = toDiskPostJson(entry, schedule, index, nowIso);
+      const names = new Set<string>(web
+        ? [FB_VIA_SCAN.BLOG_DIR, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR, FB_VIA_SCAN.LEGACY_BLOG_FILE, FB_VIA_SCAN.BLOG_STATUS_FILE]
+        : [FB_VIA_SCAN.CAPTION_FILE, FB_VIA_SCAN.LEGACY_CAPTION_FILE, ...entry.assets.map(asset => asset.fileName)]);
+      const files = await fs.promises.readdir(folder, { withFileTypes: true });
+      const selected = files.filter(file => names.has(file.name) || names.has(file.name.toLowerCase()));
+      for (const file of selected) {
+        const directory = web && [String(FB_VIA_SCAN.BLOG_DIR), String(FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR)].includes(file.name.toLowerCase());
+        if (directory ? !file.isDirectory() : !file.isFile()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+      }
+      const json = files.find(file => file.name.toLowerCase() === FB_VIA_SCAN.POST_JSON_FILE);
+      if (json && (!json.isFile() || !entry.diskMeta)) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+      const last = web ? entry.postDeleted : !entry.hasBlogContent;
+      const emptyAfter = last && files.every(file => file === json || selected.includes(file));
+      if (emptyAfter && json) selected.push(json);
+      if (!hardDelete) {
+        for (const dir of [trashRoot, trashDir]) {
+          await fs.promises.mkdir(dir, { recursive: true });
+          await checkDirectory(dir);
+        }
+      }
+      // Stage only the selected files. Never recursively remove the shared post folder.
+      const stage = await fs.promises.mkdtemp(path.join(hardDelete ? postsRoot : trashDir, hardDelete ? "_delete_" : entry.folderName + "_"));
+      const moved: string[] = [];
+      try {
+        if (!hardDelete) {
+          const snapshot = web
+            ? { blog: meta.blog, blogTitle: entry.blogTitle, blogSlug: entry.blogSlug, blogMeta: entry.blogMeta }
+            : { status: meta.status, scheduledAt: meta.scheduledAt, postedAt: meta.postedAt, postUrl: meta.postUrl, notes: meta.notes, caption: entry.caption, comment: entry.comment };
+          await performAtomicDiskWrite(path.join(stage, web ? FB_VIA_SCAN.TRASH_BLOG_SNAPSHOT_FILE : FB_VIA_SCAN.TRASH_POST_SNAPSHOT_FILE),
+            stringifyJson({ folderName: entry.folderName, order: meta.order, ...snapshot, originalMeta: entry.diskMeta, deletedAt: nowIso }, null, 2) + "\n");
+        }
+        for (const { name } of selected) {
+          await renameWithWindowsRetry(path.join(folder, name), path.join(stage, name));
+          moved.push(name);
+        }
+        if (emptyAfter) {
+          await fs.promises.rmdir(folder);
+        } else {
+          const next: DiskPostJson = { ...meta, ...entry.diskMeta, updatedAt: nowIso };
+          if (web || last) {
+            next.blogDeleted = true;
+            next.blog = { status: FB_VIA_SCAN.BLOG_NOT_UPLOADED, title: "", slug: "", metaDescription: "", url: "", note: "" };
+          } else {
+            next.blog = { ...next.blog, url: entry.blogUrl };
+          }
+          if (!web) {
+            next.postDeleted = true;
+            next.mediaFile = "";
+          }
+          await writePostJsonFile(folder, next);
+        }
+      } catch (error) {
+        for (const name of moved.reverse()) await renameWithWindowsRetry(path.join(stage, name), path.join(folder, name));
+        await fs.promises.rm(stage, { recursive: true, force: true });
+        throw error;
+      }
+      if (hardDelete) await fs.promises.rm(stage, { recursive: true, force: true });
+      deletedCount++;
+    }
+    return { deletedCount, hardDelete, trashDir };
+  });
 }
 const resolveNumericFolderPadWidth = (folderNames: readonly string[]): number => {
   const numericLengths = folderNames.filter((name) => /^\d+$/.test(name)).map((name) => name.length);
@@ -1058,31 +1060,33 @@ const buildSyncedPostNote = (currentNote: string, post: FacebookPost): string =>
 export async function syncOverduePagePosts(viaId: string, pageFolder: string): Promise<FacebookSyncOverdueResult> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
-  const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
-  const activeScanned = scanned.filter((entry) => !entry.postDeleted);
-  const schedule = branding?.schedule || defaultPageScheduleConfig();
-  const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  let updatedCount = 0;
-  const posts = await Promise.all(
-    activeScanned.map(async (entry, index) => {
-      const { meta } = toDiskPostJson(entry, schedule, index, nowIso);
-      const currentDto = toFacebookPostDto(viaId, pageFolder, entry, meta);
-      if (!meta.scheduledAt) return currentDto;
-      const scheduledMs = new Date(meta.scheduledAt).getTime();
-      if (!Number.isFinite(scheduledMs) || scheduledMs > nowMs) return currentDto;
-      const resolvedNote = buildSyncedPostNote(meta.notes, currentDto);
-      const needsPostStatus = meta.status !== FB_VIA_UI.STATUS_POSTED;
-      const needsPostedAt = meta.postedAt !== meta.scheduledAt;
-      const needsNote = resolvedNote !== meta.notes;
-      if (!needsPostStatus && !needsPostedAt && !needsNote) return currentDto;
-      if (needsPostStatus || needsPostedAt) updatedCount++;
-      const nextMeta: DiskPostJson = { ...meta, status: FB_VIA_UI.STATUS_POSTED, postedAt: meta.scheduledAt, notes: resolvedNote, updatedAt: nowIso };
-      await writePostJsonFile(entry.folderPath, nextMeta);
-      return toFacebookPostDto(viaId, pageFolder, entry, nextMeta);
-    }),
-  );
-  return { updatedCount, posts };
+  return withPagePostsLock(pageFolderPath, async () => {
+    const [branding, scanned] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+    const activeScanned = scanned.filter((entry) => !entry.postDeleted);
+    const schedule = branding?.schedule || defaultPageScheduleConfig();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    let updatedCount = 0;
+    const posts = await Promise.all(
+      activeScanned.map(async (entry, index) => {
+        const { meta } = toDiskPostJson(entry, schedule, index, nowIso);
+        const currentDto = toFacebookPostDto(viaId, pageFolder, entry, meta);
+        if (!meta.scheduledAt) return currentDto;
+        const scheduledMs = new Date(meta.scheduledAt).getTime();
+        if (!Number.isFinite(scheduledMs) || scheduledMs > nowMs) return currentDto;
+        const resolvedNote = buildSyncedPostNote(meta.notes, currentDto);
+        const needsPostStatus = meta.status !== FB_VIA_UI.STATUS_POSTED;
+        const needsPostedAt = meta.postedAt !== meta.scheduledAt;
+        const needsNote = resolvedNote !== meta.notes;
+        if (!needsPostStatus && !needsPostedAt && !needsNote) return currentDto;
+        if (needsPostStatus || needsPostedAt) updatedCount++;
+        const nextMeta: DiskPostJson = { ...meta, status: FB_VIA_UI.STATUS_POSTED, postedAt: meta.scheduledAt, notes: resolvedNote, updatedAt: nowIso };
+        await writePostJsonFile(entry.folderPath, nextMeta);
+        return toFacebookPostDto(viaId, pageFolder, entry, nextMeta);
+      }),
+    );
+    return { updatedCount, posts };
+  });
 }
 export async function syncOverdueViaPosts(viaId: string): Promise<FacebookSyncOverdueResult> {
   const activePages = await listFacebookViaPages(viaId);
@@ -1094,75 +1098,79 @@ export async function syncOverdueViaPosts(viaId: string): Promise<FacebookSyncOv
   return { updatedCount: totalUpdated };
 }
 export async function updateFacebookPagePost(viaId: string, postId: string, patch: FacebookPostPatch): Promise<FacebookPost> {
+  if (Object.hasOwn(patch, "layoutId") || Object.hasOwn(patch, "aiLayoutSuggestion")) throw new Error("Bố cục ảnh chỉ được xem, không thể sửa thủ công.");
   const parsedId = parsePagePostId(postId);
   if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, parsedId.pageFolder);
-  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
-  const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
-  const stat = await fs.promises.stat(postFolderPath).catch(() => null);
-  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
-  const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
-  const index = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
-  const entry = index >= 0 ? scannedList[index] : await scanPost(postsRoot, parsedId.postFolder, 1);
-  const schedule = branding?.schedule || defaultPageScheduleConfig();
-  const now = new Date().toISOString();
-  const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
-  const nextStatus = patch.status ?? current.status;
-  const isUpdatingLockedFbFields = patch.scheduledAt !== undefined || patch.notes !== undefined;
-  const hasUnlockedPatchFields = patch.web !== undefined ||
-    patch.postUrl !== undefined ||
-    patch.metrics !== undefined ||
-    patch.blogStatus !== undefined ||
-    patch.blogUrl !== undefined ||
-    patch.blogNote !== undefined;
-  const isOnlyStatusUnchangedPosted = current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED;
-  if (isOnlyStatusUnchangedPosted && (isUpdatingLockedFbFields || !hasUnlockedPatchFields)) {
-    throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
-  }
-  const resolvedScheduledAt = patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt;
-  const hasExplicitPostedAt = typeof patch.postedAt === "string" && patch.postedAt.trim().length > 0;
-  const resolvedPostedAt = hasExplicitPostedAt
-    ? patch.postedAt!.trim()
-    : nextStatus === FB_VIA_UI.STATUS_POSTED
-      ? (patch.postedAt === null ? null : current.postedAt) || resolvedScheduledAt || now
-      : patch.postedAt === null || patch.status === FB_VIA_UI.STATUS_DRAFT
-        ? null
-        : current.postedAt;
-  const currentBlogStatus = normalizeBlogStatus(current.blog.status, entry.hasBlogContent);
-  const nextBlogStatus: DiskPostBlogStatus = patch.blogStatus ?? current.blog.status ?? entry.blogStatus;
-  const isUpdatingBlogFields = patch.blogUrl !== undefined || patch.blogNote !== undefined;
-  if (currentBlogStatus === FB_VIA_SCAN.BLOG_UPLOADED && nextBlogStatus === FB_VIA_SCAN.BLOG_UPLOADED && patch.blogStatus === undefined && isUpdatingBlogFields) {
-    throw new Error(FB_VIA_ERRORS.BLOG_LOCKED_WHEN_UPLOADED);
-  }
-  const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
-  const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
-  const currentMetrics = normalizePostMetrics(current.metrics);
-  const nextMetrics: FacebookPostMetrics =
-    patch.metrics !== undefined
-      ? normalizePostMetrics({
-          ...currentMetrics,
-          ...patch.metrics,
-          fetchedAt: patch.metrics.fetchedAt !== undefined ? patch.metrics.fetchedAt : now,
-          source: patch.metrics.source ?? FB_VIA_UI.METRICS_SOURCE_MANUAL,
-        })
-      : currentMetrics;
-  const nextMeta: DiskPostJson = {
-    ...current,
-    status: nextStatus,
-    scheduledAt: resolvedScheduledAt,
-    postedAt: resolvedPostedAt,
-    postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl.trim(),
-    notes: patch.notes === undefined ? current.notes : patch.notes,
-    metrics: { ...nextMetrics, history: samples({...nextMetrics,history:currentMetrics.history}), web: patch.web === undefined ? currentMetrics.web : cleanWeb(patch.web) },
-    blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
-    updatedAt: now,
-  };
-  await writePostJsonFile(entry.folderPath, nextMeta);
+  const updated = await withPagePostsLock(pageFolderPath, async () => {
+    const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+    const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
+    const stat = await fs.promises.stat(postFolderPath).catch(() => null);
+    if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+    const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+    const index = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+    const entry = index >= 0 ? scannedList[index] : await scanPost(postsRoot, parsedId.postFolder, 1);
+    const schedule = branding?.schedule || defaultPageScheduleConfig();
+    const now = new Date().toISOString();
+    const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
+    const nextStatus = patch.status ?? current.status;
+    const isUpdatingLockedFbFields = patch.scheduledAt !== undefined || patch.notes !== undefined;
+    const hasUnlockedPatchFields = patch.web !== undefined ||
+      patch.postUrl !== undefined ||
+      patch.metrics !== undefined ||
+      patch.blogStatus !== undefined ||
+      patch.blogUrl !== undefined ||
+      patch.blogNote !== undefined;
+    const isOnlyStatusUnchangedPosted = current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED;
+    if (isOnlyStatusUnchangedPosted && (isUpdatingLockedFbFields || !hasUnlockedPatchFields)) {
+      throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
+    }
+    const resolvedScheduledAt = patch.scheduledAt === undefined ? current.scheduledAt : patch.scheduledAt;
+    const hasExplicitPostedAt = typeof patch.postedAt === "string" && patch.postedAt.trim().length > 0;
+    const resolvedPostedAt = hasExplicitPostedAt
+      ? patch.postedAt!.trim()
+      : nextStatus === FB_VIA_UI.STATUS_POSTED
+        ? (patch.postedAt === null ? null : current.postedAt) || resolvedScheduledAt || now
+        : patch.postedAt === null || patch.status === FB_VIA_UI.STATUS_DRAFT
+          ? null
+          : current.postedAt;
+    const currentBlogStatus = normalizeBlogStatus(current.blog.status, entry.hasBlogContent);
+    const nextBlogStatus: DiskPostBlogStatus = patch.blogStatus ?? current.blog.status ?? entry.blogStatus;
+    const isUpdatingBlogFields = patch.blogUrl !== undefined || patch.blogNote !== undefined;
+    if (currentBlogStatus === FB_VIA_SCAN.BLOG_UPLOADED && nextBlogStatus === FB_VIA_SCAN.BLOG_UPLOADED && patch.blogStatus === undefined && isUpdatingBlogFields) {
+      throw new Error(FB_VIA_ERRORS.BLOG_LOCKED_WHEN_UPLOADED);
+    }
+    const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
+    const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
+    const currentMetrics = normalizePostMetrics(current.metrics);
+    const nextMetrics: FacebookPostMetrics =
+      patch.metrics !== undefined
+        ? normalizePostMetrics({
+            ...currentMetrics,
+            ...patch.metrics,
+            fetchedAt: patch.metrics.fetchedAt !== undefined ? patch.metrics.fetchedAt : now,
+            source: patch.metrics.source ?? FB_VIA_UI.METRICS_SOURCE_MANUAL,
+          })
+        : currentMetrics;
+    const nextMeta: DiskPostJson = {
+      ...current,
+      status: nextStatus,
+      scheduledAt: resolvedScheduledAt,
+      postedAt: resolvedPostedAt,
+      postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl.trim(),
+      notes: patch.notes === undefined ? current.notes : patch.notes,
+      metrics: { ...nextMetrics, history: samples({...nextMetrics,history:currentMetrics.history}), web: patch.web === undefined ? currentMetrics.web : cleanWeb(patch.web) },
+      blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
+      updatedAt: now,
+    };
+    await writePostJsonFile(entry.folderPath, nextMeta);
+    return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
+  });
   if (patch.metrics !== undefined || patch.postUrl !== undefined) {
     await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
   }
-  return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
+  return updated;
 }
 async function syncPageStrategySnapshotFile(viaId: string, pageFolder: string): Promise<void> {
   const pagesRoot = await resolveViaPagesRoot(viaId);

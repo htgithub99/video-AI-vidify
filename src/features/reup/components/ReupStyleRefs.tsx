@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent, type FC } from "react";
 import { toast } from "sonner";
 import { Upload, X } from "lucide-react";
+import { Button } from "../../../components/ui/Button.js";
 import { readBlobAsDataUrl } from "../../../lib/fileUtils.js";
 import { motionRequest } from "../../../components/studio/studioApi.js";
 import { REUP_THUMBS, REUP_URL } from "../constants/reupConfig.js";
@@ -43,9 +44,9 @@ export const ReupStyleRefs: FC<{ studio: ReupStudio; disabled: boolean }> = ({ s
             <a href={url} target="_blank" rel="noreferrer">
               <img src={url} alt={text.THUMB_STYLE_ALT} className={S.STYLE_IMG} />
             </a>
-            <button type="button" disabled={disabled} title={text.THUMB_STYLE_REMOVE} aria-label={text.THUMB_STYLE_REMOVE} onClick={() => patch({ thumbStyles: list.filter((u) => u !== url) })} className={S.STYLE_REMOVE}>
+            <Button variant="unstyled" type="button" disabled={disabled} title={text.THUMB_STYLE_REMOVE} aria-label={text.THUMB_STYLE_REMOVE} onClick={() => patch({ thumbStyles: list.filter((u) => u !== url) })} className={S.STYLE_REMOVE}>
               <X className={S.STYLE_ADD_ICON} />
-            </button>
+            </Button>
           </div>
         ))}
         {room > 0 && (

@@ -1,3 +1,4 @@
+import type { LayoutId } from "../features/facebook-pages/lib/photoLayouts.js";
 export type FacebookViaSession = "closed" | "opening" | "open" | "closing";
 export type FacebookPostStatus = "draft" | "scheduled" | "posted";
 export type FacebookPostAssetKind = "cover" | "inline" | "post" | "video" | "other";
@@ -183,6 +184,8 @@ export interface FacebookPostMetrics {
   insights?: FacebookPostMetricsInsights;
 }
 export interface FacebookPost {
+  aiLayoutSuggestion?: LayoutId;
+  layoutId?: LayoutId | null;
   id: string;
   order: number;
   viaId: string;
@@ -257,6 +260,9 @@ export interface FacebookAiMarketingSlotPlan {
   weaponTitle: string;
   imageSourceMode: FacebookAiImageSourceMode;
   photoCountSuggestion?: number;
+  layoutId?: LayoutId;
+  layoutReason?: string;
+  photoSubject?: string;
   topicAndHookAngle: string;
   whyOrderAndTiming: string;
   visualDirection: string;

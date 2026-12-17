@@ -1,0 +1,81 @@
+import type { FacebookPost } from "../../../types/facebookVia";
+import { clicks, day, linkType, median, published, stats } from "./marketingAnalytics.js";
+
+// Each letter is one source image. Repeated letters span adjacent cells.
+export const layouts = {
+  L01: ["Chân dung cận mặt", "A", "Cắt cận khuôn mặt, giữ mắt và biểu cảm rõ nét."],
+  L02: ["Toàn cảnh", "A", "Đặt nhân vật trong bối cảnh rộng, giữ chi tiết địa điểm."],
+  L03: ["Ghép đôi trên dưới", "A/B", "Đặt hai khoảnh khắc liên quan theo chiều dọc."],
+  L04: ["Ghép đôi trái phải", "AB", "Chia đôi chiều ngang, cân tầm mắt hai chủ thể."],
+  L05: ["Ảnh lớn bên trái", "AAB/AAC", "Ảnh chính bên trái 56%, hai ảnh nhỏ bên phải, viền trắng 6–8 px."],
+  L06: ["Ảnh lớn phía trên", "AA/AA/BC", "Ảnh chính phía trên, hai ảnh chi tiết ngang hàng phía dưới."],
+  L07: ["Lưới bốn ảnh", "AB/CD", "Bốn ô bằng nhau, đọc từ trái sang phải."],
+  L08: ["Ghép năm ảnh", "BAAC/DAAE", "Ảnh chính ở giữa, bốn khoảnh khắc phụ ở hai bên."],
+  L09: ["Lưới chín ảnh", "ABC/DEF/GHI", "Chín ô đều nhau, đánh dấu A–I để người xem đối chiếu."],
+  L10: ["Album ảnh rời", "ABC", "Đăng từng tệp riêng, ảnh mở đầu rõ chủ thể, các ảnh sau bổ sung chi tiết."],
+  L11: ["Ảnh trích dẫn", "A", "Đặt trích dẫn đã xác minh và tên người nói trong vùng trống dễ đọc."],
+  L12: ["Ảnh tin tức", "A", "Ảnh tràn viền, chuyển tối ở đáy, tiêu đề ngắn, không hộp viền."],
+  L13: ["Quá khứ và hiện tại", "AB", "Ảnh cũ bên trái, ảnh mới bên phải, đối chiếu đúng nhân vật và thời điểm."],
+  L14: ["Ảnh nhỏ lồng góc", "AAB", "Ảnh chính tràn khung, lồng ảnh phụ ở góc dưới, tránh che mặt."],
+  L15: ["Tư liệu báo chí", "A", "Giữ bối cảnh gốc, ghi nguồn và thời điểm đã kiểm chứng trong chú thích."],
+} as const;
+export type LayoutId = keyof typeof layouts;
+export const layoutIds = Object.keys(layouts) as LayoutId[];
+export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
+export function layoutBrief(id: LayoutId, count = 3) {
+  const [name, grid, instruction] = layouts[id];
+  const album = id === "L10";
+  const sources = album ? ([3, 4, 5].includes(count) ? count : 3) : new Set(grid.replaceAll("/", "")).size;
+  return { name, sources, files: album ? sources : 1, instruction, text: id + " · " + name + " · " + sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350). " + instruction };
+}
+// Match only a unique caption on both sides. A proposal is not evidence of the published layout.
+export function attachLayoutSuggestions(posts: FacebookPost[], slots: readonly {sampleEnglishCaption: string; layoutId?: LayoutId}[]) {
+  const key = (text: string) => typeof text === "string" ? text.normalize("NFC").trim().replace(/\s+/g, " ") : "";
+  const proposals = new Map<string, LayoutId | undefined>();
+  for (const slot of slots) {
+    const caption = key(slot?.sampleEnglishCaption);
+    if (caption) proposals.set(caption, proposals.has(caption) || !isLayout(slot.layoutId) ? undefined : slot.layoutId);
+  }
+  const seen = new Set<string>();
+  for (const post of posts) {
+    const caption = key(post.caption);
+    if (seen.has(caption)) proposals.delete(caption);
+    seen.add(caption);
+  }
+  for (const post of posts) {
+    const suggestion = proposals.get(key(post.caption));
+    if (suggestion && post.contentKind !== "video" && !actualLayout(post)) post.aiLayoutSuggestion = suggestion;
+  }
+}
+
+export function actualLayout(p: FacebookPost) {
+  if (p.contentKind === "video") return;
+  if (isLayout(p.layoutId)) return p.layoutId;
+  if (p.layoutId !== null && p.metrics.insights?.fbAttachmentType === "multi_photo" && [3, 4, 5].includes(p.assets.filter((a) => a.mediaType === "image").length)) return "L10";
+}
+export function layoutHistory(posts: readonly FacebookPost[], now = Date.now()) {
+  const eligible = posts.filter((p) => {
+    const at = published(p),
+      scan = Date.parse(p.metrics.fetchedAt || "");
+    return p.status === "posted" && at >= now - 90 * day && scan <= now && scan - at >= day && scan - at <= 7 * day;
+  });
+  return layoutIds.map((id) => {
+    const group = eligible.filter((p) => actualLayout(p) === id);
+    const links = group.filter((p) => !["Chưa rõ", "0-Link"].includes(linkType(p)));
+    const organic = group.filter((p) => linkType(p) === "0-Link" && p.metrics.reach > 0);
+    const rate = median(organic.map(({ metrics: m }) => (100 * (m.reactions + m.comments + m.shares)) / m.reach));
+    const { ctr, ctrN } = stats(links);
+    return { id, n: group.length, reach: stats(group).reach, clicks: stats(links).clicks, clickN: links.filter((p) => clicks(p) != null).length, ctr, ctrN, rate, rateN: organic.length };
+  });
+}
+export type LayoutHistory = ReturnType<typeof layoutHistory>;
+export const linkLayouts: LayoutId[] = ["L03", "L05", "L06", "L13", "L14"];
+export function recommendLayouts(history: LayoutHistory, link: boolean, offset: number, used: Set<LayoutId>) {
+  const pool = link ? linkLayouts : layoutIds;
+  const rotating = [...pool.slice(offset % pool.length), ...pool.slice(0, offset % pool.length)].filter((id) => !used.has(id));
+  const ranked = history.filter((h) => !used.has(h.id) && (link ? layoutBrief(h.id).sources > 1 && h.id !== "L10" && h.ctrN >= 5 : h.rateN >= 5)).sort((a, b) => (link ? b.ctr! - a.ctr! : b.rate! - a.rate!));
+  const best = ranked[0];
+  const choices = best ? [best.id] : rotating;
+  const reason = best ? (link ? "CTR " + best.ctr!.toFixed(2) + "% trên " + best.ctrN + " bài có link" : "Trung vị tương tác/tiếp cận " + best.rate!.toFixed(2) + "% trên " + best.rateN + " bài không link") : "Thử nghiệm luân phiên vì chưa đủ 5 bài có số đo phù hợp cho mỗi bố cục khả dụng.";
+  return { choices, reason };
+}

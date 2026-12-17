@@ -202,7 +202,7 @@ router.get(
 router.post(
   FB_VIA_ROUTES.POSTS_BULK_DELETE_BY_PAGE,
   handle((req) => {
-    const scope: FacebookAssetScope = req.body?.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
+    const scope = req.body?.scope;
     return deleteFacebookPagePosts(req.params.id, req.params.pageFolder, req.body?.postFolders, scope, req.body?.hardDelete === true);
   }),
 );

@@ -68,6 +68,7 @@ export interface DiskPostBlogMeta {
   note?: string;
 }
 export interface DiskPostJson {
+  layoutId?: import("../../lib/photoLayouts.js").LayoutId | null;
   schemaVersion: number;
   order: number;
   contentKind: FacebookPostContentKind;

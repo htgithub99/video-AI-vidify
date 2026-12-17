@@ -1,3 +1,5 @@
+import { LayoutLibrary, LayoutPreview } from "./PhotoLayouts.js";
+import { isLayout, layouts } from "../lib/photoLayouts.js";
 import { MarketingDashboard } from "./MarketingDashboard";
 import { decision } from "../lib/marketingAnalytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1566,7 +1568,7 @@ function PostSyncCompactRow({
                     ? SS.SYNC_HIJACK_CACHED_BTN
                     : SS.SYNC_HIJACK_BTN
               }>
-              {isHotHijack ? <Sparkles className={PS.ICON_3} /> : <Link2 className={PS.ICON_3} />}
+              {isHotHijack ? <Sparkles className={PS.ICON_3_5} /> : <Link2 className={PS.ICON_3_5} />}
               <span>{t.hijackRowBtn}</span>
             </Button>
           )}
@@ -1597,7 +1599,7 @@ export function FacebookStrategyTab({
   const [loadError, setLoadError] = useState("");
   const [overviewKey, setOverviewKey] = useState(0);
   const [stageGuideModalOpen, setStageGuideModalOpen] = useState(false);
-  const [activeSubview, setActiveSubview] = useState<StrategySubview>(FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW);
+  const [activeSubview, setActiveSubview] = useState<StrategySubview>(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
   const [syncFilter, setSyncFilter] = useState<MetricsSyncFilter>(() =>
     initialBundle && !initialBundle.posts.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)
       ? FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL
@@ -2090,20 +2092,6 @@ export function FacebookStrategyTab({
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
-              aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW}
-              title={t.strategySubviewOverview}
-              onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW)}
-              className={cn(
-                PS.FILTER_SEG_BASE,
-                activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-              )}>
-              <Activity className={PS.ICON_3_5} />
-              <span className={S.TRUNCATE}>{t.strategySubviewOverview}</span>
-            </Button>
-
-            <Button
-              variant={FB_VIA_UI.UNSTYLED}
-              type={FB_VIA_UI.TYPE_BUTTON}
               aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN}
               title={t.strategySubviewPlan}
               onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN)}
@@ -2134,6 +2122,20 @@ export function FacebookStrategyTab({
               <BarChart3 className={PS.ICON_3_5} />
               <span className={S.TRUNCATE}>{t.strategySubviewInsights}</span>
               {alertFindingsCount > 0 && <span className={SS.SUBNAV_ALERT_COUNT}>{alertFindingsCount}</span>}
+            </Button>
+
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              aria-pressed={activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW}
+              title={t.strategySubviewOverview}
+              onClick={() => setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW)}
+              className={cn(
+                PS.FILTER_SEG_BASE,
+                activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
+              )}>
+              <Activity className={PS.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategySubviewOverview}</span>
             </Button>
           </div>
         </div>
@@ -2193,6 +2195,7 @@ export function FacebookStrategyTab({
             </span>
           </Button>
 
+          <LayoutLibrary posts={posts} buttonClass={PS.BTN} />
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
@@ -2234,7 +2237,7 @@ export function FacebookStrategyTab({
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
         aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
-            {!aiPlan.slots[0]?.strategy && <p className="text-amber-500 text-sm">Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc mới.</p>}
+            {aiPlan.slots.some(s=>s.imageSourceMode==="REAL_HD" && !s.layoutId) && <p className="text-amber-500 text-sm">Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc mới.</p>}
             <div className={SS.AI_DIRECTOR_BAR}>
               <div className={SS.AI_DIRECTOR_BAR_LEFT}>
                 <span className={SS.AI_DIRECTOR_BADGE}>
@@ -2491,7 +2494,36 @@ export function FacebookStrategyTab({
                           </span>
                           <span className={imgBadge.cls}>{imgBadge.label}</span>
                         </div>
-                        <p className={SS.PLAN_STEP_BODY}>{slot.visualDirection}</p>
+                        {isLayout(slot.layoutId) ? (
+                          <div className="flex items-start gap-3 pt-1">
+                            <LayoutPreview id={slot.layoutId} count={slot.photoCountSuggestion} />
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-xs font-extrabold text-[var(--studio-accent)]">
+                                    {layouts[slot.layoutId][0]}
+                                  </span>
+                                  <span className="text-[11px] font-semibold text-[var(--studio-text-muted)]">
+                                    · 1080×1350
+                                  </span>
+                                </div>
+                                <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
+                                  {layouts[slot.layoutId][2]}
+                                </p>
+                              </div>
+                              {slot.photoSubject && (
+                                <div className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2.5 py-2 text-xs leading-relaxed text-[var(--studio-text)]">
+                                  {slot.photoSubject}
+                                </div>
+                              )}
+                              {slot.layoutReason && (
+                                <p className="text-[11px] leading-snug text-[var(--studio-text-muted)]">
+                                  {slot.layoutReason}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        ) : <p className={SS.PLAN_STEP_BODY}>{slot.visualDirection}</p>}
                       </div>
 
                       <div className={SS.PLAN_STEP_BOX}>

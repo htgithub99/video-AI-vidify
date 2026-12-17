@@ -1,6 +1,7 @@
+import { actualLayout, layouts } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -15,7 +16,7 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookDeletePostsResult, FacebookFetchPostMetricsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostMetrics, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
-import { buildInitialPostsRoute, getCachedPaginatedPosts, setCachedPaginatedPosts } from "../services/facebookPagePrefetch.js";
+import { buildInitialPostsRoute, invalidatePagePosts, getCachedPaginatedPosts, setCachedPaginatedPosts } from "../services/facebookPagePrefetch.js";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookDatePopover } from "./FacebookDatePopover";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
@@ -354,6 +355,8 @@ const PostCard = ({
       setCopyingImage(false);
     }
   };
+  const layout = actualLayout(post) ?? post.aiLayoutSuggestion;
+  const layoutLabel = layout ? (post.aiLayoutSuggestion ? "AI đề xuất " : "") + layout + " · " + layouts[layout][0] : "Chưa có bố cục AI";
   const blogBadgeClass = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? PS.BLOG_BADGE_UPLOADED : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? PS.BLOG_BADGE_NOT_UPLOADED : PS.BLOG_BADGE_UNKNOWN;
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
@@ -435,7 +438,8 @@ const PostCard = ({
             <FacebookCollapsibleChips
               t={t}
               compact
-              className={PS.BADGES_LEFT}
+              limit={4}
+              className={cn(PS.BADGES_LEFT, "flex-wrap")}
               expandedClassName={PS.BADGES_LEFT_EXPANDED}
               items={[
                 {
@@ -481,6 +485,15 @@ const PostCard = ({
                     </span>
                   ),
                 },
+                ...(!isVideoPost ? [{
+                  key: "layout",
+                  node: (
+                    <span className={PS.BLOG_BADGE_UNKNOWN} title={layoutLabel}>
+                      <LayoutGrid className={PS.ICON_3_5} />
+                      <span>{layoutLabel}</span>
+                    </span>
+                  ),
+                }] : []),
               ]}
             />
           </div>
@@ -914,8 +927,8 @@ export function FacebookPostPanel({
       setLoadError("");
       try {
         const data = await requestFacebookViaApi<FacebookPaginatedPostsResult>(routeUrl);
-        setCachedPaginatedPosts(routeUrl, data);
         if (!mounted.current || seq !== seqRef.current) return;
+        setCachedPaginatedPosts(routeUrl, data);
         setItems(data.items);
         setFilteredTotal(data.totalCount);
         setAllTotalCount(data.allTotalCount);
@@ -1079,26 +1092,33 @@ export function FacebookPostPanel({
       const removedSet = new Set(folderNames);
       setDeletingPosts(true);
       try {
-        await requestFacebookViaApi<FacebookDeletePostsResult>(FB_VIA_ROUTES.postsBulkDelete(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
+        const result = await requestFacebookViaApi<FacebookDeletePostsResult>(FB_VIA_ROUTES.postsBulkDelete(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
           postFolders: folderNames,
           scope: FB_VIA_SCAN.SCOPE_POST,
           hardDelete,
         });
+        invalidatePagePosts(viaId, pageFolder);
         await load(true);
         onCountsChanged?.();
         if (mounted.current) {
           setCheckedFolders((current) => current.filter((name) => !removedSet.has(name)));
           setDeleteTargets([]);
           setOldCleanupOpen(false);
-          toast.success(hardDelete ? t.deletePostHardDoneToast : t.deletePostDoneToast);
+          if (result.deletedCount !== removedSet.size) toast.warning(t.deletePartial + " " + result.deletedCount + "/" + removedSet.size);
+          else toast.success(hardDelete ? t.deletePostHardDoneToast : t.deletePostDoneToast);
         }
       } catch (error) {
+        invalidatePagePosts(viaId, pageFolder);
+        await load(true);
+        onCountsChanged?.();
+        setDeleteTargets([]);
+        setOldCleanupOpen(false);
         if (mounted.current) toast.error(getErrorMessage(error, t.loadError));
       } finally {
         if (mounted.current) setDeletingPosts(false);
       }
     },
-    [deletingPosts, viaId, pageFolder, load, onCountsChanged, t.deletePostHardDoneToast, t.deletePostDoneToast, t.loadError],
+    [deletingPosts, viaId, pageFolder, load, onCountsChanged, t.deletePartial, t.deletePostHardDoneToast, t.deletePostDoneToast, t.loadError],
   );
   const openSyncOverdueModal = useCallback(() => {
     setSyncCutoffLabel(FB_VIA_UI.formatNowCutoff());

@@ -152,7 +152,7 @@ export function FacebookSelectedPostsDeleteModal({
             );
           })}
         </div>
-        <p className={S.DELETE_HINT}>{hintText}</p>
+        <p className={S.DELETE_HINT}>{hintText} {t.deleteLocalHint}</p>
       </div>
     </Modal>
   );
@@ -316,7 +316,7 @@ export function FacebookOldItemsCleanupModal({
             })}
           </div>
         )}
-        <p className={S.DELETE_HINT}>{hintText}</p>
+        <p className={S.DELETE_HINT}>{hintText} {t.deleteLocalHint}</p>
       </div>
     </Modal>
   );

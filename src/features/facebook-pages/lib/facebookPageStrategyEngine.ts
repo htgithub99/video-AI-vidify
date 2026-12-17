@@ -1,3 +1,4 @@
+import { layoutHistory, layoutBrief, recommendLayouts, type LayoutId } from "./photoLayouts.js";
 import { measured, stats, isLink, linkType, decision } from "./marketingAnalytics.js";
 import { FB_STRATEGY_CONSTANTS, FB_VIA_SCAN, FB_VIA_UI } from "../../../constants/facebookVia.js";
 import type {
@@ -80,6 +81,8 @@ export interface FacebookNextDaySlotPlan {
   weaponTitle: string;
   imageSourceMode: FacebookAiImageSourceMode;
   visualSpec: string;
+  layoutChoices?: LayoutId[];
+  layoutReason?: string;
   captionSpec: string;
   comment1Spec: string;
   rationale: string;
@@ -1315,12 +1318,23 @@ export function analyzeFacebookPageStrategy(
     const weaponCode=isLinkSlot?FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK:i===1?FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK:FB_STRATEGY_CONSTANTS.WEAPON_W5;
     return {slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
-      imageSourceMode:"REAL_HD",visualSpec:golden?"Một ảnh ghép dọc tư liệu 4:5, hai khoảnh khắc liên quan, kiểm tra bản quyền.":"Thử ảnh đơn hoặc album tư liệu phù hợp chủ đề.",
+      imageSourceMode:"REAL_HD",visualSpec:"",
       captionSpec:golden?"240–320 từ, 5–7 đoạn. Khoảnh khắc, bối cảnh, chi tiết, lựa chọn, kết quả và câu dẫn đọc thêm tự nhiên.":isLinkSlot?"22–50 từ, có giá trị độc lập.":"Kể chuyện hoặc câu hỏi mở có chiều sâu, không câu tương tác.",
       comment1Spec:golden?"Thử URL trực tiếp ở bình luận khi đăng.":isLinkSlot?"Thử URL rút gọn sau 15 phút, không bắt buộc bình luận mồi.":"Gợi thảo luận tự nhiên, không link.",
       rationale:policy.reason};
   });
 
+  const history = layoutHistory(postedPosts, referenceNowMs);
+  const used = new Set<LayoutId>();
+  const rotation = Math.floor(((referenceNowMs ?? Date.now()) + 7 * 3600000) / 86400000);
+  // Reserve link layouts first, including when those slots are later in the day.
+  for (const slot of [...nextDaySlots].sort((a,b)=>Number(b.isLinkSlot)-Number(a.isLinkSlot))) {
+    const { choices, reason } = recommendLayouts(history, slot.isLinkSlot, rotation + slot.slotNumber, used);
+    slot.layoutChoices = slot.isLinkSlot ? choices.slice(0, 1) : choices;
+    slot.layoutReason = reason;
+    used.add(choices[0]);
+    slot.visualSpec = layoutBrief(choices[0]).text + " Kiểm tra quyền sử dụng ảnh.";
+  }
   const aiPostsAll = postedPosts.filter((post) => isEffectiveAiImagePost(post));
   const aiExplicitTaggedPosts = postedPosts.filter((post) => post.isAiImage === true).length;
   const realPostsAll = postedPosts.filter(
@@ -1403,7 +1417,7 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
-  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.weaponTitle,"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slot.blogTopicAndAngle,slot.blogReadNextSuggestion].filter(Boolean).join("\n\n");
+  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.weaponTitle,"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slot.blogTopicAndAngle,slot.blogReadNextSuggestion].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot

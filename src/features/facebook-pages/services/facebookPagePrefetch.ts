@@ -38,6 +38,13 @@ export const getLocalDateKeyForPosts = (date = new Date()): string =>
 
 const pagePairKey = (viaId: string, pageFolder: string): string => `${viaId}::${pageFolder}`;
 
+export function invalidatePagePosts(viaId: string, pageFolder: string) {
+  const prefix = FB_VIA_ROUTES.posts(viaId, pageFolder).split("?")[0] + "?";
+  for (const key of paginatedPostsCache.keys()) if (key.startsWith(prefix)) paginatedPostsCache.delete(key);
+  for (const key of paginatedPostsInflight.keys()) if (key.startsWith(prefix)) paginatedPostsInflight.delete(key);
+  strategyBundleCache.delete(pagePairKey(viaId, pageFolder));
+}
+
 export const getCachedPaginatedPosts = (routeUrl: string): FacebookPaginatedPostsResult | undefined =>
   paginatedPostsCache.get(routeUrl);
 
@@ -50,11 +57,11 @@ export const fetchPaginatedPostsWithCache = (routeUrl: string): Promise<Facebook
   if (existing) return existing;
   const promise = requestFacebookViaApi<FacebookPaginatedPostsResult>(routeUrl)
     .then((data) => {
-      paginatedPostsCache.set(routeUrl, data);
+      if (paginatedPostsInflight.get(routeUrl) === promise) paginatedPostsCache.set(routeUrl, data);
       return data;
     })
     .finally(() => {
-      paginatedPostsInflight.delete(routeUrl);
+      if (paginatedPostsInflight.get(routeUrl) === promise) paginatedPostsInflight.delete(routeUrl);
     });
   paginatedPostsInflight.set(routeUrl, promise);
   return promise;

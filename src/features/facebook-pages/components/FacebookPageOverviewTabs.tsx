@@ -30,6 +30,7 @@ import {
   buildInitialBlogsRoute,
   buildInitialBlogSlotsSummaryRoute,
   getCachedPageAds,
+  invalidatePagePosts,
   getCachedPaginatedPosts,
   getCachedWritingRules,
   setCachedPageAds,
@@ -945,9 +946,9 @@ export function FacebookBlogsTab({
           requestFacebookViaApi<FacebookPaginatedPostsResult>(blogsRoute),
           requestFacebookViaApi<FacebookPaginatedPostsResult>(slotsRoute).catch(() => null),
         ]);
+        if (seq !== seqRef.current) return;
         setCachedPaginatedPosts(blogsRoute, data);
         if (postScopeSummary) setCachedPaginatedPosts(slotsRoute, postScopeSummary);
-        if (seq !== seqRef.current) return;
         setItems(data.items.filter(hasPostBlogContent));
         setFilteredTotal(data.totalCount);
         setAllTotalCount(data.allTotalCount);
@@ -1120,24 +1121,31 @@ export function FacebookBlogsTab({
       const removedSet = new Set(folderNames);
       setDeletingBlogs(true);
       try {
-        await requestFacebookViaApi<FacebookDeletePostsResult>(FB_VIA_ROUTES.postsBulkDelete(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
+        const result = await requestFacebookViaApi<FacebookDeletePostsResult>(FB_VIA_ROUTES.postsBulkDelete(viaId, pageFolder), FB_VIA_ROUTES.METHOD_POST, {
           postFolders: folderNames,
           scope: FB_VIA_SCAN.SCOPE_BLOG,
           hardDelete,
         });
+        invalidatePagePosts(viaId, pageFolder);
         await load(true);
         onCountsChanged?.();
         setCheckedFolders((current) => current.filter((name) => !removedSet.has(name)));
         setDeleteTargets([]);
         setOldCleanupOpen(false);
-        toast.success(hardDelete ? t.deleteBlogHardDoneToast : t.deleteBlogDoneToast);
+        if (result.deletedCount !== removedSet.size) toast.warning(t.deletePartial + " " + result.deletedCount + "/" + removedSet.size);
+        else toast.success(hardDelete ? t.deleteBlogHardDoneToast : t.deleteBlogDoneToast);
       } catch (error) {
+        invalidatePagePosts(viaId, pageFolder);
+        await load(true);
+        onCountsChanged?.();
+        setDeleteTargets([]);
+        setOldCleanupOpen(false);
         toast.error(getErrorMessage(error, t.loadError));
       } finally {
         setDeletingBlogs(false);
       }
     },
-    [deletingBlogs, viaId, pageFolder, load, onCountsChanged, t.deleteBlogHardDoneToast, t.deleteBlogDoneToast, t.loadError],
+    [deletingBlogs, viaId, pageFolder, load, onCountsChanged, t.deletePartial, t.deleteBlogHardDoneToast, t.deleteBlogDoneToast, t.loadError],
   );
   if (loading || loadedKey !== targetKey) {
     return (

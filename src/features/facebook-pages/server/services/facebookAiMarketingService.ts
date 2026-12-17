@@ -1,17 +1,14 @@
+import { layoutBrief, layouts, isLayout, type LayoutId } from "../../lib/photoLayouts.js";
 import { decision, clicks, impressions, linkType, style, samples } from "../../lib/marketingAnalytics.js";
 import fs from "fs";
 import path from "path";
 import { CINEMATIC_CHAT_PLANNING_CONFIG } from "../../../../constants/cinematicConstants.js";
-import { FB_STRATEGY_CONSTANTS, FB_VIA_ERRORS, FB_VIA_SCAN, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
+import { FB_STRATEGY_CONSTANTS, FB_VIA_SCAN, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { encodeGeminiChatModel } from "../../../../constants/geminiChatModels.js";
 import { parseAiJson } from "../../../../lib/aiJson.js";
 import { normalizeJsonWhitespace, parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
-import { appLog, appWarn } from "../../../../lib/logger.js";
-import { setTimeout as pause } from "node:timers/promises";
-import { isAiExhausted } from "../../../../server/services/aiAvailabilityService.js";
+import { appLog } from "../../../../lib/logger.js";
 import { closeChatPlanningRoom, generatePlanningWithChatUi } from "../../../../server/services/chatUiPlanningService.js";
-import { generateContentWithRetry } from "../../../../server/services/geminiService.js";
-import { AiTaskCapability } from "../../../../server/services/taskRouterService.js";
 import { AiPlanningChatModel, AiPlanningFallbackProvider } from "../../../../types.js";
 import type {
   FacebookAiMarketingPlan,
@@ -249,13 +246,15 @@ function buildAiMarketingDirectorPrompt(
     "Đánh giá mục tiêu click từng thử nghiệm đã gán. So sánh trung vị, độ phủ, số mẫu, tuổi bài. Mẫu dưới 5 chỉ thăm dò. Không quy kết thuật toán, không suy Reach/CTR từ cảm xúc hoặc Talking. CTR=click/hiển thị cùng bài. Chỉ tính RPM khi đủ doanh thu và pageview. Không bịa số liệu, sự kiện, trích dẫn hay URL.",
     "Tách dữ liệu Page, tham khảo và giả thuyết. Golden Hits Rewind có 67/77 bài có URL, trung vị 244 so với 565 ở 10 bài chưa thấy link, không chứng minh tác động nhân quả. 37 caption đủ dài 238–350 từ. Thử chuyện gia đình, người đồng hành, ký ức, di sản, hậu trường, vượt khó phù hợp ngách. Kiểm chứng trước khi xuất bản. Đổi nhân vật, cảm xúc, ảnh, tránh trùng hàng đợi. Có thể dùng câu dẫn below tự nhiên. Không ép @followers. Không dùng clickbait.",
     "Lịch VN và chiến lược cố định từng slot " + JSON.stringify(report.nextDaySlots),
+    "Thư viện bố cục [tên, sơ đồ, hướng dẫn] " + JSON.stringify(layouts),
+    "Với ảnh thật, chọn layoutId trong layoutChoices của từng bài theo chủ đề, ưu tiên mã đầu, tránh trùng trong ngày. visualSpec là mẫu cho mã đầu. Nếu một mã có số đo đủ để xếp hạng, dùng đúng mã được chỉ định. Khi thử nghiệm hãy chọn mã đầu nếu phù hợp. Chỉ L10 là album 3–5 tệp, tối đa một album/ngày. Các mã khác xuất một tệp. visualDirection chỉ mô tả nhân vật, khoảnh khắc, bối cảnh và chi tiết cần tìm, không nhắc mã, số lượng, kiểu ghép hay số tệp. Với AI hoặc status, bỏ layoutId và mô tả cách thực hiện.",
     "Tuân thủ captionSpec và visualSpec từng slot. Chiến lược Engagement luân phiên tranh luận, ký ức, câu hỏi, status hoặc ảnh minh họa AI ghi nhãn. Chỉ một ảnh AI/ngày. Golden dùng một ảnh ghép tư liệu. Mỗi bài có KPI, mốc 24h/72h và phương án nếu chưa đạt trong whyOrderAndTiming. Với bài link, đề xuất bài web 700–950 từ bổ sung chi tiết, không chép lại caption. Đặt sampleFirstComment là [LINK_BLOG] cho bài link.",
     "Quy cách web " + (webWritingRules?.rulesText || ""),
     buildExistingBlogsCatalogForRecirculation(posts).promptCatalogText,
     buildAntiDuplicationRegistryForPrompt(posts, previousPlan),
     "Trả các trường chuỗi executiveDiagnosis, dailyMixRationale, conversionDiagnosis, linkStrategyDecision, freeTrafficHijackTip, orderStrategyRationale, weekly, monthly, mảng chuỗi winningPatterns, weaknessAndFixes. Mảng slots đúng " +
       report.nextDaySlots.length +
-      " phần tử, mỗi phần tử có slotNumber số nguyên, weaponTitle, topicAndHookAngle, whyOrderAndTiming, visualDirection, captionDirection, sampleEnglishCaption, sampleFirstComment, blogTopicAndAngle, blogReadNextSuggestion, imageSourceMode (REAL_HD, AI_GENERATED hoặc FB_NATIVE_COLOR), photoCountSuggestion (1 hoặc 3–5).",
+      " phần tử, mỗi phần tử có slotNumber số nguyên, weaponTitle, topicAndHookAngle, whyOrderAndTiming, layoutId, visualDirection, captionDirection, sampleEnglishCaption, sampleFirstComment, blogTopicAndAngle, blogReadNextSuggestion, imageSourceMode (REAL_HD, AI_GENERATED hoặc FB_NATIVE_COLOR), photoCountSuggestion (1 hoặc 3–5).",
   ].join("\n");
 }
 
@@ -263,12 +262,20 @@ export function normalizeAiMarketingSlots(
   rawSlots: ReadonlyArray<Record<string, unknown>>,
   fallbackSlots: FacebookPageStrategyReport["nextDaySlots"],
 ): FacebookAiMarketingSlotPlan[] {
+  const usedLayouts = new Set<LayoutId>();
+  const reserved = new Set(fallbackSlots.map(s=>s.layoutChoices?.[0]));
   let usedAi = false;
   return fallbackSlots.map((spec): FacebookAiMarketingSlotPlan => {
     const row = rawSlots.find((x) => Number(x?.slotNumber) === spec.slotNumber) ?? {};
     const ai = !spec.isLinkSlot && !usedAi && row.imageSourceMode === "AI_GENERATED";
     if (ai) usedAi = true;
     const color = !spec.isLinkSlot && row.imageSourceMode === "FB_NATIVE_COLOR";
+    const choices = spec.layoutChoices ?? [];
+    const available = choices.filter(id=>!usedLayouts.has(id) && (id===choices[0] || !reserved.has(id)));
+    const chosen = !ai && !color ? (isLayout(row.layoutId) && available.includes(row.layoutId) ? row.layoutId : available[0] ?? choices[0]) : undefined;
+    if (chosen) usedLayouts.add(chosen);
+    const brief = chosen ? layoutBrief(chosen, Number(row.photoCountSuggestion)) : undefined;
+    const subject = cleanStr(row.visualDirection);
     const caption = cleanStr(row.sampleEnglishCaption)
       .replace(/https?:\/\/\S+/gi, "")
       .trim();
@@ -283,7 +290,8 @@ export function normalizeAiMarketingSlots(
       weaponCode: ai ? "W1_HOLDING_SIGN" : color ? "W4_COLORED_STATUS" : spec.weaponCode,
       weaponTitle: cleanStr(row.weaponTitle, spec.weaponTitle),
       imageSourceMode: ai ? "AI_GENERATED" : color ? "FB_NATIVE_COLOR" : "REAL_HD",
-      photoCountSuggestion:
+      ...(chosen && brief ? {layoutId: chosen, layoutReason: spec.layoutReason, photoSubject: subject} : {}),
+      photoCountSuggestion: brief ? brief.files :
         spec.strategy === "Golden Storytelling" || ai || color
           ? 1
           : [3, 4, 5].includes(Number(row.photoCountSuggestion))
@@ -291,7 +299,7 @@ export function normalizeAiMarketingSlots(
             : 1,
       topicAndHookAngle: cleanStr(row.topicAndHookAngle),
       whyOrderAndTiming: cleanStr(row.whyOrderAndTiming, spec.rationale),
-      visualDirection: cleanStr(row.visualDirection, spec.visualSpec),
+      visualDirection: brief ? [brief.text, subject].filter(Boolean).join(" ") : subject || (color ? "Dùng nền màu Facebook." : ai ? "Ghi nhãn ảnh minh họa AI." : spec.visualSpec),
       captionDirection: spec.captionSpec + " · " + caption.split(/\s+/).length + " từ",
       sampleEnglishCaption: caption,
       firstCommentDirection: spec.comment1Spec,
@@ -302,14 +310,6 @@ export function normalizeAiMarketingSlots(
     };
   });
 }
-
-const extractRawTextFromApiResult = (aiResponse: unknown): string => {
-  if (!aiResponse || typeof aiResponse !== "object") return "";
-  const record = aiResponse as { text?: unknown; candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-  if (typeof record.text === "string") return record.text;
-  const parts = record.candidates?.[0]?.content?.parts;
-  return Array.isArray(parts) ? parts.map((part) => part?.text || "").join("") : "";
-};
 
 async function cancellable<T>(signal: AbortSignal | undefined, start: () => Promise<T>): Promise<T> {
   if (!signal) return start();
@@ -326,9 +326,6 @@ async function cancellable<T>(signal: AbortSignal | undefined, start: () => Prom
 export interface FacebookMarketingAiExecutionDeps {
   runChromeChat?: (request: Parameters<typeof generatePlanningWithChatUi>[0]) => Promise<{ text: string; provider: AiPlanningFallbackProvider }>;
   closeChromeRoom?: (request: Parameters<typeof closeChatPlanningRoom>[0], requireClosed?: boolean) => Promise<void>;
-  runApiFallback?: (params: Parameters<typeof generateContentWithRetry>[0]) => Promise<any>;
-  maxRetries?: number;
-  retryDelayMs?: number;
 }
 
 export interface FacebookMarketingAiExecutionOptions {
@@ -337,150 +334,43 @@ export interface FacebookMarketingAiExecutionOptions {
   prompt: string;
   pageFolder: string;
   workerId: string;
-  maxOutputTokens: number;
-  promptVersion: string;
   validateParsed?: (obj: Record<string, unknown>) => boolean;
   deps?: FacebookMarketingAiExecutionDeps;
 }
 
-const FATAL_CHROME_CHAT_ERROR_PATTERN =
-  /gemini_login_required|gemini_user_verification_required|gemini_thinking_unavailable|gemini_flash_quota_exhausted|gemini_quota|accounts\.google\.com|chromeBackupFailure|chưa đăng nhập|hãy đăng nhập lại|xác minh bạn là người/iu;
-
-const CHROME_CHAT_SCHEMA_RETRY_DIRECTIVE =
-  "\n\nIMPORTANT RETRY REQUIREMENT: Your previous response was incomplete or missed required JSON fields. Return ONLY one complete, valid JSON object matching every requested field in the schema.";
-
-const isFatalNonRetryableChromeChatError = (error: unknown): boolean => {
-  if (isAiExhausted(error)) return true;
-  const message = error instanceof Error ? error.message : String(error || "");
-  return FATAL_CHROME_CHAT_ERROR_PATTERN.test(message);
-};
-
-/**
- * Executes a JSON-contract marketing prompt by prioritizing background Chrome Chat
- * on Gemini Ultra (Neon :: Low, headless mode) with a 120s stuck-thinking circuit
- * breaker and up to 2 fresh-room retries (3 total attempts), falling back to the
- * Gemini API only if all retries fail or a fatal authentication/quota error occurs.
- */
-export async function executeFacebookMarketingJsonPrompt(
-  options: FacebookMarketingAiExecutionOptions,
-): Promise<{ parsedObj: Record<string, unknown>; providerLabel: string; usedChromeChat: boolean; attemptsUsed: number }> {
-  const { prompt, pageFolder, workerId, maxOutputTokens, promptVersion, validateParsed, deps } = options;
-  const {signal, runId} = options;
+// Both Page actions must stop on the first Chrome Chat failure.
+export async function executeFacebookMarketingJsonPrompt(options: FacebookMarketingAiExecutionOptions) {
+  const { prompt, pageFolder, workerId, validateParsed, deps, signal, runId } = options;
   signal?.throwIfAborted();
   const runChromeChat = deps?.runChromeChat ?? generatePlanningWithChatUi;
   const closeChromeRoom = deps?.closeChromeRoom ?? closeChatPlanningRoom;
-  const runApiFallback = deps?.runApiFallback ?? generateContentWithRetry;
-  const maxRetries = Math.max(0, deps?.maxRetries ?? FB_STRATEGY_CONSTANTS.CHROME_CHAT_MAX_RETRIES);
-  const retryDelayMs = Math.max(0, deps?.retryDelayMs ?? FB_STRATEGY_CONSTANTS.CHROME_CHAT_RETRY_DELAY_MS);
-  const totalMaxAttempts = maxRetries + 1;
-
-  const targetChatModel = encodeGeminiChatModel(AiPlanningChatModel.GeminiNeon, FB_STRATEGY_CONSTANTS.CHROME_CHAT_THINKING_LEVEL);
+  const model = encodeGeminiChatModel(AiPlanningChatModel.GeminiNeon, FB_STRATEGY_CONSTANTS.CHROME_CHAT_THINKING_LEVEL);
   const safeFolderKey = String(pageFolder || "default").replace(/[^a-zA-Z0-9_-]/g, "_");
-  const projectId = `${FB_STRATEGY_CONSTANTS.CHROME_CHAT_PROJECT_ID}-${safeFolderKey}${runId ? "-"+runId : ""}`;
-
-  let chromeChatFailureReason = "";
-  let schemaFailedLastAttempt = false;
-  let chromeAttemptsUsed = 0;
-
-  for (let attemptIndex = 0; attemptIndex < totalMaxAttempts; attemptIndex++) {
-    signal?.throwIfAborted();
-    chromeAttemptsUsed = attemptIndex + 1;
-    const attemptWorkerId = attemptIndex === 0 ? workerId : `${workerId}-retry${attemptIndex}`;
-    const effectivePrompt = attemptIndex > 0 && schemaFailedLastAttempt ? `${prompt}${CHROME_CHAT_SCHEMA_RETRY_DIRECTIVE}` : prompt;
-    try {
-      const roomResult = await cancellable(signal, () => runChromeChat({
-        signal,
-        provider: AiPlanningFallbackProvider.GeminiChat,
-        model: targetChatModel,
-        prompt: effectivePrompt,
-        projectId,
-        workerId: attemptWorkerId,
-        chromeHeadless: true,
-        allowFallback: false,
-        waitOnExhausted: false,
-        closeRoomOnComplete: true,
-        promptMessageLimit: CINEMATIC_CHAT_PLANNING_CONFIG.PROMPT_MESSAGE_MAX,
-        thinkingStallTimeoutMs: FB_STRATEGY_CONSTANTS.CHROME_CHAT_THINKING_STALL_TIMEOUT_MS,
-      }));
-      signal?.throwIfAborted();
-      const parsedFromChat = extractJsonObjectFromText(roomResult.text);
-      if (parsedFromChat && (!validateParsed || validateParsed(parsedFromChat))) {
-        appLog(
-          `[FB AI Marketing] Completed ${workerId} via background Chrome Chat (${targetChatModel}) on attempt ${attemptIndex + 1}/${totalMaxAttempts} for ${pageFolder}.`,
-        );
-        return {
-          parsedObj: parsedFromChat,
-          providerLabel: FB_STRATEGY_CONSTANTS.CHROME_CHAT_PROVIDER_LABEL,
-          usedChromeChat: true,
-          attemptsUsed: chromeAttemptsUsed,
-        };
-      }
-      schemaFailedLastAttempt = true;
-      chromeChatFailureReason = "Chrome Chat response did not match the expected JSON contract";
-      await closeChromeRoom({ provider: AiPlanningFallbackProvider.GeminiChat, projectId, workerId: attemptWorkerId }, true).catch(
-        () => undefined,
-      );
-      if (attemptIndex < maxRetries) {
-        appWarn(
-          `[FB AI Marketing] ${chromeChatFailureReason} on attempt ${attemptIndex + 1}/${totalMaxAttempts} (${workerId}); retrying in a fresh Chrome Chat room (${attemptIndex + 1}/${maxRetries})...`,
-        );
-        if (retryDelayMs > 0) await pause(retryDelayMs, undefined, {signal}).catch(error => { signal?.throwIfAborted(); throw error; });
-        continue;
-      }
-      appWarn(`[FB AI Marketing] ${chromeChatFailureReason} after ${totalMaxAttempts} attempts (${workerId}); falling back to Gemini API.`);
-    } catch (chatError) {
-      if (signal?.aborted) {
-        void closeChromeRoom({provider: AiPlanningFallbackProvider.GeminiChat, projectId, workerId: attemptWorkerId}, true).catch(()=>undefined);
-        signal.throwIfAborted();
-      }
-      schemaFailedLastAttempt = false;
-      chromeChatFailureReason = chatError instanceof Error ? chatError.message : String(chatError);
-      await closeChromeRoom({ provider: AiPlanningFallbackProvider.GeminiChat, projectId, workerId: attemptWorkerId }, true).catch(
-        () => undefined,
-      );
-      if (isFatalNonRetryableChromeChatError(chatError)) {
-        appWarn(
-          `[FB AI Marketing] Non-retryable Chrome Chat error on attempt ${attemptIndex + 1}/${totalMaxAttempts} (${chromeChatFailureReason}); skipping remaining retries and falling back to Gemini API.`,
-        );
-        break;
-      }
-      if (attemptIndex < maxRetries) {
-        appWarn(
-          `[FB AI Marketing] Chrome Chat attempt ${attemptIndex + 1}/${totalMaxAttempts} failed for ${workerId} (${chromeChatFailureReason}); opening a fresh room to retry (${attemptIndex + 1}/${maxRetries})...`,
-        );
-        if (retryDelayMs > 0) await pause(retryDelayMs, undefined, {signal}).catch(error => { signal?.throwIfAborted(); throw error; });
-        continue;
-      }
-      appWarn(
-        `[FB AI Marketing] Background Chrome Chat (${targetChatModel}) failed after ${totalMaxAttempts} attempts for ${workerId} (${chromeChatFailureReason}); falling back to Gemini API.`,
-      );
-    }
-  }
-
+  const projectId = FB_STRATEGY_CONSTANTS.CHROME_CHAT_PROJECT_ID + "-" + safeFolderKey + (runId ? "-" + runId : "");
+  const room = { provider: AiPlanningFallbackProvider.GeminiChat, projectId, workerId };
   try {
-    const aiResponse = await cancellable(signal, () => runApiFallback({
-      contents: prompt,
-      config: { responseMimeType: "application/json", maxOutputTokens, ...(signal ? {abortSignal:signal} : {}) },
-      task: { capability: AiTaskCapability.TextPlanning, promptVersion },
+    const result = await cancellable(signal, () => runChromeChat({
+      ...room, signal, model, prompt,
+      chromeHeadless: true,
+      chromeOnlyFailFast: true,
+      allowFallback: false,
+      waitOnExhausted: false,
+      closeRoomOnComplete: true,
+      promptMessageLimit: CINEMATIC_CHAT_PLANNING_CONFIG.PROMPT_MESSAGE_MAX,
+      thinkingStallTimeoutMs: FB_STRATEGY_CONSTANTS.CHROME_CHAT_THINKING_STALL_TIMEOUT_MS,
     }));
     signal?.throwIfAborted();
-    const rawText = extractRawTextFromApiResult(aiResponse);
-    const parsedFromApi = extractJsonObjectFromText(rawText);
-    if (!parsedFromApi || (validateParsed && !validateParsed(parsedFromApi))) {
-      throw new Error(FB_VIA_ERRORS.AI_MARKETING_PLAN_FAILED);
+    const parsedObj = extractJsonObjectFromText(result.text);
+    if (!parsedObj || (validateParsed && !validateParsed(parsedObj))) {
+      throw new Error("Phản hồi thiếu dữ liệu hoặc không đúng định dạng yêu cầu.");
     }
-    const apiModelPart = [aiResponse?.aiMetadata?.provider, aiResponse?.aiMetadata?.model].filter(Boolean).join(" / ") || "Gemini API";
-    return {
-      parsedObj: parsedFromApi,
-      providerLabel: `${FB_STRATEGY_CONSTANTS.API_FALLBACK_PROVIDER_PREFIX} · ${apiModelPart}`,
-      usedChromeChat: false,
-      attemptsUsed: chromeAttemptsUsed,
-    };
-  } catch (apiError) {
+    appLog("[FB AI Marketing] Completed " + workerId + " via Chrome Chat for " + pageFolder);
+    return { parsedObj, providerLabel: FB_STRATEGY_CONSTANTS.CHROME_CHAT_PROVIDER_LABEL, usedChromeChat: true, attemptsUsed: 1 };
+  } catch (error) {
+    void closeChromeRoom(room, true).catch(() => undefined);
     signal?.throwIfAborted();
-    const apiMsg = apiError instanceof Error && apiError.message ? apiError.message : FB_VIA_ERRORS.AI_MARKETING_PLAN_FAILED;
-    const combinedReason = chromeChatFailureReason ? `Chrome Chat: ${chromeChatFailureReason} | API: ${apiMsg}` : apiMsg;
-    throw new Error(`${FB_VIA_ERRORS.AI_MARKETING_PLAN_FAILED} (${combinedReason})`);
+    const reason = error instanceof Error ? error.message : String(error || "Không nhận được phản hồi.");
+    throw new Error("Chrome Chat đã dừng. " + reason);
   }
 }
 
@@ -537,8 +427,6 @@ export async function generateAndSaveFacebookAiMarketingPlan(options: {
     runId: options.runId,
     pageFolder: page.folderName,
     workerId: FB_STRATEGY_CONSTANTS.CHROME_CHAT_WORKER_PLAN,
-    maxOutputTokens: 16384,
-    promptVersion: "fb-marketing-v10-vi",
     validateParsed: (obj) =>
       hasVietnamesePlanText(obj) &&
       Array.isArray(obj.slots) &&
@@ -802,8 +690,6 @@ export async function generatePostLinkHijackAiPlan(options: {
     prompt,
     pageFolder: page.folderName,
     workerId: `${FB_STRATEGY_CONSTANTS.CHROME_CHAT_WORKER_HIJACK}-${targetPost.folderName}`,
-    maxOutputTokens: 8192,
-    promptVersion: "fb-post-link-hijack-matcher-v1",
     validateParsed: (obj) =>
       typeof obj.recommendedMode === "string" || typeof obj.proposedTitleEn === "string" || obj.matchedOrder !== undefined,
     deps: aiDeps,

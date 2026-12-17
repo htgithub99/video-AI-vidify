@@ -393,18 +393,19 @@ interface SongCardProps {
   song: GeneratedSong;
   index: number;
   texts: MusicCreatorTexts;
+  stretchHeight?: boolean;
 }
 const toSentenceCase = (text: string): string => {
   const trimmed = _.trim(text);
   if (!trimmed) return MUSIC_CREATOR_RUNTIME.EMPTY;
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
 };
-const SongCard: React.FC<SongCardProps> = ({ song, index, texts }) => {
+const SongCard: React.FC<SongCardProps> = ({ song, index, texts, stretchHeight = false }) => {
   const { copiedKey, copyText: handleCopy } = useClipboardFeedback();
   const displayTitle = toSentenceCase(song.title);
   return (
-    <StudioCard className={cn(MCS.ROUNDED_2XL_BORDER_BORDER_SLATE_800_80_BG_SLATE_900_60_P_3_5_SM_P_4_SHADOW)}>
-      <div className={cn(MCS.FLEX_FLEX_WRAP_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2_BORDER_B_BORDER_SLATE_200)}>
+    <StudioCard className={cn(MCS.ROUNDED_2XL_BORDER_BORDER_SLATE_800_80_BG_SLATE_900_60_P_3_5_SM_P_4_SHADOW, stretchHeight && MCS.SONG_CARD_SPLIT_STRETCH)}>
+      <div className={cn(MCS.FLEX_FLEX_WRAP_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2_BORDER_B_BORDER_SLATE_200, stretchHeight && MCS.SONG_HEADER_SPLIT_STRETCH)}>
         <div className={cn(MCS.FLEX_ITEMS_CENTER_GAP_2_5_MIN_W_0_FLEX_WRAP)}>
           <span className={cn(MCS.INLINE_FLEX_ITEMS_CENTER_JUSTIFY_CENTER_PX_2_PY_0_5_ROUNDED_LG_BG_PURPLE_50)}>
             {SOURCE_TEXT_SYMBOL_9}
@@ -431,7 +432,7 @@ const SongCard: React.FC<SongCardProps> = ({ song, index, texts }) => {
         </div>
       </div>
       {song.lyrics && (
-        <div className={cn(MCS.SPACE_Y_1_5_PT_0_5)}>
+        <div className={cn(MCS.SPACE_Y_1_5_PT_0_5, stretchHeight && MCS.SONG_LYRICS_SECTION_SPLIT_STRETCH)}>
           <div className={cn(MCS.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_TEXT_XS_FONT_BOLD_TEXT)}>
             <span className={cn(MCS.FLEX_ITEMS_CENTER_GAP_1_5_FONT_MONO_TEXT_10PX_TEXT_PINK_)}>
               <FileText className={cn(SRT.SOURCE_TEXT_W_3_H_3)} />
@@ -441,7 +442,13 @@ const SongCard: React.FC<SongCardProps> = ({ song, index, texts }) => {
               {copiedKey === SOURCE_TEMPLATE_LYRICS(String(index)) ? <Check className={cn(MCS.W_3_5_H_3_5_TEXT_EMERALD_400_SHRINK_0_63C36D)} /> : <Copy className={cn(SRT.SOURCE_TEXT_W_3_5_H_3_5_SHRINK_3)} />}
             </Button>
           </div>
-          <pre className={cn(MCS.P_3_5_ROUNDED_XL_BG_SLATE_955_90_BORDER_BORDER_SLATE_800_90_TEXT_XS_FONT_SA)}>{song.lyrics}</pre>
+          {stretchHeight ? (
+            <div className={cn(MCS.SONG_LYRICS_SCROLL_BOX_SPLIT_STRETCH)}>
+              <pre className={cn(MCS.P_3_5_ROUNDED_XL_BG_SLATE_955_90_BORDER_BORDER_SLATE_800_90_TEXT_XS_FONT_SA, MCS.SONG_LYRICS_PRE_SPLIT_STRETCH)}>{song.lyrics}</pre>
+            </div>
+          ) : (
+            <pre className={cn(MCS.P_3_5_ROUNDED_XL_BG_SLATE_955_90_BORDER_BORDER_SLATE_800_90_TEXT_XS_FONT_SA)}>{song.lyrics}</pre>
+          )}
         </div>
       )}
     </StudioCard>
@@ -2617,7 +2624,7 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
                   </div>
                   {songs[selectedSeoSongIndex] && (
                     <div className={cn(MCS.GRID_GRID_COLS_1_LG_GRID_COLS_2_GAP_4_ITEMS_START)}>
-                      <SongCard song={songs[selectedSeoSongIndex]} index={selectedSeoSongIndex} texts={texts} />
+                      <SongCard song={songs[selectedSeoSongIndex]} index={selectedSeoSongIndex} texts={texts} stretchHeight />
                       <PlaylistSeoCard seoOptions={displayedSeoOptions} texts={texts} playlistUrl={_.trim(downloadPlaylistUrl) || sunoPlaylistUrl} columns={1} />
                     </div>
                   )}

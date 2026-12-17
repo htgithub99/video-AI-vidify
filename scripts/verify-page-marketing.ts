@@ -11,7 +11,7 @@ import { analyzeFacebookPageStrategy, computeBlogFunnelKpis } from "../src/featu
 import { emptyFacebookPostMetrics } from "../src/constants/facebookVia";
 import type { FacebookPost, FacebookPage } from "../src/types/facebookVia";
 import { normalizePostMetrics } from "../src/features/facebook-pages/server/services/facebookScanService";
-import { generateAndSaveFacebookAiMarketingPlan, hasVietnamesePlanText } from "../src/features/facebook-pages/server/services/facebookAiMarketingService";
+import { generateAndSaveFacebookAiMarketingPlan, generatePostLinkHijackAiPlan, type FacebookMarketingAiExecutionDeps, hasVietnamesePlanText } from "../src/features/facebook-pages/server/services/facebookAiMarketingService";
 const now = Date.now(),
   at = new Date(now).toISOString();
 const page = { name: "Fixture", niche: "Country", followersCount: 100, folderName: "demo", websiteUrl: "", bio: "" } as FacebookPage;
@@ -91,7 +91,6 @@ async function run() {
     page,
     posts: all,
     aiDeps: {
-      maxRetries: 0,
       runChromeChat: async (req) => {
         assert.match(req.prompt, /Golden Storytelling/);
         return {
@@ -110,9 +109,6 @@ async function run() {
         };
       },
       closeChromeRoom: async () => {},
-      runApiFallback: async () => {
-        throw Error("Unexpected fallback");
-      },
     },
   });
   assert.equal(plan.slots.length, 4);
@@ -121,41 +117,46 @@ async function run() {
   assert.equal(JSON.parse(await readFile(join(dir, "_ai_marketing_plan.json"), "utf8")).slots.length, 4);
   const priorPlan = await readFile(join(dir, "_ai_marketing_plan.json"), "utf8");
   const priorBrief = await readFile(join(dir, "_strategy_snapshot.md"), "utf8");
-  for (const phase of ["chrome","delay","api"]) {
-    const controller = new AbortController();
-    let chrome = 0, fallback = 0, closed = 0;
-    const reason = new Error("FB_MARKETING_CANCELLED");
-    const task = generateAndSaveFacebookAiMarketingPlan({
-      pageFolderPath:dir, page, posts:all, signal:controller.signal, runId:"test-"+phase,
-      aiDeps:{
-        maxRetries:phase==="api"?0:2, retryDelayMs:60000,
-        runChromeChat:async req=>{
+  for (const action of ["plan", "link"]) {
+    for (const phase of ["error", "quota", "malformed", "incomplete", ...(action === "plan" ? ["cancel"] : [])]) {
+      const controller = new AbortController();
+      const reason = new Error("FB_MARKETING_CANCELLED");
+      let chrome = 0, closed = 0;
+      const aiDeps: FacebookMarketingAiExecutionDeps = {
+        runChromeChat: async req => {
           chrome++;
-          assert.equal(req.signal,controller.signal);
-          if(phase==="chrome"){
+          assert.equal(req.allowFallback, false);
+          assert.equal(req.waitOnExhausted, false);
+          assert.equal(req.chromeOnlyFailFast, true);
+          assert.match(req.workerId!, action === "plan" ? /^fb-ai-marketing-plan$/ : /^fb-post-link-hijack-/);
+          if (phase === "cancel") {
+            assert.equal(req.signal, controller.signal);
             queueMicrotask(()=>controller.abort(reason));
             return new Promise<never>(()=>{});
           }
-          if(phase==="delay")setTimeout(()=>controller.abort(reason),10);
-          throw new Error("test interruption");
+          if (phase === "error") throw new Error("Chrome disconnected");
+          if (phase === "quota") throw new Error("gemini_quota");
+          return { provider:req.provider, text: phase === "malformed" ? "bad response" : "{}" };
         },
-        closeChromeRoom:async req=>{assert.ok(req.projectId?.endsWith("test-"+phase));closed++},
-        runApiFallback:async params=>{
-          fallback++;
-          assert.equal(params.config.abortSignal,controller.signal);
-          queueMicrotask(()=>controller.abort(reason));
-          return new Promise<never>(()=>{});
-        }
-      }
-    });
-    await assert.rejects(task,err=>err===reason);
-    assert.equal(chrome,1);
-    assert.equal(closed,1);
-    assert.equal(fallback,phase==="api"?1:0);
-    assert.equal(await readFile(join(dir,"_ai_marketing_plan.json"),"utf8"),priorPlan);
-    assert.equal(await readFile(join(dir,"_strategy_snapshot.md"),"utf8"),priorBrief);
+        closeChromeRoom: async () => { closed++; },
+      };
+      const task = action === "plan"
+        ? generateAndSaveFacebookAiMarketingPlan({ pageFolderPath:dir, page, posts:all, signal:controller.signal, runId:"test-"+phase, aiDeps })
+        : generatePostLinkHijackAiPlan({page, targetPost:all[0], allPagePosts:all, rescannedBeforeAi:false, aiDeps});
+      if (phase === "cancel") await assert.rejects(task, err => err===reason);
+      else await assert.rejects(task, phase === "error" ? /Chrome Chat.*Chrome disconnected/ : phase === "quota" ? /Chrome Chat.*gemini_quota/ : /Chrome Chat.*định dạng/);
+      assert.equal(chrome,1);
+      assert.equal(closed,1);
+      assert.equal(await readFile(join(dir,"_ai_marketing_plan.json"),"utf8"),priorPlan);
+      assert.equal(await readFile(join(dir,"_strategy_snapshot.md"),"utf8"),priorBrief);
+    }
   }
-  console.log("PASS · cancel Chrome, backoff, fallback API and preserve saved files");
+  const linkPlan = await generatePostLinkHijackAiPlan({
+    page, targetPost:all[0], allPagePosts:all, rescannedBeforeAi:false,
+    aiDeps:{runChromeChat: async req=>({provider:req.provider,text:JSON.stringify({recommendedMode:"propose_new",proposedTitleEn:"Test story"})})}
+  });
+  assert.match(linkPlan.providerModel,/Chrome Chat/);
+  console.log("PASS · Chrome only, first failure, cancellation and saved files for analysis and link matching");
   all.slice(0, 8).forEach((p) => (p.metrics.reach = 10));
   assert.equal(decision(all, now).stage, 4);
   console.log("PASS · data, CTR, history, stages, cooldown, mocked AI and saved brief");

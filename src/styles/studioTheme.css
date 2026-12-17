@@ -59,15 +59,18 @@
   transition: none !important;
 }
 :root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile) {
-  align-items: center;
+  align-items: center !important;
+  line-height: 1.25 !important;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 :root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile):not([data-icon-only="true"]) > span:not(.sr-only):not([class*="shrink-0"]) {
+  display: inline-block;
+  align-self: center;
   min-width: 0;
-  line-height: 1.35;
+  line-height: 1.25 !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -80,11 +83,16 @@
 :root:is(.light, .dark) .studio-button[class*="flex-col"][class*="items-center"] {
   align-items: center;
 }
-:root:is(.light, .dark) .studio-button:not(.btn-icon-tiny):not(.btn-tag):not(.studio-segment):not(.toggle-switch):not([role="switch"]):not([data-close-button]):not(.toast-close-btn):not(.studio-player-ctrl):not(.studio-player-pill):not(.studio-media-tile):not([class*="aspect-video"]):not([class*="aspect-square"]):not([class*="flex-col"]) {
+:root:is(.light, .dark) .studio-button:not(.app-nav-item):not(.btn-icon-tiny):not(.btn-tag):not(.studio-segment):not(.toggle-switch):not([role="switch"]):not([data-close-button]):not(.toast-close-btn):not(.studio-player-ctrl):not(.studio-player-pill):not(.studio-media-tile):not([class*="aspect-video"]):not([class*="aspect-square"]):not([class*="flex-col"]) {
   height: 40px !important;
   min-height: 40px !important;
   max-height: 40px !important;
+  padding-block: 0 !important;
   box-sizing: border-box !important;
+}
+:root:is(.light, .dark) .studio-button.btn-tag:not([class*="flex-col"]):not(.studio-media-tile) {
+  padding-block: 0 !important;
+  align-items: center !important;
 }
 :root:is(.light, .dark) .studio-pagination-button,
 :root:is(.light, .dark) .studio-pagination-button[aria-current="page"] {
@@ -96,16 +104,16 @@
   border-radius: 12px !important;
   box-sizing: border-box !important;
 }
-:root:is(.light, .dark) .studio-button[data-variant="primary"],
-:root:is(.light, .dark) .studio-button[data-variant="purple"],
-:root:is(.light, .dark) .studio-button[data-variant="info"],
-:root:is(.light, .dark) .studio-button[data-variant="amber"] {
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="primary"],
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="purple"],
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="info"],
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="amber"] {
   background: var(--studio-primary) !important;
   background-image: none !important;
   color: var(--studio-on-primary) !important;
   border: 1px solid transparent !important;
 }
-:root:is(.light, .dark) .studio-button:is([data-variant="secondary"], [data-variant="outline"]),
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"]):is([data-variant="secondary"], [data-variant="outline"]),
 :root:is(.light, .dark) .studio-disclosure {
   background: var(--studio-surface-raised);
   color: var(--studio-text);
@@ -116,25 +124,25 @@
   color: var(--studio-accent);
   border-color: var(--studio-accent);
 }
-:root:is(.light, .dark) .studio-button[data-variant="ghost"] {
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="ghost"] {
   background: transparent;
   color: var(--studio-text-secondary);
 }
-:root:is(.light, .dark) .studio-button[data-variant="danger"] {
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="danger"] {
   background: var(--studio-danger-soft);
   background-image: none !important;
   color: var(--studio-danger);
   border: 1px solid currentColor;
 }
-:root:is(.light, .dark) .studio-button[data-variant="accent"] {
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"])[data-variant="accent"] {
   background: var(--studio-accent-soft);
   color: var(--studio-accent);
   border: 1px solid var(--studio-border);
 }
-:root:is(.light, .dark) .studio-button.studio-download {
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"]).studio-download {
   background: linear-gradient(var(--studio-accent-soft), var(--studio-accent-soft)), var(--studio-surface-raised);
 }
-:root:is(.light, .dark) .studio-button:is([data-variant="primary"], [data-variant="purple"], [data-variant="info"], [data-variant="amber"], [data-variant="danger"], [data-variant="accent"]) :is(span, svg) {
+:root:is(.light, .dark) .studio-button:not([data-icon-only="true"]):is([data-variant="primary"], [data-variant="purple"], [data-variant="info"], [data-variant="amber"], [data-variant="danger"], [data-variant="accent"]) :is(span, svg) {
   color: inherit;
 }
 :root:is(.light, .dark) .studio-button:disabled {
@@ -254,13 +262,13 @@
   padding: 0 12px !important;
   box-sizing: border-box;
   border: 0 !important;
-  border-radius: 0 !important;
+  border-radius: 0.25rem !important;
   background: transparent !important;
   color: var(--studio-text-secondary) !important;
   box-shadow: none !important;
   outline: none !important;
   transform: none !important;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
   white-space: nowrap;
@@ -284,7 +292,7 @@
 :root:is(.light, .dark) .fb-segmented-bar > .studio-button {
   position: relative;
   z-index: 1;
-  border-radius: 0 !important;
+  border-radius: 0.25rem !important;
   border: 0 !important;
   margin: 0 !important;
   height: 100% !important;
@@ -313,40 +321,241 @@
   transform: none !important;
   scale: 1 !important;
 }
-:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny),
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny):is(:hover, :active, :focus),
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny) :is(span, div):has(svg) {
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])),
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):is(:hover, :active, :focus, :focus-visible),
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])) :is(span, div):has(svg) {
   background: transparent !important;
+  background-color: transparent !important;
   background-image: none !important;
+  border: 0 !important;
+  border-width: 0 !important;
   border-color: transparent !important;
   box-shadow: none !important;
+  backdrop-filter: none !important;
 }
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny) {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  color: var(--studio-text-secondary);
-}
-:root:is(.light, .dark) .studio-button[data-icon-only="true"][data-variant="danger"]:is([data-variant="unstyled"], .btn-icon-tiny) {
-  color: var(--studio-danger);
-}
-:root:is(.light, .dark) .studio-button[data-icon-only="true"] :is(svg, span) {
-  color: inherit !important;
-}
-:root:is(.light, .dark) .studio-button[data-icon-only="true"] {
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])) {
+  color: var(--studio-text-secondary) !important;
   transform: none !important;
   opacity: 1;
   transition:
     color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease !important;
+    opacity 0.15s ease !important;
 }
-:root:is(.light, .dark) .studio-button[data-icon-only="true"]:is([data-variant="unstyled"], [data-variant="ghost"], .btn-icon-tiny):is(:hover, :focus-visible):not(:disabled) {
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])) :is(svg, span) {
+  color: inherit !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-active="true"],
+  [data-variant="primary"],
+  [data-variant="purple"],
+  [data-variant="amber"],
+  [data-variant="accent"],
+  [class*="text-[var(--studio-accent)]"],
+  [class*="text-purple-"],
+  [class*="text-violet-"],
+  [class*="text-fuchsia-"],
+  [class*="text-amber-"],
+  :has(svg[class*="text-[var(--studio-accent)]"]),
+  :has(svg[class*="text-purple-"]),
+  :has(svg[class*="text-amber-"])
+) {
+  color: var(--studio-accent) !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-variant="info"],
+  [class*="text-cyan-"],
+  [class*="text-sky-"],
+  [class*="text-blue-"],
+  :has(svg[class*="text-cyan-"]),
+  :has(svg[class*="text-sky-"]),
+  :has(svg[class*="text-blue-"])
+) {
+  color: var(--studio-info) !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-variant="success"],
+  [class*="text-emerald-"],
+  :has(svg.fb-copied-icon),
+  :has(svg[class*="text-emerald-"])
+) {
+  color: var(--studio-success) !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-variant="danger"],
+  .fb-action-btn-danger,
+  [class*="text-rose-"],
+  [class*="text-red-"],
+  :has(svg[class*="text-rose-"]),
+  :has(svg[class*="text-red-"])
+) {
+  color: var(--studio-danger) !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([class*="bg-black/"], [class*="drop-shadow-"]) {
+  color: #ffffff !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([class*="bg-black/"], [class*="drop-shadow-"]) svg {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.88));
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):is(:hover, :focus-visible):not(:disabled) {
+  color: var(--studio-accent) !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-active="true"],
+  [data-variant="primary"],
+  [data-variant="purple"],
+  [data-variant="amber"],
+  [data-variant="accent"],
+  [class*="text-[var(--studio-accent)]"],
+  [class*="text-purple-"],
+  [class*="text-violet-"],
+  [class*="text-fuchsia-"],
+  [class*="text-amber-"],
+  :has(svg[class*="text-[var(--studio-accent)]"]),
+  :has(svg[class*="text-purple-"]),
+  :has(svg[class*="text-amber-"])
+):is(:hover, :focus-visible):not(:disabled) {
   color: var(--studio-accent-strong) !important;
 }
-:root:is(.light, .dark) .studio-button[data-icon-only="true"][data-variant="danger"]:is(:hover, :focus-visible):not(:disabled) {
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="info"], [class*="text-cyan-"], [class*="text-sky-"], [class*="text-blue-"], :has(svg[class*="text-cyan-"]), :has(svg[class*="text-sky-"]), :has(svg[class*="text-blue-"])):is(:hover, :focus-visible):not(:disabled) {
+  color: #93c5fd !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="info"], [class*="text-cyan-"], [class*="text-sky-"], [class*="text-blue-"], :has(svg[class*="text-cyan-"]), :has(svg[class*="text-sky-"]), :has(svg[class*="text-blue-"])):is(:hover, :focus-visible):not(:disabled) {
+  color: #1d4ed8 !important;
+}
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="success"], [class*="text-emerald-"], :has(svg.fb-copied-icon), :has(svg[class*="text-emerald-"])):is(:hover, :focus-visible):not(:disabled) {
+  color: #6ee7b7 !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="success"], [class*="text-emerald-"], :has(svg.fb-copied-icon), :has(svg[class*="text-emerald-"])):is(:hover, :focus-visible):not(:disabled) {
+  color: #047857 !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(.modal-close-button-custom):is(:hover, :focus-visible):not(:disabled) {
   color: var(--studio-danger) !important;
-  filter: brightness(1.15);
+}
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-variant="danger"],
+  .fb-action-btn-danger,
+  [class*="text-rose-"],
+  [class*="text-red-"],
+  :has(svg[class*="text-rose-"]),
+  :has(svg[class*="text-red-"])
+):is(:hover, :focus-visible):not(:disabled) {
+  color: #fda4af !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-variant="danger"],
+  .fb-action-btn-danger,
+  [class*="text-rose-"],
+  [class*="text-red-"],
+  :has(svg[class*="text-rose-"]),
+  :has(svg[class*="text-red-"])
+):is(:hover, :focus-visible):not(:disabled) {
+  color: #b91c1c !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([class*="bg-black/"], [class*="drop-shadow-"]):where(:not([data-variant="danger"]):not(.fb-action-btn-danger):not([class*="rose"])):is(:hover, :focus-visible):not(:disabled) {
+  color: #e8b954 !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):is(:active, [aria-pressed="true"], [aria-expanded="true"], .fb-action-btn-active):not(:disabled) {
+  color: var(--studio-accent-strong) !important;
+}
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-active="true"],
+  [data-variant="primary"],
+  [data-variant="purple"],
+  [data-variant="amber"],
+  [data-variant="accent"],
+  [class*="text-[var(--studio-accent)]"],
+  [class*="text-purple-"],
+  [class*="text-violet-"],
+  [class*="text-fuchsia-"],
+  [class*="text-amber-"],
+  :has(svg[class*="text-[var(--studio-accent)]"]),
+  :has(svg[class*="text-purple-"]),
+  :has(svg[class*="text-amber-"])
+):active:not(:disabled) {
+  color: #fff3cf !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  [data-active="true"],
+  [data-variant="primary"],
+  [data-variant="purple"],
+  [data-variant="amber"],
+  [data-variant="accent"],
+  [class*="text-[var(--studio-accent)]"],
+  [class*="text-purple-"],
+  [class*="text-violet-"],
+  [class*="text-fuchsia-"],
+  [class*="text-amber-"],
+  :has(svg[class*="text-[var(--studio-accent)]"]),
+  :has(svg[class*="text-purple-"]),
+  :has(svg[class*="text-amber-"])
+):active:not(:disabled) {
+  color: #784504 !important;
+}
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="info"], [class*="text-cyan-"], [class*="text-sky-"], [class*="text-blue-"], :has(svg[class*="text-cyan-"]), :has(svg[class*="text-sky-"]), :has(svg[class*="text-blue-"])):active:not(:disabled) {
+  color: #bfdbfe !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="info"], [class*="text-cyan-"], [class*="text-sky-"], [class*="text-blue-"], :has(svg[class*="text-cyan-"]), :has(svg[class*="text-sky-"]), :has(svg[class*="text-blue-"])):active:not(:disabled) {
+  color: #1e3a8a !important;
+}
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="success"], [class*="text-emerald-"], :has(svg.fb-copied-icon), :has(svg[class*="text-emerald-"])):active:not(:disabled) {
+  color: #a7f3d0 !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([data-variant="success"], [class*="text-emerald-"], :has(svg.fb-copied-icon), :has(svg[class*="text-emerald-"])):active:not(:disabled) {
+  color: #065f46 !important;
+}
+:root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  .modal-close-button-custom,
+  [data-variant="danger"],
+  .fb-action-btn-danger,
+  [class*="text-rose-"],
+  [class*="text-red-"],
+  :has(svg[class*="text-rose-"]),
+  :has(svg[class*="text-red-"])
+):active:not(:disabled) {
+  color: #ffe4e6 !important;
+}
+:root.light button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
+  .modal-close-button-custom,
+  [data-variant="danger"],
+  .fb-action-btn-danger,
+  [class*="text-rose-"],
+  [class*="text-red-"],
+  :has(svg[class*="text-rose-"]),
+  :has(svg[class*="text-red-"])
+):active:not(:disabled) {
+  color: #991b1b !important;
+}
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([class*="bg-black/"], [class*="drop-shadow-"]):where(:not([data-variant="danger"]):not(.fb-action-btn-danger):not([class*="rose"])):active:not(:disabled) {
+  color: #fde09b !important;
+}
+:root:is(.light, .dark) :is(button.studio-button, .studio-badge, .ui-control-badge, .header-badge) svg {
+  display: block;
+  stroke-width: 2.15;
+  flex-shrink: 0;
+  align-self: center;
+}
+:root:is(.light, .dark) :is(.studio-badge, .ui-control-badge, .header-badge),
+:root:is(.light, .dark) :is(span, div, label, p):is(.flex, .inline-flex)[class*="items-center"]:has(> svg) {
+  align-items: center !important;
+}
+:root:is(.light, .dark) :is(.flex, .inline-flex)[class*="items-center"] > svg {
+  display: block;
+  flex-shrink: 0;
+  align-self: center;
+}
+:root:is(.light, .dark) :is(.studio-badge, .ui-control-badge, .header-badge, span.inline-flex[class*="rounded-"], div.inline-flex[class*="rounded-"]):has(> svg) > span:not(:has(svg)) {
+  display: inline-block;
+  align-self: center;
+  line-height: 1.25 !important;
+}
+:root:is(.light, .dark) :is(span, div).inline-flex.truncate > span:not(:has(svg)) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root:is(.light, .dark) :is(p, span, label, h1, h2, h3, h4, td, th):not(.flex):not(.inline-flex) > svg.inline {
+  vertical-align: -0.15em;
 }
 :root:is(.light, .dark) .studio-button[data-icon-only="true"]:disabled {
   opacity: 0.45;
@@ -394,44 +603,109 @@
 :root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) .fb-cal-dot {
   background: var(--studio-on-primary) !important;
 }
+:root:is(.light, .dark) :is(.fb-action-btn-active, [aria-pressed="true"]) .fb-alert-count-pill {
+  background: color-mix(in srgb, var(--studio-on-primary) 16%, transparent) !important;
+  border: 1.5px solid color-mix(in srgb, var(--studio-on-primary) 55%, transparent) !important;
+  color: var(--studio-on-primary) !important;
+}
 :root:is(.light, .dark) :is(
   [class~="bg-purple-600"],
+  [class~="bg-fuchsia-600"],
   [class~="bg-violet-600"],
   [class~="bg-pink-600"],
+  [class~="bg-indigo-600"],
+  [class~="bg-blue-600"],
+  [class~="bg-sky-600"],
+  [class~="bg-cyan-600"],
   [class~="bg-amber-600"],
+  [class~="bg-orange-600"],
+  [class~="bg-yellow-600"],
   [class*="from-purple-600"]:not([class*="from-purple-600/"]),
+  [class*="from-fuchsia-600"]:not([class*="from-fuchsia-600/"]),
+  [class*="from-pink-600"]:not([class*="from-pink-600/"]),
   [class*="from-violet-600"]:not([class*="from-violet-600/"]),
-  [class*="from-cyan-600"]:not([class*="from-cyan-600/"])
-) {
+  [class*="from-indigo-600"]:not([class*="from-indigo-600/"]),
+  [class*="from-blue-600"]:not([class*="from-blue-600/"]),
+  [class*="from-sky-600"]:not([class*="from-sky-600/"]),
+  [class*="from-cyan-600"]:not([class*="from-cyan-600/"]),
+  [class*="from-amber-600"]:not([class*="from-amber-600/"]),
+  [class*="from-amber-500"]:not([class*="from-amber-500/"]),
+  [class*="from-orange-500"]:not([class*="from-orange-500/"]),
+  [class*="from-orange-600"]:not([class*="from-orange-600/"])
+):not([data-icon-only="true"]) {
   background: var(--studio-primary) !important;
   background-image: none !important;
   color: var(--studio-on-primary) !important;
   border-color: transparent !important;
 }
 :root:is(.light, .dark) :is(
+  [class*="bg-[var(--studio-primary)]"],
+  [data-variant="primary"],
+  [data-variant="purple"],
+  [data-variant="info"],
+  [data-variant="amber"],
   [class~="bg-purple-600"],
+  [class~="bg-fuchsia-600"],
   [class~="bg-violet-600"],
   [class~="bg-pink-600"],
+  [class~="bg-indigo-600"],
+  [class~="bg-blue-600"],
+  [class~="bg-sky-600"],
+  [class~="bg-cyan-600"],
   [class~="bg-amber-600"],
+  [class~="bg-orange-600"],
+  [class~="bg-yellow-600"],
   [class*="from-purple-600"]:not([class*="from-purple-600/"]),
+  [class*="from-fuchsia-600"]:not([class*="from-fuchsia-600/"]),
+  [class*="from-pink-600"]:not([class*="from-pink-600/"]),
   [class*="from-violet-600"]:not([class*="from-violet-600/"]),
-  [class*="from-cyan-600"]:not([class*="from-cyan-600/"])
-) :is(span, svg:not(.fb-copied-icon)) {
+  [class*="from-indigo-600"]:not([class*="from-indigo-600/"]),
+  [class*="from-blue-600"]:not([class*="from-blue-600/"]),
+  [class*="from-sky-600"]:not([class*="from-sky-600/"]),
+  [class*="from-cyan-600"]:not([class*="from-cyan-600/"]),
+  [class*="from-amber-600"]:not([class*="from-amber-600/"]),
+  [class*="from-amber-500"]:not([class*="from-amber-500/"]),
+  [class*="from-orange-500"]:not([class*="from-orange-500/"]),
+  [class*="from-orange-600"]:not([class*="from-orange-600/"])
+):not([data-icon-only="true"]) :is(span, svg:not(.fb-copied-icon)):not(button.studio-button[data-icon-only="true"] *) {
   color: var(--studio-on-primary) !important;
 }
-:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger)[data-icon-only="true"],
-:root:is(.light, .dark) button.studio-button:is(.fb-action-btn, .fb-action-btn-danger)[data-icon-only="true"]:is(:hover, :active, :focus, :focus-visible) {
+:root:is(.light, .dark) :is(
+  [class*="bg-[var(--studio-primary)]"],
+  .fb-action-btn-active:not([data-icon-only="true"]),
+  [data-variant="primary"]:not([data-icon-only="true"]),
+  [class~="bg-purple-600"]:not([data-icon-only="true"]),
+  [class*="from-purple-600"]:not([class*="from-purple-600/"]):not([data-icon-only="true"])
+) button.studio-button[data-icon-only="true"] {
   background: transparent !important;
-  background-image: none !important;
+  background-color: transparent !important;
   border: 0 !important;
   border-color: transparent !important;
   box-shadow: none !important;
+  color: color-mix(in srgb, var(--studio-on-primary) 72%, transparent) !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger)[data-icon-only="true"]:is(.fb-action-btn-active, :hover, :active, :focus-visible):not(:disabled) {
-  color: var(--studio-accent) !important;
+:root:is(.light, .dark) :is(
+  [class*="bg-[var(--studio-primary)]"],
+  .fb-action-btn-active:not([data-icon-only="true"]),
+  [data-variant="primary"]:not([data-icon-only="true"]),
+  [class~="bg-purple-600"]:not([data-icon-only="true"]),
+  [class*="from-purple-600"]:not([class*="from-purple-600/"]):not([data-icon-only="true"])
+) button.studio-button[data-icon-only="true"]:is(:hover, :focus-visible, :active):not(:disabled) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  color: var(--studio-on-primary) !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn-danger[data-icon-only="true"]:is(:hover, :active, :focus-visible):not(:disabled) {
-  color: var(--studio-danger) !important;
+:root.dark :is([class*="bg-[var(--studio-primary)]"], .fb-action-btn-active:not([data-icon-only="true"])) button.studio-button[data-icon-only="true"]:is([data-variant="danger"], .fb-action-btn-danger, [class*="rose"], [class*="red"]):is(:hover, :focus-visible, :active):not(:disabled) {
+  background: transparent !important;
+  border: 0 !important;
+  color: #9f1239 !important;
+}
+:root.light :is([class*="bg-[var(--studio-primary)]"], .fb-action-btn-active:not([data-icon-only="true"])) button.studio-button[data-icon-only="true"]:is([data-variant="danger"], .fb-action-btn-danger, [class*="rose"], [class*="red"]):is(:hover, :focus-visible, :active):not(:disabled) {
+  background: transparent !important;
+  border: 0 !important;
+  color: #ffe4e6 !important;
 }
 :root:is(.light, .dark) button.studio-button svg.fb-copied-icon,
 :root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):is(.fb-action-btn-active, :hover, :active, :focus-visible):not(:disabled) svg.fb-copied-icon,
@@ -443,7 +717,7 @@
   background-image: none !important;
   border: 0 !important;
   box-shadow: none !important;
-  color: var(--studio-text-muted) !important;
+  color: var(--studio-text) !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn.fb-chip-toggle-active:not(:disabled) {
   color: var(--studio-accent) !important;
@@ -684,6 +958,18 @@
   color: var(--studio-text) !important;
   border-color: var(--studio-border) !important;
 }
+:root:is(.light, .dark) .studio-tooltip-box {
+  width: max-content !important;
+  max-width: min(320px, calc(100vw - 24px)) !important;
+  background: var(--studio-surface-raised) !important;
+  color: var(--studio-text) !important;
+  border: 1px solid var(--studio-border) !important;
+  box-shadow: var(--studio-shadow) !important;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  line-height: 1.45 !important;
+}
 @media (max-width: 1023px) {
   .studio-header .studio-header-actions {
     width: 100%;
@@ -752,25 +1038,33 @@
   border: 0 !important;
   border-radius: 9999px !important;
   background: transparent !important;
-  color: #fff !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: color 0.15s ease;
 }
-.studio-player .studio-player-ctrl:hover:not(:disabled),
-.studio-player .studio-player-ctrl:focus-visible {
-  background: rgba(20, 20, 24, 0.72) !important;
-  color: #fff !important;
+.studio-player .studio-player-ctrl:is(:hover, :focus-visible):not(:disabled) {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #e8b954 !important;
+}
+.studio-player .studio-player-ctrl:active:not(:disabled) {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: #fde09b !important;
 }
 .studio-player .studio-player-ctrl:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 .studio-player .studio-player-ctrl svg {
-  color: #fff !important;
+  color: inherit !important;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
 }
 .studio-player .studio-player-pill {
   height: 36px !important;
@@ -798,18 +1092,13 @@
 .studio-player button.studio-player-pill:hover {
   background: rgba(20, 20, 24, 0.85) !important;
 }
-.studio-player .studio-player-vol {
+.studio-player .studio-player-vol,
+.studio-player .studio-player-vol:hover,
+.studio-player .studio-player-vol:focus-within {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   border-radius: 9999px;
-  transition: background-color 0.15s ease;
-}
-.studio-player .studio-player-vol:hover,
-.studio-player .studio-player-vol:focus-within {
-  background: rgba(20, 20, 24, 0.72);
-}
-.studio-player .studio-player-vol:hover .studio-player-ctrl {
   background: transparent !important;
 }
 .studio-player input[type="range"] {
@@ -864,6 +1153,22 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: none;
+}
+:root:is(.light, .dark) :is([class~="text-[9px]"], [class~="text-[10px]"], [class~="text-[10.5px]"]) {
+  font-size: 12.5px !important;
+  line-height: 1.35 !important;
+}
+:root:is(.light, .dark) :is([class~="text-[11px]"], [class~="text-[11.5px]"]) {
+  font-size: 13.5px !important;
+  line-height: 1.38 !important;
+}
+:root:is(.light, .dark) :is([class~="text-[12px]"], [class~="text-[12.5px]"]) {
+  font-size: 14px !important;
+  line-height: 1.4 !important;
+}
+:root:is(.light, .dark) :is([class~="text-[13px]"], [class~="text-[13.5px]"]) {
+  font-size: 15px !important;
+  line-height: 1.45 !important;
 }
 .motion-chapter-band {
   background: var(--studio-surface);

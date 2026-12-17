@@ -173,6 +173,7 @@ interface ChatResponseSnapshot {
 }
 type PendingRoomResponse = ChatPendingSubmission;
 interface ChatPlanningRequest {
+  chromeOnlyFailFast?: boolean;
   loadHeld?: boolean;
   allowFallback?: boolean;
   fallbackChain?: readonly string[];
@@ -2402,6 +2403,7 @@ const generatePlanningWithChatUiTask = async (request: ChatPlanningRequest): Pro
         lastError = error;
         if (request.submission?.pending) Object.assign(request.submission.pending, { retryClicks: roomRetryClicks, recoveryAttempt });
         throwIfPlanningCancelled(request.signal);
+        if (request.chromeOnlyFailFast) throw error;
         if ((await aiOutage(error, request.provider)) || (error as Record<string, unknown>)?.[BACKUP.ERROR_FLAG]) throw error;
         if (request.provider === AiPlanningFallbackProvider.GeminiChat) {
           const interruptedRoom = geminiRooms.get(roomKey);
@@ -2647,6 +2649,10 @@ const generatePlanningWithChatUiRoutes = async (request: ChatPlanningRequest): P
   throw failure;
 };
 const generatePlanningWithChatUiOnce = (request: ChatPlanningRequest): Promise<{ text: string; provider: AiPlanningFallbackProvider }> => {
+  if (request.chromeOnlyFailFast) {
+    const execution = { ...request, submission: request.submission ?? { attempted: false, completed: false } };
+    return sharedChromeTasks.run(() => trackChatResponse(execution, () => generatePlanningWithChatUiTask(execution)), request.signal);
+  }
   if (isChatBridgeEnabled()) return askChatBridge({ ...request, submission: request.submission || { attempted: false, completed: false } });
   if (sharedChromeTasks.switching) request.onRecovery?.(BACKUP.WAIT);
   const execution = { ...request, submission: request.submission || { attempted: false, completed: false } };

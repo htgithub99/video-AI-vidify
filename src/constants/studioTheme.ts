@@ -133,7 +133,7 @@ export const STUDIO_PLAYER = {
   GROUP_END: "flex items-center gap-1.5 shrink-0",
   CTRL: "studio-player-ctrl",
   CTRL_ICON: "w-5 h-5",
-  CTRL_ICON_FILL: "w-5 h-5 fill-white",
+  CTRL_ICON_FILL: "w-5 h-5 fill-current",
   VOLUME: "studio-player-vol group/vol",
   VOLUME_SLIDER: "studio-player-volume",
   PILL: "studio-player-pill",

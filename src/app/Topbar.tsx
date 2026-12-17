@@ -54,10 +54,10 @@ const QuotaPill: FC<{
   return (
     <Badge size="row" tone="neutral" className="hidden gap-2 xl:inline-flex" title={tooltip}>
       {icon}
-      <span className="font-mono text-xs font-bold text-slate-300">
+      <span className="inline-flex items-center font-mono text-xs font-bold leading-none text-slate-300">
         <span className="text-[var(--studio-accent)]">{formattedUsage}</span>
         <span className="mx-1 text-slate-500">/</span>
-        <span>{formattedLimit}</span>
+        <span className={cn(isUnlimited && "inline-flex items-center text-base leading-none translate-y-[0.5px]")}>{formattedLimit}</span>
       </span>
     </Badge>
   );
@@ -172,9 +172,9 @@ export default function Topbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          <QuotaPill icon={<Video className="h-3.5 w-3.5 text-[var(--studio-accent)]" />} usage={usageVideo} limit={limitVideo} isUnlimited={isUnlimited} tooltip={quotaText.VIDEO_TOOLTIP} />
-          <QuotaPill icon={<ImageIcon className="h-3.5 w-3.5 text-emerald-500" />} usage={usageImage} limit={limitImage} isUnlimited={isUnlimited} tooltip={quotaText.IMAGE_TOOLTIP} />
-          <QuotaPill icon={<Mic className="h-3.5 w-3.5 text-[var(--studio-accent)]" />} usage={usageVoice} limit={limitVoice} isUnlimited={isUnlimited} tooltip={quotaText.VOICE_TOOLTIP} formatNumber />
+          <QuotaPill icon={<Video className="h-4 w-4 shrink-0 text-[var(--studio-accent)]" />} usage={usageVideo} limit={limitVideo} isUnlimited={isUnlimited} tooltip={quotaText.VIDEO_TOOLTIP} />
+          <QuotaPill icon={<ImageIcon className="h-4 w-4 shrink-0 text-emerald-500" />} usage={usageImage} limit={limitImage} isUnlimited={isUnlimited} tooltip={quotaText.IMAGE_TOOLTIP} />
+          <QuotaPill icon={<Mic className="h-4 w-4 shrink-0 text-[var(--studio-accent)]" />} usage={usageVoice} limit={limitVoice} isUnlimited={isUnlimited} tooltip={quotaText.VOICE_TOOLTIP} formatNumber />
 
           <IconButton variant="outline" onClick={() => setIsActivityOpen(true)} title={activityTitle} aria-label={activityTitle}>
             <ClipboardList className="h-4 w-4" />
