@@ -56,6 +56,8 @@ import type {
   FacebookBatchFetchMetricsResult,
   FacebookFetchPageFollowersResult,
   FacebookFetchPostMetricsResult,
+  FacebookGeneratePostLinkHijackResult,
+  FacebookLinkHijackMode,
   FacebookMetricsScanRange,
   FacebookPage,
   FacebookPost,
@@ -64,15 +66,23 @@ import type {
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import {
   type AiPlanFreshnessDescriptor,
+  type AiPlanFreshnessLabels,
   analyzeFacebookPageStrategy,
   buildSingleAiSlotBriefMarkdown,
   computeBlogFunnelKpis,
   describeAiPlanFreshness,
+  describeMetricsScannedAgo,
+  describePostPublishedTime,
   type FacebookBlogFunnelKpis,
+  type FacebookHijackCandidate,
+  type FacebookWeaponCode,
   filterPeriodPostsForScanModal,
   hasTrackedPostMetrics,
+  injectUrlIntoHijackComment,
   resolveDefaultMetricsScanRange,
+  resolveLinkSlotCommentPair,
   resolveWeaponRoleCategory,
+  shouldDefaultRescanBeforeAi,
   summarizeDailySlotsMix,
   type FacebookPageStrategyReport,
 } from "../lib/facebookPageStrategyEngine.js";
@@ -117,30 +127,37 @@ function FacebookAiMarketingDiagnosisModal({
   isOpen,
   aiPlan,
   funnelKpis,
+  topHijackCandidate,
   freshness,
   analyzing,
   syncingAll,
   copiedMain,
+  copiedHijack,
   t,
   onReanalyze,
   onCopyFullPlan,
+  onCopyHijackComment,
   onClose,
 }: {
   isOpen: boolean;
   aiPlan: FacebookAiMarketingPlan | null;
   funnelKpis: FacebookBlogFunnelKpis;
+  topHijackCandidate: FacebookHijackCandidate | null;
   freshness: AiPlanFreshnessDescriptor | null;
   analyzing: boolean;
   syncingAll: boolean;
   copiedMain: boolean;
+  copiedHijack: boolean;
   t: FbViaTextSet;
   onReanalyze: () => void;
   onCopyFullPlan: () => void;
+  onCopyHijackComment: () => void;
   onClose: () => void;
 }) {
   if (!aiPlan || !freshness) return null;
   const winningList = aiPlan.winningPatterns ?? [];
   const weaknessList = aiPlan.weaknessAndFixes ?? [];
+  const openableHijackUrl = topHijackCandidate ? resolveHttpUrl(topHijackCandidate.postUrl) : "";
   const mixSummaryLabel = summarizeDailySlotsMix(aiPlan.slots ?? [], {
     engagementUnit: t.aiMixEngageUnit,
     postUnit: t.aiMixPostUnit,
@@ -272,7 +289,7 @@ function FacebookAiMarketingDiagnosisModal({
               <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.orderStrategyRationale || FB_VIA_UI.DASH}</p>
             </div>
 
-            <div className={aiPlan.freeTrafficHijackTip ? SS.AI_DIRECTOR_MINI_BOX_HIJACK : SS.AI_DIRECTOR_MINI_BOX}>
+            <div className={aiPlan.freeTrafficHijackTip || topHijackCandidate ? SS.AI_DIRECTOR_MINI_BOX_HIJACK : SS.AI_DIRECTOR_MINI_BOX}>
               <div className={SS.AI_DIRECTOR_MINI_TITLE_EMERALD}>
                 <Link2 className={PS.ICON_3_5} />
                 <span>{t.aiDirectorHijackTitle}</span>
@@ -280,6 +297,34 @@ function FacebookAiMarketingDiagnosisModal({
               {aiPlan.conversionDiagnosis && <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.conversionDiagnosis}</p>}
               <p className={SS.AI_DIRECTOR_MINI_TEXT}>{aiPlan.linkStrategyDecision || FB_VIA_UI.DASH}</p>
               {aiPlan.freeTrafficHijackTip && <p className={SS.AI_DIRECTOR_MINI_TEXT}>{`• ${aiPlan.freeTrafficHijackTip}`}</p>}
+              {topHijackCandidate && (
+                <div className={SS.AUDIT_ACTION_ROW}>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, topHijackCandidate.codeLabel)}
+                    onClick={onCopyHijackComment}
+                    className={cn(SS.AUDIT_ACTION_BTN, copiedHijack && S.BTN_ACTIVE)}>
+                    {copiedHijack ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                    <span className={S.TRUNCATE}>
+                      {FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, topHijackCandidate.codeLabel)}
+                    </span>
+                  </Button>
+                  {openableHijackUrl && (
+                    <Button
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      title={FB_VIA_UI.withCodeToken(t.aiHijackOpenPostBtn, topHijackCandidate.codeLabel)}
+                      onClick={() => window.open(openableHijackUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                      className={SS.AUDIT_ACTION_BTN}>
+                      <ArrowUpRight className={PS.ICON_3_5} />
+                      <span className={S.TRUNCATE}>
+                        {FB_VIA_UI.withCodeToken(t.aiHijackOpenPostBtn, topHijackCandidate.codeLabel)}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -771,6 +816,8 @@ function FacebookBatchMetricsScanModal({
                       <StudioInput
                         value={post.postUrl}
                         disabled={isBusy}
+                        spellCheck={false}
+                        autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
                         placeholder={FB_VIA_UI.withCodeToken(t.scanRowUrlPlaceholder, codeStr)}
                         onChange={(event) => {
                           const val = event.target.value;
@@ -888,18 +935,561 @@ function FacebookBatchMetricsScanModal({
   );
 }
 
+function FacebookPostLinkHijackModal({
+  post,
+  allPosts,
+  weaponTag,
+  fallbackDomainHint,
+  freshnessLabels,
+  nowMs,
+  copiedKey,
+  t,
+  onCopyText,
+  onPostUpdated,
+  onOpenInWebTab,
+  onClose,
+}: {
+  post: FacebookPost | null;
+  allPosts: readonly FacebookPost[];
+  weaponTag: string;
+  fallbackDomainHint: string;
+  freshnessLabels: AiPlanFreshnessLabels;
+  nowMs: number;
+  copiedKey: string | null;
+  t: FbViaTextSet;
+  onCopyText: (value: string, key: string, toastMsg?: string) => Promise<boolean> | void;
+  onPostUpdated: (updated: FacebookPost) => void;
+  onOpenInWebTab?: (targetPost: FacebookPost) => void;
+  onClose: () => void;
+}) {
+  const [fbUrlDraft, setFbUrlDraft] = useState("");
+  const [rescanBeforeAi, setRescanBeforeAi] = useState(false);
+  const [activeMode, setActiveMode] = useState<FacebookLinkHijackMode>("matched_existing");
+  const [matchedUrlDraft, setMatchedUrlDraft] = useState("");
+  const [proposedUrlDraft, setProposedUrlDraft] = useState("");
+  const [runningAi, setRunningAi] = useState(false);
+  const openedPostIdRef = useRef<string>("");
+
+  useEffect(() => {
+    if (!post) {
+      openedPostIdRef.current = "";
+      return;
+    }
+    if (openedPostIdRef.current !== post.id) {
+      openedPostIdRef.current = post.id;
+      setFbUrlDraft(post.postUrl);
+      setRescanBeforeAi(shouldDefaultRescanBeforeAi(post, Date.now()));
+      const existingPlan = post.linkHijackPlan;
+      setActiveMode(existingPlan ? existingPlan.recommendedMode : "matched_existing");
+      setMatchedUrlDraft(existingPlan?.matchedBlog?.blogUrl || "");
+      setProposedUrlDraft("");
+    } else {
+      setFbUrlDraft((prev) => (prev.trim() ? prev : post.postUrl));
+    }
+  }, [post]);
+
+  if (!post) return null;
+
+  const codeStr = String(post.order).padStart(FB_VIA_SCAN.REORDER_PAD_DIGITS, "0");
+  const pubInfo = describePostPublishedTime(post, { labels: freshnessLabels, nowMs });
+  const scanInfo = describeMetricsScannedAgo(post.metrics.fetchedAt, { labels: freshnessLabels, nowMs });
+  const plan = post.linkHijackPlan ?? null;
+  const planScanInfo = plan ? describeMetricsScannedAgo(plan.generatedAt, { labels: freshnessLabels, nowMs }) : null;
+  const fanComments = post.metrics.insights?.sampleComments ?? [];
+  const hasFbUrl = Boolean(fbUrlDraft.trim());
+  const openableFbUrl = resolveHttpUrl(fbUrlDraft);
+  const effectiveRescan = rescanBeforeAi && hasFbUrl;
+  const isBusy = runningAi;
+
+  const publishedBadgeText = pubInfo.hasTimestamp
+    ? pubInfo.isPosted
+      ? pubInfo.relativeFull
+        ? FB_VIA_UI.withTimeAndAgoTokens(t.syncPublishedAtWithAgo, pubInfo.fullDateTime, pubInfo.relativeFull)
+        : FB_VIA_UI.withTimeToken(t.syncPublishedAtTag, pubInfo.fullDateTime)
+      : FB_VIA_UI.withTimeToken(t.syncScheduledAtTag, pubInfo.fullDateTime)
+    : FB_VIA_UI.DASH;
+
+  const handleRunHijackAi = async () => {
+    if (isBusy) return;
+    setRunningAi(true);
+    try {
+      const result = await requestFacebookViaApi<FacebookGeneratePostLinkHijackResult>(
+        FB_VIA_ROUTES.postLinkHijackPlan(post.viaId, post.id),
+        FB_VIA_ROUTES.METHOD_POST,
+        {
+          postUrl: fbUrlDraft.trim(),
+          rescanFirst: effectiveRescan,
+        },
+      );
+      onPostUpdated(result.post);
+      setFbUrlDraft(result.post.postUrl);
+      if (result.rescanned) setRescanBeforeAi(false);
+      setActiveMode(result.plan.recommendedMode);
+      setMatchedUrlDraft(result.plan.matchedBlog?.blogUrl || "");
+      if (result.plan.matchedBlog) {
+        toast.success(FB_VIA_UI.withCodeToken(t.hijackDoneToastMatched, result.plan.matchedBlog.codeLabel));
+      } else {
+        toast.success(t.hijackDoneToastProposed);
+      }
+    } catch (error) {
+      toast.error(getErrorMessage(error, t.loadError));
+    } finally {
+      setRunningAi(false);
+    }
+  };
+
+  const matchedPostEntity = plan?.matchedBlog
+    ? allPosts.find(
+        (item) => item.folderName === plan.matchedBlog?.postFolder || item.order === plan.matchedBlog?.postOrder,
+      ) ?? null
+    : null;
+
+  const effectiveMatchedBlogUrl =
+    matchedUrlDraft.trim() ||
+    matchedPostEntity?.blogUrl?.trim() ||
+    plan?.matchedBlog?.blogUrl ||
+    (plan?.matchedBlog?.blogSlug ? `${fallbackDomainHint.replace(/\/<slug>$/, "")}/${plan.matchedBlog.blogSlug}` : fallbackDomainHint);
+
+  const finalMatchedComment = plan?.matchedBlog
+    ? injectUrlIntoHijackComment(plan.matchedCommentTemplateEn, effectiveMatchedBlogUrl, fallbackDomainHint)
+    : "";
+  const openableMatchedBlogUrl = resolveHttpUrl(effectiveMatchedBlogUrl);
+
+  const effectiveProposedBlogUrl =
+    proposedUrlDraft.trim() ||
+    (plan?.proposedNewBlog.proposedSlug
+      ? `${fallbackDomainHint.replace(/\/<slug>$/, "")}/${plan.proposedNewBlog.proposedSlug}`
+      : fallbackDomainHint);
+  const finalProposedComment = plan
+    ? injectUrlIntoHijackComment(plan.proposedCommentTemplateEn, effectiveProposedBlogUrl, fallbackDomainHint)
+    : "";
+  const openableProposedBlogUrl = resolveHttpUrl(proposedUrlDraft);
+
+  const matchedCommentCopyKey = FB_VIA_UI.strategyCopyKey(post.pageFolder, `hijack-${post.folderName}-match-cmt`);
+  const proposedPromptCopyKey = FB_VIA_UI.strategyCopyKey(post.pageFolder, `hijack-${post.folderName}-new-prompt`);
+  const proposedCommentCopyKey = FB_VIA_UI.strategyCopyKey(post.pageFolder, `hijack-${post.folderName}-new-cmt`);
+
+  const primaryActionLabel = runningAi
+    ? effectiveRescan
+      ? t.hijackRunningRescanText
+      : t.hijackRunningAiText
+    : plan
+      ? effectiveRescan
+        ? t.hijackRerunWithRescanBtn
+        : t.hijackRerunAiOnlyBtn
+      : effectiveRescan
+        ? t.hijackRunWithRescanBtn
+        : t.hijackRunAiOnlyBtn;
+
+  return (
+    <Modal
+      isOpen={Boolean(post)}
+      onClose={() => !isBusy && onClose()}
+      maxWidth={FB_VIA_UI.MODAL_3XL}
+      title={
+        <div className={S.MODAL_TITLE_WRAP}>
+          <div className={S.MODAL_TITLE_ICON}>
+            <Sparkles className={S.ICON_4} />
+          </div>
+          <div className={S.MIN_W_0_LEFT}>
+            <span className={S.MODAL_TITLE_TEXT}>{FB_VIA_UI.withCodeToken(t.hijackModalTitle, codeStr)}</span>
+            <p className={S.MODAL_TITLE_SUB}>{t.hijackModalSubtitle}</p>
+          </div>
+        </div>
+      }>
+      <div className={S.MODAL_FORM_SHELL}>
+        <div className={SS.HIJACK_MODAL_SCROLL_BODY}>
+          <div className={SS.HIJACK_MODAL_HERO}>
+            <div className={SS.HIJACK_HERO_TOP}>
+              <div className={SS.HIJACK_HERO_BADGES}>
+                <span className={SS.SYNC_POST_CODE}>{`#${codeStr}`}</span>
+                <span className={SS.SYNC_WEAPON_TAG}>{weaponTag}</span>
+                <span className={SS.SYNC_TIME_TAG}>
+                  <Clock className={PS.ICON_3_5_CYAN} />
+                  <span>{publishedBadgeText}</span>
+                </span>
+                {scanInfo.hasScanned ? (
+                  <span className={SS.SOURCE_TAG_CDP} title={scanInfo.fullDateTime}>
+                    {FB_VIA_UI.withTimeAndAgoTokens(t.syncScannedAgoTag, scanInfo.fullDateTime, scanInfo.relativeFull)}
+                  </span>
+                ) : (
+                  <span className={PS.BLOG_BADGE_NOT_UPLOADED}>{t.syncUnscannedTag}</span>
+                )}
+              </div>
+
+              <div className={SS.HIJACK_HERO_METRICS}>
+                <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
+                  <Heart className={PS.ICON_3} />
+                  <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+                </span>
+                <span className={SS.METRIC_CHIP_CMT} title={t.metricComments}>
+                  <MessageCircle className={PS.ICON_3} />
+                  <span>{post.metrics.comments.toLocaleString("en-US")}</span>
+                </span>
+                <span className={SS.METRIC_CHIP_SHARE} title={t.metricShares}>
+                  <Share2 className={PS.ICON_3} />
+                  <span>{post.metrics.shares.toLocaleString("en-US")}</span>
+                </span>
+                {openableFbUrl && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.openLiveFbPostTitle}
+                    aria-label={t.openLiveFbPostTitle}
+                    onClick={() => window.open(openableFbUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                    className={PS.INLINE_ROW_ICON_BTN}>
+                    <ArrowUpRight className={PS.ICON_3_5} />
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {post.caption.trim() && (
+              <div className={SS.HIJACK_CAPTION_BOX}>
+                <p className={SS.HIJACK_CAPTION_TEXT}>{post.caption.trim()}</p>
+              </div>
+            )}
+
+            {fanComments.length > 0 && (
+              <div className={SS.HIJACK_FAN_CMTS_BOX}>
+                <span className={SS.HIJACK_FAN_CMTS_LABEL}>
+                  <MessageCircle className={PS.ICON_3} />
+                  <span>{t.hijackFanCommentsLabel}</span>
+                </span>
+                {fanComments.slice(0, 4).map((cmt, idx) => (
+                  <p key={idx}>{`• "${cmt}"`}</p>
+                ))}
+              </div>
+            )}
+
+            <div className={SS.HIJACK_TOOLBAR_SINGLE}>
+              <StudioInput
+                value={fbUrlDraft}
+                disabled={isBusy}
+                spellCheck={false}
+                autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
+                onChange={(event) => setFbUrlDraft(event.target.value)}
+                onKeyDown={(event) => (event.key === FB_VIA_UI.KEY_ENTER ? void handleRunHijackAi() : undefined)}
+                placeholder={FB_VIA_UI.withCodeToken(t.scanRowUrlPlaceholder, codeStr)}
+                className={SS.HIJACK_URL_INPUT}
+              />
+
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                role="switch"
+                aria-checked={effectiveRescan}
+                disabled={isBusy || !hasFbUrl}
+                title={t.hijackRescanToggleHint}
+                onClick={() => setRescanBeforeAi((prev) => !prev)}
+                className={cn(SS.HIJACK_TOGGLE_PILL, effectiveRescan ? SS.HIJACK_TOGGLE_ON : SS.HIJACK_TOGGLE_OFF)}>
+                <span>{t.hijackRescanToggleLabel}</span>
+                <span className={effectiveRescan ? SS.HIJACK_SWITCH_TRACK_ON : SS.HIJACK_SWITCH_TRACK_OFF}>
+                  <span className={SS.HIJACK_SWITCH_THUMB} />
+                </span>
+              </Button>
+
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                disabled={isBusy}
+                title={primaryActionLabel}
+                onClick={() => void handleRunHijackAi()}
+                className={cn(SS.HIJACK_PRIMARY_BTN, runningAi && S.BTN_ACTIVE)}>
+                {runningAi ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Sparkles className={PS.ICON_3_5} />}
+                <span>{primaryActionLabel}</span>
+              </Button>
+            </div>
+          </div>
+
+          {!plan ? (
+            <div className={SS.HIJACK_EMPTY_COMPACT}>
+              <div className={SS.HIJACK_EMPTY_ICON_WRAP}>
+                <Sparkles className={S.ICON_4} />
+              </div>
+              <div className={SS.HIJACK_EMPTY_TEXT_COL}>
+                <p className={S.CLEAR_TITLE_BASE}>{t.hijackEmptyGuideTitle}</p>
+                <p className={S.HUB_STEP_DESC}>{t.hijackEmptyGuideDesc}</p>
+              </div>
+            </div>
+          ) : (
+            <div className={S.SPACE_Y_4}>
+              <div className={SS.HIJACK_MODE_TABS}>
+                <div className={PS.FILTER_GROUP}>
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    aria-pressed={activeMode === "matched_existing"}
+                    onClick={() => setActiveMode("matched_existing")}
+                    className={cn(
+                      PS.FILTER_SEG_BASE,
+                      activeMode === "matched_existing" ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
+                    )}>
+                    <Link2 className={PS.ICON_3_5} />
+                    <span className={S.TRUNCATE}>
+                      {plan.matchedBlog
+                        ? FB_VIA_UI.withCodeAndCountTokens(
+                            t.hijackTabMatched,
+                            plan.matchedBlog.codeLabel,
+                            plan.matchedBlog.matchScorePct,
+                          )
+                        : t.hijackTabNoMatch}
+                    </span>
+                  </Button>
+
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    aria-pressed={activeMode === "propose_new"}
+                    onClick={() => setActiveMode("propose_new")}
+                    className={cn(
+                      PS.FILTER_SEG_BASE,
+                      activeMode === "propose_new" ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
+                    )}>
+                    <Sparkles className={PS.ICON_3_5} />
+                    <span className={S.TRUNCATE}>{t.hijackTabProposeNew}</span>
+                  </Button>
+                </div>
+
+                {planScanInfo?.hasScanned && (
+                  <span className={SS.AI_MODAL_TIME_BADGE} title={`${planScanInfo.fullDateTime} · ${plan.providerModel}`}>
+                    <Clock className={PS.ICON_3_5_CYAN} />
+                    <span>{`${planScanInfo.relativeFull} · ${plan.providerModel}`}</span>
+                  </span>
+                )}
+              </div>
+
+              {plan.postInsightSummaryVi && (
+                <div className={SS.SLOT_CURIOSITY_BOX}>
+                  <span className={SS.SLOT_CURIOSITY_LABEL}>{FB_VIA_UI.withCodeToken(t.hijackInsightLabel, codeStr)}</span>
+                  <span>{plan.postInsightSummaryVi}</span>
+                </div>
+              )}
+
+              {activeMode === "matched_existing" ? (
+                plan.matchedBlog ? (
+                  <div className={SS.HIJACK_RESULT_CARD_MATCH}>
+                    <div className={SS.HIJACK_MATCH_HEADER}>
+                      <div className={SS.HIJACK_HERO_BADGES}>
+                        <span className={SS.SYNC_POST_CODE}>{`#${plan.matchedBlog.codeLabel}`}</span>
+                        <span
+                          className={
+                            (matchedPostEntity?.blogStatus ?? plan.matchedBlog.blogStatus) === FB_VIA_SCAN.BLOG_UPLOADED
+                              ? PS.BLOG_BADGE_UPLOADED
+                              : PS.BLOG_BADGE_NOT_UPLOADED
+                          }>
+                          {(matchedPostEntity?.blogStatus ?? plan.matchedBlog.blogStatus) === FB_VIA_SCAN.BLOG_UPLOADED
+                            ? t.blogToggleUploaded
+                            : t.blogToggleNotUploaded}
+                        </span>
+                        <span className={SS.HIJACK_SCORE_BADGE}>
+                          {FB_VIA_UI.withCountToken(t.hijackMatchScoreTag, plan.matchedBlog.matchScorePct)}
+                        </span>
+                      </div>
+
+                      {matchedPostEntity && onOpenInWebTab && (
+                        <Button
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          title={t.hijackOpenInWebTabBtn}
+                          onClick={() => {
+                            onClose();
+                            onOpenInWebTab(matchedPostEntity);
+                          }}
+                          className={PS.BTN}>
+                          <ArrowUpRight className={PS.ICON_3_5} />
+                          <span className={S.TRUNCATE}>{t.hijackOpenInWebTabBtn}</span>
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className={SS.HIJACK_SUB_BOX}>
+                      <span className={SS.HIJACK_SUB_HEAD}>{t.hijackMatchedHeaderLabel}</span>
+                      <p className={SS.HIJACK_TITLE_EN}>{plan.matchedBlog.blogTitle}</p>
+                      {plan.matchedBlog.blogSlug && <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.matchedBlog.blogSlug}`}</p>}
+                      <p className={SS.PLAN_STEP_BODY}>{plan.matchedBlog.matchReasonVi}</p>
+                    </div>
+
+                    <div className={SS.HIJACK_SUB_BOX}>
+                      <div className={SS.HIJACK_SUB_HEAD}>
+                        <span>{FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr)}</span>
+                        <div className={SS.SLOT_HEAD_RIGHT}>
+                          {openableMatchedBlogUrl && (
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={t.openWebLinkTitle}
+                              aria-label={t.openWebLinkTitle}
+                              onClick={() => window.open(openableMatchedBlogUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                              className={PS.INLINE_ROW_ICON_BTN}>
+                              <ArrowUpRight className={PS.ICON_3_5} />
+                            </Button>
+                          )}
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.hijackCopyCommentWithLinkBtn}
+                            onClick={() => void onCopyText(finalMatchedComment, matchedCommentCopyKey, t.copied)}
+                            className={cn(SS.AUDIT_ACTION_BTN, copiedKey === matchedCommentCopyKey && S.BTN_ACTIVE)}>
+                            {copiedKey === matchedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                            <span className={S.TRUNCATE}>{t.hijackCopyCommentWithLinkBtn}</span>
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className={SS.HIJACK_CUSTOM_URL_ROW}>
+                        <StudioInput
+                          value={matchedUrlDraft}
+                          spellCheck={false}
+                          autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
+                          onChange={(event) => setMatchedUrlDraft(event.target.value)}
+                          placeholder={t.hijackPasteUrlPlaceholder}
+                          className={SS.HIJACK_URL_INPUT}
+                        />
+                      </div>
+
+                      <div className={SS.SLOT_COPY_SURFACE}>
+                        <p className={SS.PLAN_STEP_COMMENT}>{finalMatchedComment}</p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className={SS.HIJACK_NO_MATCH_BANNER}>
+                    <AlertTriangle className={PS.ICON_3_5_AMBER} />
+                    <span className={S.MIN_W_0_FLEX_1}>{FB_VIA_UI.withCodeToken(t.hijackNoMatchBanner, codeStr)}</span>
+                    <Button
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      title={t.hijackTabProposeNew}
+                      onClick={() => setActiveMode("propose_new")}
+                      className={PS.BTN}>
+                      <span className={S.TRUNCATE}>{t.hijackTabProposeNew}</span>
+                    </Button>
+                  </div>
+                )
+              ) : (
+                <div className={SS.HIJACK_RESULT_CARD_NEW}>
+                  <div className={SS.HIJACK_MATCH_HEADER}>
+                    <div className={S.MIN_W_0_FLEX_1}>
+                      <span className={SS.HIJACK_SUB_HEAD}>{FB_VIA_UI.withCodeToken(t.hijackProposedHeaderLabel, codeStr)}</span>
+                      <p className={SS.HIJACK_TITLE_EN}>{plan.proposedNewBlog.proposedTitleEn}</p>
+                      <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.proposedNewBlog.proposedSlug}`}</p>
+                    </div>
+
+                    <Button
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      title={t.hijackCopyBlogPromptBtn}
+                      onClick={() =>
+                        void onCopyText(
+                          plan.proposedNewBlog.productionPromptMarkdown,
+                          proposedPromptCopyKey,
+                          t.hijackCopyBlogPromptToast,
+                        )
+                      }
+                      className={cn(PS.BTN, PS.BTN_PRIMARY, copiedKey === proposedPromptCopyKey && S.BTN_ACTIVE)}>
+                      {copiedKey === proposedPromptCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                      <span className={S.TRUNCATE}>{t.hijackCopyBlogPromptBtn}</span>
+                    </Button>
+                  </div>
+
+                  <div className={SS.HIJACK_SUB_BOX}>
+                    <span className={SS.HIJACK_SUB_HEAD}>{t.hijackProposedHookLabel}</span>
+                    <p className={SS.SLOT_TOPIC_TEXT}>{plan.proposedNewBlog.aboveTheFoldHookVi}</p>
+                    <p className={SS.PLAN_STEP_BODY}>{plan.proposedNewBlog.angleAndOutlineVi}</p>
+                  </div>
+
+                  <div className={SS.HIJACK_SUB_BOX}>
+                    <div className={SS.HIJACK_SUB_HEAD}>
+                      <span>{FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr)}</span>
+                      <div className={SS.SLOT_HEAD_RIGHT}>
+                        {openableProposedBlogUrl && (
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.openWebLinkTitle}
+                            aria-label={t.openWebLinkTitle}
+                            onClick={() => window.open(openableProposedBlogUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                            className={PS.INLINE_ROW_ICON_BTN}>
+                            <ArrowUpRight className={PS.ICON_3_5} />
+                          </Button>
+                        )}
+                        <Button
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          title={t.hijackCopyCommentWithLinkBtn}
+                          onClick={() => void onCopyText(finalProposedComment, proposedCommentCopyKey, t.copied)}
+                          className={cn(SS.AUDIT_ACTION_BTN, copiedKey === proposedCommentCopyKey && S.BTN_ACTIVE)}>
+                          {copiedKey === proposedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                          <span className={S.TRUNCATE}>{t.hijackCopyCommentWithLinkBtn}</span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className={SS.HIJACK_CUSTOM_URL_ROW}>
+                      <StudioInput
+                        value={proposedUrlDraft}
+                        spellCheck={false}
+                        autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
+                        onChange={(event) => setProposedUrlDraft(event.target.value)}
+                        placeholder={t.hijackPasteUrlPlaceholder}
+                        className={SS.HIJACK_URL_INPUT}
+                      />
+                    </div>
+
+                    <div className={SS.SLOT_COPY_SURFACE}>
+                      <p className={SS.PLAN_STEP_COMMENT}>{finalProposedComment}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className={SS.SCAN_FOOTER_BETWEEN}>
+          <div className={SS.SCAN_FOOTER_STATUS}>
+            <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
+            <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>{t.scanEngineIsolatedNote}</span>
+          </div>
+          <div className={SS.SCAN_FOOTER_ACTIONS}>
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              disabled={isBusy}
+              title={t.strategyGuideCloseBtn}
+              onClick={onClose}
+              className={cn(S.BTN, S.BTN_PRIMARY)}>
+              <Check className={S.ICON_3_5} />
+              <span className={S.TRUNCATE}>{t.strategyGuideCloseBtn}</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function PostSyncCompactRow({
   post,
+  weaponCode,
   weaponTag,
   weaponName,
+  freshnessLabels,
+  nowMs,
   t,
   onPostUpdated,
+  onOpenHijackModal,
 }: {
   post: FacebookPost;
+  weaponCode?: FacebookWeaponCode;
   weaponTag: string;
   weaponName: string;
+  freshnessLabels: AiPlanFreshnessLabels;
+  nowMs: number;
   t: FbViaTextSet;
   onPostUpdated: (updated: FacebookPost) => void;
+  onOpenHijackModal: (target: FacebookPost) => void;
 }) {
   const [urlDraft, setUrlDraft] = useState(post.postUrl);
   const [metricsDraft, setMetricsDraft] = useState<FacebookPostMetrics>(post.metrics);
@@ -984,6 +1574,26 @@ function PostSyncCompactRow({
   const isPosted = post.status === FB_VIA_UI.STATUS_POSTED;
   const openableUrl = resolveHttpUrl(urlDraft);
   const hasStats = hasAnyPostMetric(post.metrics);
+  const pubTime = describePostPublishedTime(post, { labels: freshnessLabels, nowMs });
+  const isZeroLinkCandidate = weaponCode !== FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK;
+  const isHotHijack = isZeroLinkCandidate && post.metrics.reactions >= FB_STRATEGY_CONSTANTS.HIJACK_REACTION_MIN;
+  const hasSavedHijackPlan = Boolean(post.linkHijackPlan);
+  const timeChipLabel = pubTime.hasTimestamp
+    ? isPosted
+      ? pubTime.relativeShort
+        ? FB_VIA_UI.withTimeAndAgoTokens(t.syncPublishedAtWithAgo, pubTime.shortTimeDate, pubTime.relativeShort)
+        : FB_VIA_UI.withTimeToken(t.syncPublishedAtTag, pubTime.shortTimeDate)
+      : FB_VIA_UI.withTimeToken(t.syncScheduledAtTag, pubTime.shortTimeDate)
+    : "";
+  const timeChipTooltip = pubTime.hasTimestamp
+    ? isPosted
+      ? FB_VIA_UI.withTimeAndAgoTokens(
+          pubTime.isFromLiveFb ? t.syncPublishedTooltipFb : t.syncPublishedTooltipLocal,
+          pubTime.fullDateTime,
+          pubTime.relativeFull || pubTime.shortTimeDate,
+        )
+      : FB_VIA_UI.withTimeToken(t.syncScheduledAtTag, pubTime.fullDateTime)
+    : "";
   const sourceBadge =
     post.metrics.source === FB_VIA_UI.METRICS_SOURCE_GRAPH_API
       ? { label: t.metricSourceGraphApi, cls: SS.SOURCE_TAG_CDP }
@@ -1005,6 +1615,12 @@ function PostSyncCompactRow({
               {isPosted ? <CheckCircle2 className={PS.ICON_3} /> : <Clock className={PS.ICON_3} />}
               <span>{isPosted ? t.statusPosted : t.statusUnposted}</span>
             </span>
+            {timeChipLabel && (
+              <span className={SS.SYNC_TIME_TAG} title={timeChipTooltip}>
+                <Clock className={PS.ICON_3} />
+                <span>{timeChipLabel}</span>
+              </span>
+            )}
             <span className={SS.SYNC_WEAPON_TAG} title={weaponName}>
               {weaponTag}
             </span>
@@ -1018,6 +1634,8 @@ function PostSyncCompactRow({
         <div className={SS.SYNC_URL_COL}>
           <StudioInput
             value={urlDraft}
+            spellCheck={false}
+            autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
             onChange={(event) => setUrlDraft(event.target.value)}
             onBlur={() => void handleAutoSaveUrlOnBlur()}
             onKeyDown={(event) => (event.key === FB_VIA_UI.KEY_ENTER && urlDraft.trim() ? void handleFetchFromLink() : undefined)}
@@ -1073,6 +1691,24 @@ function PostSyncCompactRow({
             </>
           ) : (
             <span className={SS.METRIC_EMPTY_TEXT}>{t.strategyNoMetricsYet}</span>
+          )}
+          {isZeroLinkCandidate && (
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={hasSavedHijackPlan ? t.hijackRowReadyTitle : t.hijackRowHotTitle}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onOpenHijackModal(post)}
+              className={
+                isHotHijack
+                  ? SS.SYNC_HIJACK_HOT_BTN
+                  : hasSavedHijackPlan
+                    ? SS.SYNC_HIJACK_CACHED_BTN
+                    : SS.SYNC_HIJACK_BTN
+              }>
+              {isHotHijack ? <Sparkles className={PS.ICON_3} /> : <Link2 className={PS.ICON_3} />}
+              <span>{t.hijackRowBtn}</span>
+            </Button>
           )}
           <Button
             variant={FB_VIA_UI.UNSTYLED}
@@ -1136,12 +1772,14 @@ export function FacebookStrategyTab({
   currentLang,
   t,
   onPageUpdated,
+  onOpenInWebTab,
 }: {
   viaId: string;
   page: FacebookPage;
   currentLang: Lang;
   t: FbViaTextSet;
   onPageUpdated?: (updatedPage: FacebookPage) => void;
+  onOpenInWebTab?: (targetPost: FacebookPost) => void;
 }) {
   const [posts, setPosts] = useState<FacebookPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1154,6 +1792,7 @@ export function FacebookStrategyTab({
   const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(null);
   const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
   const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
+  const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [scanningFollowers, setScanningFollowers] = useState(false);
   const [followerLinkModalOpen, setFollowerLinkModalOpen] = useState(false);
@@ -1208,11 +1847,36 @@ export function FacebookStrategyTab({
   const activePlanMarkdown = aiPlan?.productionBriefMarkdown || "";
 
   useEffect(() => {
-    if (!aiPlan) return;
     setNowTick(Date.now());
     const intervalId = window.setInterval(() => setNowTick(Date.now()), 30000);
     return () => window.clearInterval(intervalId);
   }, [aiPlan]);
+
+  const freshnessLabels = useMemo<AiPlanFreshnessLabels>(
+    () => ({
+      justNow: t.aiTimeJustNow,
+      minutesAgo: t.aiTimeMinutesAgo,
+      hoursAgo: t.aiTimeHoursAgo,
+      daysAgo: t.aiTimeDaysAgo,
+      minutesShort: t.aiTimeMinutesShort,
+      hoursShort: t.aiTimeHoursShort,
+      daysShort: t.aiTimeDaysShort,
+    }),
+    [
+      t.aiTimeJustNow,
+      t.aiTimeMinutesAgo,
+      t.aiTimeHoursAgo,
+      t.aiTimeDaysAgo,
+      t.aiTimeMinutesShort,
+      t.aiTimeHoursShort,
+      t.aiTimeDaysShort,
+    ],
+  );
+
+  const activeHijackPost = useMemo(
+    () => (hijackModalPostId ? posts.find((item) => item.id === hijackModalPostId) ?? null : null),
+    [hijackModalPostId, posts],
+  );
 
   const aiFreshness = useMemo(
     () =>
@@ -1223,32 +1887,11 @@ export function FacebookStrategyTab({
             trackedPostsCount: report.trackedPostsCount,
             posts,
             followersFetchedAt: page.followersFetchedAt,
-            labels: {
-              justNow: t.aiTimeJustNow,
-              minutesAgo: t.aiTimeMinutesAgo,
-              hoursAgo: t.aiTimeHoursAgo,
-              daysAgo: t.aiTimeDaysAgo,
-              minutesShort: t.aiTimeMinutesShort,
-              hoursShort: t.aiTimeHoursShort,
-              daysShort: t.aiTimeDaysShort,
-            },
+            labels: freshnessLabels,
             nowMs: nowTick,
           })
         : null,
-    [
-      aiPlan,
-      report.trackedPostsCount,
-      posts,
-      page.followersFetchedAt,
-      t.aiTimeJustNow,
-      t.aiTimeMinutesAgo,
-      t.aiTimeHoursAgo,
-      t.aiTimeDaysAgo,
-      t.aiTimeMinutesShort,
-      t.aiTimeHoursShort,
-      t.aiTimeDaysShort,
-      nowTick,
-    ],
+    [aiPlan, report.trackedPostsCount, posts, page.followersFetchedAt, freshnessLabels, nowTick],
   );
 
   const handleRunAiMarketingPlan = async () => {
@@ -1407,6 +2050,8 @@ export function FacebookStrategyTab({
         ? t.strategyGateWarmingTitle
         : t.strategyGateLockedTitle;
   const strategyPromptCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "full-prompt");
+  const hijackCommentCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "hijack-comment");
+  const fallbackDomainHint = page.websiteUrl ? `${page.websiteUrl.replace(/\/+$/, "")}/<slug>` : "https://feji.in/<slug>";
 
   const milestones = [
     {
@@ -1687,6 +2332,34 @@ export function FacebookStrategyTab({
                     <span>{FB_VIA_UI.withCountToken(t.aiBarHeatLabel, effectiveHeatPct)}</span>
                   </span>
                 )}
+                {report.topHijackCandidate && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={FB_VIA_UI.withCodeAndCountTokens(
+                      t.aiHijackQuickTooltip,
+                      report.topHijackCandidate.codeLabel,
+                      report.topHijackCandidate.reactions.toLocaleString("en-US"),
+                    )}
+                    onClick={() => {
+                      const target = posts.find((item) => item.order === report.topHijackCandidate?.order);
+                      if (target) {
+                        setHijackModalPostId(target.id);
+                      } else {
+                        setAiDiagnosisModalOpen(true);
+                      }
+                    }}
+                    className={SS.AI_HIJACK_PILL_BTN}>
+                    <Link2 className={PS.ICON_3} />
+                    <span>
+                      {FB_VIA_UI.withCodeAndCountTokens(
+                        t.aiHijackQuickPill,
+                        report.topHijackCandidate.codeLabel,
+                        report.topHijackCandidate.reactions.toLocaleString("en-US"),
+                      )}
+                    </span>
+                  </Button>
+                )}
                 <p className={SS.AI_DIRECTOR_BAR_SUMMARY} title={aiPlan.executiveDiagnosis}>
                   {aiPlan.executiveDiagnosis}
                 </p>
@@ -1784,8 +2457,16 @@ export function FacebookStrategyTab({
                   : postCategory === "POST"
                     ? t.strategyBadgePostNoLink
                     : t.strategyBadgeEngageNoLink;
+                const resolvedLinkPair = slot.isLinkSlot
+                  ? resolveLinkSlotCommentPair(slot, {
+                      fallbackDomainHint,
+                      subjectLabel: report.subjectLabel,
+                    })
+                  : null;
                 const openableSlotLinkUrl = slot.isLinkSlot
-                  ? extractOpenableHttpUrl(slot.sampleFirstComment) || resolveHttpUrl(page.websiteUrl)
+                  ? (resolvedLinkPair?.openableLinkUrl ? resolveHttpUrl(resolvedLinkPair.openableLinkUrl) : "") ||
+                    extractOpenableHttpUrl(slot.sampleFirstComment) ||
+                    resolveHttpUrl(page.websiteUrl)
                   : "";
                 return (
                   <div key={slot.slotNumber} className={slot.isLinkSlot ? SS.PLAN_CARD_LINK : SS.PLAN_CARD}>
@@ -1883,8 +2564,14 @@ export function FacebookStrategyTab({
                             <span>{slot.curiosityGapHook}</span>
                           </div>
                         )}
+                        {slot.debateClosingQuestion && (
+                          <div className={SS.SLOT_DEBATE_BOX}>
+                            <span className={SS.SLOT_DEBATE_LABEL}>{t.aiDebateQuestionLabel}</span>
+                            <span>{slot.debateClosingQuestion}</span>
+                          </div>
+                        )}
                         {slot.sampleEnglishCaption && (
-                          <div className={slot.captionDirection || slot.curiosityGapHook ? SS.SLOT_COPY_DIVIDER : undefined}>
+                          <div className={SS.SLOT_COPY_SURFACE}>
                             <p className={SS.SLOT_ENGLISH_COPY}>{slot.sampleEnglishCaption}</p>
                           </div>
                         )}
@@ -1894,55 +2581,76 @@ export function FacebookStrategyTab({
                         <div className={SS.PLAN_STEP_HEAD}>
                           <span className={SS.PLAN_STEP_HEAD_LEFT}>
                             <MessageCircle className={PS.ICON_3_5_EMERALD} />
-                            <span>{slot.isLinkSlot ? t.aiComment1LinkLabel : t.strategyStepComment}</span>
+                            <span>{slot.isLinkSlot ? t.aiCommentTimelineTitle : t.strategyStepComment}</span>
                           </span>
-                          <span className={SS.SLOT_HEAD_RIGHT}>
-                            {openableSlotLinkUrl && (
-                              <Button
-                                variant={FB_VIA_UI.UNSTYLED}
-                                type={FB_VIA_UI.TYPE_BUTTON}
-                                title={t.openWebLinkTitle}
-                                aria-label={t.openWebLinkTitle}
-                                onClick={() => window.open(openableSlotLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
-                                className={PS.INLINE_ROW_ICON_BTN}>
-                                <ArrowUpRight className={PS.ICON_3_5} />
-                              </Button>
-                            )}
-                            {slot.sampleFirstComment && (
-                              <Button
-                                variant={FB_VIA_UI.UNSTYLED}
-                                type={FB_VIA_UI.TYPE_BUTTON}
-                                title={t.copy}
-                                aria-label={t.copy}
-                                onClick={() => void copyText(slot.sampleFirstComment, slotCmtCopyKey, t.copied)}
-                                className={PS.INLINE_ROW_ICON_BTN}>
-                                {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                              </Button>
-                            )}
-                          </span>
+                          {!slot.isLinkSlot && slot.sampleFirstComment && (
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={t.copy}
+                              aria-label={t.copy}
+                              onClick={() => void copyText(slot.sampleFirstComment, slotCmtCopyKey, t.copied)}
+                              className={PS.INLINE_ROW_ICON_BTN}>
+                              {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                            </Button>
+                          )}
                         </div>
                         {slot.firstCommentDirection && <p className={SS.SLOT_RULE_HINT}>{slot.firstCommentDirection}</p>}
-                        {slot.sampleFirstComment && (
-                          <div className={slot.firstCommentDirection ? SS.SLOT_COPY_DIVIDER : undefined}>
-                            <p className={SS.PLAN_STEP_COMMENT}>{slot.sampleFirstComment}</p>
-                          </div>
-                        )}
-                        {slot.isLinkSlot && slot.sampleSecondComment && (
-                          <>
-                            <div className={SS.SLOT_SUB_COMMENT_HEAD}>
-                              <span>{t.aiComment2BoostLabel}</span>
-                              <Button
-                                variant={FB_VIA_UI.UNSTYLED}
-                                type={FB_VIA_UI.TYPE_BUTTON}
-                                title={t.aiCopyComment2Title}
-                                aria-label={t.aiCopyComment2Title}
-                                onClick={() => void copyText(slot.sampleSecondComment || "", slotCmt2CopyKey, t.copied)}
-                                className={PS.INLINE_ROW_ICON_BTN}>
-                                {copiedKey === slotCmt2CopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                              </Button>
+                        {slot.isLinkSlot && resolvedLinkPair ? (
+                          <div className={SS.SLOT_CMT_TIMELINE}>
+                            <div className={SS.SLOT_CMT_STEP_SEED}>
+                              <div className={SS.SLOT_CMT_STEP_HEAD}>
+                                <span className={SS.SLOT_CMT_BADGE_SEED}>{t.aiCommentStep1SeedBadge}</span>
+                                <Button
+                                  variant={FB_VIA_UI.UNSTYLED}
+                                  type={FB_VIA_UI.TYPE_BUTTON}
+                                  title={t.aiCopyComment2Title}
+                                  aria-label={t.aiCopyComment2Title}
+                                  onClick={() => void copyText(resolvedLinkPair.minuteZeroSeedComment, slotCmt2CopyKey, t.copied)}
+                                  className={PS.INLINE_ROW_ICON_BTN}>
+                                  {copiedKey === slotCmt2CopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                                </Button>
+                              </div>
+                              <p className={SS.SLOT_SECOND_COMMENT_TEXT}>{resolvedLinkPair.minuteZeroSeedComment}</p>
                             </div>
-                            <p className={SS.SLOT_SECOND_COMMENT_TEXT}>{slot.sampleSecondComment}</p>
-                          </>
+
+                            <div className={SS.SLOT_CMT_STEP_LINK}>
+                              <div className={SS.SLOT_CMT_STEP_HEAD}>
+                                <span className={SS.SLOT_CMT_BADGE_LINK}>{t.aiCommentStep2LinkBadge}</span>
+                                <span className={SS.SLOT_HEAD_RIGHT}>
+                                  {openableSlotLinkUrl && (
+                                    <Button
+                                      variant={FB_VIA_UI.UNSTYLED}
+                                      type={FB_VIA_UI.TYPE_BUTTON}
+                                      title={t.openWebLinkTitle}
+                                      aria-label={t.openWebLinkTitle}
+                                      onClick={() => window.open(openableSlotLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                                      className={PS.INLINE_ROW_ICON_BTN}>
+                                      <ArrowUpRight className={PS.ICON_3_5} />
+                                    </Button>
+                                  )}
+                                  <Button
+                                    variant={FB_VIA_UI.UNSTYLED}
+                                    type={FB_VIA_UI.TYPE_BUTTON}
+                                    title={t.copy}
+                                    aria-label={t.copy}
+                                    onClick={() => void copyText(resolvedLinkPair.delayedLinkComment, slotCmtCopyKey, t.copied)}
+                                    className={PS.INLINE_ROW_ICON_BTN}>
+                                    {copiedKey === slotCmtCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                                  </Button>
+                                </span>
+                              </div>
+                              <p className={SS.PLAN_STEP_COMMENT}>{resolvedLinkPair.delayedLinkComment}</p>
+                            </div>
+
+                            <p className={SS.SLOT_CMT_AUTO_NOTE}>{t.aiCommentAutoScheduleHint}</p>
+                          </div>
+                        ) : (
+                          slot.sampleFirstComment && (
+                            <div className={SS.SLOT_COPY_SURFACE}>
+                              <p className={SS.PLAN_STEP_COMMENT}>{slot.sampleFirstComment}</p>
+                            </div>
+                          )
                         )}
                       </div>
 
@@ -2086,10 +2794,14 @@ export function FacebookStrategyTab({
                     <PostSyncCompactRow
                       key={post.id}
                       post={post}
+                      weaponCode={weapon?.code}
                       weaponTag={weapon?.shortTag || t.mediaPhoto}
                       weaponName={weapon?.name || ""}
+                      freshnessLabels={freshnessLabels}
+                      nowMs={nowTick}
                       t={t}
                       onPostUpdated={handlePostUpdated}
+                      onOpenHijackModal={(target) => setHijackModalPostId(target.id)}
                     />
                   );
                 })}
@@ -2168,6 +2880,9 @@ export function FacebookStrategyTab({
             <div className={SS.AUDIT_LIST}>
               {report.auditFindings.map((finding) => {
                 const itemCls = finding.severity === "critical" ? SS.AUDIT_ITEM_CRITICAL : finding.severity === "warn" ? SS.AUDIT_ITEM_WARN : SS.AUDIT_ITEM_OK;
+                const findingCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `audit-${finding.id}`);
+                const findingOpenUrl = finding.actionPostUrl ? resolveHttpUrl(finding.actionPostUrl) : "";
+                const actionCode = finding.actionCodeLabel || "";
                 return (
                   <div key={finding.id} className={itemCls}>
                     {finding.severity === "critical" ? (
@@ -2180,6 +2895,30 @@ export function FacebookStrategyTab({
                     <div className={S.MIN_W_0_FLEX_1}>
                       <p className={S.CLEAR_TITLE_BASE}>{finding.title}</p>
                       <p className={S.HUB_STEP_DESC}>{finding.detail}</p>
+                      {finding.actionCopyText && actionCode && (
+                        <div className={SS.AUDIT_ACTION_ROW}>
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, actionCode)}
+                            onClick={() => void copyText(finding.actionCopyText || "", findingCopyKey, t.copied)}
+                            className={cn(SS.AUDIT_ACTION_BTN, copiedKey === findingCopyKey && S.BTN_ACTIVE)}>
+                            {copiedKey === findingCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                            <span className={S.TRUNCATE}>{FB_VIA_UI.withCodeToken(t.aiHijackCopyBtn, actionCode)}</span>
+                          </Button>
+                          {findingOpenUrl && (
+                            <Button
+                              variant={FB_VIA_UI.UNSTYLED}
+                              type={FB_VIA_UI.TYPE_BUTTON}
+                              title={FB_VIA_UI.withCodeToken(t.aiHijackOpenPostBtn, actionCode)}
+                              onClick={() => window.open(findingOpenUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                              className={SS.AUDIT_ACTION_BTN}>
+                              <ArrowUpRight className={PS.ICON_3_5} />
+                              <span className={S.TRUNCATE}>{FB_VIA_UI.withCodeToken(t.aiHijackOpenPostBtn, actionCode)}</span>
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -2337,14 +3076,37 @@ export function FacebookStrategyTab({
         isOpen={aiDiagnosisModalOpen}
         aiPlan={aiPlan}
         funnelKpis={funnelKpis}
+        topHijackCandidate={report.topHijackCandidate}
         freshness={aiFreshness}
         analyzing={analyzingAiPlan}
         syncingAll={syncingAll}
         copiedMain={copiedKey === strategyPromptCopyKey}
+        copiedHijack={copiedKey === hijackCommentCopyKey}
         t={t}
         onReanalyze={() => void handleRunAiMarketingPlan()}
         onCopyFullPlan={() => void copyText(activePlanMarkdown, strategyPromptCopyKey, t.copyStrategyPromptToast)}
+        onCopyHijackComment={() =>
+          report.topHijackCandidate &&
+          void copyText(report.topHijackCandidate.suggestedComment, hijackCommentCopyKey, t.copied)
+        }
         onClose={() => setAiDiagnosisModalOpen(false)}
+      />
+
+      <FacebookPostLinkHijackModal
+        post={activeHijackPost}
+        allPosts={posts}
+        weaponTag={
+          (activeHijackPost && report.postWeaponsByFolder[activeHijackPost.folderName]?.shortTag) || t.mediaPhoto
+        }
+        fallbackDomainHint={fallbackDomainHint}
+        freshnessLabels={freshnessLabels}
+        nowMs={nowTick}
+        copiedKey={copiedKey}
+        t={t}
+        onCopyText={copyText}
+        onPostUpdated={handlePostUpdated}
+        onOpenInWebTab={onOpenInWebTab}
+        onClose={() => setHijackModalPostId(null)}
       />
     </div>
   );

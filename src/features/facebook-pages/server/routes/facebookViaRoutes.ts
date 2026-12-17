@@ -35,6 +35,7 @@ import {
   resolveFacebookPostAsset,
   restoreFacebookViaPages,
   runFacebookPageAiMarketingPlan,
+  runFacebookPostLinkHijackPlan,
   saveFacebookVia,
   saveFacebookViaWorkspaceSnapshot,
   syncOverduePagePosts,
@@ -246,6 +247,10 @@ router.put(
 router.post(
   FB_VIA_ROUTES.POST_FETCH_METRICS_BY_ID,
   handle((req) => fetchFacebookPagePostMetrics(req.params.id, req.params.postId, req.body?.postUrl)),
+);
+router.post(
+  FB_VIA_ROUTES.POST_LINK_HIJACK_BY_ID,
+  handle((req) => runFacebookPostLinkHijackPlan(req.params.id, req.params.postId, req.body)),
 );
 router.get(FB_VIA_ROUTES.ASSETS_BY_ID, (req: ExpressRequest, res: ExpressResponse) => {
   const page = String(req.query.page || "");

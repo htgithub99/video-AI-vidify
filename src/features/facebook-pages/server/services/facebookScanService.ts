@@ -11,6 +11,7 @@ import type {
   FacebookPostAssetKind,
   FacebookPostBlogStatus,
   FacebookPostContentKind,
+  FacebookPostLinkHijackPlan,
   FacebookPostMediaType,
   FacebookPostMetrics,
   FacebookPostMetricsInsights,
@@ -75,6 +76,7 @@ export interface DiskPostJson {
   postUrl: string;
   notes: string;
   metrics?: Partial<FacebookPostMetrics>;
+  linkHijackPlan?: FacebookPostLinkHijackPlan | null;
   blog: DiskPostBlogMeta;
   postDeleted?: boolean;
   blogDeleted?: boolean;

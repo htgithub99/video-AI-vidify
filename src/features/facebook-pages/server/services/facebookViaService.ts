@@ -14,6 +14,8 @@ import type {
   FacebookDeletePostsResult,
   FacebookFetchPageFollowersResult,
   FacebookFetchPostMetricsResult,
+  FacebookGeneratePostLinkHijackInput,
+  FacebookGeneratePostLinkHijackResult,
   FacebookPage,
   FacebookPageAdsOverview,
   FacebookPageMetaPatch,
@@ -50,7 +52,11 @@ import {
   normalizeMetricsScanRange,
 } from "../../lib/facebookPageStrategyEngine.js";
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
-import { generateAndSaveFacebookAiMarketingPlan, readSavedFacebookAiMarketingPlan } from "./facebookAiMarketingService.js";
+import {
+  generateAndSaveFacebookAiMarketingPlan,
+  generatePostLinkHijackAiPlan,
+  readSavedFacebookAiMarketingPlan,
+} from "./facebookAiMarketingService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
 import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
 import { defaultPageScheduleConfig, hasBlogArticleContent, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
@@ -564,6 +570,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     postUrl: existing?.postUrl || "",
     notes: existing?.notes || "",
     metrics: normalizePostMetrics(existing?.metrics),
+    ...(existing?.linkHijackPlan ? { linkHijackPlan: existing.linkHijackPlan } : {}),
     blog: { status: preservedDiskBlogStatus, title: entry.blogTitle, slug: entry.blogSlug, metaDescription: entry.blogMeta, url: entry.blogUrl, note: entry.blogNote },
     ...(existing?.postDeleted ? { postDeleted: true } : {}),
     ...(existing?.blogDeleted ? { blogDeleted: true } : {}),
@@ -599,6 +606,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     postUrl: meta.postUrl,
     notes: meta.notes,
     metrics: normalizePostMetrics(meta.metrics),
+    ...(meta.linkHijackPlan ? { linkHijackPlan: meta.linkHijackPlan } : {}),
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
   };
@@ -1323,6 +1331,84 @@ export async function fetchFacebookPagePostMetrics(viaId: string, postId: string
     source: fetched.source,
   };
 }
+export async function runFacebookPostLinkHijackPlan(
+  viaId: string,
+  postId: string,
+  rawInput?: FacebookGeneratePostLinkHijackInput,
+): Promise<FacebookGeneratePostLinkHijackResult> {
+  const parsedId = parsePagePostId(postId);
+  if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, parsedId.pageFolder);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
+  const stat = await fs.promises.stat(postFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+
+  let rescanned = false;
+  let rescanSource: "graph_api" | "scanner_chrome" | "public" | null = null;
+  const hasExplicitUrl = typeof rawInput?.postUrl === "string";
+  const explicitUrlTrimmed = hasExplicitUrl ? rawInput!.postUrl!.trim() : "";
+
+  if (rawInput?.rescanFirst === true) {
+    const initialScan = await scanPost(postsRoot, parsedId.postFolder, 1);
+    const targetUrlToScan = hasExplicitUrl ? explicitUrlTrimmed : (initialScan.diskMeta?.postUrl || "").trim();
+    if (targetUrlToScan) {
+      const scanRes = await fetchFacebookPagePostMetrics(viaId, postId, targetUrlToScan);
+      rescanned = true;
+      rescanSource = scanRes.source;
+    }
+  } else if (hasExplicitUrl) {
+    const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+    const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+    const entry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, 1);
+    const schedule = branding?.schedule || defaultPageScheduleConfig();
+    const nowIso = new Date().toISOString();
+    const { meta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
+    if (explicitUrlTrimmed !== meta.postUrl.trim()) {
+      await writePostJsonFile(entry.folderPath, { ...meta, postUrl: explicitUrlTrimmed, updatedAt: nowIso });
+    }
+  }
+
+  const [pages, allPagePosts, branding, scannedList, webWritingRules] = await Promise.all([
+    listFacebookViaPages(viaId),
+    listFacebookPagePosts(viaId, parsedId.pageFolder, FB_VIA_SCAN.SCOPE_POST),
+    scanBranding(pageFolderPath),
+    scanPosts(pageFolderPath),
+    getFacebookWebWritingRules().catch(() => null),
+  ]);
+  const page = pages.find((item) => item.folderName === parsedId.pageFolder);
+  if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  const targetPost = allPagePosts.find((item) => item.folderName === parsedId.postFolder);
+  if (!targetPost) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+
+  const plan = await generatePostLinkHijackAiPlan({
+    page,
+    targetPost,
+    allPagePosts,
+    webWritingRules,
+    rescannedBeforeAi: rescanned,
+  });
+
+  const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+  const entry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, 1);
+  const schedule = branding?.schedule || defaultPageScheduleConfig();
+  const nowIso = new Date().toISOString();
+  const { meta: currentMeta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
+  const nextMeta: DiskPostJson = {
+    ...currentMeta,
+    linkHijackPlan: plan,
+    updatedAt: nowIso,
+  };
+  await writePostJsonFile(entry.folderPath, nextMeta);
+
+  return {
+    post: toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta),
+    plan,
+    rescanned,
+    rescanSource,
+  };
+}
 export async function fetchAllFacebookPagePostMetrics(
   viaId: string,
   pageFolder: string,
@@ -1475,12 +1561,20 @@ async function syncWebWritingRulesMarkdownFile(rules: FacebookWebWritingRules): 
 export async function getFacebookWebWritingRules(): Promise<FacebookWebWritingRules> {
   const stored = await loadFacebookWebWritingRules();
   if (stored && stored.rulesText && stored.rulesText.trim()) {
+    const isUnmodifiedLegacyV1 = stored.rulesText.trim() === FB_DEFAULT_WEB_WRITING_RULES.LEGACY_V1_RULES_TEXT.trim();
+    const isUnmodifiedLegacyIntro =
+      !stored.intro || stored.intro.trim() === FB_DEFAULT_WEB_WRITING_RULES.LEGACY_V1_INTRO.trim();
     const normalized: FacebookWebWritingRules = {
       title: (stored.title || FB_DEFAULT_WEB_WRITING_RULES.TITLE).trim(),
-      intro: (stored.intro || FB_DEFAULT_WEB_WRITING_RULES.INTRO).trim(),
-      rulesText: stored.rulesText.trim(),
-      updatedAt: stored.updatedAt || new Date().toISOString(),
+      intro: isUnmodifiedLegacyV1 && isUnmodifiedLegacyIntro
+        ? FB_DEFAULT_WEB_WRITING_RULES.INTRO
+        : (stored.intro || FB_DEFAULT_WEB_WRITING_RULES.INTRO).trim(),
+      rulesText: isUnmodifiedLegacyV1 ? FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT : stored.rulesText.trim(),
+      updatedAt: isUnmodifiedLegacyV1 ? new Date().toISOString() : stored.updatedAt || new Date().toISOString(),
     };
+    if (isUnmodifiedLegacyV1) {
+      await saveFacebookWebWritingRules(normalized);
+    }
     await syncWebWritingRulesMarkdownFile(normalized);
     return normalized;
   }

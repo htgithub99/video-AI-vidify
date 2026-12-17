@@ -199,6 +199,7 @@ export interface FacebookPost {
   postUrl: string;
   notes: string;
   metrics: FacebookPostMetrics;
+  linkHijackPlan?: FacebookPostLinkHijackPlan | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -249,6 +250,7 @@ export interface FacebookAiMarketingSlotPlan {
   visualDirection: string;
   captionDirection: string;
   curiosityGapHook?: string;
+  debateClosingQuestion?: string;
   sampleEnglishCaption: string;
   firstCommentDirection: string;
   sampleFirstComment: string;
@@ -281,6 +283,48 @@ export interface FacebookFetchPostMetricsResult {
   post: FacebookPost;
   source: "graph_api" | "scanner_chrome" | "public";
   warning?: string;
+}
+export type FacebookLinkHijackMode = "matched_existing" | "propose_new";
+export interface FacebookMatchedExistingBlogInfo {
+  postOrder: number;
+  postFolder: string;
+  codeLabel: string;
+  blogTitle: string;
+  blogSlug: string;
+  blogUrl: string;
+  blogStatus: FacebookPostBlogStatus;
+  matchScorePct: number;
+  matchReasonVi: string;
+}
+export interface FacebookProposedNewBlogInfo {
+  proposedTitleEn: string;
+  proposedSlug: string;
+  aboveTheFoldHookVi: string;
+  angleAndOutlineVi: string;
+  productionPromptMarkdown: string;
+}
+export interface FacebookPostLinkHijackPlan {
+  generatedAt: string;
+  providerModel: string;
+  rescannedBeforeAi: boolean;
+  basedOnReactions: number;
+  basedOnComments: number;
+  recommendedMode: FacebookLinkHijackMode;
+  postInsightSummaryVi: string;
+  matchedBlog: FacebookMatchedExistingBlogInfo | null;
+  matchedCommentTemplateEn: string;
+  proposedNewBlog: FacebookProposedNewBlogInfo;
+  proposedCommentTemplateEn: string;
+}
+export interface FacebookGeneratePostLinkHijackInput {
+  postUrl?: string;
+  rescanFirst?: boolean;
+}
+export interface FacebookGeneratePostLinkHijackResult {
+  post: FacebookPost;
+  plan: FacebookPostLinkHijackPlan;
+  rescanned: boolean;
+  rescanSource?: "graph_api" | "scanner_chrome" | "public" | null;
 }
 export type FacebookMetricsScanRange = "3d" | "5d" | "7d" | "14d" | "30d" | "all";
 export interface FacebookBatchFetchMetricsInput {
