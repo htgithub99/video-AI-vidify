@@ -187,7 +187,7 @@ export const CHAT_ROOM_RECOVERY = {
   ARIA_CONTROLS: "aria-controls",
   ARIA_DISABLED: "aria-disabled",
   POPUP_VALUES: ["true", "menu"],
-  GENERIC_REFUSAL: /(?:chỉ là một mô hình ngôn ngữ|(?:just|only) (?:a |an )?(?:language|text[- ]based) model|can['’]t help with (?:that|this) image)/iu,
+  GENERIC_REFUSAL: /(?:chỉ là một mô hình ngôn ngữ|(?:Tôi|Mình) là một mô hình ngôn ngữ[^\n]{0,180}?(?:ngoài mục đích|không thể)|(?:just|only) (?:a |an )?(?:language|text[- ]based) model|can['’]t help with (?:that|this) image)/iu,
   TURN_SELECTOR: 'model-response, [data-test-id="model-response"], [data-testid="model-response"], [data-message-author-role="assistant"], [data-testid="assistant-message"], .ds-message, [data-is-streaming]',
   CONTAINER_SELECTOR: 'model-response, [data-test-id="model-response"], [data-testid="model-response"], article[data-testid^="conversation-turn-"]:has([data-message-author-role="assistant"]), [data-virtual-list-item-key]:has(.ds-message)',
   PARENT: "..",

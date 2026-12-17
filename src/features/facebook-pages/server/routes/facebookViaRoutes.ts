@@ -11,6 +11,7 @@ import {
   fetchFacebookPagePostMetrics,
   getFacebookPageAds,
   getFacebookPageAiMarketingPlan,
+  getFacebookPageAiMarketingPlanStatus,
   getFacebookViaDetail,
   getFacebookWebWritingRules,
   importFacebookVias,
@@ -219,6 +220,10 @@ router.post(
 router.post(
   FB_VIA_ROUTES.PAGE_FETCH_FOLLOWERS,
   handle((req) => fetchAndSaveFacebookPageFollowers(req.params.id, req.params.pageFolder, req.body?.pageUrl)),
+);
+router.get(
+  FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN_STATUS,
+  handle((req) => getFacebookPageAiMarketingPlanStatus(req.params.id, req.params.pageFolder)),
 );
 router.get(
   FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,

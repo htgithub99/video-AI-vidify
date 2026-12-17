@@ -1484,7 +1484,9 @@ const submitPrompt = async (
         throw new Error(CHAT_UI_AUTOMATION_MESSAGES.INPUT_NOT_FOUND_DETAIL(page.url(), title, selectorMatches, _.toString(_.get(error, SOURCE_TEXT_MESSAGE, error))));
       }
       if (isGemini) await ensureGeminiDesktopViewport(page);
-      if (isGemini && !CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_CHAT_URL.test(page.url())) await page.waitForLoadState(SOURCE_TEXT_NETWORKIDLE, { timeout: CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_SETTLE_MS }).catch(_.noop);
+      if (isGemini && !CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_CHAT_URL.test(page.url()) && (!_.isEmpty(attachments) || !(await input.isEditable().catch(() => false)))) {
+        await page.waitForLoadState(SOURCE_TEXT_NETWORKIDLE, { timeout: CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_SETTLE_MS }).catch(_.noop);
+      }
       appLog(CHAT_UI_AUTOMATION_MESSAGES.PLANNING_INPUT_READY(Date.now() - uiReadyStartedAt));
       let initialResponseSnapshots: ChatResponseSnapshot[] = [];
       let initialCount = 0;
@@ -1818,6 +1820,7 @@ const waitForRoomIdle = async (page: Page, busySelector: string, responseSelecto
     if (busy || !_.isEqual(latestResponse, previousResponse)) stableSince = Date.now();
     stablePolls = !busy && _.isEqual(latestResponse, previousResponse) ? stablePolls + 1 : 0;
     previousResponse = latestResponse;
+    if (!busy && snapshots.length === 0 && stablePolls >= 2) return;
     if (stablePolls >= CINEMATIC_CHAT_PLANNING_CONFIG.ROOM_IDLE_STABLE_POLLS || (stablePolls >= 2 && Date.now() - stableSince >= CINEMATIC_CHAT_PLANNING_CONFIG.ROOM_IDLE_STABLE_POLLS * CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_POLL_MS)) return;
     await delayAsync(CINEMATIC_CHAT_PLANNING_CONFIG.RESPONSE_POLL_MS);
   }

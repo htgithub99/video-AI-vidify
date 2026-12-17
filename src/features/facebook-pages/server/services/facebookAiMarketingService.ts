@@ -269,75 +269,72 @@ export function buildAiMarketingProductionBriefMarkdown(
   return `${lines.join("\n").trim()}\n`;
 }
 
+const RECENT_DETAILED_TELEMETRY_LIMIT = 16;
+
 function buildPostTelemetrySummaryForPrompt(posts: readonly FacebookPost[]): string {
   const publishedOrTracked = [...posts]
     .filter((post) => post.status === FB_VIA_UI.STATUS_POSTED || hasTrackedPostMetrics(post.metrics))
     .sort((a, b) => b.order - a.order)
-    .slice(0, 22);
+    .slice(0, RECENT_DETAILED_TELEMETRY_LIMIT);
 
   if (publishedOrTracked.length === 0) {
     return "Chưa có bài đã đăng nào có số liệu — hãy lập kế hoạch khởi động ngày mới chuẩn Skill 35 Page (100% 0-Link kéo nổ đề xuất lần đầu).";
   }
 
-  return publishedOrTracked
+  const hasUnscanned = publishedOrTracked.some((post) => !post.metrics.fetchedAt && !hasTrackedPostMetrics(post.metrics));
+  const headerLine = hasUnscanned
+    ? "(Lưu ý: Bài ghi [CHƯA_QUÉT] là bài chưa dán link quét số liệu -> chỉ đọc để CHỐNG LẶP CHỦ ĐỀ/CÂU HỎI, tuyệt đối cấm chấm là 0 thích!)\n"
+    : "";
+
+  const rows = publishedOrTracked
     .map((post) => {
       const weapon = classifyFacebookPostWeapon(post);
       const isAiImg = isEffectiveAiImagePost(post);
       const imageOriginBadge = isAiImg
-        ? "TAG_NGUỒN_ẢNH:ẢNH_AI"
+        ? "ẢNH_AI"
         : weapon === FB_STRATEGY_CONSTANTS.WEAPON_W4
-          ? "TAG_NGUỒN_ẢNH:NỀN_MÀU_GỐC_FB"
-          : "TAG_NGUỒN_ẢNH:ẢNH_THẬT_HD";
+          ? "NỀN_MÀU_FB"
+          : "ẢNH_THẬT_HD";
       const isScannedMetrics = Boolean(post.metrics.fetchedAt) || hasTrackedPostMetrics(post.metrics);
       const ins = post.metrics.insights;
       const breakdownStr = ins?.reactionBreakdown
         ? Object.entries(ins.reactionBreakdown)
             .filter(([, v]) => Number(v) > 0)
             .map(([k, v]) => `${k}:${v}`)
-            .join(", ")
+            .join(",")
         : "";
       const velocityParts = [
-        ins?.ageHoursAtScan ? `tuổi_bài:${ins.ageHoursAtScan}h` : "",
-        ins?.reactionsPerHour ? `tốc_độ:${ins.reactionsPerHour}_thích/h` : "",
-        ins?.commentsPerHour ? `${ins.commentsPerHour}_cmt/h` : "",
-        ins?.commentToReactionPct ? `tỷ_lệ_cmt/thích:${ins.commentToReactionPct}%` : "",
-        ins?.fbPublishedAt ? `giờ_lên_FB_thật:${ins.fbPublishedAt}` : post.postedAt ? `giờ_đăng:${post.postedAt}` : "",
-        post.assets.length > 1 ? `bố_cục_ảnh:Album_${post.assets.length}_ảnh_rời` : "bố_cục_ảnh:1_ảnh",
-        ins?.fbAttachmentType ? `hiển_thị_FB:${ins.fbAttachmentType}` : "",
-        ins?.impressions ? `impressions:${ins.impressions}` : "",
-        ins?.engagedUsers ? `engaged_users:${ins.engagedUsers}` : "",
-        ins?.negativeFeedback ? `negative_feedback:${ins.negativeFeedback}` : "",
+        ins?.ageHoursAtScan ? `${ins.ageHoursAtScan}h` : "",
+        ins?.reactionsPerHour ? `${ins.reactionsPerHour}thích/h` : "",
+        ins?.commentToReactionPct ? `cmt/thích:${ins.commentToReactionPct}%` : "",
+        ins?.fbPublishedAt ? `lên_FB:${ins.fbPublishedAt}` : post.postedAt ? `đăng:${post.postedAt}` : "",
+        post.assets.length > 1 ? `Album_${post.assets.length}ảnh` : "1ảnh",
       ]
         .filter(Boolean)
         .join(" | ");
-      const sampleCmts = ins?.sampleComments?.length ? `\n  Comment thật của fan Mỹ: "${ins.sampleComments.slice(0, 3).join('" ; "')}"` : "";
-      const cleanCaption = post.caption.replace(/\s+/g, " ").trim().slice(0, 240);
+      const sampleCmts = ins?.sampleComments?.length ? ` | Cmt_fan: "${ins.sampleComments.slice(0, 2).join('" ; "')}"` : "";
+      const cleanCaption = post.caption.replace(/\s+/g, " ").trim().slice(0, 175);
       const cleanSeedComment = post.comment
         .replace(/read\s+more\s*:\s*https?:\/\/\S+/gi, "")
         .replace(/https?:\/\/\S+/gi, "")
         .replace(/\s+/g, " ")
         .trim()
-        .slice(0, 160);
+        .slice(0, 120);
       const ctrPart =
         post.metrics.reach > 0 && post.metrics.linkClicks > 0
-          ? ` | CTR_click/reach:${((post.metrics.linkClicks / post.metrics.reach) * 100).toFixed(1)}%`
+          ? ` | CTR:${((post.metrics.linkClicks / post.metrics.reach) * 100).toFixed(1)}%`
           : "";
       const metricsHeadline = isScannedMetrics
-        ? `Thích: ${post.metrics.reactions} | Bình luận: ${post.metrics.comments} | Chia sẻ: ${post.metrics.shares}${post.metrics.reach > 0 ? ` | Reach: ${post.metrics.reach}` : ""}${post.metrics.linkClicks > 0 ? ` | Click_link: ${post.metrics.linkClicks}${ctrPart}` : ""}${breakdownStr ? ` | Phân_rã_cảm_xúc(${breakdownStr})` : ""}`
-        : "CHƯA_DÁN_LINK_QUÉT_SỐ_LIỆU (Chỉ đọc để CHỐNG LẶP CHỦ ĐỀ/CÂU HỎI — TUYỆT ĐỐI CẤM chấm bài này là 0 thích hay thất bại!)";
+        ? `Thích:${post.metrics.reactions} | Cmt:${post.metrics.comments} | Share:${post.metrics.shares}${post.metrics.reach > 0 ? ` | Reach:${post.metrics.reach}` : ""}${post.metrics.linkClicks > 0 ? ` | Click:${post.metrics.linkClicks}${ctrPart}` : ""}${breakdownStr ? ` (${breakdownStr})` : ""}${velocityParts ? ` [${velocityParts}]` : ""}`
+        : "[CHƯA_QUÉT]";
       return [
-        `- Bài #${String(post.order).padStart(3, "0")} [${weapon} | ${imageOriginBadge}] | ${metricsHeadline}`,
-        velocityParts ? `  Chỉ số sâu: ${velocityParts}` : "",
-        `  Caption đã đăng: "${cleanCaption}"`,
-        cleanSeedComment ? `  Comment #1 mở bát đã dùng: "${cleanSeedComment}"` : "",
-        post.blogTitle.trim() ? `  Tiêu đề Blog đi kèm: "${post.blogTitle.trim()}"` : "",
-        post.notes ? `  Ghi chú: "${post.notes.slice(0, 140)}"` : "",
-        sampleCmts,
-      ]
-        .filter(Boolean)
-        .join("\n");
+        `- #${String(post.order).padStart(3, "0")} [${weapon} · ${imageOriginBadge}] ${metricsHeadline}`,
+        `  Cap: "${cleanCaption}"${cleanSeedComment ? ` | Cmt#1: "${cleanSeedComment}"` : ""}${post.blogTitle.trim() ? ` | Blog: "${post.blogTitle.trim().slice(0, 100)}"` : ""}${sampleCmts}`,
+      ].join("\n");
     })
     .join("\n");
+
+  return `${headerLine}${rows}`;
 }
 
 function buildCategoryPerformanceComparison(posts: readonly FacebookPost[]): string {
@@ -400,7 +397,7 @@ function buildExistingBlogsCatalogForRecirculation(posts: readonly FacebookPost[
   const withBlogs = [...posts]
     .filter((p) => Boolean(p.blogTitle.trim() || p.blogSlug.trim() || p.blogUrl.trim()))
     .sort((a, b) => b.metrics.reactions - a.metrics.reactions || b.order - a.order)
-    .slice(0, 80);
+    .slice(0, 50);
 
   if (withBlogs.length === 0) {
     return {
@@ -458,15 +455,15 @@ function buildAntiDuplicationRegistryForPrompt(
   const olderPublished = [...posts]
     .filter((post) => post.status === FB_VIA_UI.STATUS_POSTED || hasTrackedPostMetrics(post.metrics))
     .sort((a, b) => b.order - a.order)
-    .slice(22, 65);
+    .slice(RECENT_DETAILED_TELEMETRY_LIMIT, 60);
 
   if (olderPublished.length > 0) {
     sections.push(
       `B) CÁC BÀI ĐÃ ĐĂNG CŨ HƠN TRONG LỊCH SỬ PAGE (${olderPublished.length} bài trước đó — CẤM đào lại y nguyên sự kiện/câu hỏi cũ):`,
       ...olderPublished.map((post) => {
-        const captionHead = post.caption.replace(/\s+/g, " ").trim().slice(0, 130);
-        const blogPart = post.blogTitle.trim() ? ` | Blog: "${post.blogTitle.trim()}"` : "";
-        return `  - Bài cũ #${String(post.order).padStart(3, "0")}: "${captionHead}"${blogPart}`;
+        const captionHead = post.caption.replace(/\s+/g, " ").trim().slice(0, 100);
+        const blogPart = post.blogTitle.trim() ? ` | Blog: "${post.blogTitle.trim().slice(0, 90)}"` : "";
+        return `  - #${String(post.order).padStart(3, "0")}: "${captionHead}"${blogPart}`;
       }),
     );
   }
@@ -505,7 +502,7 @@ function buildAiMarketingDirectorPrompt(
   const latestPostWeapon = latestOverallPost ? classifyFacebookPostWeapon(latestOverallPost) : null;
   const latestPostIsAi = latestOverallPost ? isEffectiveAiImagePost(latestOverallPost) : false;
   const latestBoundaryDirective = latestOverallPost
-    ? `Bài cuối cùng sát trước trên tường Page là Bài #${String(latestOverallPost.order).padStart(3, "0")} [${latestPostWeapon} · ${latestPostIsAi ? "ẢNH_AI" : "ẢNH_THẬT"}] -> BÀI #1 (07:30 NGÀY MAI) BẮT BUỘC PHẢI KHÁC VŨ KHÍ \`${latestPostWeapon}\`${latestPostIsAi ? " VÀ BẮT BUỘC DÙNG ẢNH_THẬT_HD HOẶC NỀN_MÀU_FB (Cấm đặt 2 bài Ảnh AI nằm sát nhau qua đêm 22:30 -> 07:30!)" : ""}!`
+    ? `Bài cuối cùng sát trước trên tường Page là Bài #${String(latestOverallPost.order).padStart(3, "0")} [${latestPostWeapon} · ${latestPostIsAi ? "ẢNH_AI" : "ẢNH_THẬT"}] -> BÀI #1 (07:30 NGÀY MAI) BẮT BUỘC PHẢI KHÁC ĐỊNH DẠNG \`${latestPostWeapon}\`${latestPostIsAi ? " VÀ BẮT BUỘC DÙNG ẢNH_THẬT_HD HOẶC NỀN_MÀU_FB (Cấm đặt 2 bài Ảnh AI nằm sát nhau qua đêm 22:30 -> 07:30!)" : ""}!`
     : "Page chưa có bài trước đó.";
 
   const talkingRatioVerdict =
@@ -529,7 +526,7 @@ function buildAiMarketingDirectorPrompt(
     "Nhiệm vụ của bạn: Phân tích sâu toàn bộ dữ liệu tương tác, chỉ số đề xuất & chuyển đổi phễu từ các bài ĐÃ ĐĂNG của Page dưới đây, tự quyết định CƠ CẤU TỶ LỆ 3 BÀI TỐI ƯU NHẤT (không cố định cứng nhắc 2 tương tác + 1 post!) và lập KẾ HOẠCH SẢN XUẤT 3 BÀI MỚI CHO NGÀY TIẾP THEO ôm trọn từ khâu kéo Reach trên Facebook đến khâu tối đa hóa CTR bấm Link và RPM giữ chân trên Blog.",
     "",
     "=== 1. HỒ SƠ FANPAGE, ĐỘ NÓNG ĐỀ XUẤT & CHỈ SỐ CHUYỂN ĐỔI PHỄU BLOG ===",
-    `- Ngày lập kế hoạch thực tế hiện tại (UTC): ${todayIsoDate} (BẮT BUỘC kiểm chứng tình trạng sinh-tử, tuổi tác, kỷ niệm và đội hình nhân vật tính đến đúng năm hiện tại — ví dụ chồng Dolly Parton là ông Carl Dean đã qua đời ngày 03/03/2025 nên cấm tuyệt đối viết câu chúc mừng ở thì hiện tại như ông vẫn còn sống hôm nay!)`,
+    `- Ngày lập kế hoạch thực tế hiện tại (UTC): ${todayIsoDate} (BẮT BUỘC đối chiếu chính xác thông tin tiểu sử, mốc thời gian và đội hình nhân vật tính đến đúng năm hiện tại ${todayIsoDate.slice(0, 4)} để không nhầm lẫn thì hiện tại/quá khứ!)`,
     `- Tên Page: ${page.name}${page.username ? ` (@${page.username})` : ""}`,
     `- Danh mục: ${page.category || "Fanpage Mỹ"} | Ngách/Chủ đề trọng tâm: ${report.subjectLabel} (Tệp độc giả Mỹ 35–70+ tuổi thích đọc sâu, RPM cao)`,
     `- Bio Page: ${page.bio || "(chưa có)"}`,
@@ -556,14 +553,14 @@ function buildAiMarketingDirectorPrompt(
     "=== 2B. SỔ ĐĂNG KÝ CHỐNG LẶP 100% (BÀI CHỜ ĐĂNG + LỊCH SỬ CŨ + BẢN ĐỀ XUẤT TRƯỚC) ===",
     antiDuplicationRegistryText,
     "QUY TẮC CHỐNG LẶP 4 TẦNG BẮT BUỘC:",
-    "- Tầng 1 (Cấm trùng sự kiện/tiêu đề): Khi thấy 1 bài cũ nổ cao ở Mục 2, bạn CHỈ ĐƯỢC KẾ THỪA 'CÔNG THỨC CẢM XÚC / LOẠI VŨ KHÍ', TUYỆT ĐỐI CẤM xào lại cùng sự kiện, cùng giai thoại hay cùng tiêu đề Blog với bất kỳ bài nào trong Mục 1, Mục 2 và Mục 2B!",
-    "- Tầng 2 (Cấm trùng nhân vật phụ / mối quan hệ gần): Nếu trong 10 bài gần nhất hoặc hàng đợi chờ đăng đã có bài khai thác một nhân vật phụ / người bạn đời / cửa hàng / vụ va chạm cụ thể (VD: đã có bài viết về cuộc hôn nhân với người chồng/vợ, hoặc đã có bài về cửa hàng Las Vegas), CẤM đề xuất lại chủ đề xoay quanh nhân vật phụ/địa điểm đó trong ngày mai!",
-    "- Tầng 3 (Cấm lặp câu hỏi & bài hát/trận đấu mở bát Comment #1): Đọc kỹ dòng `Comment #1 mở bát đã dùng` ở Mục 2 & 2B — nếu bài trước vừa hỏi bài hát kỷ niệm và mở bát bằng bài 'Coat of Many Colors', thì ngày mai TUYỆT ĐỐI CẤM hỏi lại câu hỏi đó và CẤM nhắc lại 'Coat of Many Colors' trong Comment #1!",
-    "- Tầng 4 (Kiểm chứng sinh-tử & sự thật 100%): Tuyệt đối kiểm tra nhân vật được nhắc đến còn sống hay đã qua đời tính đến " + todayIsoDate + " (cấm viết lời chúc ở thì hiện tại cho người đã mất; với thể thao cấm bịa tin chuyển nhượng/chấn thương giả).",
+    "- Tầng 1 (Cấm trùng sự kiện/tiêu đề): Khi thấy 1 bài cũ nổ cao ở Mục 2, bạn CHỈ ĐƯỢC KẾ THỪA 'CÔNG THỨC CẢM XÚC / ĐỊNH DẠNG BÀI', TUYỆT ĐỐI CẤM lặp lại cùng sự kiện, giai thoại hay tiêu đề Blog với bất kỳ bài nào trong Mục 1, Mục 2 và Mục 2B!",
+    "- Tầng 2 (Cấm trùng nhân vật phụ / bối cảnh gần): Nếu trong 10 bài gần nhất hoặc hàng đợi chờ đăng đã có bài khai thác một nhân vật phụ / người bạn đời / cửa hàng / tình huống cụ thể, CẤM đề xuất lại chủ đề xoay quanh nhân vật phụ/địa điểm đó trong ngày mai!",
+    "- Tầng 3 (Cấm lặp câu hỏi & ví dụ mở bát Comment #1): Đọc kỹ dòng `Cmt#1` ở Mục 2 & 2B — nếu bài trước vừa hỏi một câu hoặc lấy một bài hát/trận đấu làm ví dụ trong Comment #1, ngày mai TUYỆT ĐỐI CẤM hỏi lại câu hỏi đó và CẤM dùng lại ví dụ đó!",
+    "- Tầng 4 (Chính xác sự thật 100%): Đối chiếu mốc thời gian thực tế tính đến " + todayIsoDate + " (dùng đúng thì quá khứ cho nhân vật lịch sử không còn ở hiện tại; với thể thao chỉ dùng sự kiện/thống kê có thật, không tự chế tin chuyển nhượng).",
     "",
     "=== 3. QUYỀN QUYẾT ĐỊNH CƠ CẤU 3 BÀI LINH HOẠT THEO PHÂN TÍCH (KHÔNG CỐ ĐỊNH 2 TƯƠNG TÁC + 1 POST!) ===",
     "Bạn PHẢI dựa vào dữ liệu thực tế ở mục 1 & 2 để chọn 1 trong các cơ cấu 3 bài dưới đây cho ngày mai và sắp xếp thứ tự đăng (07:30 -> 20:00 -> 22:30) thông minh nhất:",
-    "- Phương án A — `3 Bài Tương Tác (0 Post)`: Áp dụng khi Page mới / TB thích còn yếu (< 100–120 thích) / đang chững Reach < 100 thích 2 ngày liền / hoặc Talking About / Followers < 30% cần dồn 3 vũ khí Tương tác 0-Link khác nhau hoàn toàn để bơm lại Reach cấp tốc.",
+    "- Phương án A — `3 Bài Tương Tác (0 Post)`: Áp dụng khi Page mới / TB thích còn yếu (< 100–120 thích) / đang chững Reach < 100 thích 2 ngày liền / hoặc Talking About / Followers < 30% cần dồn 3 định dạng Tương tác 0-Link khác nhau hoàn toàn để phục hồi Reach.",
     "- Phương án B — `2 Bài Tương Tác + 1 Bài Post`: Công thức bọc lót Reach khi đang nuôi thói quen đọc (2 Tương tác + 1 STORY_0LINK — cây cầu vàng luyện tệp fan quen đọc chữ dài trên tường Page) hoặc mới lên Mốc 2 mở khóa Link / bài Link đang bị lệch pha Reach so với bài 0-Link (cần 2 bài Tương tác làm xe kéo bảo vệ tổng Reach cho 1 bài BLOG_LINK_POST đặt ở khung giờ vàng).",
     "- Phương án C — `1 Bài Tương Tác + 2 Bài Post (2 Post + 1 Tương tác)`: Áp dụng khi Page có đà đề xuất khỏe (Mốc 3: ≥ 3 bài ≥ 500 thích, Talking About / Followers > 100%, hoặc fan Mỹ trên Page đọc bài Post rất tốt). Dùng 1 Bài Tương tác giữ lửa + 2 Bài Post khai thác sâu.",
     "- Phương án D — `3 Bài Post (0 Tương tác thuần)`: Áp dụng khi Page đang ở đỉnh sóng viral bùng nổ (Talking About / Followers cực nóng ≥ 200%, nhiều bài nổ lớn, bài Post / bài Link giữ lửa tốt không tụt Reach, hoặc ngách đang có sự kiện chấn động). Đánh cả 3 Bài Post ở 3 góc nhân vật/sự kiện hoàn toàn khác nhau!",
@@ -578,9 +575,9 @@ function buildAiMarketingDirectorPrompt(
     "2) QUY TẮC TRẦN TỐI ĐA `1 BÀI ẢNH AI / NGÀY` & TỐI ĐA `1 BÀI ALBUM NHIỀU ẢNH / NGÀY` (BẮT BUỘC):",
     "   - **TỐI ĐA 1 BÀI ẢNH AI / NGÀY:** Cấm xếp cả `W1_HOLDING_SIGN` và `W3_LOYALTY_CHECKIN` trong cùng 1 ngày!",
     "   - **TỐI ĐA 1 BÀI ALBUM NHIỀU ẢNH RỜI (`photoCountSuggestion = 3..5`) / NGÀY:** Trong 3 bài của 1 ngày, **CHỈ ĐƯỢC CHỌN TỐI ĐA 1 BÀI DUY NHẤT** dùng Album 3–5 ảnh thật rời (ưu tiên dành suất Album này cho bài `BLOG_LINK_POST` hoặc `STORY_0LINK` để lấy `Photo Clicks` bảo vệ Reach); **2 bài còn lại trong ngày BẮT BUỘC đặt `photoCountSuggestion = 1`** (1 ảnh đơn hoặc Status nền màu) để tường Page tương phản đẹp mắt và không bắt người vận hành đăng nhiều Album liền nhau!",
-    `   - Điều tiết Ảnh AI theo giai đoạn Page: ${isLinkUnlocked ? "Page ĐÃ MỞ LINK BLOG -> Ưu tiên 80% các vũ khí 100% ẢNH THẬT HD thảo luận tự nhiên (`W5_NEWS_DEBATE`, `W2_TRIPLE_COLLAGE`), chỉ chêm Ảnh AI cách ngày (2–3 bài/tuần) như liều giữ nhiệt." : "Page ĐANG NUÔI MỞ ĐỀ XUẤT / CỨU REACH -> Được dùng tối đa 1 bài Ảnh AI/ngày kết hợp 2 bài Ảnh Thật HD / Nền màu."}`,
+    `   - Điều tiết Ảnh AI theo giai đoạn Page: ${isLinkUnlocked ? "Page ĐÃ MỞ LINK BLOG -> Ưu tiên 80% các định dạng 100% ẢNH THẬT HD thảo luận tự nhiên (`W5_NEWS_DEBATE`, `W2_TRIPLE_COLLAGE`), chỉ đan xen Ảnh AI cách ngày (2–3 bài/tuần) để giữ nhịp tương tác." : "Page ĐANG NUÔI MỞ ĐỀ XUẤT / CỨU REACH -> Được dùng tối đa 1 bài Ảnh AI/ngày kết hợp 2 bài Ảnh Thật HD / Nền màu."}`,
     "   - Khi dùng `W1_HOLDING_SIGN`: KHÔNG đóng khung lặp cụm `HIT A BIG YES` mỗi ngày. Xoay vòng câu chữ trên bảng đời thường tự nhiên (`\"Be honest — do you still believe in us this season?\"`, `\"Where are you tuning in from today?\"`, `\"Describe his legacy in ONE word!\"`).",
-    "3) Khi một vị trí dùng BÀI TƯƠNG TÁC (`postCategory = \"ENGAGEMENT\"`, `isLinkSlot = false`) — Chọn 1 trong 5 vũ khí (CẤM lặp vũ khí trong cùng ngày & cấm trùng bài cuối hôm trước):",
+    "3) Khi một vị trí dùng BÀI TƯƠNG TÁC (`postCategory = \"ENGAGEMENT\"`, `isLinkSlot = false`) — Chọn 1 trong 5 định dạng sau (CẤM lặp định dạng trong cùng ngày & cấm trùng bài cuối hôm trước):",
     "   - `W1_HOLDING_SIGN` (`imageSourceMode = \"AI_GENERATED\"`, `photoCountSuggestion = 1`): AI vẽ nhân vật cầm bảng câu hỏi xoay vòng tự nhiên + Trang phục/Bối cảnh/Ánh sáng MỚI. Caption: siêu ngắn 1 câu hỏi đời thường (`6–14 từ`). Comment #1: `@followers` + mở bát.",
     "   - `W2_TRIPLE_COLLAGE` (`imageSourceMode = \"REAL_HD\"`): 100% ẢNH THẬT HD SẠCH 0 CHỮ, 0 watermark. Nếu trong ngày chưa có bài nào dùng Album nhiều ảnh thì có thể chọn Photo Dump `photoCountSuggestion = 3..4`; nếu bài Post trong ngày đã dùng Album thì BẮT BUỘC đặt `photoCountSuggestion = 1` (ghép 3 khung: 1 lớn trái 56% + 2 nhỏ phải 44%, viền trắng 6–8px). **CAPTION SIÊU NGẮN 1 DÒNG (`4–18 từ`, chuẩn Steelers `\"Back to work 🫡\"`)** — cấm viết dài! Comment #1: `@followers` + mở bát.",
     "   - `W3_LOYALTY_CHECKIN` (`imageSourceMode = \"AI_GENERATED\"`, `photoCountSuggestion = 1`): AI vẽ chân dung điện ảnh nửa dưới tối sâu, chữ `Candara Bold` Sentence Case (CẤM Impact / hộp đen viền vàng). Caption: 2–3 `#Hashtag` hoặc 2–3 dòng khẩu hiệu siêu ngắn. Comment #1: `@followers Checking in from...`",
@@ -594,37 +591,25 @@ function buildAiMarketingDirectorPrompt(
     "       + **Đoạn 1 (`1–2 câu sự thật sắc gọn · 18–34 từ`):** Tóm tắt thẳng, minh bạch, ấm áp hoặc sắc nét **Ai + Đã làm hành động/phát ngôn thật gì + Ở đâu/Khi nào** (VD chuẩn Steelers: `\"On Tuesday, Alex Highsmith donated winter coats and beanies to youth from Urban Impact Foundation to make sure they are prepared for the cold months ahead.\"`). Nhờ ngắn gọn 2–3 dòng không bị cắt `See more`, toàn bộ ảnh/Album hiện trọn trên điện thoại và **khung Bình luận chứa Link nằm ngay sát dưới ảnh**!",
     "       + **Đoạn 2 (`1 câu hỏi thảo luận tự nhiên · 8–14 từ`, ghi vào `debateClosingQuestion`):** Đặt 1 câu hỏi quan điểm thật sự (*Authentic Discussion*, không phạm luật Engagement Bait) để fan bình luận ngay trong 15 phút đầu.",
     "       + Trong `curiosityGapHook`: Ghi rõ **Sự phân vai minh bạch FB vs Blog** (Caption FB 22–50 từ nêu trọn sự kiện chính để vượt chuẩn minh bạch của Meta -> Bài Blog 750–950 từ cung cấp chi tiết hậu trường, trích dẫn đầy đủ, số liệu & 4 ảnh thật HD cho người muốn đọc sâu). **CẤM 100% từ khóa nhắc đến link/comments/👇👇👇 và CẤM đặt `bit.ly` trên Caption.**",
-    `     * Đòn bẩy 2 — Kỹ thuật Thả Link 'Trễ 10–15 phút' + Bình luận kép: Tại Phút 0 lúc vừa đăng bài, thả trước bình luận mở bát \`sampleSecondComment\` (gắn \`@followers\` đặt câu hỏi thảo luận tự nhiên, 0% URL) để bài qua vòng xét duyệt 15 phút đầu như bài 0-Link! Sau 10–15 phút có tương tác đầu mới thả \`sampleFirstComment\` sạch đúng 2 dòng: "Read more:\\n${linkDomainHint}".`,
+    `     * Đòn bẩy 2 — Quy trình 2 Bình luận tuần tự tự nhiên: Tại Phút 0 lúc vừa đăng bài, đăng trước bình luận mở đầu thảo luận \`sampleSecondComment\` (gắn \`@followers\` đặt câu hỏi thảo luận tự nhiên, 0% URL) để giữ nhịp tương tác tự nhiên 15 phút đầu! Sau 10–15 phút có tương tác đầu mới bổ sung \`sampleFirstComment\` sạch đúng 2 dòng: "Read more:\\n${linkDomainHint}".`,
     "     * Đòn bẩy 3 — Bảo vệ điểm uy tín Domain 3 giây đầu trên Blog (Above-the-fold & Mobile Scroll): Trong `blogTopicAndAngle`, chỉ đạo rõ: (a) Tiêu đề H1 + ảnh mở bài khớp 100% với sự kiện ở Caption FB (0% giật tít lệch nội dung phạm luật Meta), (b) **3 câu đầu tiên (Above-the-fold) đi thẳng vào chi tiết đắt giá nhất của câu chuyện, không đặt quảng cáo/pop-up che màn hình đầu trên Mobile** để chống thoát trang < 3s, (c) Dàn ý 750–950 từ tách mỗi đoạn 1 câu ngắn (~70 từ/ads) + 4 ảnh sự kiện thật HD 1280×720 kèm chú thích.",
     "     * Đòn bẩy 4 — Vòng lặp đọc bài thứ 2 (Internal Recirculation / Read Next tăng +35% RPM): Trong `blogReadNextSuggestion`, chọn 1 bài Blog phù hợp từ kho Blog có sẵn ở mục 1 để chèn thẻ 'Read Next'.",
     ...(webWritingRules?.rulesText ? [`5) Quy cách viết Web bắt buộc cho mọi bài BLOG_LINK_POST: ${webWritingRules.rulesText.replace(/\s+/g, " ").trim()}`] : []),
     "",
-    "=== 5. ĐỊNH DẠNG JSON TRẢ VỀ BẮT BUỘC (CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ, KHÔNG BỌC GIẢI THÍCH NGOÀI JSON) ===",
-    "Toàn bộ phần phân tích/chỉ đạo viết bằng TIẾNG VIỆT sắc sảo như Giám đốc Marketing thực chiến; riêng `sampleEnglishCaption`, `sampleFirstComment` và `sampleSecondComment` viết bằng TIẾNG ANH chuẩn bản xứ Mỹ thu hút cực mạnh và dùng ngay được.",
+    "=== 5. ĐỊNH DẠNG JSON TRẢ VỀ BẮT BUỘC (CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ, SÚC TÍCH 5.000–7.000 KÝ TỰ) ===",
+    "- QUY TẮC TỐC ĐỘ & ĐỘ SÚC TÍCH BẮT BUỘC: (1) Riêng `sampleEnglishCaption`, `sampleFirstComment`, `sampleSecondComment` viết TIẾNG ANH hoàn chỉnh 100% dùng đăng ngay; (2) Mọi trường phân tích & chỉ đạo TIẾNG VIỆT viết **SẮC GỌN ĐI THẲNG VÀO CON SỐ & HÀNH ĐỘNG (tối đa 1–2 câu / ≤ 45 từ mỗi trường; riêng `blogTopicAndAngle` gói gọn H1 + 3 ý mở đầu + 4 gạch dàn ý + 4 ảnh trong ≤ 110 từ; cấm viết văn xuôi lan man dài dòng)**; (3) Với slot có `isLinkSlot = false`, BẮT BUỘC để rỗng `\"\"` cho `curiosityGapHook`, `debateClosingQuestion`, `sampleSecondComment`, `blogTopicAndAngle`, `blogReadNextSuggestion`.",
+    "- Mảng `slots` BẮT BUỘC gồm ĐÚNG 3 phần tử tương ứng `slotNumber: 1` (`07:30` / `00:30Z`), `slotNumber: 2` (`20:00` / `13:00Z`) và `slotNumber: 3` (`22:30` / `15:30Z`), mỗi phần tử có đủ các key như mẫu dưới đây:",
     stringifyJson(
       {
-        dailyMixSummary:
-          "Tóm tắt ngắn gọn cơ cấu 3 bài đã chọn (VD: '2 Tương tác · 1 Bài Post (1 Link)', '1 Tương tác · 2 Bài Post (2 Link)', '3 Bài Post (3 Link)', hoặc '3 Tương tác (0-Link)')",
-        dailyMixRationale:
-          "Giải thích 2–3 câu vì sao dựa trên tỷ lệ Talking About/Follow, tốc độ thích/giờ và độ giữ lửa bài Link lại chọn cơ cấu này.",
-        executiveDiagnosis:
-          "Chẩn đoán sâu 3–4 câu về sức khỏe Reach đề xuất (Talking About/Follow, tốc độ thích/giờ, tỷ lệ bình luận/thích, nhân vật/cảm xúc fan Mỹ đang cuồng nhất).",
-        conversionDiagnosis:
-          "Chẩn đoán chuyên sâu 2–3 câu về Phễu chuyển đổi sang Blog (bắt bệnh CTR / độ lệch Reach bài Link, cách dùng Caption ngắn 22–50 từ chuẩn Luật Meta đẩy khung Bình luận sát dưới ảnh + Bình luận kép trễ 10–15p + Read Next để tăng click & RPM).",
-        winningPatterns: [
-          "Điểm thắng #1 rút ra từ bài có số liệu cao nhất trên Page (nêu rõ mã bài, con số, nhân vật/góc đánh)",
-          "Điểm thắng #2 về khung giờ / tỷ lệ bình luận / điểm chạm cảm xúc của tệp fan Mỹ 35–70+ tuổi",
-        ],
-        weaknessAndFixes: [
-          "Điểm yếu hoặc rủi ro #1 (VD: lý do bài gắn Link bị tụt Reach hoặc Caption kể lộ 100% làm mất click) + cách khắc phục cụ thể",
-          "Điểm cần tránh #2 để không lặp nhân vật/định dạng hoặc làm loãng tệp độc giả đọc chữ",
-        ],
-        linkStrategyDecision:
-          "Kết luận dứt khoát số lượng bài gắn Link ngày mai (0, 1, 2 hay 3 bài) dựa trên mốc tích lũy 3–7 ngày và độ giữ lửa của bài Link.",
-        freeTrafficHijackTip:
-          "Nếu có bài 0-Link vừa nổ ≥ 300–500 thích, chỉ rõ mã bài đó, chủ đề bài Blog cần viết và câu bình luận tiếng Anh mẫu thả dưới bài nổ đó để hứng Traffic miễn phí 0% rủi ro bóp Reach.",
-        orderStrategyRationale:
-          "Giải thích chiến thuật cơ cấu & thứ tự tung 3 bài (07:30 -> 20:00 -> 22:30): bài nào làm 'xe kéo' bọc lót Reach, bài nào thu hoạch click Blog.",
+        dailyMixSummary: "VD: '2 Tương tác · 1 Bài Post (1 Link)'",
+        dailyMixRationale: "1–2 câu nêu lý do chọn cơ cấu dựa trên Talking About/Follow & độ giữ lửa bài Link.",
+        executiveDiagnosis: "2–3 câu sắc gọn chẩn đoán sức khỏe Reach, mã bài thắng lớn nhất và quyết định dùng 0 hay 1 bài Ảnh AI.",
+        conversionDiagnosis: "1–2 câu bắt bệnh phễu Blog & giải pháp tối ưu CTR.",
+        winningPatterns: ["Điểm thắng #1 kèm mã bài & số liệu", "Điểm thắng #2 về khung giờ / tâm lý fan Mỹ"],
+        weaknessAndFixes: ["Điểm yếu #1 + cách khắc phục ngắn gọn", "Chủ đề/nhân vật cần tránh lặp ngày mai"],
+        linkStrategyDecision: "1 câu chốt số bài gắn Link ngày mai (0, 1, 2 hay 3 bài) và khung giờ đặt Link.",
+        freeTrafficHijackTip: "Nếu có bài 0-Link nổ >= 300 thích: nêu mã bài + câu comment tiếng Anh gắn Link Blog; nếu chưa có để rỗng.",
+        orderStrategyRationale: "1–2 câu giải thích thứ tự phối hợp 07:30 -> 20:00 -> 22:30.",
         slots: [
           {
             slotNumber: 1,
@@ -633,85 +618,38 @@ function buildAiMarketingDirectorPrompt(
             timeVn: "07:30",
             timeUtc: "00:30Z",
             isLinkSlot: false,
-            weaponCode:
-              "W1_HOLDING_SIGN | W2_TRIPLE_COLLAGE | W3_LOYALTY_CHECKIN | W4_COLORED_STATUS | W5_NEWS_DEBATE | STORY_0LINK | BLOG_LINK_POST",
-            weaponTitle: "Tên tiếng Việt rõ ràng của dạng bài được chọn cho vị trí #1",
+            weaponCode: "W1_HOLDING_SIGN | W2_TRIPLE_COLLAGE | W3_LOYALTY_CHECKIN | W4_COLORED_STATUS | W5_NEWS_DEBATE | STORY_0LINK | BLOG_LINK_POST",
+            weaponTitle: "Tên tiếng Việt ngắn gọn của dạng bài",
             imageSourceMode: "REAL_HD | AI_GENERATED | FB_NATIVE_COLOR",
             photoCountSuggestion: 1,
-            topicAndHookAngle: "Nhân vật cụ thể + chủ đề/câu chuyện/câu hỏi đánh trúng tâm lý fan Mỹ (100% KHÔNG TRÙNG bài cũ/chờ đăng)",
-            whyOrderAndTiming: "Vì sao chọn dạng bài này và đặt ở vị trí mở màn 07:30 VN (18:30 tối Mỹ)",
-            visualDirection: "Chỉ đạo chi tiết làm ảnh 1080×1350 đúng quy chuẩn của weaponCode đã chọn",
-            captionDirection: "Chỉ đạo cách viết Caption tuân thủ Luật Phân Phối Meta (ngắn gọn, minh bạch, 0% clickbait/văn mẫu AI)",
-            curiosityGapHook: "Nếu isLinkSlot = true: ghi rõ phân vai Caption FB ngắn 22–50 từ nêu sự kiện chính -> Bài Blog 750–950 từ mở rộng chiều sâu nào; nếu false thì để rỗng",
-            debateClosingQuestion: "Nếu isLinkSlot = true: 1 câu hỏi thảo luận tự nhiên (8–14 từ, không phạm luật Engagement Bait) ở cuối Caption; nếu false để rỗng",
-            sampleEnglishCaption: "Bản Caption tiếng Anh hoàn chỉnh chuẩn Luật Meta (nếu isLinkSlot = true: NGẮN GỌN 22–50 TỪ chuẩn Pittsburgh Steelers, minh bạch, 0% giật tít mùi AI, 0% nhắc link/comments)",
-            firstCommentDirection: "Chỉ đạo cách thả bình luận (nếu isLinkSlot = true: Phút 0 thả @followers mở bát giữ 0-Link -> Sau 10–15p mới thả Link sạch 2 dòng)",
-            sampleFirstComment: "Comment tiếng Anh (hoặc Read more:\\nURL sạch 2 dòng thả sau 10–15 phút nếu isLinkSlot = true)",
-            sampleSecondComment: "Nếu isLinkSlot = true: bình luận mở bát Phút 0 tiếng Anh gắn @followers mồi tranh luận (0% URL) để vượt vòng kiểm duyệt 15 phút đầu; nếu false để rỗng",
-            blogTopicAndAngle:
-              "Nếu isLinkSlot = true: Tiêu đề H1 + 3 câu mở đầu Above-the-fold giải đáp ngay điểm neo 30% + dàn ý 750–950 từ (~70 từ/ads) + gợi ý 4 ảnh thật 1280×720 kèm chú thích; nếu false để rỗng",
-            blogReadNextSuggestion:
-              "Nếu isLinkSlot = true: Gợi ý thẻ Read Next trỏ về bài Blog có sẵn của Page (hoặc chủ đề bài thứ 2 sát sườn) để giữ chân khách đọc thêm bài nữa; nếu false để rỗng",
+            topicAndHookAngle: "1–2 câu nêu nhân vật + sự kiện/câu hỏi mới 100% không trùng bài cũ/chờ đăng",
+            whyOrderAndTiming: "1 câu lý do đặt ở khung giờ này",
+            visualDirection: "1–2 câu chỉ đạo ảnh 1080x1350 (hoặc mô tả 3–5 ảnh rời nếu là suất Album duy nhất trong ngày)",
+            captionDirection: "1 câu chỉ đạo viết Caption chuẩn Luật Meta",
+            curiosityGapHook: "Điền 1 câu phân vai FB ngắn -> Blog sâu nếu isLinkSlot = true; để '' nếu false",
+            debateClosingQuestion: "Điền 1 câu hỏi thảo luận tự nhiên (8–14 từ) nếu isLinkSlot = true; để '' nếu false",
+            sampleEnglishCaption: "Caption tiếng Anh hoàn chỉnh chuẩn Luật Meta (22–50 từ kiểu Steelers nếu isLinkSlot = true)",
+            firstCommentDirection: "1 câu chỉ đạo thả bình luận",
+            sampleFirstComment: "Comment tiếng Anh hoàn chỉnh (hoặc Read more:\\nURL 2 dòng nếu isLinkSlot = true)",
+            sampleSecondComment: "Bình luận mở bát @followers Phút 0 tiếng Anh nếu isLinkSlot = true; để '' nếu false",
+            blogTopicAndAngle: "H1 + 3 ý Above-the-fold + 4 ý dàn ý 750–950 từ + 4 ảnh thật 1280x720 (<= 110 từ) nếu isLinkSlot = true; để '' nếu false",
+            blogReadNextSuggestion: "1 câu gợi ý bài Blog Read Next từ kho có sẵn nếu isLinkSlot = true; để '' nếu false",
           },
           {
             slotNumber: 2,
-            postCategory: "ENGAGEMENT | POST",
             postSequenceRole: "Đăng giữa ngày · 20:00 VN (07:00 sáng Mỹ)",
             timeVn: "20:00",
             timeUtc: "13:00Z",
             isLinkSlot: isLinkUnlocked,
-            weaponCode:
-              "W1_HOLDING_SIGN | W2_TRIPLE_COLLAGE | W3_LOYALTY_CHECKIN | W4_COLORED_STATUS | W5_NEWS_DEBATE | STORY_0LINK | BLOG_LINK_POST",
-            weaponTitle: "Tên tiếng Việt rõ ràng của dạng bài được chọn cho vị trí #2",
-            imageSourceMode: "REAL_HD | AI_GENERATED | FB_NATIVE_COLOR",
-            photoCountSuggestion: 1,
-            topicAndHookAngle: "Nhân vật / câu chuyện có thật / góc tương tác cụ thể (khác hẳn Bài #1 và 100% không trùng kho cũ/chờ đăng; đặt photoCountSuggestion = 3..5 nếu dùng Album nhiều ảnh thật rời, hoặc 1 nếu 1 ảnh)",
-            whyOrderAndTiming: "Vì sao đặt bài này ở khung 20:00 VN (07:00 sáng Mỹ uống cà phê đọc báo)",
-            visualDirection: "Nếu photoCountSuggestion >= 3: mô tả cụ thể từng ảnh trong Album 3–5 file ảnh thật HD rời (media_1.jpg..media_4.jpg, 0 chữ đè); nếu = 1: chỉ đạo 1 ảnh 1080×1350",
-            captionDirection: "Chỉ đạo cách viết Caption ngắn súc tích chuẩn Luật Meta (0% giấu thông tin, 0% văn mẫu AI)",
-            curiosityGapHook: isLinkUnlocked
-              ? "Caption FB ngắn 22–50 từ tóm tắt minh bạch sự kiện chính -> Bài Blog 750–950 từ khai thác sâu chi tiết hậu trường, trích dẫn & số liệu"
-              : "",
-            debateClosingQuestion: isLinkUnlocked
-              ? "1 câu hỏi thảo luận tự nhiên (8–14 từ) khơi gợi quan điểm fan ở cuối Caption"
-              : "",
-            sampleEnglishCaption: "Bản Caption tiếng Anh hoàn chỉnh chuẩn Luật Meta (nếu isLinkSlot = true: NGẮN GỌN 22–50 TỪ kiểu Pittsburgh Steelers, không bị cắt See more, 0% từ khóa nhắc link/comments)",
-            firstCommentDirection: isLinkUnlocked
-              ? "Phút 0 thả bình luận @followers mở bát giữ bài ở dạng 0-Link -> Sau 10–15 phút có tương tác đầu mới thả bình luận Link sạch 2 dòng (nếu lên lịch tự động thì kèm cả 2 bình luận)."
-              : "Chỉ đạo cách thả Comment #1 mở bát",
-            sampleFirstComment: isLinkUnlocked ? `Read more:\n${linkDomainHint}` : "@followers ...",
-            sampleSecondComment: isLinkUnlocked
-              ? "@followers ... (bình luận mở bát Phút 0 không chứa URL, đặt câu hỏi tranh luận sắc bén để bài vượt vòng kiểm duyệt 15 phút đầu)"
-              : "",
-            blogTopicAndAngle:
-              "Điền Tiêu đề H1 + Mở đầu Above-the-fold 3 giây + dàn ý 750–950 từ + 4 ảnh thật 1280×720 nếu isLinkSlot = true; để rỗng nếu false",
-            blogReadNextSuggestion:
-              "Điền bài đọc tiếp (Read Next) từ kho Blog có sẵn của Page để nhân x1.4 doanh thu nếu isLinkSlot = true; để rỗng nếu false",
+            "...": "Điền đầy đủ tất cả các trường y hệt cấu trúc slotNumber 1 cho Bài #2",
           },
           {
             slotNumber: 3,
-            postCategory: "ENGAGEMENT | POST",
             postSequenceRole: "Đăng sau khóa sổ · 22:30 VN (09:30 sáng Mỹ)",
             timeVn: "22:30",
             timeUtc: "15:30Z",
             isLinkSlot: false,
-            weaponCode:
-              "W1_HOLDING_SIGN | W2_TRIPLE_COLLAGE | W3_LOYALTY_CHECKIN | W4_COLORED_STATUS | W5_NEWS_DEBATE | STORY_0LINK | BLOG_LINK_POST",
-            weaponTitle: "Tên tiếng Việt rõ ràng của dạng bài được chọn cho vị trí #3",
-            imageSourceMode: "REAL_HD | AI_GENERATED | FB_NATIVE_COLOR",
-            photoCountSuggestion: 1,
-            topicAndHookAngle: "Nhân vật / chủ đề / câu chuyện hoàn toàn mới khác Bài #1, Bài #2 và 100% không trùng bài cũ/chờ đăng",
-            whyOrderAndTiming: "Vì sao đặt bài này ở khung khóa sổ 22:30 VN (09:30 sáng Mỹ)",
-            visualDirection: "Chỉ đạo hình ảnh chi tiết đúng quy chuẩn của weaponCode đã chọn",
-            captionDirection: "Chỉ đạo cách viết Caption ngắn gọn chuẩn Luật Meta (tối đa 1 bài Album nhiều ảnh trong cả ngày)",
-            curiosityGapHook: "Điền phân vai Caption ngắn FB -> Chiều sâu Blog nếu isLinkSlot = true; để rỗng nếu false",
-            debateClosingQuestion: "Điền 1 câu hỏi thảo luận tự nhiên nếu isLinkSlot = true; để rỗng nếu false",
-            sampleEnglishCaption: "Bản Caption tiếng Anh hoàn chỉnh chuẩn Luật Meta (ngắn gọn, 0% văn mẫu AI, 0% từ khóa câu link)",
-            firstCommentDirection: "Chỉ đạo Comment đúng chuẩn Skill",
-            sampleFirstComment: "@followers ...",
-            sampleSecondComment: "Điền bình luận mở bát Phút 0 @followers nếu isLinkSlot = true; để rỗng nếu false",
-            blogTopicAndAngle: "Điền cấu trúc Blog Above-the-fold + 750–950 từ nếu isLinkSlot = true; để rỗng nếu false",
-            blogReadNextSuggestion: "Điền thẻ Read Next nếu isLinkSlot = true; để rỗng nếu false",
+            "...": "Điền đầy đủ tất cả các trường y hệt cấu trúc slotNumber 1 cho Bài #3",
           },
         ],
       },
@@ -1455,7 +1393,7 @@ export async function generatePostLinkHijackAiPlan(options: {
 
   const prompt = [
     "Bạn là GIÁM ĐỐC NỘI DUNG & CHUYÊN GIA CHUYỂN ĐỔI TRAFFIC FACEBOOK -> BLOG ADSENSE THỊ TRƯỜNG MỸ.",
-    `Người dùng muốn thả 1 bình luận phụ gắn Link Blog ('Free Traffic Hijack') bên dưới Bài Facebook #${targetCode} (vốn là bài 0-Link đang thu hút tương tác trên Page "${page.name}") để hứng lượng click tự nhiên với CTR cao nhất.`,
+    `Người dùng muốn đặt thêm 1 bình luận giới thiệu bài đọc chuyên sâu gắn Link Blog bên dưới Bài Facebook #${targetCode} (vốn là bài 0-Link đang thu hút thảo luận sôi nổi trên Page "${page.name}") để đón luồng độc giả tự nhiên với tỷ lệ CTR cao nhất.`,
     "",
     "=== 1. THÔNG TIN BÀI FACEBOOK MỤC TIÊU CẦN GẮN LINK ===",
     `- Fanpage: ${page.name} | Chủ đề/Ngách: ${subjectLabel}`,

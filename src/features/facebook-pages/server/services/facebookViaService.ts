@@ -7,6 +7,7 @@ import { getPagination } from "../../../../lib/pagination.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
 import type {
   FacebookAiMarketingPlan,
+  FacebookAiMarketingPlanStatusResult,
   FacebookAssetScope,
   FacebookBatchFetchMetricsInput,
   FacebookBatchFetchMetricsResult,
@@ -1271,6 +1272,23 @@ const mergePostMetricsInsights = (
   };
   return Object.keys(merged).length > 0 ? merged : undefined;
 };
+const inFlightPageMarketingPlans = new Map<string, { promise: Promise<FacebookAiMarketingPlan>; startedAt: string }>();
+const inFlightPostHijackPlans = new Map<string, Promise<FacebookGeneratePostLinkHijackResult>>();
+const normalizePlanFlightKey = (folderPath: string): string => path.resolve(folderPath).toLowerCase();
+
+export async function getFacebookPageAiMarketingPlanStatus(
+  viaId: string,
+  pageFolder: string,
+): Promise<FacebookAiMarketingPlanStatusResult> {
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const existing = inFlightPageMarketingPlans.get(normalizePlanFlightKey(pageFolderPath));
+  return {
+    analyzing: Boolean(existing),
+    startedAt: existing?.startedAt ?? null,
+  };
+}
+
 export async function getFacebookPageAiMarketingPlan(viaId: string, pageFolder: string): Promise<FacebookAiMarketingPlan | null> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
@@ -1283,19 +1301,34 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
   const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
   if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-  const [pages, posts, webWritingRules] = await Promise.all([
-    listFacebookViaPages(viaId),
-    listFacebookPagePosts(viaId, pageFolder),
-    getFacebookWebWritingRules().catch(() => null),
-  ]);
-  const page = pages.find((item) => item.folderName === pageFolder);
-  if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-  return generateAndSaveFacebookAiMarketingPlan({
-    pageFolderPath,
-    page,
-    posts,
-    webWritingRules,
-  });
+  const flightKey = normalizePlanFlightKey(pageFolderPath);
+  const activeFlight = inFlightPageMarketingPlans.get(flightKey);
+  if (activeFlight) {
+    return activeFlight.promise;
+  }
+  const taskPromise = (async () => {
+    const [pages, posts, webWritingRules] = await Promise.all([
+      listFacebookViaPages(viaId),
+      listFacebookPagePosts(viaId, pageFolder),
+      getFacebookWebWritingRules().catch(() => null),
+    ]);
+    const page = pages.find((item) => item.folderName === pageFolder);
+    if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+    return generateAndSaveFacebookAiMarketingPlan({
+      pageFolderPath,
+      page,
+      posts,
+      webWritingRules,
+    });
+  })();
+  inFlightPageMarketingPlans.set(flightKey, { promise: taskPromise, startedAt: new Date().toISOString() });
+  try {
+    return await taskPromise;
+  } finally {
+    if (inFlightPageMarketingPlans.get(flightKey)?.promise === taskPromise) {
+      inFlightPageMarketingPlans.delete(flightKey);
+    }
+  }
 }
 export async function fetchFacebookPagePostMetrics(viaId: string, postId: string, rawPostUrl?: string): Promise<FacebookFetchPostMetricsResult> {
   const parsedId = parsePagePostId(postId);
@@ -1357,69 +1390,86 @@ export async function runFacebookPostLinkHijackPlan(
   const stat = await fs.promises.stat(postFolderPath).catch(() => null);
   if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
 
-  let rescanned = false;
-  let rescanSource: "graph_api" | "scanner_chrome" | "public" | null = null;
-  const hasExplicitUrl = typeof rawInput?.postUrl === "string";
-  const explicitUrlTrimmed = hasExplicitUrl ? rawInput!.postUrl!.trim() : "";
+  const hijackFlightKey = `${normalizePlanFlightKey(pageFolderPath)}::${parsedId.postFolder}`;
+  const existingHijackFlight = inFlightPostHijackPlans.get(hijackFlightKey);
+  if (existingHijackFlight) {
+    return existingHijackFlight;
+  }
 
-  if (rawInput?.rescanFirst === true) {
-    const initialScan = await scanPost(postsRoot, parsedId.postFolder, 1);
-    const targetUrlToScan = hasExplicitUrl ? explicitUrlTrimmed : (initialScan.diskMeta?.postUrl || "").trim();
-    if (targetUrlToScan) {
-      const scanRes = await fetchFacebookPagePostMetrics(viaId, postId, targetUrlToScan);
-      rescanned = true;
-      rescanSource = scanRes.source;
+  const hijackPromise = (async (): Promise<FacebookGeneratePostLinkHijackResult> => {
+    let rescanned = false;
+    let rescanSource: "graph_api" | "scanner_chrome" | "public" | null = null;
+    const hasExplicitUrl = typeof rawInput?.postUrl === "string";
+    const explicitUrlTrimmed = hasExplicitUrl ? rawInput!.postUrl!.trim() : "";
+
+    if (rawInput?.rescanFirst === true) {
+      const initialScan = await scanPost(postsRoot, parsedId.postFolder, 1);
+      const targetUrlToScan = hasExplicitUrl ? explicitUrlTrimmed : (initialScan.diskMeta?.postUrl || "").trim();
+      if (targetUrlToScan) {
+        const scanRes = await fetchFacebookPagePostMetrics(viaId, postId, targetUrlToScan);
+        rescanned = true;
+        rescanSource = scanRes.source;
+      }
+    } else if (hasExplicitUrl) {
+      const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+      const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+      const entry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, 1);
+      const schedule = branding?.schedule || defaultPageScheduleConfig();
+      const nowIso = new Date().toISOString();
+      const { meta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
+      if (explicitUrlTrimmed !== meta.postUrl.trim()) {
+        await writePostJsonFile(entry.folderPath, { ...meta, postUrl: explicitUrlTrimmed, updatedAt: nowIso });
+      }
     }
-  } else if (hasExplicitUrl) {
-    const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
+
+    const [pages, allPagePosts, branding, scannedList, webWritingRules] = await Promise.all([
+      listFacebookViaPages(viaId),
+      listFacebookPagePosts(viaId, parsedId.pageFolder, FB_VIA_SCAN.SCOPE_POST),
+      scanBranding(pageFolderPath),
+      scanPosts(pageFolderPath),
+      getFacebookWebWritingRules().catch(() => null),
+    ]);
+    const page = pages.find((item) => item.folderName === parsedId.pageFolder);
+    if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+    const targetPost = allPagePosts.find((item) => item.folderName === parsedId.postFolder);
+    if (!targetPost) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+
+    const plan = await generatePostLinkHijackAiPlan({
+      page,
+      targetPost,
+      allPagePosts,
+      webWritingRules,
+      rescannedBeforeAi: rescanned,
+    });
+
     const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
     const entry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, 1);
     const schedule = branding?.schedule || defaultPageScheduleConfig();
     const nowIso = new Date().toISOString();
-    const { meta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
-    if (explicitUrlTrimmed !== meta.postUrl.trim()) {
-      await writePostJsonFile(entry.folderPath, { ...meta, postUrl: explicitUrlTrimmed, updatedAt: nowIso });
+    const { meta: currentMeta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
+    const nextMeta: DiskPostJson = {
+      ...currentMeta,
+      linkHijackPlan: plan,
+      updatedAt: nowIso,
+    };
+    await writePostJsonFile(entry.folderPath, nextMeta);
+
+    return {
+      post: toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta),
+      plan,
+      rescanned,
+      rescanSource,
+    };
+  })();
+
+  inFlightPostHijackPlans.set(hijackFlightKey, hijackPromise);
+  try {
+    return await hijackPromise;
+  } finally {
+    if (inFlightPostHijackPlans.get(hijackFlightKey) === hijackPromise) {
+      inFlightPostHijackPlans.delete(hijackFlightKey);
     }
   }
-
-  const [pages, allPagePosts, branding, scannedList, webWritingRules] = await Promise.all([
-    listFacebookViaPages(viaId),
-    listFacebookPagePosts(viaId, parsedId.pageFolder, FB_VIA_SCAN.SCOPE_POST),
-    scanBranding(pageFolderPath),
-    scanPosts(pageFolderPath),
-    getFacebookWebWritingRules().catch(() => null),
-  ]);
-  const page = pages.find((item) => item.folderName === parsedId.pageFolder);
-  if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-  const targetPost = allPagePosts.find((item) => item.folderName === parsedId.postFolder);
-  if (!targetPost) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
-
-  const plan = await generatePostLinkHijackAiPlan({
-    page,
-    targetPost,
-    allPagePosts,
-    webWritingRules,
-    rescannedBeforeAi: rescanned,
-  });
-
-  const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
-  const entry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, 1);
-  const schedule = branding?.schedule || defaultPageScheduleConfig();
-  const nowIso = new Date().toISOString();
-  const { meta: currentMeta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
-  const nextMeta: DiskPostJson = {
-    ...currentMeta,
-    linkHijackPlan: plan,
-    updatedAt: nowIso,
-  };
-  await writePostJsonFile(entry.folderPath, nextMeta);
-
-  return {
-    post: toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta),
-    plan,
-    rescanned,
-    rescanSource,
-  };
 }
 export async function fetchAllFacebookPagePostMetrics(
   viaId: string,

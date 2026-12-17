@@ -281,6 +281,10 @@ export interface FacebookAiMarketingPlan {
   slots: FacebookAiMarketingSlotPlan[];
   productionBriefMarkdown: string;
 }
+export interface FacebookAiMarketingPlanStatusResult {
+  analyzing: boolean;
+  startedAt: string | null;
+}
 export interface FacebookFetchPostMetricsResult {
   post: FacebookPost;
   source: "graph_api" | "scanner_chrome" | "public";

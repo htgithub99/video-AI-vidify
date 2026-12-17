@@ -97,7 +97,7 @@ export const CINEMATIC_CHAT_PLANNING_CONFIG = {
   PROMPT_LIMIT_MESSAGE_PATTERN: /^(?:The message you submitted was too long, please edit it and resubmit\.?|Your message is too long\.?|Tin nhắn (?:bạn gửi )?quá dài[.!]?)$/i,
   REFUSAL_RESPONSE_ERROR: "chat_planning_refusal_response",
   REFUSAL_RESPONSE_PATTERN:
-    /^\s*[*_]*(?:(?:(?:I(?:'m| am) )?sorry[,.:!]?\s*)?I (?:cannot|can['’]t|am unable to) (?:help|assist|fulfill|comply|generate|create)|(?:As (?:a|an)|I(?:'m| am) (?:just|only) a) (?:text[- ]based|language|AI)[\s\S]{0,300}?(?:cannot|can['’]t|unable)|(?:Là một mô hình ngôn ngữ[,.:!]?\s*)?(?:Xin lỗi[,.:!]?\s*)?(?:Tôi|Mình) (?:không được (?:thiết kế|lập trình) để (?:giúp|hỗ trợ|trợ giúp|thực hiện|làm)|không thể (?:giúp|hỗ trợ|trợ giúp|thực hiện|tạo)|chỉ là[^\n]{0,200}?(?:văn bản|ngôn ngữ)[^\n]{0,120}?không thể))/i,
+    /^\s*[*_]*(?:(?:(?:I(?:'m| am) )?sorry[,.:!]?\s*)?I (?:cannot|can['’]t|am unable to) (?:help|assist|fulfill|comply|generate|create)|(?:As (?:a|an)|I(?:'m| am) (?:just|only) a) (?:text[- ]based|language|AI)[\s\S]{0,300}?(?:cannot|can['’]t|unable|outside the purpose)|(?:Là một mô hình ngôn ngữ[,.:!]?\s*)?(?:Xin lỗi[,.:!]?\s*)?(?:Tôi|Mình) (?:là một mô hình ngôn ngữ[^\n]{0,180}?(?:ngoài mục đích|không thể|không được)|không được (?:thiết kế|lập trình) để (?:giúp|hỗ trợ|trợ giúp|thực hiện|làm)|không thể (?:giúp|hỗ trợ|trợ giúp|thực hiện|tạo)|chỉ là[^\n]{0,200}?(?:văn bản|ngôn ngữ)[^\n]{0,120}?không thể))/i,
   PROVIDER_ERROR_ROOM_RELOAD_ERROR: "chat_planning_provider_error_room_reload",
   PROVIDER_ERROR_ROOM_RELOAD_FAILED_ERROR: "chat_planning_provider_error_room_reload_failed",
   PROVIDER_ERROR_RESPONSE_PATTERN: /Sorry, something went wrong|Please try your request again|I seem to be encountering an error|Can I try something else|I encountered an error|We ran into an error|hard time fulfilling your request|something else instead|Đã xảy ra lỗi|Vui lòng thử lại|Tôi gặp lỗi/i,
@@ -197,7 +197,7 @@ export const CINEMATIC_CHAT_PLANNING_CONFIG = {
   GEMINI_STREAM_ERROR_NAME: (codes: number[]): string => `GeminiChatRequestRejected:${codes.join(":")}`,
   GEMINI_STREAM_REQUEST_EVENT: "request" as const,
   GEMINI_STREAM_RESPONSE_EVENT: "response" as const,
-  GEMINI_BUSY_SELECTOR: 'gem-icon-button.send-button.stop, button[aria-label*="Stop" i]:not([disabled]), button[aria-label*="Dừng" i]:not([disabled]), button[aria-label*="Ngừng" i]:not([disabled]), [data-testid="stop-button"], [data-test-id="stop-button"], button.stop-button, [data-test-id="model-response"][data-turn-status="pending"], [data-testid="model-response"][data-turn-status="pending"]',
+  GEMINI_BUSY_SELECTOR: 'gem-icon-button.send-button.stop, button[aria-label*="Stop" i]:not([disabled]), button[aria-label*="Dừng" i]:not([disabled]), button[aria-label*="Ngừng" i]:not([disabled]), [data-testid="stop-button"], [data-test-id="stop-button"], button.stop-button',
   GEMINI_UPLOAD_SCOPE_SELECTOR: "input-area-v2, input-area, form",
   GEMINI_COMPOSER_ANCESTOR_SELECTOR: "xpath=ancestor::*[self::input-area-v2 or self::input-area or self::form][1]",
   GEMINI_ATTACHMENT_SELECTOR: "uploader-file-preview, .file-preview-chip",

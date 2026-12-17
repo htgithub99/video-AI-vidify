@@ -52,6 +52,7 @@ import { cn } from "../../../lib/utils.js";
 import type {
   FacebookAiImageSourceMode,
   FacebookAiMarketingPlan,
+  FacebookAiMarketingPlanStatusResult,
   FacebookBatchFetchMetricsInput,
   FacebookBatchFetchMetricsResult,
   FacebookFetchPageFollowersResult,
@@ -1820,12 +1821,57 @@ export function FacebookStrategyTab({
   const [metricsPage, setMetricsPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [metricsPageSize, setMetricsPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
   const seqRef = useRef(0);
+  const activePageKeyRef = useRef(`${viaId}::${page.folderName}`);
+  const attachedFlightKeyRef = useRef("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
 
   useEffect(() => {
+    activePageKeyRef.current = `${viaId}::${page.folderName}`;
+    return () => {
+      activePageKeyRef.current = "";
+    };
+  }, [viaId, page.folderName]);
+
+  useEffect(() => {
     setFollowerPageUrlDraft(page.facebookPageUrl || "");
   }, [page.folderName, page.facebookPageUrl]);
+
+  const executeOrAttachAiMarketingPlan = useCallback(
+    async (focusPlanTabOnSuccess: boolean) => {
+      const targetKey = `${viaId}::${page.folderName}`;
+      if (attachedFlightKeyRef.current === targetKey) return;
+      attachedFlightKeyRef.current = targetKey;
+      setAnalyzingAiPlan(true);
+      try {
+        const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
+          FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
+          FB_VIA_ROUTES.METHOD_POST,
+          {},
+        );
+        if (activePageKeyRef.current === targetKey) {
+          setNowTick(Date.now());
+          setAiPlan(generated);
+          if (focusPlanTabOnSuccess) {
+            setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
+          }
+          toast.success(t.aiAnalyzeSuccessToast);
+        }
+      } catch (error) {
+        if (activePageKeyRef.current === targetKey) {
+          toast.error(getErrorMessage(error, t.loadError));
+        }
+      } finally {
+        if (attachedFlightKeyRef.current === targetKey) {
+          attachedFlightKeyRef.current = "";
+        }
+        if (activePageKeyRef.current === targetKey) {
+          setAnalyzingAiPlan(false);
+        }
+      }
+    },
+    [viaId, page.folderName, t.aiAnalyzeSuccessToast, t.loadError],
+  );
 
   const loadPosts = useCallback(
     async (silent = false) => {
@@ -1833,15 +1879,23 @@ export function FacebookStrategyTab({
       if (!silent) setLoading(true);
       setLoadError("");
       try {
-        const [list, savedPlan] = await Promise.all([
+        const [list, savedPlan, statusRes] = await Promise.all([
           requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, page.folderName, FB_VIA_SCAN.SCOPE_POST)),
           requestFacebookViaApi<FacebookAiMarketingPlan | null>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName)).catch(() => null),
+          requestFacebookViaApi<FacebookAiMarketingPlanStatusResult>(FB_VIA_ROUTES.pageAiMarketingPlanStatus(viaId, page.folderName)).catch(
+            () => null,
+          ),
         ]);
         if (seq === seqRef.current) {
           setPosts(list);
           setAiPlan(savedPlan);
           if (!list.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)) {
             setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL);
+          }
+          if (statusRes?.analyzing) {
+            void executeOrAttachAiMarketingPlan(false);
+          } else if (attachedFlightKeyRef.current !== `${viaId}::${page.folderName}`) {
+            setAnalyzingAiPlan(false);
           }
         }
       } catch (error) {
@@ -1850,7 +1904,7 @@ export function FacebookStrategyTab({
         if (seq === seqRef.current && !silent) setLoading(false);
       }
     },
-    [viaId, page.folderName, t.loadError],
+    [viaId, page.folderName, t.loadError, executeOrAttachAiMarketingPlan],
   );
 
   useEffect(() => {
@@ -1913,22 +1967,7 @@ export function FacebookStrategyTab({
 
   const handleRunAiMarketingPlan = async () => {
     if (analyzingAiPlan) return;
-    setAnalyzingAiPlan(true);
-    try {
-      const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
-        FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
-        FB_VIA_ROUTES.METHOD_POST,
-        {},
-      );
-      setNowTick(Date.now());
-      setAiPlan(generated);
-      setActiveSubview(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
-      toast.success(t.aiAnalyzeSuccessToast);
-    } catch (error) {
-      toast.error(getErrorMessage(error, t.loadError));
-    } finally {
-      setAnalyzingAiPlan(false);
-    }
+    await executeOrAttachAiMarketingPlan(true);
   };
 
   const handleScanFollowers = async (explicitPageUrl?: string) => {
