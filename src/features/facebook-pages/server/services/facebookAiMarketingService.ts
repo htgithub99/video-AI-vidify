@@ -609,16 +609,16 @@ export async function generatePostLinkHijackAiPlan(options: {
     "Chọn một bài trong catalog khi cùng nhân vật và đúng câu chuyện, điểm phù hợp >=65/100. Đối chiếu sự kiện, thời điểm, mùa giải, trạng thái và nội dung hứa hẹn. Nếu chỉ trùng nhân vật hoặc thiếu bằng chứng thì bỏ qua. Không khớp thì matchedOrder=null và matchScorePct=0.",
     formatPrompt,
     webRules(webWritingRules?.rulesText),
-    "Luôn đề xuất thêm một bài mới. Chỉ lập dàn ý cho bài 700–950 từ, không viết toàn bài. Mỗi bình luận viết 1–2 câu tiếng Anh tự nhiên và kết thúc bằng <URL>.",
+    "Luôn đề xuất thêm một bài mới. Chỉ lập dàn ý cho bài 700–950 từ, không viết toàn bài. Bình luận gắn link chỉ dùng <URL> trần, không viết chữ dẫn phía trước link.",
     "Trả các trường ở cấp ngoài cùng theo mẫu sau. Viết tiếng Việt có dấu cho các trường Vi.",
     stringifyJson({
       postInsightSummaryVi: "Góc khai thác từ bài gốc, tối đa hai câu",
       matchedOrder: null, matchScorePct: 0, matchReasonVi: "Lý do chọn hoặc bỏ trống",
-      matchedCommentTemplateEn: "Bình luận cho bài khớp hoặc bỏ trống",
+      matchedCommentTemplateEn: "<URL>",
       webFormat: "mã dạng bài", proposedTitleEn: "Tiêu đề tiếng Anh", proposedSlug: "english-slug",
       aboveTheFoldHookVi: "Cách mở bài đi thẳng vào vấn đề",
       angleAndOutlineVi: "4 ý ngắn và gợi ý ảnh tư liệu",
-      proposedCommentTemplateEn: "Bình luận cho bài mới",
+      proposedCommentTemplateEn: "<URL>",
     }),
     stringifyJson({
       page: page.name, subject: subjectLabel, post: targetCode,
@@ -668,9 +668,9 @@ export async function generatePostLinkHijackAiPlan(options: {
     : null;
 
   const effectiveMatchedUrl = blogLink(matchedBlog?.blogUrl || "") || "<URL>";
-  const rawMatchedComment = cleanStr(parsedObj.matchedCommentTemplateEn);
+
   const matchedCommentTemplateEn = matchedBlog
-    ? [rawMatchedComment.replace(/https?:\/\/\S+|<URL>/gi, "").trim() || "Read the full story here.", effectiveMatchedUrl].join("\n")
+    ? effectiveMatchedUrl
     : "";
 
   const style = webStyle(parsedObj.webFormat, targetPost.caption, page.name + " " + page.niche);
@@ -684,8 +684,8 @@ export async function generatePostLinkHijackAiPlan(options: {
     parsedObj.angleAndOutlineVi,
     "Giải đáp ngay trong ba câu đầu. Đối chiếu nguồn và ngày. Kết bằng bài đọc tiếp cùng chủ đề.",
   );
-  const rawProposedCmt = cleanStr(parsedObj.proposedCommentTemplateEn);
-  const proposedCommentTemplateEn = [rawProposedCmt.replace(/https?:\/\/\S+|<URL>/gi, "").trim() || "Read the full story here.", "<URL>"].join("\n");
+
+  const proposedCommentTemplateEn = "<URL>";
 
   const proposedNewBlog: FacebookProposedNewBlogInfo = {
     webStyle: style,

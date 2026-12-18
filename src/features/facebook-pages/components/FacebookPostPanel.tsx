@@ -96,12 +96,10 @@ export const splitFacebookPostCommentAndLink = (rawComment: string, rawBlogUrl: 
     .map((line) => line.trim())
     .filter(Boolean);
   const seedLines: string[] = [];
-  let detectedPrefix = "";
   let commentUrl = "";
   let sawPlaceholder = false;
   for (const line of rawLines) {
     if (/^read\s+(?:more|the\s+full\s+story)\s*:?$/i.test(line)) {
-      detectedPrefix = line.endsWith(":") ? line : `${line}:`;
       continue;
     }
     if (isLinkPlaceholderToken(line)) {
@@ -114,8 +112,6 @@ export const splitFacebookPostCommentAndLink = (rawComment: string, rawBlogUrl: 
     }
     const inlineReadMore = /^(read\s+(?:more|the\s+full\s+story)\s*:?)\s*(\S+)$/i.exec(line);
     if (inlineReadMore) {
-      const pfx = inlineReadMore[1].trim();
-      detectedPrefix = pfx.endsWith(":") ? pfx : `${pfx}:`;
       const targetToken = inlineReadMore[2].trim();
       if (isLinkPlaceholderToken(targetToken)) sawPlaceholder = true;
       else if (/^https?:\/\/\S+$/i.test(targetToken) && !commentUrl) commentUrl = targetToken;
@@ -126,9 +122,9 @@ export const splitFacebookPostCommentAndLink = (rawComment: string, rawBlogUrl: 
   const explicitUrl = resolveFirstHttpUrl(rawBlogUrl);
   const parsedCommentHttpUrl = commentUrl ? resolveFirstHttpUrl(commentUrl) : "";
   const effectiveUrl = explicitUrl || parsedCommentHttpUrl;
-  const linkPrefix = detectedPrefix || FB_VIA_UI.DEFAULT_READ_MORE_PREFIX;
+  const linkPrefix = "";
   const seedComment = seedLines.join("\n").trim();
-  const copyableLinkBlock = effectiveUrl ? FB_VIA_UI.twoLineComment(linkPrefix, effectiveUrl) : "";
+  const copyableLinkBlock = effectiveUrl;
   const copyableFullComment = [seedComment, copyableLinkBlock].filter(Boolean).join("\n\n");
   const isLinkPending = !effectiveUrl && (hasWebArticle || sawPlaceholder);
   return {

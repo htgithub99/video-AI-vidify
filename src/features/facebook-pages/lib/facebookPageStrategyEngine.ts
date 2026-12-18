@@ -202,7 +202,7 @@ export function resolveLinkSlotCommentPair(
   const firstHasUrl = /https?:\/\/\S+/i.test(firstRaw) || /^read\s+more\s*:/i.test(firstRaw);
   const secondHasUrl = /https?:\/\/\S+/i.test(secondRaw) || /^read\s+more\s*:/i.test(secondRaw);
 
-  const rawLinkCandidate = firstHasUrl ? firstRaw : secondHasUrl ? secondRaw : `Read more:\n${fallbackDomain}`;
+  const rawLinkCandidate = firstHasUrl ? firstRaw : secondHasUrl ? secondRaw : fallbackDomain;
   const rawSeedCandidate =
     !firstHasUrl && firstRaw
       ? firstRaw
@@ -212,11 +212,7 @@ export function resolveLinkSlotCommentPair(
 
   const urlHit = /https?:\/\/[^\s"'<>[\]]+/i.exec(rawLinkCandidate)?.[0]?.replace(/[.,;:!?)]+$/, "") || "";
   const openableLinkUrl = urlHit && !urlHit.includes("...") && !urlHit.includes("…") && !urlHit.includes("<") ? urlHit : "";
-  const normalizedLinkComment = /^read\s+more\s*:/i.test(rawLinkCandidate)
-    ? rawLinkCandidate
-    : urlHit
-      ? `Read more:\n${urlHit}`
-      : `Read more:\n${fallbackDomain}`;
+  const normalizedLinkComment = urlHit || fallbackDomain;
   const cleanSeed = rawSeedCandidate.replace(/https?:\/\/\S+/gi, "").replace(/\bread\s+more\s*:/gi, "").trim();
   const normalizedSeedComment = cleanSeed
     ? /^@(?:followers|everyone)\b/i.test(cleanSeed)
@@ -400,7 +396,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildCaptionSpec: (subject) =>
       `CHUẨN LUẬT META & CÔNG THỨC STEELERS — NGẮN GỌN 22–50 TỪ (1–2 ĐOẠN SÚC TÍCH, KHÔNG BỊ CẮT 'SEE MORE'): Câu 1–2 tóm tắt rõ ràng, minh bạch, đúng sự thật 100% về hành động/phát ngôn của ${subject} (CẤM giấu thông tin câu mồi Withholding Clickbait, CẤM phóng đại mùi AI kiểu "JUST IN... has the ENTIRE NFL talking", CẤM từ khóa nhắc đến link/comments/👇👇👇); có thể kèm 1 câu hỏi thảo luận tự nhiên (8–14 từ) để đẩy khung Bình luận sát ngay dưới ảnh.`,
     buildCommentSpec: (subject, linkDomainHint) =>
-      `[Phút 0 mở bát giữ 0-Link] @followers Honest question — whose side are you taking on this ${subject} move? 👇\n[Sau 10–15p có tương tác đầu mới thả Link]\nRead more:\n${linkDomainHint || "https://feji.in/..."}`,
+      `[Phút 0 mở bát giữ 0-Link] @followers Honest question — whose side are you taking on this ${subject} move? 👇\n[Sau 10–15p có tương tác đầu mới thả Link trần]\n${linkDomainHint || "https://feji.in/..."}`,
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_REEL,
@@ -759,16 +755,11 @@ export function injectUrlIntoHijackComment(
   customUrl: string,
   fallbackUrl = "https://feji.in/<slug>",
 ): string {
-  const cleanTemplate = (commentTemplate || "").trim();
-  const targetUrl = (customUrl || "").trim() || (fallbackUrl || "https://feji.in/<slug>").trim();
-  if (!cleanTemplate) {
-    return `For everyone following this story in the comments, full breakdown here:\n${targetUrl}`;
-  }
-  const placeholderRegex = /https?:\/\/[^\s"'<>]+|\[LINK[^\]]*\]|<URL>|<LINK>|https?:\/\/\S*<slug>\S*/gi;
-  if (placeholderRegex.test(cleanTemplate)) {
-    return cleanTemplate.replace(placeholderRegex, targetUrl);
-  }
-  return `${cleanTemplate}\n${targetUrl}`;
+  const explicitUrl = (customUrl || "").trim();
+  if (explicitUrl) return explicitUrl;
+  const templateUrlHit = /https?:\/\/[^\s"'<>[\]]+/i.exec(commentTemplate || "")?.[0]?.replace(/[.,;:!?)]+$/, "") || "";
+  if (templateUrlHit && !templateUrlHit.includes("<slug>")) return templateUrlHit;
+  return (fallbackUrl || "https://feji.in/<slug>").trim();
 }
 
 export function describeAiPlanFreshness(options: {
@@ -1576,7 +1567,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `# LỆNH SẢN XUẤT BÀI #${slot.slotNumber} (${slot.timeVn} VN / ${slot.timeUtc}) — ${page.name}`,
     `- **Phân loại bài:** ${roleName}`,
     `- **Thứ tự & Vai trò chiến thuật:** ${slot.postSequenceRole}`,
-    `- **Chế độ Link:** ${slot.isLinkSlot ? "THẢ BÌNH LUẬN MỞ BÁT @followers Ở PHÚT 0 (GIỮ 0-LINK QUA VÒNG 15 PHÚT ĐẦU) -> SAU 10–15 PHÚT MỚI THẢ LINK BLOG SẠCH 2 DÒNG (Tuyệt đối 0% từ nhắc đến link/comments trên Caption)" : '100% 0-LINK (Xóa sạch thư mục blog/, đặt blog.status = "none")'}`,
+    `- **Chế độ Link:** ${slot.isLinkSlot ? "THẢ BÌNH LUẬN MỞ BÁT @followers Ở PHÚT 0 (GIỮ 0-LINK QUA VÒNG 15 PHÚT ĐẦU) -> SAU 10–15 PHÚT MỚI THẢ LINK BLOG TRẦN 1 DÒNG (Tuyệt đối 0% từ nhắc đến link/comments trên Caption)" : '100% 0-LINK (Xóa sạch thư mục blog/, đặt blog.status = "none")'}`,
     `- **Vũ khí chuẩn Skill 35 Page:** ${slot.weaponTitle} (${slot.weaponCode})`,
     `- **Nguồn hình ảnh bắt buộc:** ${AI_SLOT_IMAGE_MODE_LABELS[slot.imageSourceMode]}${photoCountNote} · **Ghi vào \`post.json\`:** \`"isAiImage": ${isAiSlot ? "true" : "false"}\``,
     `- **Chủ đề & Góc đánh tâm lý (Hook):** ${slot.topicAndHookAngle}`,
@@ -1594,7 +1585,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
           `- **Quy trình 2 Bình luận chống bóp Reach:** ${slot.firstCommentDirection}`,
           `- **Bước 1 — Phút 0 (Mở bát @followers giữ bài ở dạng 0-Link qua vòng kiểm duyệt đầu):**`,
           linkComments.minuteZeroSeedComment,
-          `- **Bước 2 — Sau 10–15 phút có tương tác đầu (Thả Link Blog sạch 2 dòng · Nếu lên lịch tự động thì kèm cả 2 bình luận):**`,
+          `- **Bước 2 — Sau 10–15 phút có tương tác đầu (Thả Link Blog trần 1 dòng · Nếu lên lịch tự động thì kèm cả 2 bình luận):**`,
           linkComments.delayedLinkComment,
         ]
       : [

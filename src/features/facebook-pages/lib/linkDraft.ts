@@ -102,7 +102,7 @@ export function buildLinkDraft(
           ? "No uploaded Web article with a URL and sufficient keyword overlap found yet. Draft a new Blog article before attaching a link."
           : "Chưa tìm thấy bài đã đăng có URL và đủ từ khóa trùng. Hãy chuẩn bị bài mới trước khi gắn link."),
     matchedBlog,
-    matchedCommentTemplateEn: matchedBlog ? "For a closer look, here’s the full story: “" + matchedBlog.blogTitle + "”\n<URL>" : "",
+    matchedCommentTemplateEn: matchedBlog ? matchedBlog.blogUrl : "",
     proposedNewBlog: {
       webStyle: style,
       proposedTitleEn,
@@ -123,6 +123,6 @@ export function buildLinkDraft(
         plain,
       ].join("\n\n"),
     },
-    proposedCommentTemplateEn: "For anyone who’d like to read more, here’s the story behind this post.\n<URL>",
+    proposedCommentTemplateEn: "<URL>",
   };
 }
