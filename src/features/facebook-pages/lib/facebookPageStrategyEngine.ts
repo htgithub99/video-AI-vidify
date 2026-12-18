@@ -1,3 +1,5 @@
+import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
+import { engagementIdeas, sourceLine, displayPlanDate, planTimes, vnPlanDate } from "./pageAnalysisOptions.js";
 import { slotWebBrief } from "./webEditorial.js";
 import { layoutHistory, layoutBrief, recommendLayouts, type LayoutId } from "./photoLayouts.js";
 import { measured, stats, isLink, linkType, decision } from "./marketingAnalytics.js";
@@ -71,6 +73,8 @@ export interface FacebookLinkSlotCommentPair {
 }
 
 export interface FacebookNextDaySlotPlan {
+  targetDate?: string;
+  engagementFormat?: string;
   slotNumber: 1 | 2 | 3 | 4;
   strategy?: string;
   postCategory: FacebookPostRoleCategory;
@@ -926,10 +930,13 @@ export function analyzeFacebookPageStrategy(
   posts: readonly FacebookPost[],
   referenceNowMs?: number,
   lang: "vi" | "en" = "vi",
+  options: PageAnalysisOptions = {},
 ): FacebookPageStrategyReport {
   const isEn = lang === "en";
   const postPrefix = isEn ? "Post" : "Bài";
-  const policy = decision(posts, referenceNowMs, lang);
+  const baseline = decision(posts, referenceNowMs, lang);
+  const mix = options.mix;
+  const policy = mix ? {...baseline, count:mix.total, quota:mix.links, reason:"Lịch tự chọn gồm "+mix.engagement+" bài tương tác, "+mix.links+" bài link và "+(mix.total-mix.engagement-mix.links)+" bài thường."} : baseline;
   const sortedPosts = [...posts].sort((a, b) => a.order - b.order);
   const subjectLabel = (page.niche || page.category || page.name || page.folderName).trim();
   const followersCount = Math.max(0, Math.round(page.followersCount || 0));
@@ -1419,17 +1426,26 @@ export function analyzeFacebookPageStrategy(
 
   const tested=policy.past.filter(v=>["Golden Storytelling","Hybrid"].includes(v.name)&&v.ctrN>=5&&v.ctr!=null);
   const preferShort=tested.length===2 && (tested.find(v=>v.name==="Hybrid")?.ctr??0)>(tested.find(v=>v.name==="Golden Storytelling")?.ctr??0);
-  const times = policy.count===3 ? ["07:30","18:00","22:30"] : ["08:30","12:30","18:00","22:15"];
-  const order = policy.count===3 ? [1] : [2,3,0,1];
+  const clock = referenceNowMs ?? Date.now();
+  const targetDate = options.targetDate ?? vnPlanDate(clock,1);
+  const times = planTimes(policy.count,targetDate,clock);
+  const order = [[0],[1,0],[1,2,0],[2,3,0,1]][policy.count-1];
+  let engagementIndex = 0;
+  const dayIndex = Date.parse(targetDate) / 86400000;
   const nextDaySlots: FacebookNextDaySlotPlan[] = times.map((timeVn,i)=>{
     const isLinkSlot=order.slice(0,policy.quota).includes(i);
     const golden=isLinkSlot && (order.indexOf(i)%2===(preferShort?1:0));
-    const strategy=golden?"Golden Storytelling":isLinkSlot?"Hybrid":"Engagement";
-    const weaponCode=isLinkSlot?FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK:i===1?FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK:FB_STRATEGY_CONSTANTS.WEAPON_W5;
-    return {slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
+    const engagement = !isLinkSlot && (mix ? engagementIndex < mix.engagement : i !== 1);
+    const engagementFormat = engagement ? engagementIdeas(dayIndex+engagementIndex++) : undefined;
+    const strategy=golden?"Golden Storytelling":isLinkSlot?"Hybrid":engagement?"Engagement":"Storytelling";
+    const weaponCode=isLinkSlot?FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK:!engagement?FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK:FB_STRATEGY_CONSTANTS.WEAPON_W5;
+    return {targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
       imageSourceMode:"REAL_HD",visualSpec:"",
-      captionSpec: isEn
+      captionSpec: engagementFormat
+        ? engagementFormat + ". Một ý rõ ràng, đủ ngữ cảnh, không link, không yêu cầu thả tim, chia sẻ hay gõ từ khóa."
+        : !isLinkSlot ? "Kể chuyện có mở đầu, bối cảnh và kết quả. Bài độc lập, không link."
+        : isEn
         ? golden
           ? "240–320 words, 5–7 paragraphs. Opening moment, context, turning point, outcome, and natural bridge to full story."
           : isLinkSlot
@@ -1456,7 +1472,7 @@ export function analyzeFacebookPageStrategy(
 
   const history = layoutHistory(postedPosts, referenceNowMs);
   const used = new Set<LayoutId>();
-  const rotation = Math.floor(((referenceNowMs ?? Date.now()) + 7 * 3600000) / 86400000);
+  const rotation = dayIndex;
   for (const slot of [...nextDaySlots].sort((a,b)=>Number(b.isLinkSlot)-Number(a.isLinkSlot))) {
     const { choices, reason } = recommendLayouts(history, slot.isLinkSlot, rotation + slot.slotNumber, used);
     slot.layoutChoices = slot.isLinkSlot ? choices.slice(0, 1) : choices;
@@ -1549,7 +1565,7 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
-  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.weaponTitle,"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
+  if(slot.strategy) return [page.name,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && [slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot

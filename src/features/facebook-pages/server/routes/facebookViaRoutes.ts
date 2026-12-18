@@ -236,7 +236,7 @@ router.get(
 );
 router.post(
   FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,
-  handle((req) => runFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder, req.body?.runId, req.body?.attachOnly === true)),
+  handle((req) => runFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder, req.body?.runId, req.body?.attachOnly === true, req.body?.analysisOptions)),
 );
 router.get(
   FB_VIA_ROUTES.ADS_BY_PAGE,

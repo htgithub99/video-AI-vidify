@@ -1329,7 +1329,7 @@ export async function cancelFacebookPageAiMarketingPlan(viaId: string, pageFolde
   flight.controller.abort(new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN));
   return { cancelled: true };
 }
-export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: string, requestedId?: string, attachOnly = false): Promise<FacebookAiMarketingPlan> {
+export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: string, requestedId?: string, attachOnly = false, analysisOptions?: unknown): Promise<FacebookAiMarketingPlan> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
   const stat = await fs.promises.stat(pageFolderPath).catch(() => null);
@@ -1354,6 +1354,7 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
     if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
     controller.signal.throwIfAborted();
     return generateAndSaveFacebookAiMarketingPlan({
+      analysisOptions,
       signal: controller.signal,
       runId,
       onSaving: () => { const flight = inFlightPageMarketingPlans.get(flightKey); if (flight?.controller === controller) flight.saving = true; },

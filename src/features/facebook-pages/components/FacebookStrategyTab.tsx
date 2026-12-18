@@ -1,3 +1,6 @@
+import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
+import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
+import { displayPlanDate, sourceLine } from "../lib/pageAnalysisOptions.js";
 import { slotWebBrief } from "../lib/webEditorial.js";
 import { blogLink, buildLinkDraft } from "../lib/linkDraft.js";
 import { LayoutLibrary, LayoutPreview } from "./PhotoLayouts.js";
@@ -1683,6 +1686,7 @@ export function FacebookStrategyTab({
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(() => initialBundle?.aiPlan ?? null);
+  const [optionsPage,setOptionsPage] = useState("");
   const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
   const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
   const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
@@ -1703,6 +1707,7 @@ export function FacebookStrategyTab({
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
 
   useEffect(() => {
+    setOptionsPage("");
     activePageKeyRef.current = `${viaId}::${page.folderName}`;
     setAnalyzingAiPlan(flights.current.has(activePageKeyRef.current));
     return () => {
@@ -1715,7 +1720,7 @@ export function FacebookStrategyTab({
   }, [page.folderName, page.facebookPageUrl]);
 
   const executeOrAttachAiMarketingPlan = useCallback(
-    async (focusPlanTabOnSuccess: boolean, existingId?: string) => {
+    async (focusPlanTabOnSuccess: boolean, existingId?: string, analysisOptions?: PageAnalysisOptions) => {
       const targetKey = `${viaId}::${page.folderName}`;
       setAnalyzingAiPlan(true);
       if (flights.current.has(targetKey)) return;
@@ -1725,7 +1730,7 @@ export function FacebookStrategyTab({
         const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
           FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
           FB_VIA_ROUTES.METHOD_POST,
-          {runId,attachOnly: !focusPlanTabOnSuccess},
+          {runId,attachOnly: !focusPlanTabOnSuccess,analysisOptions},
         );
         if (activePageKeyRef.current === targetKey) {
           setNowTick(Date.now());
@@ -1893,7 +1898,8 @@ export function FacebookStrategyTab({
 
   const handleRunAiMarketingPlan = async () => {
     if (analyzingAiPlan) return;
-    await executeOrAttachAiMarketingPlan(true);
+    setAiDiagnosisModalOpen(false);
+    setOptionsPage(currentKey);
   };
 
   const handleScanFollowers = async (explicitPageUrl?: string) => {
@@ -2328,6 +2334,10 @@ export function FacebookStrategyTab({
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
         aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
+            {aiPlan.analysisOptions?.targetDate && <p className="text-sm font-semibold text-[var(--studio-accent)]">
+              {isEn ? "Posting date (VN) · " : "Ngày đăng dự kiến (VN) · "}{displayPlanDate(aiPlan.analysisOptions.targetDate)}
+            </p>}
+            {aiPlan.researchSummary && <p className={SS.SLOT_WHY_SUB}>{aiPlan.researchSummary}</p>}
             {aiPlan.slots.some(s=>s.imageSourceMode==="REAL_HD" && !s.layoutId) && (
               <p className="text-amber-500 text-sm">
                 {isEn
@@ -2468,7 +2478,7 @@ export function FacebookStrategyTab({
                 const slotLabel = isEn ? `Post ${slot.slotNumber} · ${slot.timeVn} VN` : "Bài "+slot.slotNumber+" · "+slot.timeVn+" VN";
                 const label = slot.strategy || slot.postSequenceRole;
                 const slotSub = currentLang === "vi"
-                  ? ({"Engagement":"Tương tác","Golden Storytelling":"Kể chuyện cảm xúc","Hybrid":"Kết hợp"} as Record<string,string>)[label] || label
+                  ? ({"Engagement":"Tương tác","Golden Storytelling":"Kể chuyện cảm xúc","Hybrid":"Kết hợp","Storytelling":"Bài thường"} as Record<string,string>)[label] || label
                   : label;
                 const slotTitle = currentLang === "vi" && slot.weaponTitle === label
                   ? slot.topicAndHookAngle.split(/[:：]/)[0]?.trim() || slotSub
@@ -2479,7 +2489,7 @@ export function FacebookStrategyTab({
                 const slotBlogCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-blog`);
                 const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-full`);
                 const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slot);
-                const fullBlogBriefText = [slot.sampleEnglishCaption, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
+                const fullBlogBriefText = [slot.targetDate && displayPlanDate(slot.targetDate)+" · "+slot.timeVn+" VN", slot.sampleEnglishCaption, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
                 const isMultiPhotoSlot =
                   slot.imageSourceMode === "REAL_HD" && (slot.photoCountSuggestion ?? 1) >= 3;
                 const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
@@ -2573,6 +2583,11 @@ export function FacebookStrategyTab({
                     <div className={SS.PLAN_STEPS}>
                       {(slot.topicAndHookAngle || slot.whyOrderAndTiming) && (
                         <div className={slot.isLinkSlot ? SS.SLOT_ANGLE_STRIP_LINK : SS.SLOT_ANGLE_STRIP}>
+                          {slot.engagementFormat && <strong className="text-[var(--studio-accent)]">{slot.engagementFormat}</strong>}
+                          {slot.newsSource && /^https:\/\//i.test(slot.newsSource.url) && <div className="mb-2 text-xs">
+                            <a href={slot.newsSource.url} target="_blank" rel="noopener noreferrer" className="underline">{slot.newsSource.title} ↗</a>
+                            <p>{sourceLine(slot.newsSource, Date.parse(aiPlan.generatedAt), isEn)}</p>
+                          </div>}
                           {slot.topicAndHookAngle && <p className={SS.SLOT_TOPIC_TEXT}>{slot.topicAndHookAngle}</p>}
                           {slot.whyOrderAndTiming && <p className={SS.SLOT_WHY_SUB}>{slot.whyOrderAndTiming}</p>}
                         </div>
@@ -3280,6 +3295,13 @@ export function FacebookStrategyTab({
 
 
 
+      {optionsPage === currentKey && !analyzingAiPlan && (
+        <FacebookAnalysisOptionsModal pageName={page.name} slots={report.nextDaySlots} en={isEn}
+          onClose={()=>setOptionsPage("")} onStart={options=>{
+            setOptionsPage("");
+            void executeOrAttachAiMarketingPlan(true,undefined,options);
+          }}/>
+      )}
       <FacebookAiMarketingDiagnosisModal
         isOpen={aiDiagnosisModalOpen}
         aiPlan={aiPlan}
