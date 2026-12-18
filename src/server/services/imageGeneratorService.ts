@@ -1,4 +1,3 @@
-import * as RT_MAINTENANCE from "../../constants/runtime/maintenance.js";
 import { machineTabs } from "./lowSpecPolicy.js";
 import { watchHungPage } from "./pageWatchdog.js";
 import { PAGE_WATCHDOG } from "../../constants/pageWatchdog.js";
@@ -253,9 +252,6 @@ import {
   IMAGE_GEN_LABS_FALLBACK_REGEX,
   IMAGE_GEN_VEO_EXACT_REGEX,
   IMAGE_GEN_VEO_FALLBACK_REGEX,
-  GEMINI_MODEL_PRO_REGEX,
-  GEMINI_MODEL_FLASH_REGEX,
-  GEMINI_MODEL_FLASH_FAMILY_REGEX,
   CONTENT_TYPES,
   COMMON_STRINGS,
   URL_CONSTANTS,
@@ -290,11 +286,10 @@ import {
 } from "../../constants";
 import { jsonUtils } from "../../lib/json.js";
 import { parseGeminiChatModel } from "../../constants/geminiChatModels.js";
-import { CINEMATIC_CHAT_MODEL_LABELS } from "../../constants/cinematicConstants.js";
 import { FLOW_AUTOMATION_MESSAGES, GROK_AUTOMATION_MESSAGES } from "../../constants/messages.js";
 import { appError, appLog, appWarn, createAppError } from "../../lib/logger.js";
 import { randomDelay, getBatchDelayMs, delayAsync } from "../../lib/shared-utils.js";
-import { AiPlanningChatModel, AiPlanningFallbackProvider, GenerateType, ImageGeneratorEngine, PromptInputMethod, ImageGenerationMode, GeminiChatModelName, GeminiChatSelector, GeminiChatTextOption, GeminiChatSpeed, GEMINI_CHAT_SPEED_TAB_COUNT, AspectRatio, ProjectLanguage, GEMINI_CHAT_MEDIA_SELECTORS, VisualConfig } from "../../types.js";
+import { AiPlanningChatModel, AiPlanningFallbackProvider, GenerateType, ImageGeneratorEngine, PromptInputMethod, ImageGenerationMode, GeminiChatSelector, GeminiChatTextOption, GeminiChatSpeed, GEMINI_CHAT_SPEED_TAB_COUNT, AspectRatio, ProjectLanguage, GEMINI_CHAT_MEDIA_SELECTORS, VisualConfig } from "../../types.js";
 import { selectGeminiThinkingModel } from "./geminiModelService.js";
 import { Browser, BrowserContext, Locator, Page } from "playwright";
 import { spawn } from "child_process";
@@ -3203,7 +3198,7 @@ const waitForGeminiReadyOrCaptchaSolved = async (page: Page, tabIndex?: number):
   while (_.lt(_.subtract(Date.now(), startTime), GEMINI_CHAT_RECOVERY_CONFIG.CAPTCHA_WAIT_TIMEOUT_MS)) {
     if (page.isClosed()) return false;
     try {
-      const inputLoc = page.locator(GeminiChatSelector.Input).first();
+      const inputLoc = page.locator(GeminiChatSelector.Input).filter({ visible: true }).first();
       if ((await inputLoc.count()) > 0 && (await inputLoc.isVisible())) {
         if (warnedCaptcha) {
           appLog(BACKEND_MESSAGES.GEMINI_CAPTCHA_SOLVED_RESUMING.replace(SOURCE_TEXT_0_2, tabLabel));
@@ -3533,7 +3528,7 @@ async function generateImageWithGeminiChatTask(options: ImageGeneratorOptions): 
             await waitForGeminiRequestSlot(reloadAttempts);
             await waitHumanSendTurn(activePage!);
             if (isMediaGenerationCancelled(generationRevision)) throw createAppError(GEMINI_CHAT_RECOVERY_CONFIG.CANCELLED_ERROR);
-            const sendBtn = activePage!.locator(GeminiChatSelector.SendButton).first();
+            const sendBtn = activePage!.locator(GeminiChatSelector.SendButton).filter({ visible: true }).first();
             let clicked = false;
             try {
               if ((await sendBtn.isVisible()) && !(await sendBtn.isDisabled())) {
@@ -3868,7 +3863,7 @@ async function generateBatchImagesWithGeminiChatTask(items: BatchImageItem[], vi
               const knownImages = new Set(await readGeminiImageSources(page));
               await waitForGeminiRequestSlot(reloadAttempts);
               await waitHumanSendTurn(page);
-              const sendBtn = page.locator(GeminiChatSelector.SendButton).first();
+              const sendBtn = page.locator(GeminiChatSelector.SendButton).filter({ visible: true }).first();
               let clicked = false;
               try {
                 if ((await sendBtn.isVisible()) && !(await sendBtn.isDisabled())) {
@@ -4011,185 +4006,14 @@ async function generateBatchImagesWithGeminiChatTask(items: BatchImageItem[], vi
   if (batchOutage) throw tagAiAvailability(new Error(batchOutage.notice), batchOutage);
   return results;
 }
-const openGeminiModelMenu = async (page: Page, picker: Locator): Promise<Locator | null> => {
-  const menu = page.locator(GeminiChatSelector.ModelMenu).first();
-  if (!(await menu.isVisible().catch(() => false))) await picker.click();
-  const visible = await menu
-    .waitFor({ state: SOURCE_TEXT_VISIBLE, timeout: GEMINI_MODEL_SELECTION_CONFIG.MENU_TIMEOUT_MS })
-    .then(() => true)
-    .catch(() => false);
-  return visible ? menu : null;
-};
-const closeGeminiModelMenu = async (picker: Locator, menu: Locator): Promise<void> => {
-  if (!(await menu.isVisible().catch(() => false))) return;
-  await picker.click().catch(() => undefined);
-  await menu.waitFor({ state: SOURCE_TEXT_HIDDEN, timeout: GEMINI_MODEL_SELECTION_CONFIG.MENU_TIMEOUT_MS }).catch(() => undefined);
-};
-const isGeminiModelOptionSelected = (option: Locator): Promise<boolean> =>
-  option
-    .evaluate(
-      (element, { payload: browserPayload, maintenanceTexts: RT_MAINTENANCE }) => {
-        const { SOURCE_TEXT_SYMBOL_23 } = browserPayload.texts;
-        const { selectedClass, activeAttr, activeVal } = browserPayload.payload;
-        return (
-          element.classList.contains(selectedClass) ||
-          element.classList.contains(RT_MAINTENANCE.ACTIVE) ||
-          element.getAttribute(activeAttr) === activeVal ||
-          element.getAttribute(RT_MAINTENANCE.ARIA_CHECKED) === activeVal ||
-          element.getAttribute(RT_MAINTENANCE.ARIA_SELECTED) === activeVal ||
-          Boolean(element.querySelector(`${SOURCE_TEXT_SYMBOL_23}${selectedClass}${RT_MAINTENANCE.ACTIVE_2}${activeAttr}${RT_MAINTENANCE.ATTRIBUTE_EQUALS_QUOTE}${activeVal}${RT_MAINTENANCE.ARIA_CHECKED_2}${activeVal}${RT_MAINTENANCE.DATA_MAT_ICON_NAME_CHECK_FONTICON_CHECK_INPUT_CHECKED}`))
-        );
-      },
-      {
-        payload: { payload: { selectedClass: GEMINI_MODEL_SELECTION_CONFIG.SELECTED_CLASS, activeAttr: GEMINI_MODEL_SELECTION_CONFIG.ACTIVE_ATTRIBUTE, activeVal: GEMINI_MODEL_SELECTION_CONFIG.ACTIVE_VALUE }, texts: { SOURCE_TEXT_SYMBOL_23 } },
-        maintenanceTexts: {
-          ACTIVE: RT_MAINTENANCE.ACTIVE,
-          ARIA_CHECKED: RT_MAINTENANCE.ARIA_CHECKED,
-          ARIA_SELECTED: RT_MAINTENANCE.ARIA_SELECTED,
-          ACTIVE_2: RT_MAINTENANCE.ACTIVE_2,
-          ATTRIBUTE_EQUALS_QUOTE: RT_MAINTENANCE.ATTRIBUTE_EQUALS_QUOTE,
-          ARIA_CHECKED_2: RT_MAINTENANCE.ARIA_CHECKED_2,
-          DATA_MAT_ICON_NAME_CHECK_FONTICON_CHECK_INPUT_CHECKED: RT_MAINTENANCE.DATA_MAT_ICON_NAME_CHECK_FONTICON_CHECK_INPUT_CHECKED,
-        },
-      },
-    )
-    .catch(() => false);
-const waitForGeminiModelOptionSelected = async (option: Locator): Promise<boolean> => {
-  const maximumAttempts = Math.ceil(GEMINI_MODEL_SELECTION_CONFIG.OPTION_TIMEOUT_MS / GEMINI_MODEL_SELECTION_CONFIG.SELECTION_POLL_MS);
-  for (let attempt = SecurityConstants.ZERO; attempt < maximumAttempts; attempt++) {
-    if (await isGeminiModelOptionSelected(option)) return true;
-    await delayAsync(GEMINI_MODEL_SELECTION_CONFIG.SELECTION_POLL_MS);
-  }
-  return false;
-};
-const readGeminiOptionLabel = async (option: Locator): Promise<string> => _.trim(await option.textContent().catch(() => XRT.EMPTY));
-const findGeminiModelOption = async (menu: Locator, modelRegex: RegExp): Promise<Locator | null> => {
-  const options = menu.locator(GeminiChatSelector.ModelOption);
-  const optionCount = await options.count();
-  for (let index = SecurityConstants.ZERO; index < optionCount; index++) {
-    const option = options.nth(index);
-    const label = await readGeminiOptionLabel(option);
-    const matches = modelRegex.test(label);
-    modelRegex.lastIndex = SecurityConstants.ZERO;
-    if (matches) return option;
-  }
-  return null;
-};
-const getSelectedGeminiModelLabel = async (menu: Locator): Promise<string> => {
-  const options = menu.locator(GeminiChatSelector.ModelOption);
-  const optionCount = await options.count();
-  for (let index = SecurityConstants.ZERO; index < optionCount; index++) {
-    const option = options.nth(index);
-    if (await isGeminiModelOptionSelected(option)) {
-      return await readGeminiOptionLabel(option);
-    }
-  }
-  return REFACTOR_CONSTANTS.VD_EMPTY_STRING;
-};
 async function configureGeminiModel(page: Page, visualConfig: GeminiVisualConfig): Promise<boolean> {
   const planningModel = visualConfig?.planningChatModel;
-  const geminiSelection = planningModel ? parseGeminiChatModel(planningModel) : undefined;
-  if (planningModel && geminiSelection?.level) {
-    try {
-      await selectGeminiThinkingModel(page, planningModel);
-      return true;
-    } catch {}
-  }
   const engine = visualConfig?.imageGeneratorEngine || ImageGeneratorEngine.Veo3;
-  let targetModelText = GeminiChatModelName.Pro;
-  let targetModelRegex = GEMINI_MODEL_PRO_REGEX;
-  let fallbackModelRegex: RegExp | null = null;
-  const isImageGeneration = !_.isEqual(visualConfig?.generateType, GenerateType.Video);
-  if (planningModel) {
-    const basePlanningModel = geminiSelection?.model || planningModel;
-    if (basePlanningModel === AiPlanningChatModel.GeminiFlash) {
-      targetModelText = GeminiChatModelName.Flash;
-      targetModelRegex = GEMINI_MODEL_FLASH_REGEX;
-      fallbackModelRegex = GEMINI_MODEL_FLASH_FAMILY_REGEX;
-    } else if (basePlanningModel === AiPlanningChatModel.GeminiNeon) {
-      targetModelText = GeminiChatModelName.Neon;
-      targetModelRegex = CINEMATIC_CHAT_MODEL_LABELS[AiPlanningChatModel.GeminiNeon];
-      fallbackModelRegex = GEMINI_MODEL_PRO_REGEX;
-    } else if (basePlanningModel === AiPlanningChatModel.GeminiAuto) {
-      targetModelText = GeminiChatModelName.Auto;
-      targetModelRegex = CINEMATIC_CHAT_MODEL_LABELS[AiPlanningChatModel.GeminiAuto];
-      fallbackModelRegex = null;
-    } else if (basePlanningModel === AiPlanningChatModel.GeminiPro) {
-      targetModelText = GeminiChatModelName.Pro;
-      targetModelRegex = GEMINI_MODEL_PRO_REGEX;
-      fallbackModelRegex = null;
-    }
-  } else if (isImageGeneration) {
-    targetModelText = GeminiChatModelName.Flash;
-    targetModelRegex = GEMINI_MODEL_FLASH_REGEX;
-    fallbackModelRegex = GEMINI_MODEL_FLASH_FAMILY_REGEX;
-  } else if (_.includes([ImageGeneratorEngine.LabsSandbox, ImageGeneratorEngine.Veo3Lite, ImageGeneratorEngine.Veo3, ImageGeneratorEngine.Veo3Fast], engine)) {
-    targetModelText = GeminiChatModelName.Flash;
-    targetModelRegex = GEMINI_MODEL_FLASH_REGEX;
-    fallbackModelRegex = GEMINI_MODEL_FLASH_FAMILY_REGEX;
-  }
-  const modelPickerBtn = page.locator(GeminiChatSelector.ModelPickerButton).first();
-  await modelPickerBtn.waitFor({ state: SOURCE_TEXT_VISIBLE, timeout: GEMINI_MODEL_SELECTION_CONFIG.PICKER_VISIBLE_TIMEOUT_MS }).catch(() => undefined);
-  if (!(await modelPickerBtn.isVisible())) {
-    appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_PICKER_NOT_FOUND);
-    return false;
-  }
-  appLog(BACKEND_MESSAGES.GEMINI_CHAT_CONFIG_MODEL.replace(SOURCE_TEXT_0_2, targetModelText));
-  const initialButtonLabel = _.trim(await modelPickerBtn.innerText().catch(() => XRT.EMPTY));
-  const buttonMatchesTarget = targetModelRegex.test(initialButtonLabel);
-  targetModelRegex.lastIndex = SecurityConstants.ZERO;
-  const buttonMatchesFallback = Boolean(fallbackModelRegex?.test(initialButtonLabel));
-  if (fallbackModelRegex) fallbackModelRegex.lastIndex = SecurityConstants.ZERO;
-  if (buttonMatchesTarget || buttonMatchesFallback) {
-    appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_CORRECT);
-    return true;
-  }
-  for (let attempt = 0; attempt < GEMINI_MODEL_SELECTION_CONFIG.MAX_ATTEMPTS; attempt++) {
-    const modelMenu = await openGeminiModelMenu(page, modelPickerBtn);
-    if (!modelMenu) continue;
-    const currentModelLabel = await getSelectedGeminiModelLabel(modelMenu);
-    appLog(BACKEND_MESSAGES.GEMINI_CHAT_CURRENT_MODEL.replace(SOURCE_TEXT_0_2, currentModelLabel));
-    const currentModelMatchesTarget = targetModelRegex.test(currentModelLabel);
-    targetModelRegex.lastIndex = SecurityConstants.ZERO;
-    const currentModelMatchesFallback = Boolean(fallbackModelRegex?.test(currentModelLabel));
-    if (fallbackModelRegex) fallbackModelRegex.lastIndex = SecurityConstants.ZERO;
-    if (currentModelMatchesTarget || currentModelMatchesFallback) {
-      await closeGeminiModelMenu(modelPickerBtn, modelMenu);
-      appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_CORRECT);
-      return true;
-    }
-    let selectedModelRegex = targetModelRegex;
-    let matchingOption = await findGeminiModelOption(modelMenu, selectedModelRegex);
-    if (!matchingOption && fallbackModelRegex) {
-      selectedModelRegex = fallbackModelRegex;
-      matchingOption = await findGeminiModelOption(modelMenu, selectedModelRegex);
-    }
-    if (!matchingOption) {
-      appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_NOT_FOUND.replace(SOURCE_TEXT_0_2, targetModelText));
-      await closeGeminiModelMenu(modelPickerBtn, modelMenu);
-      continue;
-    }
-    await matchingOption.click();
-    await modelPickerBtn.waitFor({ state: SOURCE_TEXT_VISIBLE, timeout: GEMINI_MODEL_SELECTION_CONFIG.OPTION_TIMEOUT_MS });
-    const updatedButtonLabel = _.trim(await modelPickerBtn.innerText().catch(() => XRT.EMPTY));
-    const updatedButtonMatches = selectedModelRegex.test(updatedButtonLabel);
-    selectedModelRegex.lastIndex = SecurityConstants.ZERO;
-    if (updatedButtonMatches) {
-      appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_SUCCESS.replace(SOURCE_TEXT_0_2, targetModelText));
-      return true;
-    }
-    const verificationMenu = await openGeminiModelMenu(page, modelPickerBtn);
-    if (!verificationMenu) continue;
-    const selectedOption = await findGeminiModelOption(verificationMenu, selectedModelRegex);
-    const isSelected = Boolean(selectedOption && (await waitForGeminiModelOptionSelected(selectedOption)));
-    await closeGeminiModelMenu(modelPickerBtn, verificationMenu);
-    if (isSelected) {
-      appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_SUCCESS.replace(SOURCE_TEXT_0_2, targetModelText));
-      return true;
-    }
-  }
-  appLog(BACKEND_MESSAGES.GEMINI_CHAT_MODEL_NOT_FOUND.replace(SOURCE_TEXT_0_2, targetModelText));
-  return false;
+  const useFlash = !planningModel && (visualConfig?.generateType !== GenerateType.Video ||
+    _.includes([ImageGeneratorEngine.LabsSandbox, ImageGeneratorEngine.Veo3Lite, ImageGeneratorEngine.Veo3, ImageGeneratorEngine.Veo3Fast], engine));
+  const model = planningModel && parseGeminiChatModel(planningModel) ? planningModel : useFlash ? AiPlanningChatModel.GeminiFlash : AiPlanningChatModel.GeminiPro;
+  await selectGeminiThinkingModel(page, model);
+  return true;
 }
 export async function configureGeminiGenerateType(page: Page, visualConfig: GeminiVisualConfig): Promise<boolean> {
   await ensureGeminiDesktopViewport(page);
@@ -4482,7 +4306,7 @@ async function enterGeminiPrompt(page: Page, promptText: string, visualConfig: G
     await closeButton.click().catch(() => {});
     await page.keyboard.press(SOURCE_TEXT_ESCAPE).catch(() => {});
   }
-  const inputLoc = page.locator(GeminiChatSelector.InputTextarea).first();
+  const inputLoc = page.locator(GeminiChatSelector.InputTextarea).filter({ visible: true }).first();
   await inputLoc.focus().catch(() => {});
   await inputLoc.evaluate((el: HTMLElement) => el.focus()).catch(() => {});
   await randomDelay(300, 600);

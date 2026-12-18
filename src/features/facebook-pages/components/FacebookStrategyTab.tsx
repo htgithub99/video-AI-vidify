@@ -1828,7 +1828,19 @@ export function FacebookStrategyTab({
     return set;
   }, [posts]);
   const effectiveHeatPct = aiPlan?.talkingAboutRatioPct ?? funnelKpis.talkingAboutRatioPct;
-  const activePlanMarkdown = aiPlan?.productionBriefMarkdown || "";
+  const resolvedPlanTargetDate = aiPlan
+    ? aiPlan.analysisOptions?.targetDate ||
+      aiPlan.slots?.[0]?.targetDate ||
+      (Number.isFinite(Date.parse(aiPlan.generatedAt)) ? vnPlanDate(Date.parse(aiPlan.generatedAt), 1) : "")
+    : "";
+  const activePlanMarkdown = useMemo(() => {
+    const raw = aiPlan?.productionBriefMarkdown || "";
+    if (!raw || !resolvedPlanTargetDate || raw.includes("Ngày đăng dự kiến (VN) · ")) return raw;
+    const displayDate = displayPlanDate(resolvedPlanTargetDate);
+    const dateLine = `Ngày đăng dự kiến (VN) · ${displayDate}`;
+    const withTopDate = raw.startsWith("# ") ? raw.replace(/^([^\r\n]+)/, `$1\n\n${dateLine}`) : `${dateLine}\n\n${raw}`;
+    return withTopDate.replace(/\n\n(\d{2}:\d{2} VN)\n\n/g, `\n\n${displayDate}\n\n$1\n\n`);
+  }, [aiPlan?.productionBriefMarkdown, resolvedPlanTargetDate]);
 
   useEffect(() => {
     setNowTick(Date.now());
@@ -2507,8 +2519,9 @@ export function FacebookStrategyTab({
                 const slotCmt2CopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-cmt2`);
                 const slotBlogCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-blog`);
                 const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-full`);
-                const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slot);
-                const fullBlogBriefText = [slot.targetDate && displayPlanDate(slot.targetDate)+" · "+slot.timeVn+" VN", slot.sampleEnglishCaption, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
+                const slotWithDate = slotDateIso && !slot.targetDate ? { ...slot, targetDate: slotDateIso } : slot;
+                const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slotWithDate);
+                const fullBlogBriefText = [slotDateIso && displayPlanDate(slotDateIso)+" · "+slot.timeVn+" VN", slot.sampleEnglishCaption, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
                 const isMultiPhotoSlot =
                   slot.imageSourceMode === "REAL_HD" && (slot.photoCountSuggestion ?? 1) >= 3;
                 const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {

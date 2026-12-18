@@ -235,7 +235,7 @@ export const CINEMATIC_CHAT_PLANNING_CONFIG = {
   ATTACHMENT_BUTTON_NAME_PATTERN: /attach|upload|add files?|open upload file menu|đính kèm|tải tệp|thêm tệp|thêm tệp và ảnh|mở trình đơn tải tệp|nội dung tải lên và công cụ/i,
   UPLOAD_FILE_MENU_NAME_PATTERN: /upload files?|tải tệp lên|tải tệp|thêm tệp/i,
   SEMANTIC_SEND_BUTTON_NAME_PATTERN: /Gửi tin nhắn|Send message|^Submit$/i,
-  THINKING_LEVEL_NAME_PATTERN: /Thinking level|Mức tư duy|Cấp độ tư duy/i,
+  THINKING_LEVEL_NAME_PATTERN: /Thinking level|Mức độ tư duy|Mức tư duy|Cấp độ tư duy/i,
   ERROR_GROK_SECURITY_HEADLESS: 'grok_security_verification_requires_visible_chrome – Grok đang bắt xác minh Cloudflare ("Chờ một chút…"). Tắt chế độ ẩn Chrome trong Cấu hình AI rồi chạy lại để tự bấm xác minh, hoặc chọn phòng chat Gemini.',
   CHATGPT_INPUT_SELECTOR: '#prompt-textarea, textarea[data-id="root"], div[contenteditable="true"][data-virtualkeyboard]',
   ATTACHMENT_SETTLE_PER_FILE_MS: 3000,
@@ -282,7 +282,6 @@ export const CINEMATIC_CHAT_PLANNING_CONFIG = {
   CHATGPT_GOOGLE_LOGIN_SELECTOR: 'button:has-text("Continue with Google"), button:has-text("Tiếp tục với Google"), a:has-text("Continue with Google")',
   CHATGPT_COOKIE_REJECT_SELECTOR: '[data-cookie-consent] button:has-text("Reject"), [data-cookie-consent] button:has-text("Từ chối")',
   CHATGPT_COOKIE_ACTION_SELECTOR: "[data-cookie-consent] button",
-  GEMINI_MODEL_BUTTON_SELECTOR: 'button[data-test-id="bard-mode-menu-button"], button[data-testid="bard-mode-menu-button"], bard-mode-switcher button, button[aria-label*="mô hình" i], button[aria-label*="model" i], button[aria-label*="chế độ" i], button[aria-label*="mode" i], button:has-text("Neon"), button:has-text("Hydrogen"), button:has-text("Carbon"), button:has-text("Flash-Lite"), button:has-text("Flash"), button:has-text("Pro"), button:has-text("Argon")',
   GROK_MODEL_BUTTON_SELECTOR: 'button[aria-label*="chọn mô hình" i], button[aria-label*="select model" i], button:has-text("Nhanh"), button:has-text("Fast"), button:has-text("Tự động"), button:has-text("Auto")',
   JSON_ONLY_DIRECTIVE:
     'Return only the complete raw JSON value required by the request, parseable directly with JSON.parse. Escape every double quote that occurs inside a JSON string value as \\"; preferably avoid quotation marks inside string values. Before submitting, verify the entire response with strict JSON.parse semantics. Do not use Markdown fences, commentary, summaries, ellipses, placeholders, or references to earlier answers.',
@@ -367,11 +366,11 @@ export const CINEMATIC_CHAT_MODEL_OPTIONS: Record<AiPlanningFallbackProvider, Re
 };
 export const CINEMATIC_CHAT_MODEL_LABELS: Record<AiPlanningChatModel, RegExp> = {
   [AiPlanningChatModel.GeminiFlashLite]: /(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?Flash[-\s]?Lite/i,
-  [AiPlanningChatModel.GeminiFlash]: /(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?(?:Flash(?![-\s]?Lite)|Hydrogen)/i,
-  [AiPlanningChatModel.GeminiPro]: /(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?(?:Pro\b|Carbon)/i,
+  [AiPlanningChatModel.GeminiFlash]: /(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?(?:Flash(?![-\s]?Lite)|Hydrogen|Helium)/i,
+  [AiPlanningChatModel.GeminiPro]: /(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?(?:\bPro\b|Carbon)/i,
   [AiPlanningChatModel.GeminiArgon]: /\b(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?Argon\b/i,
   [AiPlanningChatModel.GeminiNeon]: /\b(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?Neon\b/i,
-  [AiPlanningChatModel.GeminiAuto]: /^\s*(?:Tự động|Auto)\b/i,
+  [AiPlanningChatModel.GeminiAuto]: /^\s*(?:(?:Đã chọn|Selected|✓|✔|check)\s*)?(?:Tự động|Auto)\b/i,
   [AiPlanningChatModel.GeminiThinking]: /Tư duy mở rộng|Extended thinking|Extended/i,
   [AiPlanningChatModel.GeminiDeepThink]: /Deep Think/i,
   [AiPlanningChatModel.GrokFast]: /Nhanh|Fast/i,

@@ -8,8 +8,9 @@ const serviceSource = resolveSourceTextConstants(readFileSync(new URL("../src/se
 for (const ratio of Object.values(AspectRatio)) {
   assert.match(ratio, GEMINI_IMAGES_ASPECT_CONFIG.VALUE_PATTERNS[ratio]);
 }
-assert.match(serviceSource, /const isImageGeneration = !_.isEqual\(visualConfig\?\.generateType, GenerateType\.Video\);/);
-assert.match(serviceSource, /if \(isImageGeneration\) \{[\s\S]*?targetModelRegex = GEMINI_MODEL_FLASH_REGEX;[\s\S]*?fallbackModelRegex = GEMINI_MODEL_FLASH_FAMILY_REGEX;/);
+assert.match(serviceSource, /const useFlash = !planningModel && \(visualConfig\?\.generateType !== GenerateType\.Video/);
+assert.match(serviceSource, /useFlash \? AiPlanningChatModel\.GeminiFlash : AiPlanningChatModel\.GeminiPro/);
+assert.match(serviceSource, /await selectGeminiThinkingModel\(page, model\);/);
 assert.doesNotMatch(serviceSource, /!_.isEqual\(visualConfig\.generateType, GenerateType\.Video\) \|\| \(await configureGeminiModel/);
 assert.match(serviceSource, /const modelConfigured = await configureGeminiModel\(activePage!, visualConfig\);/);
 assert.match(serviceSource, /const modelConfigured = await configureGeminiModel\(page, itemVisualConfig\)\.catch\(\(\) => false\);/);

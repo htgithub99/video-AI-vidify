@@ -1068,22 +1068,19 @@ export enum GeminiChatSpeed {
 }
 export const GEMINI_CHAT_SPEED_TAB_COUNT: Record<GeminiChatSpeed, number> = { [GeminiChatSpeed.Slow]: 2, [GeminiChatSpeed.Normal]: 3, [GeminiChatSpeed.Fast]: 5, [GeminiChatSpeed.SuperFast]: 7, [GeminiChatSpeed.HyperFast]: 10 };
 export enum GeminiChatModelName {
-  Pro = "4 Carbon",
-  Flash = "4 Hydrogen",
-  Neon = "4 Neon",
+  Pro = "Carbon",
+  Flash = "Helium",
+  Neon = "Neon",
   Auto = "Tự động",
 }
 export enum GeminiChatSelector {
   Response = "model-response",
-  Input = 'rich-textarea [contenteditable="true"]:not(.ql-clipboard), div.ql-editor[contenteditable="true"], div[role="textbox"][contenteditable="true"]:not(.ql-clipboard)',
+  Input = 'textarea[data-test-id="prompt-input"], textarea[data-testid="prompt-input"], rich-textarea textarea, [data-test-id="prompt-input"][contenteditable="true"], [data-testid="prompt-input"][contenteditable="true"], rich-textarea [contenteditable="true"]:not(.ql-clipboard), div.ql-editor[contenteditable="true"], div[role="textbox"][contenteditable="true"]:not(.ql-clipboard)',
   InputTextarea = Input,
-  ModelPickerButton = 'button[data-test-id="bard-mode-menu-button"], button[data-testid="bard-mode-menu-button"], bard-mode-switcher button, button.input-area-switch',
-  ModelMenu = '[data-test-id="gem-mode-menu"], gem-menu[role="menu"]:visible, .cdk-overlay-pane [role="menu"]:visible, [role="menu"]:visible',
-  ModelOption = 'gem-menu-item[role="menuitem"][data-test-id^="bard-mode-option-"], gem-menu-item[role="menuitem"], [role="menuitemradio"], [role="menuitem"], [role="option"]',
   PlusButton = 'simplified-input-menu button, button[aria-label*="Nội dung tải lên" i], button[aria-label*="tải lên" i], button[aria-label*="thêm tệp" i], button[aria-label*="upload" i], button[aria-label*="add files" i], gem-icon-button:has(mat-icon[fonticon="plus"]) button, button:has(mat-icon[fonticon="plus"]), button:has(mat-icon[data-mat-icon-name="plus"]), gem-icon-button[data-test-id="action-menu-button"] button, gem-icon-button[data-test-id="action-menu-button"], button:has(mat-icon[fonticon="add"]), button:has(mat-icon[data-mat-icon-name="add"])',
   PlusMenuOptions = 'gem-menu-item[role="menuitem"], .cdk-overlay-pane button, mat-action-list button, [role="menuitem"], [role="menuitemcheckbox"], .toolbox-drawer-item-content-wrapper, .mat-mdc-menu-item',
   ActiveGenerateType = 'gem-button[data-test-id="deselect-drawer-item-gem-button"], button[data-test-id="deselect-drawer-item-gem-button"], button, [role="button"], [aria-label], [data-test-id], .input-area-switch',
-  SendButton = '[data-test-id="send-button-container"] button, button[aria-label*="Gửi" i], button[aria-label*="Send" i], gem-icon-button.send-button button, div.send-button-container button, button:has(mat-icon[fonticon="arrow_upward"]), button:has(mat-icon[data-mat-icon-name="arrow_upward"])',
+  SendButton = 'button[data-test-id="send-button"], button[data-testid="send-button"], [data-test-id="send-button-container"] button, button[aria-label*="Gửi" i], button[aria-label*="Send" i], gem-icon-button.send-button button, div.send-button-container button, button:has(mat-icon[fonticon="arrow_upward"]), button:has(mat-icon[data-mat-icon-name="arrow_upward"])',
   GenerationBusy = 'gem-icon-button.send-button.stop, gem-icon-button.send-button.stop button, [data-test-id="stop-button"], [data-testid="stop-button"], button[aria-label*="Dừng" i]:not([disabled]), button[aria-label*="Ngừng" i]:not([disabled]), button[aria-label*="Stop" i]:not([disabled]), button.stop-button',
   ResponseGenerationBusy = '.model-response-label-announcer[aria-busy="true"], [aria-busy="true"], [data-test-id="image-loading-overlay"]:not(.done-generating), thinking-overlay thinking-dots-animation, thinking-overlay .animated-thinking-content, async-processing-chip',
 }

@@ -27,10 +27,8 @@ import {
   SOURCE_TEMPLATE_SYMBOL_86,
   SOURCE_TEXT_ABORT,
   SOURCE_TEXT_0_2,
-  SOURCE_TEXT_ALREADY_SELECTED,
   SOURCE_TEXT_ARIA_DISABLED,
   SOURCE_TEXT_ARTIFACTTYPE,
-  SOURCE_TEXT_BASE_MODEL_UNAVAILABLE,
   SOURCE_TEXT_BODY,
   SOURCE_TEXT_BUTTON,
   SOURCE_TEXT_CHAT_ATTACHMENT_COMPLETED,
@@ -82,7 +80,6 @@ import {
   SOURCE_TEXT_MENUITEM,
   SOURCE_TEXT_MENUITEMRADIO,
   SOURCE_TEXT_MESSAGE,
-  SOURCE_TEXT_MODEL_PICKER,
   SOURCE_TEXT_MODEL_UNAVAILABLE,
   SOURCE_TEXT_MUSIC_MIXER_RANKING,
   SOURCE_TEXT_NETWORKIDLE,
@@ -91,7 +88,6 @@ import {
   SOURCE_TEXT_OPTION,
   SOURCE_TEXT_PAGE,
   SOURCE_TEXT_PATH,
-  SOURCE_TEXT_PICKER_NOT_FOUND,
   SOURCE_TEXT_PLANNING,
   SOURCE_TEXT_READY,
   SOURCE_TEXT_REQUESTID,
@@ -104,7 +100,6 @@ import {
   SOURCE_TEXT_SYMBOL_16,
   SOURCE_TEXT_SYMBOL_4,
   SOURCE_TEXT_TEXT,
-  SOURCE_TEXT_THINKING_LEVEL_UNAVAILABLE,
   SOURCE_TEXT_TRUE,
   SOURCE_TEXT_UNAVAILABLE,
   SOURCE_TEXT_UNCONFIRMED,
@@ -119,7 +114,7 @@ import { CHAT_EXECUTION_POLICY } from "../../constants/chatExecutionPolicy.js";
 import { requestContext } from "../utils/requestContext.js";
 import type { BrowserContext, Locator, Page } from "playwright";
 import { waitForMusicMixerUploads } from "../../features/music-mixer/server/services/musicMixerUploadReadiness.js";
-import { CINEMATIC_CHAT_MODEL_LABELS, CINEMATIC_CHAT_PLANNING_CONFIG, EXTERNAL_URLS, GEMINI_CHAT_BASE_MODEL_LABELS, GEMINI_CHAT_THINKING_LEVEL_LABELS, normalizeCinematicArtifactIdentity } from "../../constants/index.js";
+import { CINEMATIC_CHAT_MODEL_LABELS, CINEMATIC_CHAT_PLANNING_CONFIG, EXTERNAL_URLS, normalizeCinematicArtifactIdentity } from "../../constants/index.js";
 import { CHAT_UI_AUTOMATION_MESSAGES } from "../../constants/messages.js";
 import { MOTION_TEMPLATE_SYMBOL_12, MOTION_TEMPLATE_SYMBOL_26, MOTION_TEXT_ALERT, MOTION_TEXT_RESPONSE, MOTION_TEXT_ROOMPAGE, MOTION_TEXT_SYMBOL_27, MOTION_TEXT_SYMBOL_35, MOTION_TEXT_SYMBOL_36, MOTION_TEXT_SYMBOL_37 } from "../../constants/runtime/textValues.js";
 import { jsonUtils } from "../../lib/json.js";
@@ -140,8 +135,8 @@ import { DEEPSEEK_CHAT_CONFIG as D } from "../../constants/deepseekChat.js";
 import { selectDeepSeekChatModel } from "./deepseekModelService.js";
 import { META_AI_CHAT_CONFIG as M } from "../../constants/metaAiChat.js";
 import { selectMetaAiChatModel } from "./metaAiModelService.js";
-import { parseGeminiChatModel } from "../../constants/geminiChatModels.js";
-import { assertGeminiFlashQuota, geminiModelStillSelected, getGeminiModelButton, markGeminiModel, selectGeminiThinkingModel, waitForGeminiModelUi } from "./geminiModelService.js";
+import { GEMINI_MODEL_ENCODING, parseGeminiChatModel } from "../../constants/geminiChatModels.js";
+import { selectGeminiThinkingModel, waitForGeminiModelUi } from "./geminiModelService.js";
 import { acquireAiLoadSlot, aiLoadPriority } from "./aiLoadGate.js";
 import { withChromeBackupRecovery, saveChatResponse, isAutoChromeSwitchEnabled, chromeWaitPolicy, earliestProviderReset, activeChromeId, aiFallbackChain, providerChromeId, providerRouteGeneration, onProviderRouted, onProviderExhausted } from "./chromeBackupService.js";
 import { classifyAiError, tagAiAvailability, aiAvailabilityOf, isAiExhausted, aiUnavailableUntil, formatAiUntil, waitAiReset } from "./aiAvailabilityService.js";
@@ -1860,7 +1855,7 @@ const waitForRoomIdle = async (page: Page, busySelector: string, responseSelecto
 const waitForSelectedModelLabel = async (page: Page, buttonSelector: string, modelLabel: RegExp): Promise<boolean> => {
   const deadline = Date.now() + CINEMATIC_CHAT_PLANNING_CONFIG.MODEL_PICKER_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const button = buttonSelector === CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_MODEL_BUTTON_SELECTOR ? await getGeminiModelButton(page) : page.locator(buttonSelector).filter({ visible: true }).last();
+    const button = page.locator(buttonSelector).filter({ visible: true }).last();
     if (modelLabel.test(_.trim(await button.innerText().catch(() => MR.MOTION_TEXT_EMPTY)))) return true;
     await page.waitForTimeout(100);
   }
@@ -1884,83 +1879,18 @@ const selectChatModel = async (page: Page, model: AiPlanningChatModel | undefine
 };
 const selectGeminiChatModel = async (page: Page, model: AiPlanningChatModel | undefined, allowDefaultModel = false, signal?: AbortSignal): Promise<void> => {
   if (!model) return;
-  if (parseGeminiChatModel(model)?.model === AiPlanningChatModel.GeminiFlash) allowDefaultModel = false;
-  if (parseGeminiChatModel(model)?.level) {
+  const selection = parseGeminiChatModel(model);
+  if (!selection) throw new Error(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_MODEL_UNAVAILABLE);
+  try {
     await selectGeminiThinkingModel(page, model, signal);
-    await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTED, { provider: AiPlanningFallbackProvider.GeminiChat, model, status: SOURCE_TEXT_SELECTED_WITH_THINKING_LEVEL });
-    return;
-  }
-  const requestedModelLabel = CINEMATIC_CHAT_MODEL_LABELS[model];
-  if (requestedModelLabel && (await geminiModelStillSelected(page, model, requestedModelLabel))) return;
-  await waitForGeminiModelUi(page, signal);
-  const baseModelLabel = GEMINI_CHAT_BASE_MODEL_LABELS[model];
-  if (!baseModelLabel) throw new Error(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_MODEL_UNAVAILABLE);
-  let modelButton = await getGeminiModelButton(page).catch(() => undefined);
-  if (!modelButton) {
-    appWarn(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_MODEL_PICKER_NOT_FOUND);
-    await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTION_FAILED, { provider: AiPlanningFallbackProvider.GeminiChat, model, stage: SOURCE_TEXT_MODEL_PICKER, code: SOURCE_TEXT_PICKER_NOT_FOUND });
-    if (allowDefaultModel) return;
-    throw new Error(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_MODEL_PICKER_NOT_FOUND);
-  }
-  const currentModelLabel = _.trim(await modelButton.innerText().catch(() => MR.MOTION_TEXT_EMPTY));
-  if (requestedModelLabel.test(currentModelLabel)) {
-    if (parseGeminiChatModel(model)?.model === AiPlanningChatModel.GeminiFlash) {
-      await clickPlanningControl(modelButton, signal);
-      try {
-        await assertGeminiFlashQuota(page, model);
-      } finally {
-        await page.keyboard.press(SOURCE_TEXT_ESCAPE).catch(() => undefined);
-      }
-    }
-    await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTED, { provider: AiPlanningFallbackProvider.GeminiChat, model, status: SOURCE_TEXT_ALREADY_SELECTED });
-    markGeminiModel(page, model);
-    return;
-  }
-  await clickPlanningControl(modelButton, signal);
-  await assertGeminiFlashQuota(page, model);
-  if ((await clickChatModelOption(page, requestedModelLabel)) && (await waitForSelectedModelLabel(page, CINEMATIC_CHAT_PLANNING_CONFIG.GEMINI_MODEL_BUTTON_SELECTOR, requestedModelLabel))) {
-    await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTED, { provider: AiPlanningFallbackProvider.GeminiChat, model, status: SOURCE_TEXT_SELECTED });
-    markGeminiModel(page, model);
-    return;
-  }
-  const thinkingLevelLabel = GEMINI_CHAT_THINKING_LEVEL_LABELS[model];
-  if (!thinkingLevelLabel) {
-    await page.keyboard.press(SOURCE_TEXT_ESCAPE).catch(() => undefined);
+  } catch (error) {
+    const phase = (error as Record<string, { phase?: string }>)?.[GEMINI_MODEL_ENCODING.DIAGNOSTICS]?.phase;
+    if (!allowDefaultModel || selection.level || selection.model === AiPlanningChatModel.GeminiFlash || phase !== "base_model" || signal?.aborted) throw error;
     appWarn(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_MODEL_UNAVAILABLE);
     await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTION_FAILED, { provider: AiPlanningFallbackProvider.GeminiChat, model, code: SOURCE_TEXT_MODEL_UNAVAILABLE });
-    if (allowDefaultModel) return;
-    throw new Error(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_MODEL_UNAVAILABLE);
-  }
-  await page.keyboard.press(SOURCE_TEXT_ESCAPE).catch(() => undefined);
-  modelButton = await getGeminiModelButton(page);
-  const fallbackCurrentModelLabel = _.trim(await modelButton.innerText().catch(() => MR.MOTION_TEXT_EMPTY));
-  if (!baseModelLabel.test(fallbackCurrentModelLabel)) {
-    await clickPlanningControl(modelButton, signal);
-    if (!(await clickChatModelOption(page, baseModelLabel))) {
-      await page.keyboard.press(SOURCE_TEXT_ESCAPE).catch(() => undefined);
-      appWarn(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_BASE_MODEL_UNAVAILABLE);
-      await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTION_FAILED, { provider: AiPlanningFallbackProvider.GeminiChat, model, code: SOURCE_TEXT_BASE_MODEL_UNAVAILABLE });
-      if (allowDefaultModel) return;
-      throw new Error(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_BASE_MODEL_UNAVAILABLE);
-    }
-  }
-  modelButton = await getGeminiModelButton(page);
-  await clickPlanningControl(modelButton, signal);
-  const thinkingLevelTrigger = page
-    .getByRole(SOURCE_TEXT_MENUITEM, { name: CINEMATIC_CHAT_PLANNING_CONFIG.THINKING_LEVEL_NAME_PATTERN })
-    .or(page.getByRole(SOURCE_TEXT_BUTTON, { name: CINEMATIC_CHAT_PLANNING_CONFIG.THINKING_LEVEL_NAME_PATTERN }))
-    .filter({ visible: true })
-    .first();
-  if (await thinkingLevelTrigger.isVisible().catch(() => false)) await clickPlanningControl(thinkingLevelTrigger, signal);
-  if (await clickChatModelOption(page, thinkingLevelLabel)) {
-    await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTED, { provider: AiPlanningFallbackProvider.GeminiChat, model, status: SOURCE_TEXT_SELECTED_WITH_THINKING_LEVEL });
     return;
   }
-  await page.keyboard.press(SOURCE_TEXT_ESCAPE).catch(() => undefined);
-  appWarn(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_THINKING_UNAVAILABLE);
-  await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTION_FAILED, { provider: AiPlanningFallbackProvider.GeminiChat, model, code: SOURCE_TEXT_THINKING_LEVEL_UNAVAILABLE });
-  if (allowDefaultModel) return;
-  throw new Error(CHAT_UI_AUTOMATION_MESSAGES.GEMINI_THINKING_UNAVAILABLE);
+  await writeMusicDiagnostic(SOURCE_TEXT_CHAT_MODEL_SELECTED, { provider: AiPlanningFallbackProvider.GeminiChat, model, status: selection.level ? SOURCE_TEXT_SELECTED_WITH_THINKING_LEVEL : SOURCE_TEXT_SELECTED });
 };
 const isGrokSecurityChallengeActive = async (page: Page, chatReady: boolean): Promise<boolean> => {
   const title = await page.title().catch(() => MR.MOTION_TEXT_EMPTY);

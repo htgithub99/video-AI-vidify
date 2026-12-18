@@ -4,7 +4,7 @@ export const GEMINI_MODEL_UI = {
   LEVEL_FLAGS: "iu",
   READY_POLLS: 3,
   COLLAPSED_COMPOSER_SELECTOR: "rich-textarea.simplified-input",
-  PRIMARY_MODEL_SELECTOR: 'button[data-test-id="bard-mode-menu-button"], button[data-testid="bard-mode-menu-button"], button[aria-label^="Mở công cụ chọn chế độ"], button[aria-label^="Open mode picker" i]',
+  PRIMARY_MODEL_SELECTOR: 'button[data-test-id="bard-mode-menu-button"], button[data-testid="bard-mode-menu-button"], button[aria-label^="Mở công cụ chọn chế độ"], button[aria-label^="Open mode picker" i], bard-mode-switcher button, button.input-area-switch, button[data-test-id="model-picker-button"], button[aria-label^="Open model picker" i], button[aria-label^="Mở công cụ chọn mô hình"]',
   ARIA_LABEL: "aria-label",
   EDITABLE_INPUT_SELECTOR: "textarea, input, [contenteditable]:not(.ql-clipboard)",
   PRIMARY_INPUT_SELECTOR: '[data-test-id="prompt-input"][contenteditable="true"], [data-testid="prompt-input"][contenteditable="true"], rich-textarea [contenteditable]:not(.ql-clipboard), rich-textarea textarea, rich-textarea input',
@@ -23,7 +23,7 @@ export const GEMINI_MODEL_UI = {
   HIDDEN: "hidden",
   MENU_ITEM_RADIO: "menuitemradio",
   REOPEN_MS: 2500,
-  OPEN_MENU_SELECTOR: '[role="menu"], gem-menu, .mat-mdc-menu-panel',
+  OPEN_MENU_SELECTOR: '[role="menu"], [role="listbox"], [data-test-id="gem-mode-menu"], gem-menu, .mat-mdc-menu-panel',
   CLOSE_TRIES: 3,
   CLOSE_SETTLE_MS: 250,
   OUTSIDE_X: 0.97,
@@ -40,14 +40,15 @@ export const GEMINI_MODEL_UI = {
   CHECKED: "checked",
   CHECK_ICON_SELECTOR: 'input:checked, [data-mat-icon-name="check"], [fonticon="check"], mat-icon',
   CHECK_MARKER_SELECTOR: 'input:checked, [data-mat-icon-name="check"], [fonticon="check"]',
-  CHECK_TEXT_PATTERN: /^(?:check|done)$/i,
-  PICKER_HINT: /flash|pro|hydrogen|neon|argon|carbon|tự động|auto|fast|thinking|tư duy|nhanh|mode|model/i,
-  MODEL_BUTTON_SELECTOR: 'button:not([role="menuitem"]):not([role="menuitemradio"]):not([role="option"])',
+  CHECK_TEXT_PATTERN: /^(?:check|done|✓|✔)$/i,
+  PICKER_HINT: /flash|pro|helium|hydrogen|neon|argon|carbon|tự động|auto|fast|thinking|tư duy|nhanh|mode|model/i,
+  PICKER_TEXT: /^(?:Gemini\s*)?(?:\d+(?:\.\d+)?\s*)?(?:Helium|Hydrogen|Neon|Carbon|Flash(?:-Lite)?|Pro|Argon|Tự động|Auto)(?:\s|$|[·,⌄▾])/i,
+  MODEL_BUTTON_SELECTOR: ':is(button, [role="button"]):not([role^="menuitem"], [role="option"], [role="menu"] *, [role="listbox"] *, gem-menu *, .mat-mdc-menu-panel *, model-response *, user-query *)',
 } as const;
 export const GEMINI_THINKING_LEVEL_OPTIONS = [
-  { value: "low", label: "Thấp", labelEn: "Low", pattern: /^(?:(?:Đã chọn|Selected)\s+)?(?:Thấp|Low)(?:\s|$)/i, current: /(?:^|[\s,])(?:Thấp|Low)(?:[\s,.]|$)/i },
-  { value: "medium", label: "Trung bình", labelEn: "Medium", pattern: /^(?:(?:Đã chọn|Selected)\s+)?(?:Trung bình|Medium)(?:\s|$)/i, current: /(?:^|[\s,])(?:Trung bình|Medium)(?:[\s,.]|$)/i },
-  { value: "high", label: "Cao", labelEn: "High", pattern: /^(?:(?:Đã chọn|Selected)\s+)?(?:Cao|High)(?:\s|$)/i, current: /(?:^|[\s,])(?:Cao|High)(?:[\s,.]|$)/i },
+  { value: "low", label: "Thấp", labelEn: "Low", pattern: /^(?:(?:Đã chọn|Selected|✓|✔|check)\s*)?(?:Thấp|Low)(?:\s|$)/i, current: /(?:^|[\s,])(?:Thấp|Low)(?:[\s,.]|$)/i },
+  { value: "medium", label: "Trung bình", labelEn: "Medium", pattern: /^(?:(?:Đã chọn|Selected|✓|✔|check)\s*)?(?:Trung bình|Medium)(?:\s|$)/i, current: /(?:^|[\s,])(?:Trung bình|Medium)(?:[\s,.]|$)/i },
+  { value: "high", label: "Cao", labelEn: "High", pattern: /^(?:(?:Đã chọn|Selected|✓|✔|check)\s*)?(?:Cao|High)(?:\s|$)/i, current: /(?:^|[\s,])(?:Cao|High)(?:[\s,.]|$)/i },
 ] as const;
 export type GeminiThinkingLevel = (typeof GEMINI_THINKING_LEVEL_OPTIONS)[number]["value"];
 export const GEMINI_MODEL_ENCODING = {
@@ -62,9 +63,9 @@ export const GEMINI_MODEL_ENCODING = {
 } as const;
 export const GEMINI_CHAT_BASE_MODEL_OPTIONS = [
   { value: AiPlanningChatModel.GeminiAuto, label: "Tự động", labelEn: "Auto" },
-  { value: AiPlanningChatModel.GeminiFlash, label: "4 Hydrogen · Trợ giúp hằng ngày", labelEn: "4 Hydrogen · Everyday help" },
-  { value: AiPlanningChatModel.GeminiNeon, label: "4 Neon · Phân tích sâu hơn", labelEn: "4 Neon · Deeper analysis" },
-  { value: AiPlanningChatModel.GeminiPro, label: "4 Carbon · Việc phức tạp", labelEn: "4 Carbon · Complex work" },
+  { value: AiPlanningChatModel.GeminiFlash, label: "Helium · Trợ giúp hằng ngày", labelEn: "Helium · Everyday help" },
+  { value: AiPlanningChatModel.GeminiNeon, label: "Neon · Phân tích sâu hơn", labelEn: "Neon · Deeper analysis" },
+  { value: AiPlanningChatModel.GeminiPro, label: "Carbon · Lập trình và xử lý công việc phức tạp", labelEn: "Carbon · Complex work" },
 ] as const;
 const GEMINI_RETIRED: Partial<Record<string, AiPlanningChatModel>> = { [AiPlanningChatModel.GeminiFlashLite]: AiPlanningChatModel.GeminiFlash, [AiPlanningChatModel.GeminiArgon]: AiPlanningChatModel.GeminiNeon, [AiPlanningChatModel.GeminiThinking]: AiPlanningChatModel.GeminiPro, [AiPlanningChatModel.GeminiDeepThink]: AiPlanningChatModel.GeminiPro };
 export const parseGeminiChatModel = (value: unknown) => {

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { analysisFailure, failureText } from "../src/features/facebook-pages/lib/analysisFailure.js";
+import { readFile, writeFile } from "node:fs/promises";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,4 +88,28 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  assert.equal(plan.slots[0].postCategory,"ENGAGEMENT");
  assert.equal(plan.slots[1].isLinkSlot,true);
 }
-console.log("PASS",checks,"mixes, validation, default, sourced news, no sources, cancellation");
+const folder=await mkdtemp(join(tmpdir(),"fb-refusal-"));
+const saved=join(folder,"_ai_marketing_plan.json");
+const previous=JSON.stringify({slots:[],productionBriefMarkdown:"previous"});
+await writeFile(saved,previous);
+let attempts=0;
+await assert.rejects(generateAndSaveFacebookAiMarketingPlan({
+ page:{...page,name:"Smoky Mountain Melodies",niche:"Music"},posts:[],pageFolderPath:folder,
+ analysisOptions:{mix:{total:3,engagement:2,links:0},newsHours:6},
+ aiDeps:{runChromeChat:async req=>{
+   attempts++;
+   assert.equal(req.allowFallback,false);
+   if(req.workerId.endsWith("-news"))return {provider:AiPlanningFallbackProvider.GeminiChat,text:'{"status":"empty","sources":[]}'};
+   assert(req.prompt.includes("Tất cả bài dùng sourceId=0"));
+   assert(!req.prompt.includes("blogTopicAndAngle"));
+   assert(!req.prompt.includes("1280×720"));
+   throw new Error("chat_planning_refusal_response");
+ },closeChromeRoom:async()=>undefined}
+}), (error:Error)=>{
+ assert.match(error.message,/từ chối ở bước lập kế hoạch/);
+ assert.equal(failureText(analysisFailure(error.message),false).label,"AI từ chối");
+ return true;
+});
+assert.equal(attempts,2);
+assert.equal(await readFile(saved,"utf8"),previous);
+console.log("PASS",checks,"mixes, validation, default, sourced news, no sources, cancellation, refusal and preserved plan");
