@@ -420,6 +420,60 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
 
 const WEAPON_META_MAP = new Map<FacebookWeaponCode, WeaponCatalogMeta>(WEAPON_CATALOG.map((item) => [item.code, item]));
 
+const WEAPON_EN_META: Record<FacebookWeaponCode, { shortTag: string; name: string; benchmarkLabel: string }> = {
+  [FB_STRATEGY_CONSTANTS.WEAPON_W1]: {
+    shortTag: "Holding Sign",
+    name: "AI Character Holding Direct Question Sign (Holding Sign)",
+    benchmarkLabel: "35-Page benchmark: 1,300 – 4,200+ reactions · Fast organic comment velocity",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_W3]: {
+    shortTag: "Fan Check-In",
+    name: "AI Cinematic Portrait Fan Roll-Call (Loyalty Check-In)",
+    benchmarkLabel: "35-Page benchmark: 1,600 – 3,300+ reactions · Long comment threads",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_W2]: {
+    shortTag: "Album / 3-Photo",
+    name: "3–5 Real HD Photo Dump Album or Clean 3-Photo Collage",
+    benchmarkLabel: "Benchmark: High multi-photo clicks (3x dwell time) · Natural official-page feel",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_W5]: {
+    shortTag: "Poll / Debate",
+    name: "4:5 Real Photo Hot-Topic Debate / BE HONEST Card / 3×3 A–I Grid",
+    benchmarkLabel: "35-Page benchmark: Two-way fan debates & 1,000+ comment threads",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_W4]: {
+    shortTag: "Colored Status",
+    name: "Native Facebook Colored Background Status (≤ 115 chars)",
+    benchmarkLabel: "35-Page benchmark: High-contrast feed typography without text-image penalty",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK]: {
+    shortTag: "Storytelling",
+    name: "Full 0-Link Story Post (3–5 Real HD Album or Dual Collage)",
+    benchmarkLabel: "Holds US readers swiping & reading deeply · Keep blog/ folder empty for 0-Link posts",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK]: {
+    shortTag: "Web Link Post",
+    name: "Web Link or Blog Article Post",
+    benchmarkLabel: "Compare collages vs albums at equal post age. Verify link placement in Traffic tab.",
+  },
+  [FB_STRATEGY_CONSTANTS.WEAPON_REEL]: {
+    shortTag: "Video / Reel",
+    name: "Short Video / Reel Post",
+    benchmarkLabel: "Not recommended (0% Reel in 35-Page Skill) — prioritize 4:5 photos & colored status",
+  },
+};
+
+export function resolveWeaponDisplayMeta(
+  code: FacebookWeaponCode,
+  lang: "vi" | "en" = "vi",
+): { shortTag: string; name: string; benchmarkLabel: string } {
+  const base = WEAPON_META_MAP.get(code) ?? WEAPON_CATALOG[0];
+  if (lang === "en") {
+    return WEAPON_EN_META[base.code] ?? { shortTag: base.shortTag, name: base.name, benchmarkLabel: base.benchmarkLabel };
+  }
+  return { shortTag: base.shortTag, name: base.name, benchmarkLabel: base.benchmarkLabel };
+}
+
 const hasPostBlogOrLink = (post: FacebookPost): boolean =>
   post.metrics.web?.placement ? isLink(post) : isLink(post) || Boolean(
     post.blogBody.trim() ||
@@ -880,8 +934,11 @@ export function analyzeFacebookPageStrategy(
   page: FacebookPage,
   posts: readonly FacebookPost[],
   referenceNowMs?: number,
+  lang: "vi" | "en" = "vi",
 ): FacebookPageStrategyReport {
-  const policy = decision(posts,referenceNowMs);
+  const isEn = lang === "en";
+  const postPrefix = isEn ? "Post" : "Bài";
+  const policy = decision(posts, referenceNowMs, lang);
   const sortedPosts = [...posts].sort((a, b) => a.order - b.order);
   const subjectLabel = (page.niche || page.category || page.name || page.folderName).trim();
   const followersCount = Math.max(0, Math.round(page.followersCount || 0));
@@ -891,8 +948,8 @@ export function analyzeFacebookPageStrategy(
 
   sortedPosts.forEach((post) => {
     const code = classifyFacebookPostWeapon(post);
-    const meta = WEAPON_META_MAP.get(code) ?? WEAPON_CATALOG[0];
-    postWeaponsByFolder[post.folderName] = { code, shortTag: meta.shortTag, name: meta.name };
+    const displayMeta = resolveWeaponDisplayMeta(code, lang);
+    postWeaponsByFolder[post.folderName] = { code, shortTag: displayMeta.shortTag, name: displayMeta.name };
     const bucket = postsByWeapon.get(code) ?? [];
     bucket.push(post);
     postsByWeapon.set(code, bucket);
@@ -983,8 +1040,11 @@ export function analyzeFacebookPageStrategy(
 
   const linkReadiness: FacebookLinkReadinessState = policy.quota ? FB_STRATEGY_CONSTANTS.READINESS_READY : breakoutPostsCount ? FB_STRATEGY_CONSTANTS.READINESS_WARMING : FB_STRATEGY_CONSTANTS.READINESS_LOCKED;
   const linkReadinessSummary = policy.reason;
-  const whenToOpenLinkAdvice = "Thử "+policy.quota+"/"+policy.count+" bài có link. "+policy.reason;
+  const whenToOpenLinkAdvice = isEn
+    ? `Test ${policy.quota}/${policy.count} link post(s). ${policy.reason}`
+    : "Thử "+policy.quota+"/"+policy.count+" bài có link. "+policy.reason;
   const weaponRows: FacebookWeaponPerformanceRow[] = WEAPON_CATALOG.map((meta) => {
+    const displayMeta = resolveWeaponDisplayMeta(meta.code, lang);
     const bucket = (postsByWeapon.get(meta.code) ?? []).filter(p=>p.status==="posted");
     const trackedBucket = bucket.filter(hasTrackedMetrics);
     const sumReact = trackedBucket.reduce((sum, item) => sum + item.metrics.reactions, 0);
@@ -995,9 +1055,9 @@ export function analyzeFacebookPageStrategy(
     const er = sumReach > 0 ? round1(((sumReact + sumCmt + sumShare) / sumReach) * 100) : 0;
     return {
       code: meta.code,
-      shortTag: meta.shortTag,
-      name: meta.name,
-      benchmarkLabel: meta.benchmarkLabel,
+      shortTag: displayMeta.shortTag,
+      name: displayMeta.name,
+      benchmarkLabel: displayMeta.benchmarkLabel,
       isEngagementWeapon: meta.isEngagementWeapon,
       totalPosts: bucket.length,
       trackedPosts: trackedBucket.length,
@@ -1015,24 +1075,35 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "reach-stalled-cooldown",
       severity: "critical",
-      title: "Tương tác 2 ngày gần nhất đang chững dưới 100 thích/bài — Nên tạm ngắt Link 1–2 ngày",
-      detail:
-        "Chưa có bằng chứng về phân phối. Kiểm tra Reach và so sánh các bài ở cùng tuổi.",
+      title: isEn
+        ? "Engagement stalled below 100 reactions/post over the last 2 days — Pause Web links for 1–2 days"
+        : "Tương tác 2 ngày gần nhất đang chững dưới 100 thích/bài — Nên tạm ngắt Link 1–2 ngày",
+      detail: isEn
+        ? "No definitive distribution verdict yet. Inspect Reach and compare posts at equal post age."
+        : "Chưa có bằng chứng về phân phối. Kiểm tra Reach và so sánh các bài ở cùng tuổi.",
     });
   }
 
   const draftLinkPosts = unpostedPosts.filter((post) => classifyFacebookPostWeapon(post) === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK);
   if (linkReadiness !== FB_STRATEGY_CONSTANTS.READINESS_READY && draftLinkPosts.length > 0) {
-    const codes = draftLinkPosts.map((post) => `Bài ${String(post.order).padStart(3, "0")}`).join(", ");
+    const codes = draftLinkPosts.map((post) => `${postPrefix} ${String(post.order).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "premature-link",
       severity: "critical",
       title: isReachStalledCooldown
-        ? `Đang có ${draftLinkPosts.length} bài chờ đăng gắn link Web (${codes}) trong lúc cần ngắt link hồi Reach`
-        : `Có ${draftLinkPosts.length} bài chờ đăng đang gắn link Web hơi sớm (${codes})`,
+        ? isEn
+          ? `${draftLinkPosts.length} queued post(s) carry Web links (${codes}) during a Reach recovery cooldown`
+          : `Đang có ${draftLinkPosts.length} bài chờ đăng gắn link Web (${codes}) trong lúc cần ngắt link hồi Reach`
+        : isEn
+          ? `${draftLinkPosts.length} queued post(s) carry Web links slightly too early (${codes})`
+          : `Có ${draftLinkPosts.length} bài chờ đăng đang gắn link Web hơi sớm (${codes})`,
       detail: isReachStalledCooldown
-        ? "Thử giảm tỷ lệ link rồi đối chiếu kết quả sau 24 giờ."
-        : "Page chưa tích lũy đủ 2 bài đạt ≥ 500 thích trong 3–7 ngày gần nhất. Kiểm tra dữ liệu trước khi tăng tỷ lệ link.",
+        ? isEn
+          ? "Try lowering the link ratio and compare 24-hour outcomes."
+          : "Thử giảm tỷ lệ link rồi đối chiếu kết quả sau 24 giờ."
+        : isEn
+          ? "Page has not yet accumulated 2 posts ≥ 500 reactions in the last 3–7 days. Verify metrics before raising link quota."
+          : "Page chưa tích lũy đủ 2 bài đạt ≥ 500 thích trong 3–7 ngày gần nhất. Kiểm tra dữ liệu trước khi tăng tỷ lệ link.",
     });
   }
 
@@ -1060,12 +1131,16 @@ export function analyzeFacebookPageStrategy(
   ) {
     Array.from(linkPostsByDay.entries()).forEach(([dayKey, orders]) => {
       if (orders.length > policy.quota) {
+        const dayCodes = orders.map((n) => `${postPrefix} ${String(n).padStart(3, "0")}`).join(", ");
         auditFindings.push({
           id: `heavy-link-low-momentum-${dayKey}`,
           severity: "warn",
-          title: `Ngày ${dayKey} có ${orders.length} bài gắn link Web (${orders.map((n) => `Bài ${String(n).padStart(3, "0")}`).join(", ")}) khi bài Link còn yếu (TB ${blogLinkAvgReactions} thích)`,
-          detail:
-            "So sánh click, Reach và doanh thu sau 24 giờ trước khi tăng tỷ lệ link.",
+          title: isEn
+            ? `Date ${dayKey} has ${orders.length} Web link posts (${dayCodes}) while link engagement is soft (avg ${blogLinkAvgReactions} reactions)`
+            : `Ngày ${dayKey} có ${orders.length} bài gắn link Web (${dayCodes}) khi bài Link còn yếu (TB ${blogLinkAvgReactions} thích)`,
+          detail: isEn
+            ? "Compare clicks, Reach, and 24-hour revenue before raising link frequency."
+            : "So sánh click, Reach và doanh thu sau 24 giờ trước khi tăng tỷ lệ link.",
         });
       }
     });
@@ -1076,8 +1151,12 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "legacy-reel",
       severity: "warn",
-      title: `Trong Page có ${reelPosts.length} bài dạng Video / Reel`,
-      detail: "Đối chiếu click và phiên web của Reel với các định dạng khác trước khi điều chỉnh.",
+      title: isEn
+        ? `Page contains ${reelPosts.length} Video / Reel post(s)`
+        : `Trong Page có ${reelPosts.length} bài dạng Video / Reel`,
+      detail: isEn
+        ? "Compare Reel clicks and web sessions against photo formats before adjusting mix."
+        : "Đối chiếu click và phiên web của Reel với các định dạng khác trước khi điều chỉnh.",
     });
   }
 
@@ -1087,7 +1166,7 @@ export function analyzeFacebookPageStrategy(
   const repeatedPairs: string[] = [];
   for (let idx = 1; idx < engagementSequence.length; idx++) {
     if (engagementSequence[idx].code === engagementSequence[idx - 1].code) {
-      const tag = WEAPON_META_MAP.get(engagementSequence[idx].code)?.shortTag || "";
+      const tag = resolveWeaponDisplayMeta(engagementSequence[idx].code, lang).shortTag;
       repeatedPairs.push(`${String(engagementSequence[idx - 1].order).padStart(3, "0")} & ${String(engagementSequence[idx].order).padStart(3, "0")} (${tag})`);
     }
   }
@@ -1095,8 +1174,12 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "consecutive-weapon-repeat",
       severity: "warn",
-      title: `Một số bài sát nhau đang lặp cùng kiểu bài: ${repeatedPairs.slice(-2).join(", ")}`,
-      detail: "Hai bài liên tiếp không nên dùng giống hệt một kiểu ảnh để người xem không bị nhàm. Kế hoạch ngày tới đã tự động đổi kiểu bài khác cho bạn.",
+      title: isEn
+        ? `Adjacent posts repeat the same format: ${repeatedPairs.slice(-2).join(", ")}`
+        : `Một số bài sát nhau đang lặp cùng kiểu bài: ${repeatedPairs.slice(-2).join(", ")}`,
+      detail: isEn
+        ? "Back-to-back posts should vary visual layouts to prevent audience fatigue. Tomorrow's plan automatically rotates formats."
+        : "Hai bài liên tiếp không nên dùng giống hệt một kiểu ảnh để người xem không bị nhàm. Kế hoạch ngày tới đã tự động đổi kiểu bài khác cho bạn.",
     });
   }
 
@@ -1104,8 +1187,12 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "batching-ahead-warn",
       severity: "warn",
-      title: `Đang soạn sẵn ${unpostedPosts.length} bài chưa đăng (nhiều hơn mức 3 bài/ngày)`,
-      detail: "Nên làm cuốn chiếu từng ngày (mỗi lần 3 bài cho ngày kế tiếp) dựa trên kết quả tương tác của ngày hôm trước để dễ bắt tin mới.",
+      title: isEn
+        ? `${unpostedPosts.length} unposted drafts queued ahead (exceeds 3 posts/day rolling cadence)`
+        : `Đang soạn sẵn ${unpostedPosts.length} bài chưa đăng (nhiều hơn mức 3 bài/ngày)`,
+      detail: isEn
+        ? "Produce rolling daily batches (3 posts for the next day) based on prior-day engagement so you can react to timely stories."
+        : "Nên làm cuốn chiếu từng ngày (mỗi lần 3 bài cho ngày kế tiếp) dựa trên kết quả tương tác của ngày hôm trước để dễ bắt tin mới.",
     });
   }
 
@@ -1113,8 +1200,12 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "untracked-posted-posts",
       severity: "warn",
-      title: `Còn ${untrackedPostedCount} bài Đã đăng chưa lấy số liệu tương tác`,
-      detail: "Bạn chỉ cần dán link bài Facebook đã đăng ở mục '2. Dán link & Lấy số liệu' để hệ thống tính chính xác kiểu bài nào hợp với Page nhất.",
+      title: isEn
+        ? `${untrackedPostedCount} Posted item(s) still missing engagement metrics`
+        : `Còn ${untrackedPostedCount} bài Đã đăng chưa lấy số liệu tương tác`,
+      detail: isEn
+        ? "Paste live Facebook URLs in the 'Links & Metrics' tab so the engine can accurately rank winning formats for this Page."
+        : "Bạn chỉ cần dán link bài Facebook đã đăng ở mục '2. Dán link & Lấy số liệu' để hệ thống tính chính xác kiểu bài nào hợp với Page nhất.",
     });
   }
 
@@ -1130,25 +1221,29 @@ export function analyzeFacebookPageStrategy(
 
   const linkBaitPosts = sortedPosts.filter((post) => CAPTION_LINK_BAIT_REGEX.test(post.caption));
   if (linkBaitPosts.length > 0) {
-    const codes = linkBaitPosts.slice(-3).map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    const codes = linkBaitPosts.slice(-3).map((p) => `${postPrefix} ${String(p.order).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "caption-link-bait",
       severity: "warn",
-      title: `Kiểm tra lời kêu gọi đọc thêm (${codes})`,
-      detail:
-        "Ưu tiên nêu giá trị của phần đọc thêm. Đo click và Reach trước khi kết luận.",
+      title: isEn ? `Review read-more callouts in captions (${codes})` : `Kiểm tra lời kêu gọi đọc thêm (${codes})`,
+      detail: isEn
+        ? "Focus on stating clear editorial value. Measure clicks and Reach before drawing conclusions."
+        : "Ưu tiên nêu giá trị của phần đọc thêm. Đo click và Reach trước khi kết luận.",
     });
   }
 
   const metaDemotionPosts = sortedPosts.filter((post) => META_DEMOTION_PHRASE_REGEX.test(post.caption.normalize("NFKD")));
   if (metaDemotionPosts.length > 0) {
-    const codes = metaDemotionPosts.slice(-3).map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    const codes = metaDemotionPosts.slice(-3).map((p) => `${postPrefix} ${String(p.order).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "meta-distribution-demotion-phrase",
       severity: "warn",
-      title: `Phát hiện cụm chữ giật gân / văn mẫu AI dễ bị Meta giảm phân phối (${codes})`,
-      detail:
-        "Kiểm tra thông tin bị giấu hoặc phóng đại. Chưa thể kết luận tác động tới phân phối.",
+      title: isEn
+        ? `Detected sensational / AI cliché phrasing prone to Meta distribution demotion (${codes})`
+        : `Phát hiện cụm chữ giật gân / văn mẫu AI dễ bị Meta giảm phân phối (${codes})`,
+      detail: isEn
+        ? "Check for withheld facts or exaggerated claims. Distribution impact should be verified via Reach."
+        : "Kiểm tra thông tin bị giấu hoặc phóng đại. Chưa thể kết luận tác động tới phân phối.",
     });
   }
 
@@ -1165,23 +1260,31 @@ export function analyzeFacebookPageStrategy(
   const overcrowdedAlbumDays = Array.from(albumsByDay.entries()).filter(([, orders]) => orders.length >= 2);
   if (overcrowdedAlbumDays.length > 0) {
     const [latestAlbumDay, albumOrders] = overcrowdedAlbumDays[overcrowdedAlbumDays.length - 1];
+    const dayCodes = albumOrders.map((n) => `${postPrefix} ${String(n).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "multiple-albums-same-day",
       severity: "warn",
-      title: `Ngày ${latestAlbumDay} đang dùng ${albumOrders.length} bài Album nhiều ảnh (${albumOrders.map((n) => `Bài ${String(n).padStart(3, "0")}`).join(", ")})`,
-      detail:
-        "Mỗi ngày chỉ nên dùng tối đa 1 bài Album 3–5 ảnh rời (ưu tiên cho Bài Post gắn Link), còn 2 bài kia dùng 1 ảnh đơn hoặc Status nền màu để tường Page tương phản đẹp và thao tác đăng nhanh.",
+      title: isEn
+        ? `Date ${latestAlbumDay} uses ${albumOrders.length} multi-photo Album posts (${dayCodes})`
+        : `Ngày ${latestAlbumDay} đang dùng ${albumOrders.length} bài Album nhiều ảnh (${dayCodes})`,
+      detail: isEn
+        ? "Cap multi-photo albums (3–5 separate files) at 1 per day — ideally reserved for Web Link posts — and use single-image layouts or colored status for remaining slots."
+        : "Mỗi ngày chỉ nên dùng tối đa 1 bài Album 3–5 ảnh rời (ưu tiên cho Bài Post gắn Link), còn 2 bài kia dùng 1 ảnh đơn hoặc Status nền màu để tường Page tương phản đẹp và thao tác đăng nhanh.",
     });
   }
 
   const accidentalLinkCards = trackedPosts.filter((post) => post.metrics.insights?.fbAttachmentType === "link_card");
   if (accidentalLinkCards.length > 0) {
-    const codes = accidentalLinkCards.map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    const codes = accidentalLinkCards.map((p) => `${postPrefix} ${String(p.order).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "accidental-link-card",
       severity: "critical",
-      title: `Phát hiện ${accidentalLinkCards.length} bài đăng trên Facebook ở dạng Link Card trực tiếp (${codes})`,
-      detail: "Đối chiếu với bài có link ở bình luận cùng chủ đề và tuổi bài.",
+      title: isEn
+        ? `Detected ${accidentalLinkCards.length} Facebook post(s) published as direct Link Cards (${codes})`
+        : `Phát hiện ${accidentalLinkCards.length} bài đăng trên Facebook ở dạng Link Card trực tiếp (${codes})`,
+      detail: isEn
+        ? "Compare performance against comment-link posts of similar topic and post age."
+        : "Đối chiếu với bài có link ở bình luận cùng chủ đề và tuổi bài.",
     });
   }
 
@@ -1189,13 +1292,16 @@ export function analyzeFacebookPageStrategy(
     (post) => post.isAiImage === true && classifyFacebookPostWeapon(post) === FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK,
   );
   if (aiOnLinkPosts.length > 0) {
-    const codes = aiOnLinkPosts.map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    const codes = aiOnLinkPosts.map((p) => `${postPrefix} ${String(p.order).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "ai-image-on-link-post",
       severity: "warn",
-      title: `Phát hiện bài gắn Link Web đang dùng Ảnh AI (${codes})`,
-      detail:
-        "Ghi nhãn ảnh minh họa AI, kiểm tra nguồn và so sánh với ảnh tư liệu.",
+      title: isEn
+        ? `Detected Web Link post(s) using AI-generated imagery (${codes})`
+        : `Phát hiện bài gắn Link Web đang dùng Ảnh AI (${codes})`,
+      detail: isEn
+        ? "Label AI illustrations clearly, verify factual accuracy, and compare CTR against real archival photography."
+        : "Ghi nhãn ảnh minh họa AI, kiểm tra nguồn và so sánh với ảnh tư liệu.",
     });
   }
 
@@ -1205,22 +1311,28 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "ai-image-overuse-link-stage",
       severity: "warn",
-      title: `Đang dùng ${recentAiGeneratedPosts.length}/${recentWindowForAiAudit.length} bài gần đây là Ảnh AI khi Page đã mở Link Blog`,
-      detail:
-        "So sánh ảnh AI và ảnh tư liệu bằng click và lượt hiển thị cùng bài.",
+      title: isEn
+        ? `${recentAiGeneratedPosts.length}/${recentWindowForAiAudit.length} recent posts use AI images while Blog Links are active`
+        : `Đang dùng ${recentAiGeneratedPosts.length}/${recentWindowForAiAudit.length} bài gần đây là Ảnh AI khi Page đã mở Link Blog`,
+      detail: isEn
+        ? "Compare AI images vs real archival photos using clicks and impressions per post."
+        : "So sánh ảnh AI và ảnh tư liệu bằng click và lượt hiển thị cùng bài.",
     });
   }
 
   const recentWindowForYesAudit = sortedPosts.slice(-FB_STRATEGY_CONSTANTS.REPETITIVE_YES_WINDOW_POSTS);
   const repetitiveYesPosts = recentWindowForYesAudit.filter((post) => hasRepetitiveYesBaitPhrase(post.caption));
   if (repetitiveYesPosts.length >= FB_STRATEGY_CONSTANTS.REPETITIVE_YES_MIN_COUNT) {
-    const codes = repetitiveYesPosts.map((p) => `Bài ${String(p.order).padStart(3, "0")}`).join(", ");
+    const codes = repetitiveYesPosts.map((p) => `${postPrefix} ${String(p.order).padStart(3, "0")}`).join(", ");
     auditFindings.push({
       id: "repetitive-yes-bait",
       severity: "warn",
-      title: `Cụm "HIT A BIG YES / SAY YES" đang lặp dày ở ${repetitiveYesPosts.length} bài gần đây (${codes})`,
-      detail:
-        "Lặp nguyên một mẫu câu gõ YES dễ kích hoạt bộ lọc Engagement Bait và gom tệp bấm dạo lười đọc. Hãy xoay vòng sang câu hỏi tự nhiên ('Be honest — do you still believe...', 'Drop your city...', 'One word for his legacy').",
+      title: isEn
+        ? `"HIT A BIG YES / SAY YES" repeated across ${repetitiveYesPosts.length} recent posts (${codes})`
+        : `Cụm "HIT A BIG YES / SAY YES" đang lặp dày ở ${repetitiveYesPosts.length} bài gần đây (${codes})`,
+      detail: isEn
+        ? "Repeating identical YES-bait prompts can trigger Meta Engagement Bait filters and attract low-intent scrollers. Rotate natural open questions ('Be honest — do you still believe...', 'Drop your city...', 'One word for his legacy')."
+        : "Lặp nguyên một mẫu câu gõ YES dễ kích hoạt bộ lọc Engagement Bait và gom tệp bấm dạo lười đọc. Hãy xoay vòng sang câu hỏi tự nhiên ('Be honest — do you still believe...', 'Drop your city...', 'One word for his legacy').",
     });
   }
 
@@ -1261,9 +1373,12 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "free-traffic-hijack-opportunity",
       severity: "ok",
-      title: `Cơ hội đón độc giả tự nhiên: Bài #${codeLabel} (0-Link) đạt ${topHijack.metrics.reactions.toLocaleString("en-US")} thích!`,
-      detail:
-        "Kiểm tra tốc độ tăng ở hai lần quét gần nhất — nhấn mở AI Gắn Link để đối sánh bài Web tương thích (hoặc tạo đề xuất bài Blog mới sát chủ đề) rồi thả bình luận dẫn độc giả.",
+      title: isEn
+        ? `Organic reader capture opportunity: Post #${codeLabel} (0-Link) reached ${topHijack.metrics.reactions.toLocaleString("en-US")} reactions!`
+        : `Cơ hội đón độc giả tự nhiên: Bài #${codeLabel} (0-Link) đạt ${topHijack.metrics.reactions.toLocaleString("en-US")} thích!`,
+      detail: isEn
+        ? "Check reaction velocity across recent scans — open AI Attach Link to match an existing Web article (or draft a tailored Blog post) and drop a reader comment."
+        : "Kiểm tra tốc độ tăng ở hai lần quét gần nhất — nhấn mở AI Gắn Link để đối sánh bài Web tương thích (hoặc tạo đề xuất bài Blog mới sát chủ đề) rồi thả bình luận dẫn độc giả.",
       actionPostId: topHijack.id,
       actionCodeLabel: codeLabel,
       ...(hasVerifiedHijackPlan && suggestedComment ? { actionCopyText: suggestedComment } : {}),
@@ -1293,9 +1408,12 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "duplicate-post-topic",
       severity: "warn",
-      title: `Phát hiện bài viết có dấu hiệu trùng câu mở đầu / tiêu đề: ${duplicateCaptionPairs.slice(-3).join(", ")}`,
-      detail:
-        "Đăng trùng nội dung hoặc xào lại cùng một câu mở đầu dễ bị Facebook giảm phân phối (Originality Penalty). Hãy đổi sang sự kiện hoặc góc khai thác khác.",
+      title: isEn
+        ? `Detected posts sharing near-identical opening lines or titles: ${duplicateCaptionPairs.slice(-3).join(", ")}`
+        : `Phát hiện bài viết có dấu hiệu trùng câu mở đầu / tiêu đề: ${duplicateCaptionPairs.slice(-3).join(", ")}`,
+      detail: isEn
+        ? "Reposting duplicate hooks can trigger Facebook's Originality Penalty. Pivot to a distinct event or story angle."
+        : "Đăng trùng nội dung hoặc xào lại cùng một câu mở đầu dễ bị Facebook giảm phân phối (Originality Penalty). Hãy đổi sang sự kiện hoặc góc khai thác khác.",
     });
   }
 
@@ -1303,8 +1421,8 @@ export function analyzeFacebookPageStrategy(
     auditFindings.push({
       id: "all-compliant",
       severity: "ok",
-      title: "Chưa phát hiện cảnh báo trong dữ liệu hiện có",
-      detail: "Tiếp tục theo dõi các mốc 24 giờ và 72 giờ.",
+      title: isEn ? "No warnings detected in current dataset" : "Chưa phát hiện cảnh báo trong dữ liệu hiện có",
+      detail: isEn ? "Continue monitoring 24-hour and 72-hour checkpoints." : "Tiếp tục theo dõi các mốc 24 giờ và 72 giờ.",
     });
   }
 
@@ -1320,21 +1438,40 @@ export function analyzeFacebookPageStrategy(
     return {slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
       imageSourceMode:"REAL_HD",visualSpec:"",
-      captionSpec:golden?"240–320 từ, 5–7 đoạn. Khoảnh khắc, bối cảnh, chi tiết, lựa chọn, kết quả và câu dẫn đọc thêm tự nhiên.":isLinkSlot?"22–50 từ, có giá trị độc lập.":"Kể chuyện hoặc câu hỏi mở có chiều sâu, không câu tương tác.",
-      comment1Spec:golden?"Thử URL trực tiếp ở bình luận khi đăng.":isLinkSlot?"Thử URL rút gọn sau 15 phút, không bắt buộc bình luận mồi.":"Gợi thảo luận tự nhiên, không link.",
+      captionSpec: isEn
+        ? golden
+          ? "240–320 words, 5–7 paragraphs. Opening moment, context, turning point, outcome, and natural bridge to full story."
+          : isLinkSlot
+            ? "22–50 words with standalone reader value."
+            : "Storytelling or thoughtful open discussion question without engagement bait."
+        : golden
+          ? "240–320 từ, 5–7 đoạn. Khoảnh khắc, bối cảnh, chi tiết, lựa chọn, kết quả và câu dẫn đọc thêm tự nhiên."
+          : isLinkSlot
+            ? "22–50 từ, có giá trị độc lập."
+            : "Kể chuyện hoặc câu hỏi mở có chiều sâu, không câu tương tác.",
+      comment1Spec: isEn
+        ? golden
+          ? "Test direct article URL in the first comment at publish."
+          : isLinkSlot
+            ? "Test shortened URL after 15 minutes; seed comment optional."
+            : "Spark organic reader discussion with 0 links."
+        : golden
+          ? "Thử URL trực tiếp ở bình luận khi đăng."
+          : isLinkSlot
+            ? "Thử URL rút gọn sau 15 phút, không bắt buộc bình luận mồi."
+            : "Gợi thảo luận tự nhiên, không link.",
       rationale:policy.reason};
   });
 
   const history = layoutHistory(postedPosts, referenceNowMs);
   const used = new Set<LayoutId>();
   const rotation = Math.floor(((referenceNowMs ?? Date.now()) + 7 * 3600000) / 86400000);
-  // Reserve link layouts first, including when those slots are later in the day.
   for (const slot of [...nextDaySlots].sort((a,b)=>Number(b.isLinkSlot)-Number(a.isLinkSlot))) {
     const { choices, reason } = recommendLayouts(history, slot.isLinkSlot, rotation + slot.slotNumber, used);
     slot.layoutChoices = slot.isLinkSlot ? choices.slice(0, 1) : choices;
     slot.layoutReason = reason;
     used.add(choices[0]);
-    slot.visualSpec = layoutBrief(choices[0]).text + " Kiểm tra quyền sử dụng ảnh.";
+    slot.visualSpec = layoutBrief(choices[0], undefined, lang).text + (isEn ? " Verify image licensing rights." : " Kiểm tra quyền sử dụng ảnh.");
   }
   const aiPostsAll = postedPosts.filter((post) => isEffectiveAiImagePost(post));
   const aiExplicitTaggedPosts = postedPosts.filter((post) => post.isAiImage === true).length;
@@ -1372,7 +1509,10 @@ export function analyzeFacebookPageStrategy(
         : 0,
   };
 
-  const dailyMixSummary = summarizeDailySlotsMix(nextDaySlots).label;
+  const dailyMixSummary = summarizeDailySlotsMix(
+    nextDaySlots,
+    isEn ? { engagementUnit: "Engagement", postUnit: "Post", linkUnit: "Link", zeroLinkTag: "0-Link" } : undefined,
+  ).label;
 
   return {
     subjectLabel,

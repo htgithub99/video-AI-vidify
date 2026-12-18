@@ -63,6 +63,18 @@ export const FB_DEFAULT_WEB_WRITING_RULES = {
   SEO_ROOT_DIR: "D:\\SEO FACEBOOK",
   REFERENCES_MD_REL: "_references\\QUY_CACH_VIET_BAI_WEB.md",
 } as const;
+export const FB_DEFAULT_WEB_WRITING_RULES_EN = {
+  TITLE: "Web Article Editorial Rules",
+  INTRO: "To keep web article engagement strong and protect domain reputation from Facebook Reach throttling, follow these rules when writing:",
+  RULES_TEXT: [
+    "– Keep each paragraph to 1 sentence so the ad system can automatically place 1 ad every 70 words without long walls of text",
+    "– Aim for 700–950 words per article with clean line breaks to maximize readability and ad slots",
+    "– Include at least 4 real HD photos (1280×720) with concise captions to boost reader engagement",
+    "– Match 100% of the Title + Lead Photo with the Facebook post; the opening 3 sentences (Above-the-fold) must immediately deliver on the FB caption hook to hold readers past 3 seconds",
+    "– Never cover the first mobile screen with intrusive ads or pop-ups; include a related Read Next link to increase pages per session",
+    "– Strictly no 18+/adult content, racial slurs, or hate speech that could trigger Google/AdSense policy flags",
+  ].join("\n"),
+} as const;
 export const emptyFacebookViaForm = (): FacebookViaInput => ({ label: "", via: "", proxy: "", parentFolder: FB_VIA_DEFAULT_PAGES_ROOT, assignedPageFolders: [], notes: "" });
 export const emptyFacebookViaCredentials = (): FacebookViaAccountFields => ({ uid: "", password: "", twoFactor: "", email: "", emailPassword: "", secondaryMail: "", cookie: "", userAgent: "" });
 export const emptyFacebookPostMetrics = (): FacebookPostMetrics => ({ reach: 0, reactions: 0, comments: 0, shares: 0, linkClicks: 0, fetchedAt: null, source: null });
@@ -2606,6 +2618,11 @@ export const FB_VIA_TEXTS = {
     hijackCopyBlogPromptToast: "Đã sao chép lệnh sản xuất bài Blog ăn theo gửi AI",
     hijackEmptyGuideTitle: "Chưa phân tích gắn Link cho bài này",
     hijackEmptyGuideDesc: "Gạt bật 'Quét mới trước' nếu cần cập nhật lại lượt thích/bình luận mới nhất, sau đó nhấn nút bên phải để AI tìm bài Web khớp hoặc đề xuất bài Blog mới.",
+    blogPhotoUnit: "ảnh",
+    blogMetricsCheckTooltip:
+      "Ước tính phần nội dung và số tệp ảnh. Cần 700–950 từ, tối thiểu 4 ảnh thật 1280×720 có chú thích. Kiểm tra thủ công ảnh và 3 câu mở đầu.",
+    layoutAiSuggestedPrefix: "AI đề xuất ",
+    layoutNoneLabel: "Chưa có bố cục AI",
   },
   en: {
     title: "PAGE MANAGER",
@@ -3330,6 +3347,11 @@ export const FB_VIA_TEXTS = {
     hijackCopyBlogPromptToast: "Copied standalone Blog production brief for AI",
     hijackEmptyGuideTitle: "Not analyzed for Blog linking yet",
     hijackEmptyGuideDesc: "Toggle 'Rescan first' on to fetch fresh likes/comments, then click the button on the right to match an existing Web Article or propose a new Blog.",
+    blogPhotoUnit: "photos",
+    blogMetricsCheckTooltip:
+      "Estimated body word count and image files. Target 700–950 words and at least 4 real 1280×720 captioned photos. Manually verify photos and the opening 3 sentences.",
+    layoutAiSuggestedPrefix: "AI suggested ",
+    layoutNoneLabel: "No AI layout",
   },
 } as const;
 export type FbViaTextSet = { [K in keyof (typeof FB_VIA_TEXTS)["vi"]]: string };

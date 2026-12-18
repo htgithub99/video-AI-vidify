@@ -18,26 +18,17 @@ import {
   SOURCE_TEXT_03,
   SOURCE_TEXT_AI_FLOW,
   SOURCE_TEXT_APPLICATION_JSON,
-  SOURCE_TEXT_BOLERO_TRU_TINH,
   SOURCE_TEXT_BUTTON,
   SOURCE_TEXT_COPIED,
-  SOURCE_TEXT_CYBERPUNK_NEON,
   SOURCE_TEXT_DA_SAO_CHEP,
   SOURCE_TEXT_FLOW_VIDEO_CLIPS,
   SOURCE_TEXT_FLOW_VIDEO_CREATOR_STATE_V1,
-  SOURCE_TEXT_LO_FI_CHILLOUT,
   SOURCE_TEXT_METADATA,
   SOURCE_TEXT_POST,
   SOURCE_TEXT_SECONDARY,
   SOURCE_TEXT_SYMBOL_2,
   SOURCE_TEXT_SYMBOL_3,
-  SOURCE_TEXT_TAO_10_VIDEO_DA_DANG_THEO,
-  SOURCE_TEXT_TAO_10_VIDEO_FLYCAM_GOC_RONG,
-  SOURCE_TEXT_TAO_10_VIDEO_KHONG_GIAN_QUAN,
-  SOURCE_TEXT_TAO_10_VIDEO_THANH_PHO_TUONG,
-  SOURCE_TEXT_THIEN_NHIEN_4K,
   SOURCE_TEXT_UNSTYLED,
-  SOURCE_TEXT_VIDEO_CHUA_DAT_TEN,
   SOURCE_TEXT_WAITING,
   SOURCE_TEXT_XL,
 } from "../../../constants/sourceText";
@@ -86,22 +77,17 @@ interface PersistedState {
 const LOCAL_STORAGE_KEY = SOURCE_TEXT_FLOW_VIDEO_CREATOR_STATE_V1;
 const DEFAULT_FLOW_WORKSPACE_ID = "flow-video-workspace";
 const loadPersistedFlowVideoState = () => jsonUtils.getItem<PersistedState>(LOCAL_STORAGE_KEY, {});
-const resolveClipTitle = (clip: Clip): string => {
+const resolveClipTitle = (clip: Clip, fallbackTitle: string): string => {
   if (clip.title?.trim()) return clip.title.trim();
   const phrase = clip.prompt
     .trim()
     .split(/[.!?;,\n]/, 1)[0]
     .trim();
-  return _.slice(phrase.split(/\s+/), 0, 8).join(RT_SHARED.SYMBOL_36A9E7) || SOURCE_TEXT_VIDEO_CHUA_DAT_TEN;
+  return _.slice(phrase.split(/\s+/), 0, 8).join(RT_SHARED.SYMBOL_36A9E7) || fallbackTitle;
 };
-const SAMPLE_PROMPTS = [
-  { title: SOURCE_TEXT_BOLERO_TRU_TINH, text: SOURCE_TEXT_TAO_10_VIDEO_DA_DANG_THEO },
-  { title: SOURCE_TEXT_LO_FI_CHILLOUT, text: SOURCE_TEXT_TAO_10_VIDEO_KHONG_GIAN_QUAN },
-  { title: SOURCE_TEXT_THIEN_NHIEN_4K, text: SOURCE_TEXT_TAO_10_VIDEO_FLYCAM_GOC_RONG },
-  { title: SOURCE_TEXT_CYBERPUNK_NEON, text: SOURCE_TEXT_TAO_10_VIDEO_THANH_PHO_TUONG },
-];
 export default function FlowVideoCreator({ currentLang }: { currentLang: Lang }) {
   const flowTexts = FLOW_VIDEO_TEXTS[currentLang === LANGUAGE_CODES.VI ? LANGUAGE_CODES.VI : LANGUAGE_CODES.EN];
+  const getClipTitle = (clip: Clip): string => resolveClipTitle(clip, flowTexts.UNTITLED_VIDEO);
   const [saved] = useState(loadPersistedFlowVideoState);
   const [projectId] = useState<string>(saved.projectId || DEFAULT_FLOW_WORKSPACE_ID);
   const [request, setRequest] = useState<string>(saved.request || "");
@@ -279,7 +265,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
           script: clip.prompt,
           subtitle: "",
           prompt: clip.prompt,
-          assetName: resolveClipTitle(clip),
+          assetName: getClipTitle(clip),
           cameraMotion: "",
           assetType: GenerateType.Video,
         }),
@@ -463,7 +449,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
                   <span>{flowTexts.QUICK_SAMPLES}</span>
                 </div>
                 <div className={cn(RT_SHARED.FLEX_FLEX_WRAP_GAP_1_5)}>
-                  {_.map(SAMPLE_PROMPTS, (sample) => {
+                  {_.map(flowTexts.SAMPLES, (sample) => {
                     const isSelected = request === sample.text;
                     return (
                       <Button
@@ -635,7 +621,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
               lang={currentLang}
               scope="list"
               getId={(clip) => clip.id}
-              getTitle={resolveClipTitle}
+              getTitle={getClipTitle}
               remove={removeClips}
               locked={(clip) => clip.status === FLOW_CLIP_STATUSES.GENERATING}
               disabled={!!busy}
@@ -701,8 +687,8 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
                     >
                       <div className={STUDIO_RESULTS.TITLE_ROW}>
                         <span onClick={(event) => event.stopPropagation()}>{slots.select}</span>
-                        <p className={cn(RT_FLOW.TEXT_XS_FONT_SEMIBOLD_TEXT_SLATE_200_TRUNCATE, STUDIO_RESULTS.TITLE_TEXT)} title={resolveClipTitle(clip)}>
-                          {resolveClipTitle(clip)}
+                        <p className={cn(RT_FLOW.TEXT_XS_FONT_SEMIBOLD_TEXT_SLATE_200_TRUNCATE, STUDIO_RESULTS.TITLE_TEXT)} title={getClipTitle(clip)}>
+                          {getClipTitle(clip)}
                         </p>
                       </div>
                       <p className={cn(RT_FLOW.TEXT_10PX_TEXT_SLATE_400_LEADING_RELAXED_LINE_CLAMP_2)} title={clip.prompt}>

@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   SELECTED_PROJECT_ID: "selected_project_id",
   ACTIVE_TAB: "active_tab",
   APP_THEME: "app_theme",
+  APP_LANG: "app_lang",
   GEMINI_API_KEY: "GEMINI_API_KEY",
   CEREBRAS_API_KEY: "CEREBRAS_API_KEY",
   GROQ_API_KEY: "GROQ_API_KEY",

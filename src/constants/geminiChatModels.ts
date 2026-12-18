@@ -61,10 +61,10 @@ export const GEMINI_MODEL_ENCODING = {
   READINESS: "readiness",
 } as const;
 export const GEMINI_CHAT_BASE_MODEL_OPTIONS = [
-  { value: AiPlanningChatModel.GeminiAuto, label: "Tự động" },
-  { value: AiPlanningChatModel.GeminiFlash, label: "4 Hydrogen · Trợ giúp hằng ngày" },
-  { value: AiPlanningChatModel.GeminiNeon, label: "4 Neon · Phân tích sâu hơn" },
-  { value: AiPlanningChatModel.GeminiPro, label: "4 Carbon · Việc phức tạp" },
+  { value: AiPlanningChatModel.GeminiAuto, label: "Tự động", labelEn: "Auto" },
+  { value: AiPlanningChatModel.GeminiFlash, label: "4 Hydrogen · Trợ giúp hằng ngày", labelEn: "4 Hydrogen · Everyday help" },
+  { value: AiPlanningChatModel.GeminiNeon, label: "4 Neon · Phân tích sâu hơn", labelEn: "4 Neon · Deeper analysis" },
+  { value: AiPlanningChatModel.GeminiPro, label: "4 Carbon · Việc phức tạp", labelEn: "4 Carbon · Complex work" },
 ] as const;
 const GEMINI_RETIRED: Partial<Record<string, AiPlanningChatModel>> = { [AiPlanningChatModel.GeminiFlashLite]: AiPlanningChatModel.GeminiFlash, [AiPlanningChatModel.GeminiArgon]: AiPlanningChatModel.GeminiNeon, [AiPlanningChatModel.GeminiThinking]: AiPlanningChatModel.GeminiPro, [AiPlanningChatModel.GeminiDeepThink]: AiPlanningChatModel.GeminiPro };
 export const parseGeminiChatModel = (value: unknown) => {
@@ -81,4 +81,13 @@ export const encodeGeminiChatModel = (model: AiPlanningChatModel, level?: Gemini
   if (!selection) return model;
   return level && !selection.legacy && GEMINI_THINKING_LEVEL_OPTIONS.some((option) => option.value === level) ? (`${selection.model}${GEMINI_MODEL_ENCODING.SEPARATOR}${level}` as AiPlanningChatModel) : selection.model;
 };
-export const GEMINI_CHAT_MODEL_OPTIONS = GEMINI_CHAT_BASE_MODEL_OPTIONS.flatMap((option) => [option, ...(option.value === AiPlanningChatModel.GeminiAuto ? [] : GEMINI_THINKING_LEVEL_OPTIONS.map((level) => ({ value: encodeGeminiChatModel(option.value, level.value), label: `${option.label} · ${level.label}` })))]);
+export const GEMINI_CHAT_MODEL_OPTIONS = GEMINI_CHAT_BASE_MODEL_OPTIONS.flatMap((option) => [
+  option,
+  ...(option.value === AiPlanningChatModel.GeminiAuto
+    ? []
+    : GEMINI_THINKING_LEVEL_OPTIONS.map((level) => ({
+        value: encodeGeminiChatModel(option.value, level.value),
+        label: `${option.label} · ${level.label}`,
+        labelEn: `${option.labelEn} · ${level.labelEn}`,
+      }))),
+]);

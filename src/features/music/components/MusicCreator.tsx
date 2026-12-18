@@ -41,7 +41,6 @@ import {
   SOURCE_TEXT_16_9_HD,
   SOURCE_TEXT_ALERT,
   SOURCE_TEXT_BUTTON,
-  SOURCE_TEXT_CAN_TAI_FILE_NHAC_TU_DANH,
   SOURCE_TEXT_CENTER,
   SOURCE_TEXT_CHECKBOX,
   SOURCE_TEXT_COUNT,
@@ -101,7 +100,6 @@ import {
   SOURCE_TEXT_SYMBOL_8,
   SOURCE_TEXT_SYMBOL_9,
   SOURCE_TEXT_TAGS,
-  SOURCE_TEXT_TAI_NHAC_SUNO,
   SOURCE_TEXT_TEXT,
   SOURCE_TEXT_TEXT_EMERALD_300_BG_EMERALD_500,
   SOURCE_TEXT_TEXT_FUCHSIA_300_BG_FUCHSIA_500,
@@ -2051,12 +2049,12 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
                     </div>
                     <div className={cn(SRT.SOURCE_TEXT_SPACE_Y_1)}>
                       <p className={cn(SRT.SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_300)}>{texts.VIDEO_BACKGROUND_LOCKED}</p>
-                      <p className={cn(MCS.TEXT_11PX_TEXT_SLATE_400_LEADING_RELAXED_MAX_W_XS_MX_AUTO)}>{SOURCE_TEXT_CAN_TAI_FILE_NHAC_TU_DANH}</p>
+                      <p className={cn(MCS.TEXT_11PX_TEXT_SLATE_400_LEADING_RELAXED_MAX_W_XS_MX_AUTO)}>{texts.VIDEO_BACKGROUND_LOCKED_HINT}</p>
                     </div>
                     <div className={cn(MCS.FLEX_ITEMS_CENTER_JUSTIFY_CENTER_GAP_2_PT_1)}>
                       <div className={cn(MCS.INLINE_FLEX_ITEMS_CENTER_GAP_1_5_PX_2_5_PY_1_ROUNDED_MD_TEXT_10PX_FONT_MONO, { [MCS.BG_EMERALD_500_10_TEXT_EMERALD_300_BORDER_EMERALD_500_20]: !isLoading && !isCreatingSuno && !_.isEmpty(downloadedMusicTracks), [MCS.BG_SLATE_900_TEXT_SLATE_400_BORDER_SLATE_800]: !(isLoading && !isCreatingSuno && !_.isEmpty(downloadedMusicTracks)) })}>
                         {!isLoading && !isCreatingSuno && !_.isEmpty(downloadedMusicTracks) ? <Check className={cn(SRT.SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400)} /> : <Disc3 className={cn(MCS.W_3_H_3_TEXT_SLATE_500)} />}
-                        <span>{SOURCE_TEXT_TAI_NHAC_SUNO}</span>
+                        <span>{texts.SUNO_DOWNLOAD_STEP}</span>
                       </div>
                       <div className={cn(MCS.INLINE_FLEX_ITEMS_CENTER_GAP_1_5_PX_2_5_PY_1_ROUNDED_MD_TEXT_10PX_FONT_MONO, { [MCS.BG_EMERALD_500_10_TEXT_EMERALD_300_BORDER_EMERALD_500_20]: !_.isEmpty(videoBackgroundReference), [MCS.BG_SLATE_900_TEXT_SLATE_400_BORDER_SLATE_800]: !_.isEmpty(videoBackgroundReference) })}>
                         {!_.isEmpty(videoBackgroundReference) ? <Check className={cn(SRT.SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400)} /> : <ImageIcon className={cn(MCS.W_3_H_3_TEXT_SLATE_500)} />}

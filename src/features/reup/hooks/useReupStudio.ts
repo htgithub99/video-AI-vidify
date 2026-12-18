@@ -8,7 +8,7 @@ import type { Lang } from "../../../lib/lang.js";
 import type { MotionVoiceChannels } from "../../../types/studio.js";
 import { motionRequest } from "../../../components/studio/studioApi.js";
 import { REUP_LIMITS, REUP_STEPS, REUP_STORAGE, REUP_URL } from "../constants/reupConfig.js";
-import { REUP_DEFAULT_PRESET, reupPreset, reupPresetDefaults } from "../constants/reupPresets.js";
+import { isReupBuiltInAngle, REUP_DEFAULT_PRESET, resolveReupDefaultAngle, reupPreset, reupPresetDefaults } from "../constants/reupPresets.js";
 import { reupTexts } from "../constants/reupTexts.js";
 import { cleanReupSettings } from "../lib/reupSettings.js";
 import type { ReupJob, ReupPresetId, ReupRights, ReupScript, ReupSettings, ReupSource, ReupStepId } from "../types/reup.js";
@@ -43,7 +43,11 @@ export const useReupStudio = (lang: Lang) => {
   const [results, setResults] = useState<ReupJobSummary[]>([]);
   const [voiceChannels, setVoiceChannels] = useState<MotionVoiceChannels>({ channels: [] });
   const channelsRef = useRef<MotionVoiceChannels>({ channels: [] });
-  const settings = useMemo(() => presetSettings[preset] || reupPresetDefaults(preset), [presetSettings, preset]);
+  const uiLang: "vi" | "en" = lang === "en" ? "en" : "vi";
+  const settings = useMemo(() => {
+    const base = presetSettings[preset] || reupPresetDefaults(preset, uiLang);
+    return isReupBuiltInAngle(preset, base.angle) ? { ...base, angle: resolveReupDefaultAngle(preset, uiLang) } : base;
+  }, [presetSettings, preset, uiLang]);
   const running = job?.status === "running";
   const reloadVoiceChannels = useCallback(async (): Promise<MotionVoiceChannels> => {
     try {

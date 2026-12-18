@@ -23,7 +23,7 @@ import { AppLanguage, AppTheme } from "../constants/enums.js";
 import { REFACTOR_CONSTANTS } from "../constants/index.js";
 import { SecurityConstants, UIConstants } from "../constants/security.js";
 import { STUDIO_TEXTS } from "../constants/studioTheme.js";
-import { CINEMATIC_SETUP_TEXTS, QUOTA_TEXTS } from "../constants/texts.js";
+import { CINEMATIC_SETUP_TEXTS, COMMON_ACTION_TEXTS, QUOTA_TEXTS } from "../constants/texts.js";
 import { WORKFLOW_ACTIVITY_CONFIG, WORKFLOW_ACTIVITY_TEXT } from "../constants/workflowActivity.js";
 import { useLicense } from "../contexts/LicenseContext.js";
 import { type Lang, translations } from "../lib/lang.js";
@@ -143,7 +143,8 @@ export default function Topbar({
   const usageImage = _.get(licenseInfo, SecurityConstants.USAGE_IMAGE, SecurityConstants.ZERO);
   const usageVoice = _.get(licenseInfo, SecurityConstants.USAGE_VOICE, SecurityConstants.ZERO);
 
-  const themeTooltip = _.isEqual(theme, AppTheme.DARK) ? SecurityConstants.THEME_LIGHT_TOOLTIP : SecurityConstants.THEME_DARK_TOOLTIP;
+  const actionTexts = COMMON_ACTION_TEXTS[isVietnamese ? "vi" : "en"];
+  const themeTooltip = _.isEqual(theme, AppTheme.DARK) ? actionTexts.THEME_LIGHT_TOOLTIP : actionTexts.THEME_DARK_TOOLTIP;
   const logoutTooltip = isVietnamese ? SecurityConstants.LOGOUT_KEY_TOOLTIP_VI : SecurityConstants.LOGOUT_KEY_TOOLTIP_EN;
   const activityTitle = WORKFLOW_ACTIVITY_TEXT[isVietnamese ? WORKFLOW_ACTIVITY_CONFIG.LANGUAGES.vi : WORKFLOW_ACTIVITY_CONFIG.LANGUAGES.en].title;
 

@@ -1,10 +1,10 @@
 import { AiPlanningChatModel } from "../types";
 export const DEEPSEEK_CHAT_MODES = [
-  { value: AiPlanningChatModel.DeepSeekAuto, label: "Mặc định", think: undefined, search: undefined },
-  { value: AiPlanningChatModel.DeepSeekStandard, label: "DeepSeek · Tiêu chuẩn", think: false, search: false },
-  { value: AiPlanningChatModel.DeepSeekThink, label: "DeepSeek · Suy Nghĩ Sâu", think: true, search: false },
-  { value: AiPlanningChatModel.DeepSeekSearch, label: "DeepSeek · Tìm kiếm thông minh", think: false, search: true },
-  { value: AiPlanningChatModel.DeepSeekThinkSearch, label: "DeepSeek · Suy Nghĩ Sâu + Tìm kiếm", think: true, search: true },
+  { value: AiPlanningChatModel.DeepSeekAuto, label: "Mặc định", labelEn: "Default", think: undefined, search: undefined },
+  { value: AiPlanningChatModel.DeepSeekStandard, label: "DeepSeek · Tiêu chuẩn", labelEn: "DeepSeek · Standard", think: false, search: false },
+  { value: AiPlanningChatModel.DeepSeekThink, label: "DeepSeek · Suy Nghĩ Sâu", labelEn: "DeepSeek · DeepThink", think: true, search: false },
+  { value: AiPlanningChatModel.DeepSeekSearch, label: "DeepSeek · Tìm kiếm thông minh", labelEn: "DeepSeek · Smart Search", think: false, search: true },
+  { value: AiPlanningChatModel.DeepSeekThinkSearch, label: "DeepSeek · Suy Nghĩ Sâu + Tìm kiếm", labelEn: "DeepSeek · DeepThink + Search", think: true, search: true },
 ] as const;
 export const DEEPSEEK_CHAT_CONFIG = {
   INPUT: 'textarea[placeholder*="DeepSeek" i]',

@@ -109,9 +109,31 @@ export const REUP_PRESETS: readonly ReupPresetDef[] = [
     editing: { shapes: ["byProblem", "bySkill", "byStep"], keepTalk: true },
   },
 ];
+export const REUP_PRESET_ANGLES_EN: Record<ReupPresetId, string> = {
+  A: 'Look at each step through "what would I do if I were there": why they chose this approach, what skill is worth learning, and where mistakes or safety risks lie. Give honest commentary on craft and patience without exaggeration.',
+  C: "Explain briefly why each step is done that way and what viewers can apply themselves, in a warm conversational tone like telling a friend.",
+  D: "Narrate with respect: the context behind each photo, what it reveals about the people and moment, and why the story deserves to be remembered—without speculating beyond what is shown.",
+  F: "Compare before and after like someone who has renovated a home: what deteriorated, why that fix was chosen, the materials and effort involved, and practical tips viewers can use.",
+  G: "Follow each cabin-building stage like a homebuilding enthusiast: why foundation, frame, walls, and roof happen in that order, the builder's craft, and the calm pace of building a shelter by hand.",
+  H: "Observe like a mechanics enthusiast: what problem each fabricated part solves, the strengths and remaining risks of the build, and practical repair takeaways—never invent specs.",
+};
 export const REUP_DEFAULT_PRESET: ReupPresetId = "A";
 export const reupPreset = (id: unknown): ReupPresetDef => REUP_PRESETS.find((preset) => preset.id === id) || REUP_PRESETS[0];
-export const reupPresetDefaults = (id: unknown): ReupSettings => ({ ...REUP_BASE_SETTINGS, ...reupPreset(id).settings });
+export const resolveReupDefaultAngle = (id: unknown, lang: "vi" | "en" = "vi"): string => {
+  const def = reupPreset(id);
+  return lang === "en" ? REUP_PRESET_ANGLES_EN[def.id] : def.settings.angle || "";
+};
+export const isReupBuiltInAngle = (id: unknown, angle: string): boolean => {
+  const trimmed = angle.trim();
+  if (!trimmed) return true;
+  const def = reupPreset(id);
+  return trimmed === (def.settings.angle || "").trim() || trimmed === REUP_PRESET_ANGLES_EN[def.id].trim();
+};
+export const reupPresetDefaults = (id: unknown, lang: "vi" | "en" = "vi"): ReupSettings => ({
+  ...REUP_BASE_SETTINGS,
+  ...reupPreset(id).settings,
+  angle: resolveReupDefaultAngle(id, lang),
+});
 export const reupPresetRules = (id: unknown): ReupPresetRules => ({ ...BASE_RULES, ...reupPreset(id).editing });
 export const reupLegacyPreset = (id: unknown): boolean => !REUP_PRESETS.some((preset) => preset.id === id);
 export const reupQuick = (seconds: number): boolean => seconds < REUP_PACE.QUICK;

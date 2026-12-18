@@ -1,4 +1,4 @@
-import { actualLayout, layouts } from "../lib/photoLayouts.js";
+import { actualLayout, layouts, layoutsEn } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
@@ -166,6 +166,7 @@ const convertBlobToPng = async (blob: Blob): Promise<Blob> => {
 const PostCard = ({
   post,
   t,
+  currentLang,
   pageName,
   avatarUrl,
   isChecked,
@@ -180,6 +181,7 @@ const PostCard = ({
 }: {
   post: FacebookPost;
   t: FbViaTextSet;
+  currentLang: Lang;
   pageName: string;
   avatarUrl: string;
   isChecked: boolean;
@@ -356,7 +358,8 @@ const PostCard = ({
     }
   };
   const layout = actualLayout(post) ?? post.aiLayoutSuggestion;
-  const layoutLabel = layout ? (post.aiLayoutSuggestion ? "AI đề xuất " : "") + layout + " · " + layouts[layout][0] : "Chưa có bố cục AI";
+  const layoutDict = currentLang === FB_VIA_UI.LANG_EN ? layoutsEn : layouts;
+  const layoutLabel = layout ? (post.aiLayoutSuggestion ? t.layoutAiSuggestedPrefix : "") + layout + " · " + layoutDict[layout][0] : t.layoutNoneLabel;
   const blogBadgeClass = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? PS.BLOG_BADGE_UPLOADED : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? PS.BLOG_BADGE_NOT_UPLOADED : PS.BLOG_BADGE_UNKNOWN;
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
@@ -1333,6 +1336,7 @@ export function FacebookPostPanel({
                 key={`${post.id}::${reorderEpoch}`}
                 post={post}
                 t={t}
+                currentLang={currentLang}
                 pageName={pageName}
                 avatarUrl={avatarUrl}
                 isChecked={checkedSet.has(post.folderName)}

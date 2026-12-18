@@ -339,22 +339,29 @@ export const CINEMATIC_CHAT_PLANNING_CONFIG = {
 export const createCinematicArtifactRequestId = (runId: unknown, artifactType: string): string => `${String(runId ?? "").trim() || CINEMATIC_CHAT_PLANNING_CONFIG.DEFAULT_PROJECT_SCOPE}:${artifactType}`;
 export const CINEMATIC_AI_CREATIVE_REQUIRED_FIELDS = ["id", "generationPrompt"] as const;
 export const CINEMATIC_PRODUCTION_BLOCKER_PATTERNS = [/:result:missing_scene$/, /:id:(?:duplicate|unexpected)$/, /:generationPrompt:missing$/] as const;
-export const CINEMATIC_CHAT_MODEL_OPTIONS: Record<AiPlanningFallbackProvider, ReadonlyArray<{ value: AiPlanningChatModel; label: string }>> = {
+export interface ChatModelSelectOption {
+  value: AiPlanningChatModel;
+  label: string;
+  labelEn?: string;
+}
+export const resolveChatModelOptionLabel = (option: { label: string; labelEn?: string }, lang?: string): string =>
+  lang === "en" && option.labelEn ? option.labelEn : option.label;
+export const CINEMATIC_CHAT_MODEL_OPTIONS: Record<AiPlanningFallbackProvider, ReadonlyArray<ChatModelSelectOption>> = {
   [AiPlanningFallbackProvider.GeminiChat]: GEMINI_CHAT_MODEL_OPTIONS,
   [AiPlanningFallbackProvider.GrokChat]: [
-    { value: AiPlanningChatModel.GrokFast, label: "Nhanh" },
-    { value: AiPlanningChatModel.GrokBuild, label: "Build" },
-    { value: AiPlanningChatModel.GrokAuto, label: "Tự động" },
-    { value: AiPlanningChatModel.GrokExpert, label: "Chuyên gia" },
-    { value: AiPlanningChatModel.GrokHeavy, label: "Nặng" },
+    { value: AiPlanningChatModel.GrokFast, label: "Nhanh", labelEn: "Fast" },
+    { value: AiPlanningChatModel.GrokBuild, label: "Build", labelEn: "Build" },
+    { value: AiPlanningChatModel.GrokAuto, label: "Tự động", labelEn: "Auto" },
+    { value: AiPlanningChatModel.GrokExpert, label: "Chuyên gia", labelEn: "Expert" },
+    { value: AiPlanningChatModel.GrokHeavy, label: "Nặng", labelEn: "Heavy" },
   ],
-  [AiPlanningFallbackProvider.ChatGptUi]: [{ value: AiPlanningChatModel.ChatGptAuto, label: "Mặc định" }],
+  [AiPlanningFallbackProvider.ChatGptUi]: [{ value: AiPlanningChatModel.ChatGptAuto, label: "Mặc định", labelEn: "Default" }],
   [AiPlanningFallbackProvider.ClaudeChat]: CLAUDE_CHAT_MODEL_OPTIONS,
   [AiPlanningFallbackProvider.DeepSeekChat]: [...DEEPSEEK_CHAT_MODES],
   [AiPlanningFallbackProvider.MetaAi]: [
-    { value: AiPlanningChatModel.MetaAiAuto, label: "Mặc định" },
-    { value: AiPlanningChatModel.MetaAiInstant, label: "Meta AI · Tức thì" },
-    { value: AiPlanningChatModel.MetaAiThinking, label: "Meta AI · Suy nghĩ" },
+    { value: AiPlanningChatModel.MetaAiAuto, label: "Mặc định", labelEn: "Default" },
+    { value: AiPlanningChatModel.MetaAiInstant, label: "Meta AI · Tức thì", labelEn: "Meta AI · Instant" },
+    { value: AiPlanningChatModel.MetaAiThinking, label: "Meta AI · Suy nghĩ", labelEn: "Meta AI · Thinking" },
   ],
   [AiPlanningFallbackProvider.Disabled]: [],
 };

@@ -42,22 +42,34 @@ export const measured = (m: Metrics) =>
 export const published = (p: Post) => Date.parse(p.metrics.insights?.fbPublishedAt || p.postedAt || p.scheduledAt || "");
 export const clicks = (p: Post) => p.metrics.web?.clicks ?? (p.metrics.linkClicks > 0 ? p.metrics.linkClicks : undefined);
 export const impressions = (p: Post) => p.metrics.web?.impressions ?? p.metrics.insights?.impressions;
-export function linkType(p: Post) {
-  if (p.metrics.web?.placement) return p.metrics.web.placement;
-  const urls = (p.caption + " " + p.comment).match(/https?:\/\/[^\s]+/gi) || [];
-  if (
-    urls.some((u) => {
-      try {
-        return !/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i.test(new URL(u).hostname);
-      } catch {
-        return false;
-      }
-    })
-  )
-    return "Có link";
-  return p.blogUrl || p.blogBody || p.blogTitle || p.blogAssets.length || /\[LINK_BLOG/i.test(p.comment) ? "Chưa rõ" : "0-Link";
+export function linkType(p: Post, lang: "vi" | "en" = "vi") {
+  const raw = (() => {
+    if (p.metrics.web?.placement) return p.metrics.web.placement;
+    const urls = (p.caption + " " + p.comment).match(/https?:\/\/[^\s]+/gi) || [];
+    if (
+      urls.some((u) => {
+        try {
+          return !/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i.test(new URL(u).hostname);
+        } catch {
+          return false;
+        }
+      })
+    )
+      return "Có link";
+    return p.blogUrl || p.blogBody || p.blogTitle || p.blogAssets.length || /\[LINK_BLOG/i.test(p.comment) ? "Chưa rõ" : "0-Link";
+  })();
+  if (lang !== "en") return raw;
+  const mapEn: Record<string, string> = {
+    "Có link": "With link",
+    "Chưa rõ": "Unknown",
+    "0-Link": "0-Link",
+    "Trực tiếp": "Direct link",
+    "Rút gọn": "Shortened URL",
+    "Tên miền thương hiệu": "Branded domain",
+  };
+  return mapEn[raw] || raw;
 }
-export const isLink = (p: Post) => !["0-Link", "Chưa rõ"].includes(linkType(p));
+export const isLink = (p: Post) => !["0-Link", "Chưa rõ"].includes(linkType(p, "vi"));
 export function median(a: number[]) {
   const s = [...a].sort((x, y) => x - y);
   return s.length ? (s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2 : null;
@@ -112,10 +124,13 @@ export function segment(posts: Post[], key: (p: Post) => string) {
   return [...groups].map(([name, v]) => ({ name, ...stats(v) })).sort((a, b) => b.measured - a.measured);
 }
 export const strategies = ["Engagement", "Golden Storytelling", "Hybrid"];
-export const style = (p: Post) =>
-  p.metrics.web?.strategy ||
-  (p.caption.trim().split(/\s+/).length >= 200 ? "Kể chuyện dài (ước tính)" : isLink(p) ? "Link ngắn / vừa" : "Chưa gán");
-export function decision(posts: readonly Post[], now = Date.now()) {
+export const style = (p: Post, lang: "vi" | "en" = "vi") => {
+  if (p.metrics.web?.strategy) return p.metrics.web.strategy;
+  if (p.caption.trim().split(/\s+/).length >= 200) return lang === "en" ? "Long storytelling (est.)" : "Kể chuyện dài (ước tính)";
+  if (isLink(p)) return lang === "en" ? "Short / medium link" : "Link ngắn / vừa";
+  return lang === "en" ? "Unassigned" : "Chưa gán";
+};
+export function decision(posts: readonly Post[], now = Date.now(), lang: "vi" | "en" = "vi") {
   const recent = period(posts, 30, now),
     all = stats(recent),
     links = recent.filter(isLink),
@@ -140,12 +155,21 @@ export function decision(posts: readonly Post[], now = Date.now()) {
   const count = stage <= 2 ? 3 : 4;
   const quota = stage - 1;
   const past = segment(recent, style);
-  const reason = fall
-    ? "Reach trung vị hoặc click/bài giảm trên 25% so với tuần trước. Giảm một mức thử nghiệm."
-    : !covered
-      ? "Độ phủ dưới 75%. Bổ sung dữ liệu trước khi mở rộng."
-      : stage < 3
-        ? "Cần ít nhất 5 bài link có click và Reach sau 24h, trong đó 3 bài đủ dữ liệu tuần này."
-        : "Theo dõi Reach, click/bài, phiên và doanh thu ở hai tuần gần nhất.";
+  const reason =
+    lang === "en"
+      ? fall
+        ? "Median Reach or clicks/post dropped over 25% vs last week. Stepping down 1 testing stage."
+        : !covered
+          ? "Tracking coverage is under 75%. Scan more post metrics before scaling links."
+          : stage < 3
+            ? "Need at least 5 link posts with 24h+ clicks & Reach (including 3 from this week)."
+            : "Monitor Reach, clicks/post, GA4 sessions, and revenue across the last 2 weeks."
+      : fall
+        ? "Reach trung vị hoặc click/bài giảm trên 25% so với tuần trước. Giảm một mức thử nghiệm."
+        : !covered
+          ? "Độ phủ dưới 75%. Bổ sung dữ liệu trước khi mở rộng."
+          : stage < 3
+            ? "Cần ít nhất 5 bài link có click và Reach sau 24h, trong đó 3 bài đủ dữ liệu tuần này."
+            : "Theo dõi Reach, click/bài, phiên và doanh thu ở hai tuần gần nhất.";
   return { stage, count, quota, reason, all, link, zero, strong, proof, current, prior, past };
 }

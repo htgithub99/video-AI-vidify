@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { Bot, ChevronDown, Cpu, Eye, Layers, Shuffle, Sparkles } from "lucide-react";
 import { PlanningChipToggle } from "./PlanningToggleField.js";
 import { CHAT_PLANNING_STYLES } from "../../constants/chatPlanningStyles.js";
-import { CINEMATIC_CHAT_MODEL_OPTIONS } from "../../constants/cinematicConstants";
+import { CINEMATIC_CHAT_MODEL_OPTIONS, resolveChatModelOptionLabel } from "../../constants/cinematicConstants";
 import { CLAUDE_CHAT_MODELS, CLAUDE_CHAT_BASE_MODEL_OPTIONS, CLAUDE_MODEL_ENCODING, CLAUDE_EFFORT_OPTIONS, encodeClaudeChatModel, parseClaudeChatModel, type ClaudeEffort } from "../../constants/claudeChatModels";
 import { GEMINI_CHAT_BASE_MODEL_OPTIONS, GEMINI_THINKING_LEVEL_OPTIONS, encodeGeminiChatModel, parseGeminiChatModel, type GeminiThinkingLevel } from "../../constants/geminiChatModels.js";
 import { SOURCE_TEMPLATE_SYMBOL_32, SOURCE_TEXT_FLEX_1_BG_TRANSPARENT_TEXT_SLATE, SOURCE_TEXT_HIDDEN, SOURCE_TEXT_RELATIVE_FLEX_ITEMS_CENTER_BG_SLATE_2, SOURCE_TEXT_VI, SOURCE_TEXT_VISIBLE } from "../../constants/sourceText";
@@ -211,7 +211,7 @@ export default function ChatPlanningSettingsBlock({
           >
             {_.map(modelOptions, (item) => (
               <option key={item.value} value={item.value} className={CHAT_PLANNING_STYLES.OPTION}>
-                {item.label}
+                {resolveChatModelOptionLabel(item, currentLang)}
                 {isClaude && CLAUDE_CHAT_MODELS.find((entry) => entry.value === item.value && CLAUDE_MODEL_ENCODING.PAID_MODEL_PATTERN.test(entry.label)) ? texts.CLAUDE_PAID_MODEL_SUFFIX : C.EMPTY}
               </option>
             ))}

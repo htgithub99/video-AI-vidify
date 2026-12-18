@@ -22,9 +22,29 @@ export const formatPrompt = [
   "Dùng góc này cho caption và dàn ý. Nêu nguồn cần đối chiếu, câu trả lời trong 3 câu đầu, gợi ý ảnh và bài đọc tiếp. Không sao chép số ảnh hay độ dài của Page mẫu.",
 ].join("\n");
 
-export function webStyle(code: unknown, text: string, page = "") {
-  const match = (s: string) => [...formats].reverse().find(f => f[3].test(s));
-  const selected = formats.find(f => f[0] === code) ?? (code === "general" ? undefined : match(text) ?? match(page));
+export const formatsEn: Record<(typeof formats)[number][0], readonly [string, string]> = {
+  sport_news: ["Sports · Breaking News", "Confirmed score/result → turning point → next matchup."],
+  tactics: ["Sports · Tactics", "Game situation → scheme/alignment → adjustment → stat-backed impact."],
+  roster: ["Sports · Roster", "Official status → replacement depth → lineup impact. Separate rumors from signed deals."],
+  schedule: ["Sports · Schedule", "Date, kickoff time, time zone & regional broadcast → official source → key storyline."],
+  portrait: ["Entertainment · Profile", "Public moment → grounded life milestone → callback to opening scene. Respect privacy."],
+  family: ["Entertainment · Family", "Observable moment → family context → meaning. Never speculate on health or private feelings."],
+  memory: ["Entertainment · Throwback", "Present moment → sourced career milestone → nostalgic closing detail."],
+  golden: ["Entertainment · Golden Hits Rewind", "Immediate answer → recording/live performance backstory → return to opening scene. Embed verified official clips only."],
+  current: ["Current Affairs · News", "Who announced what and when → primary document → official responses → next milestone."],
+  policy: ["Policy · Legislation", "Document → proposal/vote/enactment stage → practical impact → next procedural date."],
+  oversight: ["Current Affairs · Oversight", "Public filing → allegation → response → documented outcome. Never speculate on liability."],
+  public: ["Current Affairs · Public Figure", "Official role → sourced action → broader context and viewpoints. Separate commentary from news."],
+};
+
+export function webStyle(code: unknown, text: string, page = "", lang: "vi" | "en" = "vi") {
+  const match = (s: string) => [...formats].reverse().find((f) => f[3].test(s));
+  const selected = formats.find((f) => f[0] === code) ?? (code === "general" ? undefined : match(text) ?? match(page));
+  if (lang === "en") {
+    if (!selected) return "General Feature — Answer the core hook → verified context → supporting evidence → what comes next.";
+    const enPair = formatsEn[selected[0]];
+    return `${enPair[0]} — ${enPair[1]}`;
+  }
   return selected ? selected[1] + " — " + selected[2] : "Tổng hợp — Trả lời câu hỏi chính → bối cảnh → bằng chứng → diễn biến tiếp.";
 }
 

@@ -76,6 +76,25 @@ export const FLOW_VIDEO_TEXTS = {
     CLEAR_PROMPTS: "Xóa toàn bộ",
     CREATE_VIDEOS: (count: number) => `Tạo ${count} video bằng Flow`,
     SAVE_REMAINING_VIDEOS: (count: number) => `Lưu ${count} video còn thiếu`,
+    UNTITLED_VIDEO: "Video chưa đặt tên",
+    SAMPLES: [
+      {
+        title: "Bolero trữ tình",
+        text: "Tạo 10 video đa dạng theo phong cách MV nhạc Bolero hải ngoại hoài niệm, lãng mạn và sang trọng, với nhân vật trung tâm là người phụ nữ Việt Nam trưởng thành khoảng 20–30 tuổi, cực kỳ xinh đẹp, quyến rũ, duyên dáng và có thần thái điện ảnh, mặc áo dài lụa pastel mềm mại, thanh lịch, tôn lên vẻ đẹp nữ tính một cách tinh tế. Bối cảnh mang cảm giác Việt Nam xưa và ký ức xa quê: phố Sài Gòn về đêm, mưa nhẹ, ánh đèn vàng, đường phố ướt, không gian vắng lặng, hoài niệm, cô đơn và lãng mạn, phù hợp làm hình nền cho nhạc Bolero hải ngoại.",
+      },
+      {
+        title: "Lo-fi Chillout",
+        text: "Tạo 10 video không gian quán cà phê ấm cúng ban đêm, trời mưa ngoài cửa kính, ánh đèn vàng lung linh, góc học tập vintage phong cách Lo-fi chillout",
+      },
+      {
+        title: "Thiên nhiên 4K",
+        text: "Tạo 10 video flycam góc rộng 4K quay phong cảnh núi rừng Tây Bắc hùng vĩ, thác nước trắng xóa, biển mây bồng bềnh và thung lũng xanh mướt tuyệt đẹp",
+      },
+      {
+        title: "Cyberpunk Neon",
+        text: "Tạo 10 video thành phố tương lai cyberpunk rực rỡ ánh đèn neon tím hồng, xe bay lướt trong màn mưa đêm, công nghệ holographic 3D hiện đại",
+      },
+    ],
   },
   en: {
     SELECT_FOLDER_ERROR: "Unable to select folder.",
@@ -134,6 +153,25 @@ export const FLOW_VIDEO_TEXTS = {
     CLEAR_ALL: "Clear all",
     CREATE_VIDEOS: (count: number) => `Create ${count} Videos`,
     SAVE_REMAINING_VIDEOS: (count: number) => `Save ${count} Remaining Videos`,
+    UNTITLED_VIDEO: "Untitled video",
+    SAMPLES: [
+      {
+        title: "Nostalgic Bolero",
+        text: "Create 10 diverse nostalgic romantic music video scenes featuring a graceful Vietnamese woman (20–30) in a pastel silk Ao Dai walking along a rain-slicked Saigon night street under warm golden streetlights.",
+      },
+      {
+        title: "Lo-fi Chillout",
+        text: "Create 10 cozy nighttime cafe and vintage study desk scenes with gentle rain outside the window and warm glowing lamps in a Lo-fi chillout aesthetic.",
+      },
+      {
+        title: "4K Nature",
+        text: "Create 10 wide-angle 4K drone flycam shots of majestic misty mountain ranges, cascading white waterfalls, drifting sea of clouds, and lush green valleys.",
+      },
+      {
+        title: "Cyberpunk Neon",
+        text: "Create 10 futuristic cyberpunk city night scenes glowing with purple-pink neon lights, flying vehicles gliding through rain, and 3D holographic displays.",
+      },
+    ],
     COPY: "Copy",
     DELETE: "Delete",
     ENTER_REQUEST: "Enter concept and click AI Write Prompts.",
@@ -1722,6 +1760,8 @@ export const MUSIC_CREATOR_TEXTS = {
     VIDEO_BACKGROUND_STOPPED: "Đã dừng tạo ảnh nền.",
     VIDEO_BACKGROUND_DOWNLOAD: "Tải ảnh",
     VIDEO_BACKGROUND_LOCKED: "Vui lòng tải nhạc trước để tạo ảnh nền video.",
+    VIDEO_BACKGROUND_LOCKED_HINT: "Tải nhạc từ Suno để lấy tên bài và thời lượng.",
+    SUNO_DOWNLOAD_STEP: "Tải nhạc Suno",
     VIDEO_BACKGROUND_REFERENCE_REQUIRED: "Vui lòng chọn ảnh mẫu riêng cho ảnh nền video.",
     VIDEO_BACKGROUND_SUCCESS: "Đã tạo ảnh nền video.",
     VIDEO_BACKGROUND_ERROR: "Chưa thể tạo ảnh nền video. Vui lòng thử lại.",
@@ -1957,6 +1997,8 @@ export const MUSIC_CREATOR_TEXTS = {
     VIDEO_BACKGROUND_STOPPED: "Background generation stopped.",
     VIDEO_BACKGROUND_DOWNLOAD: "Download image",
     VIDEO_BACKGROUND_LOCKED: "Download the music before creating the video background.",
+    VIDEO_BACKGROUND_LOCKED_HINT: "Download music from Suno to load track titles and durations.",
+    SUNO_DOWNLOAD_STEP: "Download Suno tracks",
     VIDEO_BACKGROUND_REFERENCE_REQUIRED: "Choose a separate reference for the video background.",
     VIDEO_BACKGROUND_SUCCESS: "Video background created.",
     VIDEO_BACKGROUND_ERROR: "Could not create the video background. Please try again.",

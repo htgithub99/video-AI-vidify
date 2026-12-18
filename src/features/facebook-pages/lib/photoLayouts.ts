@@ -1,7 +1,6 @@
 import type { FacebookPost } from "../../../types/facebookVia";
 import { clicks, day, linkType, median, published, stats } from "./marketingAnalytics.js";
 
-// Each letter is one source image. Repeated letters span adjacent cells.
 export const layouts = {
   L01: ["Chân dung cận mặt", "A", "Cắt cận khuôn mặt, giữ mắt và biểu cảm rõ nét."],
   L02: ["Toàn cảnh", "A", "Đặt nhân vật trong bối cảnh rộng, giữ chi tiết địa điểm."],
@@ -20,15 +19,36 @@ export const layouts = {
   L15: ["Tư liệu báo chí", "A", "Giữ bối cảnh gốc, ghi nguồn và thời điểm đã kiểm chứng trong chú thích."],
 } as const;
 export type LayoutId = keyof typeof layouts;
+export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
+  L01: ["Close-up portrait", "A", "Crop close to the face while keeping eyes and expression sharp."],
+  L02: ["Wide shot", "A", "Frame the subject in a wide setting while preserving location details."],
+  L03: ["Top-bottom split", "A/B", "Stack two related moments vertically."],
+  L04: ["Left-right split", "AB", "Split horizontally and align eye levels across both subjects."],
+  L05: ["Hero left + two right", "AAB/AAC", "Main image on the left (56%) with two detail shots on the right and a 6–8 px white gutter."],
+  L06: ["Hero top + two bottom", "AA/AA/BC", "Main image across the top with two side-by-side detail shots underneath."],
+  L07: ["Four-photo grid", "AB/CD", "Four equal tiles arranged in reading order from left to right."],
+  L08: ["Five-photo centerpiece", "BAAC/DAAE", "Main image centered with four supporting moments flanking both sides."],
+  L09: ["Nine-photo grid", "ABC/DEF/GHI", "Nine equal cells labeled A–I for viewer comparison."],
+  L10: ["Multi-photo album", "ABC", "Upload each file separately: clear lead subject first, supporting details after."],
+  L11: ["Quote card", "A", "Place a verified quote and speaker attribution inside clean negative space."],
+  L12: ["News headline photo", "A", "Full-bleed photo with subtle bottom gradient and concise headline, no heavy border."],
+  L13: ["Then and now", "AB", "Archival photo on the left, recent photo on the right, matching subject and era."],
+  L14: ["Corner picture-in-picture", "AAB", "Full-frame main photo with a secondary inset at the bottom corner without covering faces."],
+  L15: ["Press archive photo", "A", "Preserve original framing and credit verified source and date in the caption."],
+};
 export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
-export function layoutBrief(id: LayoutId, count = 3) {
-  const [name, grid, instruction] = layouts[id];
+export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
+  const dict = lang === "en" ? layoutsEn : layouts;
+  const [name, grid, instruction] = dict[id];
   const album = id === "L10";
   const sources = album ? ([3, 4, 5].includes(count) ? count : 3) : new Set(grid.replaceAll("/", "")).size;
-  return { name, sources, files: album ? sources : 1, instruction, text: id + " · " + name + " · " + sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350). " + instruction };
+  const text =
+    lang === "en"
+      ? `${id} · ${name} · ${sources} source photo${sources > 1 ? "s" : ""} · ${album ? `${sources} separate files` : "1 post file"} · 4:5 (1080×1350). ${instruction}`
+      : id + " · " + name + " · " + sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350). " + instruction;
+  return { name, sources, files: album ? sources : 1, instruction, text };
 }
-// Match only a unique caption on both sides. A proposal is not evidence of the published layout.
 export function attachLayoutSuggestions(posts: FacebookPost[], slots: readonly {sampleEnglishCaption: string; layoutId?: LayoutId}[]) {
   const key = (text: string) => typeof text === "string" ? text.normalize("NFC").trim().replace(/\s+/g, " ") : "";
   const proposals = new Map<string, LayoutId | undefined>();

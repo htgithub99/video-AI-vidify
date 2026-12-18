@@ -7,7 +7,7 @@ import { cn } from "../../../lib/utils";
 import { useState, useEffect, FC } from "react";
 import { Lang, translations } from "../../../lib/lang.js";
 import { API_ROUTES, STORAGE_KEYS, SETTINGS_VIEW_TEXTS, REFACTOR_CONSTANTS } from "../../../constants";
-import { SETTINGS_EXTENDED_TEXTS } from "../../../constants/texts";
+import { LICENSE_SECURITY_TEXTS, SETTINGS_EXTENDED_TEXTS } from "../../../constants/texts";
 import { Key, Users, Save, Plus, X, LogOut, KeyRound, ShieldCheck } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { getStoredApiKey } from "../../../lib/shared-utils.js";
@@ -118,9 +118,9 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
         storageUtils.set(key, value);
         await storageUtils.setAsync(key, value);
       }
-      toast.success(SecurityMessages.SAVE_API_KEYS_SUCCESS);
+      toast.success(LICENSE_SECURITY_TEXTS[isVietnamese ? "vi" : "en"].SAVE_API_KEYS_SUCCESS);
     } catch {
-      toast.error(SecurityMessages.SAVE_API_KEYS_ERROR);
+      toast.error(LICENSE_SECURITY_TEXTS[isVietnamese ? "vi" : "en"].SAVE_API_KEYS_ERROR);
     } finally {
       setIsSavingKeys(false);
     }

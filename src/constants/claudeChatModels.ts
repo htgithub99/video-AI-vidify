@@ -37,5 +37,18 @@ export const parseClaudeChatModel = (value: unknown) => {
   if (!spec || extra.length || (effort !== undefined && !spec.efforts.includes(effort as ClaudeEffort))) return undefined;
   return { model: spec.value, effort: effort as ClaudeEffort | undefined, spec };
 };
-export const CLAUDE_CHAT_MODEL_OPTIONS = [{ value: AiPlanningChatModel.ClaudeAuto, label: "Mặc định" }, ...CLAUDE_CHAT_MODELS.flatMap((model) => [{ value: model.value, label: model.label }, ...model.efforts.map((effort) => ({ value: encodeClaudeChatModel(model.value, effort), label: `${model.label} · ${CLAUDE_EFFORT_OPTIONS.find((item) => item.value === effort)!.label}` }))])];
+export const CLAUDE_CHAT_MODEL_OPTIONS = [
+  { value: AiPlanningChatModel.ClaudeAuto, label: "Mặc định", labelEn: "Default" },
+  ...CLAUDE_CHAT_MODELS.flatMap((model) => [
+    { value: model.value, label: model.label, labelEn: model.label },
+    ...model.efforts.map((effort) => {
+      const spec = CLAUDE_EFFORT_OPTIONS.find((item) => item.value === effort)!;
+      return {
+        value: encodeClaudeChatModel(model.value, effort),
+        label: `${model.label} · ${spec.label}`,
+        labelEn: `${model.label} · ${spec.labelEn}`,
+      };
+    }),
+  ]),
+];
 export const CLAUDE_CHAT_BASE_MODEL_OPTIONS = CLAUDE_CHAT_MODEL_OPTIONS.filter((option) => !option.value.includes(CLAUDE_MODEL_ENCODING.SEPARATOR));

@@ -14,7 +14,9 @@ export const CHROME_BACKUP = {
   ID_PREFIX: "backup-",
   ACCOUNT_PREFIX: "chrome-backup:",
   MAIN_NAME: "Chrome chính",
+  MAIN_NAME_EN: "Primary Chrome",
   DEFAULT_NAME: (index: number) => `Chrome dự phòng ${index}`,
+  DEFAULT_NAME_EN: (index: number) => `Backup Chrome ${index}`,
   NAME_MAX: 40,
   STRING: "string",
   BOOLEAN: "boolean",
@@ -159,6 +161,7 @@ export const CHROME_BACKUP = {
     CONFIRM_REMOVE: { vi: "Xoá Chrome này khỏi danh sách? Profile đăng nhập vẫn được giữ trên máy.", en: "Remove this Chrome from the list? Its sign-in profile stays on disk." },
   },
   PROVIDER_LABEL: { "gemini-chat": "Gemini", "gemini-media": "Gemini (ảnh/video)", "chatgpt-ui": "ChatGPT", "claude-chat": "Claude", "deepseek-chat": "DeepSeek", "meta-ai": "Meta AI", "grok-chat": "Grok" } as Record<string, string>,
+  PROVIDER_LABEL_EN: { "gemini-chat": "Gemini", "gemini-media": "Gemini (image/video)", "chatgpt-ui": "ChatGPT", "claude-chat": "Claude", "deepseek-chat": "DeepSeek", "meta-ai": "Meta AI", "grok-chat": "Grok" } as Record<string, string>,
   REFRESH_MS: 15000,
   DELETE: "DELETE",
 } as const;

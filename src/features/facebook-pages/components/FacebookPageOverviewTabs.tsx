@@ -5,7 +5,7 @@ import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
-import { FB_DEFAULT_WEB_WRITING_RULES, FB_PAGE_TAB_STYLES as TS, FB_POST_STYLES as PS, FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB_VIA_STYLES as S, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
+import { FB_DEFAULT_WEB_WRITING_RULES, FB_DEFAULT_WEB_WRITING_RULES_EN, FB_PAGE_TAB_STYLES as TS, FB_POST_STYLES as PS, FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB_VIA_STYLES as S, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { getPagination } from "../../../lib/pagination.js";
@@ -867,8 +867,8 @@ const BlogCard = ({
             <span className={TS.BLOG_MD_TEXT}>{markdownPreviewText}</span>
             {blogWordCount > 0 && (
               <span className={cn(TS.BLOG_WORD_PILL, (blogWordCount < 700 || blogWordCount > 950 || imageBlogAssets.length < 4) && "!text-amber-500")}
-                title="Ước tính phần nội dung và số tệp ảnh. Cần 700–950 từ, tối thiểu 4 ảnh thật 1280×720 có chú thích. Kiểm tra thủ công ảnh và 3 câu mở đầu.">
-                {blogWordCount} {t.blogWordUnit} · {imageBlogAssets.length} ảnh
+                title={t.blogMetricsCheckTooltip}>
+                {`${blogWordCount} ${t.blogWordUnit} · ${imageBlogAssets.length} ${t.blogPhotoUnit}`}
               </span>
             )}
           </div>
@@ -1423,8 +1423,12 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
     if (!value.trim()) return;
     void copyText(value, key, t.copied);
   };
-  const parsedItems = useMemo(() => parseRuleLines(rulesText), [rulesText]);
-  const fullCopyText = useMemo(() => [title.trim(), intro.trim(), rulesText.trim()].filter(Boolean).join("\n"), [title, intro, rulesText]);
+  const isEn = currentLang === FB_VIA_UI.LANG_EN;
+  const shownTitle = isEn && title.trim() === FB_DEFAULT_WEB_WRITING_RULES.TITLE.trim() ? FB_DEFAULT_WEB_WRITING_RULES_EN.TITLE : title;
+  const shownIntro = isEn && intro.trim() === FB_DEFAULT_WEB_WRITING_RULES.INTRO.trim() ? FB_DEFAULT_WEB_WRITING_RULES_EN.INTRO : intro;
+  const shownRulesText = isEn && rulesText.trim() === FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT.trim() ? FB_DEFAULT_WEB_WRITING_RULES_EN.RULES_TEXT : rulesText;
+  const parsedItems = useMemo(() => parseRuleLines(shownRulesText), [shownRulesText]);
+  const fullCopyText = useMemo(() => [shownTitle.trim(), shownIntro.trim(), shownRulesText.trim()].filter(Boolean).join("\n"), [shownTitle, shownIntro, shownRulesText]);
   const isDirty = Boolean(savedRules && (title.trim() !== savedRules.title.trim() || intro.trim() !== savedRules.intro.trim() || rulesText.trim() !== savedRules.rulesText.trim()));
   const handleSave = async () => {
     if (saving || !rulesText.trim()) return;
@@ -1491,7 +1495,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
             <div className={TS.RULES_TITLE_COL}>
               <h3 className={TS.RULES_CARD_TITLE}>
                 <ShieldCheck className={S.ICON_4_PURPLE} />
-                <span className={S.TRUNCATE}>{title.trim() || t.rulesPreviewTitle}</span>
+                <span className={S.TRUNCATE}>{shownTitle.trim() || t.rulesPreviewTitle}</span>
                 <span className={S.COUNT_PILL}>{parsedItems.length}</span>
               </h3>
               <p className={TS.RULES_CARD_SUB}>{t.rulesPreviewSub}</p>
@@ -1501,7 +1505,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
               <span className={S.TRUNCATE}>{t.rulesCopyAllBtn}</span>
             </Button>
           </div>
-          {intro.trim() && <div className={TS.RULES_INTRO_BANNER}>{intro.trim()}</div>}
+          {shownIntro.trim() && <div className={TS.RULES_INTRO_BANNER}>{shownIntro.trim()}</div>}
           <div className={TS.RULES_ITEMS_LIST}>
             {parsedItems.map((ruleItem, index) => {
               const itemKey = FB_VIA_UI.rulesCopyKey(String(index));
@@ -1549,15 +1553,15 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
           <div className={TS.RULES_EDITOR_FIELDS}>
             <label className={S.FIELD}>
               <span className={S.FIELD_HEAD}>{t.rulesTitleFieldLabel}</span>
-              <StudioInput value={title} onChange={(event) => setTitle(event.target.value)} className={PS.CONTROL} />
+              <StudioInput value={shownTitle} onChange={(event) => setTitle(event.target.value)} className={PS.CONTROL} />
             </label>
             <label className={S.FIELD}>
               <span className={S.FIELD_HEAD}>{t.rulesIntroFieldLabel}</span>
-              <StudioInput value={intro} onChange={(event) => setIntro(event.target.value)} className={PS.CONTROL} />
+              <StudioInput value={shownIntro} onChange={(event) => setIntro(event.target.value)} className={PS.CONTROL} />
             </label>
             <label className={TS.RULES_TEXTAREA_FIELD}>
               <span className={S.FIELD_HEAD}>{t.rulesListFieldLabel}</span>
-              <StudioTextarea rows={8} value={rulesText} onChange={(event) => setRulesText(event.target.value)} className={cn(PS.CONTROL, TS.RULES_TEXTAREA_CONTROL)} />
+              <StudioTextarea rows={8} value={shownRulesText} onChange={(event) => setRulesText(event.target.value)} className={cn(PS.CONTROL, TS.RULES_TEXTAREA_CONTROL)} />
             </label>
           </div>
           <div className={TS.RULES_FOOTER_NOTE}>

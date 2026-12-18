@@ -135,6 +135,41 @@ const extractOpenableHttpUrl = (rawText: string): string => {
 
 const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPostMetrics(metrics);
 
+const SAVED_PLAN_EN_REPLACEMENTS: ReadonlyArray<readonly [string, string]> = [
+  ["Chrome Chat · Neon Thấp", "Chrome Chat · Neon Low"],
+  ["Chrome Chat · Neon Trung bình", "Chrome Chat · Neon Medium"],
+  ["Chrome Chat · Neon Cao", "Chrome Chat · Neon High"],
+  ["Bản nháp từ dữ liệu Page", "Instant Page Data Draft"],
+  [
+    "240–320 từ, 5–7 đoạn. Khoảnh khắc, bối cảnh, chi tiết, lựa chọn, kết quả và câu dẫn đọc thêm tự nhiên.",
+    "240–320 words, 5–7 paragraphs. Opening moment, context, turning point, outcome, and natural bridge to full story.",
+  ],
+  ["22–50 từ, có giá trị độc lập.", "22–50 words with standalone reader value."],
+  [
+    "Kể chuyện hoặc câu hỏi mở có chiều sâu, không câu tương tác.",
+    "Storytelling or thoughtful open discussion question without engagement bait.",
+  ],
+  ["Thử URL trực tiếp ở bình luận khi đăng.", "Test direct article URL in the first comment at publish."],
+  [
+    "Thử URL rút gọn sau 15 phút, không bắt buộc bình luận mồi.",
+    "Test shortened URL after 15 minutes; seed comment optional.",
+  ],
+  ["Gợi thảo luận tự nhiên, không link.", "Spark organic reader discussion with 0 links."],
+  [
+    "Thử nghiệm luân phiên vì chưa đủ 5 bài có số đo phù hợp cho mỗi bố cục khả dụng.",
+    "Rotating trial while fewer than 5 eligible measured posts exist per available layout.",
+  ],
+];
+
+const localizeSavedPlanRuleText = (raw: string | undefined | null, isEn: boolean): string => {
+  if (!raw) return "";
+  if (!isEn) return raw;
+  return SAVED_PLAN_EN_REPLACEMENTS.reduce((acc, [viText, enText]) => acc.replace(viText, enText), raw).replace(
+    /·\s*(\d+)\s*từ(?=$|\s|[.,;)])/g,
+    "· $1 words",
+  );
+};
+
 function FacebookAiMarketingDiagnosisModal({
   isOpen,
   aiPlan,
@@ -197,7 +232,7 @@ function FacebookAiMarketingDiagnosisModal({
           </div>
           <div className={S.MIN_W_0_LEFT}>
             <span className={S.MODAL_TITLE_TEXT}>{t.aiDirectorModalTitle}</span>
-            <p className={S.MODAL_TITLE_SUB}>{`${t.aiDirectorModalSubtitle} · ${aiPlan.providerModel}`}</p>
+            <p className={S.MODAL_TITLE_SUB}>{`${t.aiDirectorModalSubtitle} · ${localizeSavedPlanRuleText(aiPlan.providerModel, t.aiMixEngageUnit === "Engagement")}`}</p>
           </div>
         </div>
       }>
@@ -813,6 +848,7 @@ function FacebookPostLinkHijackModal({
   freshnessLabels,
   nowMs,
   copiedKey,
+  currentLang,
   t,
   onCopyText,
   onPostUpdated,
@@ -825,12 +861,14 @@ function FacebookPostLinkHijackModal({
   freshnessLabels: AiPlanFreshnessLabels;
   nowMs: number;
   copiedKey: string | null;
+  currentLang: Lang;
   t: FbViaTextSet;
   onCopyText: (value: string, key: string, toastMsg?: string) => Promise<boolean> | void;
   onPostUpdated: (updated: FacebookPost) => void;
   onOpenInWebTab?: (targetPost: FacebookPost) => void;
   onClose: () => void;
 }) {
+  const isEn = currentLang === FB_VIA_UI.LANG_EN;
   const [fbUrlDraft, setFbUrlDraft] = useState("");
   const [rescanBeforeAi, setRescanBeforeAi] = useState(false);
   const [activeMode, setActiveMode] = useState<FacebookLinkHijackMode>("matched_existing");
@@ -882,9 +920,13 @@ function FacebookPostLinkHijackModal({
 
   const handleRunHijackAi = async () => {
     if (isBusy) return;
-    const draft = buildLinkDraft(post, allPosts);
+    const draft = buildLinkDraft(post, allPosts, undefined, currentLang);
     setPreview(draft);
-    setNotice("Đang xử lý. Bạn có thể dùng bản nháp từ dữ liệu đang hiển thị trong lúc chờ.");
+    setNotice(
+      isEn
+        ? "Processing… You can use the instant draft from visible Page data while waiting."
+        : "Đang xử lý. Bạn có thể dùng bản nháp từ dữ liệu đang hiển thị trong lúc chờ.",
+    );
     setActiveMode(draft.recommendedMode);
     setMatchedUrlDraft(draft.matchedBlog?.blogUrl || "");
     setRunningAi(true);
@@ -913,7 +955,12 @@ function FacebookPostLinkHijackModal({
       }
     } catch (error) {
       const message = getErrorMessage(error, t.loadError);
-      setNotice(message + " Đang hiển thị bản nháp từ dữ liệu trên màn hình. Bản nháp chưa lưu.");
+      setNotice(
+        message +
+          (isEn
+            ? " Showing unsaved draft generated from visible Page data."
+            : " Đang hiển thị bản nháp từ dữ liệu trên màn hình. Bản nháp chưa lưu."),
+      );
       toast.warning(message);
     } finally {
       setRunningAi(false);
@@ -1152,7 +1199,7 @@ function FacebookPostLinkHijackModal({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className={SS.HIJACK_HERO_BADGES}>
                           <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
-                            Bước 1 · Bài Web khớp
+                            {isEn ? "Step 1 · Matched Web Article" : "Bước 1 · Bài Web khớp"}
                           </span>
                           <span className={SS.SYNC_POST_CODE}>{`#${plan.matchedBlog.codeLabel}`}</span>
                           <span
@@ -1196,7 +1243,7 @@ function FacebookPostLinkHijackModal({
                     <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
-                          {`Bước 2 · ${FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr).replace(/:\s*$/, "")}`}
+                          {`${isEn ? "Step 2" : "Bước 2"} · ${FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr).replace(/:\s*$/, "")}`}
                         </span>
                         {openableMatchedBlogUrl && (
                           <Button
@@ -1223,11 +1270,11 @@ function FacebookPostLinkHijackModal({
                         <Button
                           variant={FB_VIA_UI.UNSTYLED}
                           type={FB_VIA_UI.TYPE_BUTTON}
-                          title={openableMatchedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu chưa có link"}
+                          title={openableMatchedBlogUrl ? t.hijackCopyCommentWithLinkBtn : isEn ? "Copy template without URL" : "Chép mẫu chưa có link"}
                           onClick={() => void onCopyText(finalMatchedComment, matchedCommentCopyKey, t.copied)}
                           className={cn(PS.BTN, openableMatchedBlogUrl && PS.BTN_PRIMARY, copiedKey === matchedCommentCopyKey && S.BTN_ACTIVE)}>
                           {copiedKey === matchedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                          <span className={S.TRUNCATE}>{openableMatchedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu bình luận"}</span>
+                          <span className={S.TRUNCATE}>{openableMatchedBlogUrl ? t.hijackCopyCommentWithLinkBtn : isEn ? "Copy comment template" : "Chép mẫu bình luận"}</span>
                         </Button>
                       </div>
 
@@ -1259,7 +1306,7 @@ function FacebookPostLinkHijackModal({
                     <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <div className="min-w-0 flex-1 space-y-1">
                         <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
-                          {`Bước 1 · ${FB_VIA_UI.withCodeToken(t.hijackProposedHeaderLabel, codeStr)}`}
+                          {`${isEn ? "Step 1" : "Bước 1"} · ${FB_VIA_UI.withCodeToken(t.hijackProposedHeaderLabel, codeStr)}`}
                         </span>
                         <p className={SS.HIJACK_TITLE_EN}>{plan.proposedNewBlog.proposedTitleEn}</p>
                         <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.proposedNewBlog.proposedSlug}`}</p>
@@ -1295,7 +1342,7 @@ function FacebookPostLinkHijackModal({
                   <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
-                        {`Bước 2 · ${FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr).replace(/:\s*$/, "")}`}
+                        {`${isEn ? "Step 2" : "Bước 2"} · ${FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr).replace(/:\s*$/, "")}`}
                       </span>
                       {openableProposedBlogUrl && (
                         <Button
@@ -1322,11 +1369,11 @@ function FacebookPostLinkHijackModal({
                       <Button
                         variant={FB_VIA_UI.UNSTYLED}
                         type={FB_VIA_UI.TYPE_BUTTON}
-                        title={openableProposedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu chưa có link"}
+                        title={openableProposedBlogUrl ? t.hijackCopyCommentWithLinkBtn : isEn ? "Copy template without URL" : "Chép mẫu chưa có link"}
                         onClick={() => void onCopyText(finalProposedComment, proposedCommentCopyKey, t.copied)}
                         className={cn(PS.BTN, openableProposedBlogUrl && PS.BTN_PRIMARY, copiedKey === proposedCommentCopyKey && S.BTN_ACTIVE)}>
                         {copiedKey === proposedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                        <span className={S.TRUNCATE}>{openableProposedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu bình luận"}</span>
+                        <span className={S.TRUNCATE}>{openableProposedBlogUrl ? t.hijackCopyCommentWithLinkBtn : isEn ? "Copy comment template" : "Chép mẫu bình luận"}</span>
                       </Button>
                     </div>
 
@@ -1348,7 +1395,7 @@ function FacebookPostLinkHijackModal({
             </span>
             <span className={SS.HIJACK_ENGINE_BADGE} title={t.aiEngineChromeNeonHint}>
               <Sparkles className={PS.ICON_3_5} />
-              <span>{plan?.providerModel || t.aiEngineChromeNeonBadge}</span>
+              <span>{localizeSavedPlanRuleText(plan?.providerModel, isEn) || t.aiEngineChromeNeonBadge}</span>
             </span>
           </div>
           <div className={SS.SCAN_FOOTER_ACTIONS}>
@@ -1752,7 +1799,8 @@ export function FacebookStrategyTab({
     void loadPosts();
   }, [loadPosts]);
 
-  const report = useMemo(() => analyzeFacebookPageStrategy(page, posts), [page, posts]);
+  const isEn = currentLang === FB_VIA_UI.LANG_EN;
+  const report = useMemo(() => analyzeFacebookPageStrategy(page, posts, undefined, currentLang), [page, posts, currentLang]);
   const funnelKpis = useMemo(() => computeBlogFunnelKpis(page, posts), [page, posts]);
   const uploadedBlogUrlSet = useMemo(() => {
     const set = new Set<string>();
@@ -1971,33 +2019,47 @@ export function FacebookStrategyTab({
     );
   }
 
-  const policy = decision(posts, nowTick);
+  const policy = decision(posts, nowTick, currentLang);
   const isReady = policy.quota>0;
   const isWarming = report.linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_WARMING;
   const verdictCardClass = isReady ? SS.VERDICT_CARD_READY : isWarming ? SS.VERDICT_CARD_WARMING : SS.VERDICT_CARD_LOCKED;
   const verdictIconClass = isReady ? SS.VERDICT_ICON_READY : isWarming ? SS.VERDICT_ICON_WARMING : SS.VERDICT_ICON_LOCKED;
   const verdictBadgeClass = isReady ? SS.VERDICT_BADGE_READY : isWarming ? SS.VERDICT_BADGE_WARMING : SS.VERDICT_BADGE_LOCKED;
-  const verdictBadgeLabel = "Giai đoạn "+policy.stage+"/5";
-  const verdictTitle = "Đề xuất "+policy.quota+" bài có link trên "+policy.count+" bài";
+  const verdictBadgeLabel = isEn ? `Stage ${policy.stage}/5` : "Giai đoạn "+policy.stage+"/5";
+  const verdictTitle = isEn
+    ? `Recommend ${policy.quota} link post${policy.quota === 1 ? "" : "s"} out of ${policy.count} posts`
+    : "Đề xuất "+policy.quota+" bài có link trên "+policy.count+" bài";
   const strategyPromptCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "full-prompt");
   const hijackCommentCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "hijack-comment");
   const fallbackDomainHint = page.websiteUrl ? `${page.websiteUrl.replace(/\/+$/, "")}/<slug>` : "https://feji.in/<slug>";
 
-  const stageNames = ["Xây nền", "Thử link", "Xác nhận", "Mở rộng", "Duy trì"] as const;
-  const stageDescriptions = [
-    "Chạy 100% 0-Link (3 bài/ngày) để mở đề xuất tự nhiên và kéo độ phủ đo lường ≥ 75%.",
-    "Mở thử 1 bài gắn Link/ngày khi có ≥ 2 bài ≥ 500 cảm xúc (7 ngày) hoặc ≥ 3 bài có Reach & Click sau 24h.",
-    "Tăng lên 2 bài Link/4 bài khi đo ≥ 75% bài và tích lũy ≥ 5 bài có Click & Reach dương (≥ 3 bài tuần này).",
-    "Mở rộng 3 bài Link/4 bài khi tích lũy ≥ 10 bài có Click & Reach dương và ghi nhận phiên GA4 tuần này.",
-    "Duy trì 4/4 bài khi tích lũy ≥ 16 bài hiệu quả và có doanh thu ổn định ở cả 2 tuần liên tiếp.",
-  ] as const;
+  const stageNames = isEn
+    ? (["Foundation", "Link Trial", "Validation", "Expansion", "Sustain"] as const)
+    : (["Xây nền", "Thử link", "Xác nhận", "Mở rộng", "Duy trì"] as const);
+  const stageDescriptions = isEn
+    ? ([
+        "Run 100% 0-Link (3 posts/day) to unlock organic recommendations and raise tracking coverage ≥ 75%.",
+        "Trial 1 Link post/day once ≥ 2 posts hit ≥ 500 reactions (7d) or ≥ 3 posts record 24h Reach & Clicks.",
+        "Scale to 2 Link posts/4 posts once ≥ 75% are measured and ≥ 5 posts record positive Clicks & Reach (≥ 3 this week).",
+        "Expand to 3 Link posts/4 posts once ≥ 10 posts record positive Clicks & Reach and GA4 sessions register this week.",
+        "Sustain 4/4 Link posts once ≥ 16 proven posts accumulate with consistent revenue across 2 consecutive weeks.",
+      ] as const)
+    : ([
+        "Chạy 100% 0-Link (3 bài/ngày) để mở đề xuất tự nhiên và kéo độ phủ đo lường ≥ 75%.",
+        "Mở thử 1 bài gắn Link/ngày khi có ≥ 2 bài ≥ 500 cảm xúc (7 ngày) hoặc ≥ 3 bài có Reach & Click sau 24h.",
+        "Tăng lên 2 bài Link/4 bài khi đo ≥ 75% bài và tích lũy ≥ 5 bài có Click & Reach dương (≥ 3 bài tuần này).",
+        "Mở rộng 3 bài Link/4 bài khi tích lũy ≥ 10 bài có Click & Reach dương và ghi nhận phiên GA4 tuần này.",
+        "Duy trì 4/4 bài khi tích lũy ≥ 16 bài hiệu quả và có doanh thu ổn định ở cả 2 tuần liên tiếp.",
+      ] as const);
   const milestones = [1, 2, 3, 4, 5].map((step) => ({
     step,
     phaseName: stageNames[step - 1],
     ratio: `${step - 1}/${step <= 2 ? 3 : 4}`,
     label: `${stageNames[step - 1]} ${step - 1}/${step <= 2 ? 3 : 4}`,
     desc: stageDescriptions[step - 1],
-    tooltip: `${stageNames[step - 1]} (${step - 1}/${step <= 2 ? 3 : 4} bài có link) — ${stageDescriptions[step - 1]}`,
+    tooltip: isEn
+      ? `${stageNames[step - 1]} (${step - 1}/${step <= 2 ? 3 : 4} link posts) — ${stageDescriptions[step - 1]}`
+      : `${stageNames[step - 1]} (${step - 1}/${step <= 2 ? 3 : 4} bài có link) — ${stageDescriptions[step - 1]}`,
     done: step < policy.stage,
     active: step === policy.stage,
   }));
@@ -2019,11 +2081,11 @@ export function FacebookStrategyTab({
               <Button
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
-                title="Xem chi tiết quy tắc 5 giai đoạn mở link"
+                title={isEn ? "View detailed 5-stage link unlock rules" : "Xem chi tiết quy tắc 5 giai đoạn mở link"}
                 onClick={() => setStageGuideModalOpen(true)}
                 className={SS.VERDICT_GUIDE_TRIGGER}>
                 <HelpCircle className={PS.ICON_3_5_CYAN} />
-                <span className={S.TRUNCATE}>Quy tắc 5 mức</span>
+                <span className={S.TRUNCATE}>{isEn ? "5-Stage Rules" : "Quy tắc 5 mức"}</span>
               </Button>
               <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
             </div>
@@ -2223,7 +2285,7 @@ export function FacebookStrategyTab({
             </span>
           </Button>
 
-          <LayoutLibrary posts={posts} buttonClass={PS.BTN} />
+          <LayoutLibrary posts={posts} buttonClass={PS.BTN} lang={currentLang} />
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
@@ -2259,13 +2321,20 @@ export function FacebookStrategyTab({
           page={page}
           posts={posts}
           plan={aiPlan}
+          lang={currentLang}
           onUpdate={handlePostUpdated}
         />
       )}
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
         aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
-            {aiPlan.slots.some(s=>s.imageSourceMode==="REAL_HD" && !s.layoutId) && <p className="text-amber-500 text-sm">Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc mới.</p>}
+            {aiPlan.slots.some(s=>s.imageSourceMode==="REAL_HD" && !s.layoutId) && (
+              <p className="text-amber-500 text-sm">
+                {isEn
+                  ? "Legacy plan preserved. Click AI Re-analyze to apply the latest layout rules."
+                  : "Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc mới."}
+              </p>
+            )}
             <div className={SS.AI_DIRECTOR_BAR}>
               <div className={SS.AI_DIRECTOR_BAR_LEFT}>
                 <span className={SS.AI_DIRECTOR_BADGE}>
@@ -2332,7 +2401,7 @@ export function FacebookStrategyTab({
                     }
                     title={t.aiEngineChromeNeonHint}>
                     <Sparkles className={PS.ICON_3} />
-                    <span>{aiPlan.providerModel}</span>
+                    <span>{localizeSavedPlanRuleText(aiPlan.providerModel, isEn)}</span>
                   </span>
                 )}
                 {analyzingAiPlan ? (
@@ -2396,7 +2465,7 @@ export function FacebookStrategyTab({
 
             <div className={cn(SS.PLAN_GRID,aiPlan.slots.length===4 && "lg:!grid-cols-4")}>
               {(aiPlan.slots ?? []).map((slot) => {
-                const slotLabel = "Bài "+slot.slotNumber+" · "+slot.timeVn+" VN";
+                const slotLabel = isEn ? `Post ${slot.slotNumber} · ${slot.timeVn} VN` : "Bài "+slot.slotNumber+" · "+slot.timeVn+" VN";
                 const label = slot.strategy || slot.postSequenceRole;
                 const slotSub = currentLang === "vi"
                   ? ({"Engagement":"Tương tác","Golden Storytelling":"Kể chuyện cảm xúc","Hybrid":"Kết hợp"} as Record<string,string>)[label] || label
@@ -2518,12 +2587,12 @@ export function FacebookStrategyTab({
                           <span className={imgBadge.cls}>{imgBadge.label}</span>
                         </div>
                         {isLayout(slot.layoutId) ? (() => {
-                          const brief = layoutBrief(slot.layoutId, slot.photoCountSuggestion);
+                          const brief = layoutBrief(slot.layoutId, slot.photoCountSuggestion, currentLang);
                           const isRanked = Boolean(slot.layoutReason && !slot.layoutReason.startsWith("Thử nghiệm"));
                           return (
                             <div className="space-y-2.5 pt-1">
                               <div className="flex items-stretch gap-3.5 !rounded-[10px] border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5">
-                                <LayoutPreview id={slot.layoutId} count={slot.photoCountSuggestion} />
+                                <LayoutPreview id={slot.layoutId} count={slot.photoCountSuggestion} lang={currentLang} />
                                 <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="inline-flex h-[22px] items-center !rounded-[5px] border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-1.5 text-[11px] font-extrabold leading-none text-[var(--studio-accent)]">
@@ -2534,17 +2603,21 @@ export function FacebookStrategyTab({
                                     </span>
                                     {slot.layoutReason && (
                                       <span
-                                        title={slot.layoutReason}
+                                        title={localizeSavedPlanRuleText(slot.layoutReason, isEn)}
                                         className="ml-auto inline-flex h-[22px] items-center !rounded-[5px] bg-[var(--studio-surface-raised)] px-2 text-[10px] font-semibold leading-none text-[var(--studio-text-muted)]"
                                       >
-                                        {isRanked ? "★ Hiệu quả cao" : "Luân phiên"}
+                                        {isRanked ? (isEn ? "★ High performer" : "★ Hiệu quả cao") : (isEn ? "Rotating" : "Luân phiên")}
                                       </span>
                                     )}
                                   </div>
                                   <p className="text-[11px] font-semibold leading-snug text-[var(--studio-text-secondary)]">
                                     {slot.layoutId === "L10"
-                                      ? `${brief.sources} ảnh nguồn · ${brief.sources} tệp rời`
-                                      : `${brief.sources} ảnh nguồn · 1 tệp · 4:5 (1080×1350)`}
+                                      ? isEn
+                                        ? `${brief.sources} source photos · ${brief.sources} separate files`
+                                        : `${brief.sources} ảnh nguồn · ${brief.sources} tệp rời`
+                                      : isEn
+                                        ? `${brief.sources} source photo${brief.sources > 1 ? "s" : ""} · 1 file · 4:5 (1080×1350)`
+                                        : `${brief.sources} ảnh nguồn · 1 tệp · 4:5 (1080×1350)`}
                                   </p>
                                   <p className="border-t border-[var(--studio-border)]/60 pt-1.5 text-[11px] leading-snug text-[var(--studio-text-muted)]">
                                     {brief.instruction}
@@ -2579,7 +2652,7 @@ export function FacebookStrategyTab({
                             </Button>
                           )}
                         </div>
-                        {slot.captionDirection && <p className={SS.SLOT_RULE_HINT}>{slot.captionDirection}</p>}
+                        {slot.captionDirection && <p className={SS.SLOT_RULE_HINT}>{localizeSavedPlanRuleText(slot.captionDirection, isEn)}</p>}
                         {slot.curiosityGapHook && (
                           <div className={SS.SLOT_CURIOSITY_BOX}>
                             <span className={SS.SLOT_CURIOSITY_LABEL}>{t.aiCuriosityGapLabel}</span>
@@ -2604,7 +2677,7 @@ export function FacebookStrategyTab({
                         <div className={SS.PLAN_STEP_HEAD}>
                           <span className={SS.PLAN_STEP_HEAD_LEFT}>
                             <MessageCircle className={PS.ICON_3_5_EMERALD} />
-                            <span>{slot.strategy ? slot.firstCommentDirection : slot.isLinkSlot ? t.aiCommentTimelineTitle : t.strategyStepComment}</span>
+                            <span>{slot.strategy ? localizeSavedPlanRuleText(slot.firstCommentDirection, isEn) : slot.isLinkSlot ? t.aiCommentTimelineTitle : t.strategyStepComment}</span>
                           </span>
                           {(!slot.isLinkSlot || slot.strategy) && slot.sampleFirstComment && (
                             <Button
@@ -2618,7 +2691,7 @@ export function FacebookStrategyTab({
                             </Button>
                           )}
                         </div>
-                        {slot.firstCommentDirection && <p className={SS.SLOT_RULE_HINT}>{slot.firstCommentDirection}</p>}
+                        {slot.firstCommentDirection && <p className={SS.SLOT_RULE_HINT}>{localizeSavedPlanRuleText(slot.firstCommentDirection, isEn)}</p>}
                         {slot.isLinkSlot && resolvedLinkPair ? (
                           <div className={SS.SLOT_CMT_TIMELINE}>
                             <div className={SS.SLOT_CMT_STEP_SEED}>
@@ -2871,10 +2944,10 @@ export function FacebookStrategyTab({
                 </span>
                 <div className={SS.ORIGIN_DUEL_STATS}>
                   <span className={SS.FORMAT_COUNT_TAG}>
-                    {`${report.imageOriginDuel.aiTrackedPosts}/${report.imageOriginDuel.aiTotalPosts} đã đo`}
+                    {`${report.imageOriginDuel.aiTrackedPosts}/${report.imageOriginDuel.aiTotalPosts} ${isEn ? "measured" : "đã đo"}`}
                   </span>
                   <span className={SS.FORMAT_AVG_TAG}>
-                    {report.imageOriginDuel.aiTrackedPosts ? FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, report.imageOriginDuel.aiAvgReactions) : "Chưa đo"}
+                    {report.imageOriginDuel.aiTrackedPosts ? FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, report.imageOriginDuel.aiAvgReactions) : (isEn ? "Unmeasured" : "Chưa đo")}
                   </span>
                 </div>
               </div>
@@ -2885,10 +2958,10 @@ export function FacebookStrategyTab({
                 </span>
                 <div className={SS.ORIGIN_DUEL_STATS}>
                   <span className={SS.FORMAT_COUNT_TAG}>
-                    {`${report.imageOriginDuel.realTrackedPosts}/${report.imageOriginDuel.realTotalPosts} đã đo`}
+                    {`${report.imageOriginDuel.realTrackedPosts}/${report.imageOriginDuel.realTotalPosts} ${isEn ? "measured" : "đã đo"}`}
                   </span>
                   <span className={SS.FORMAT_AVG_TAG}>
-                    {report.imageOriginDuel.realTrackedPosts ? FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, report.imageOriginDuel.realAvgReactions) : "Chưa đo"}
+                    {report.imageOriginDuel.realTrackedPosts ? FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, report.imageOriginDuel.realAvgReactions) : (isEn ? "Unmeasured" : "Chưa đo")}
                   </span>
                 </div>
               </div>
@@ -2907,8 +2980,8 @@ export function FacebookStrategyTab({
                         {isTopPerformer && <span className={SS.FORMAT_BEST_BADGE}>{t.strategyBestFormatBadge}</span>}
                       </div>
                       <div className={SS.FORMAT_NUMS}>
-                        <span className={SS.FORMAT_COUNT_TAG}>{`${row.trackedPosts}/${row.totalPosts} đã đo`}</span>
-                        <span className={SS.FORMAT_AVG_TAG}>{row.trackedPosts ? FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, row.avgReactions) : "Chưa đo"}</span>
+                        <span className={SS.FORMAT_COUNT_TAG}>{`${row.trackedPosts}/${row.totalPosts} ${isEn ? "measured" : "đã đo"}`}</span>
+                        <span className={SS.FORMAT_AVG_TAG}>{row.trackedPosts ? FB_VIA_UI.withCountToken(t.strategyWeaponAvgReact, row.avgReactions) : (isEn ? "Unmeasured" : "Chưa đo")}</span>
                       </div>
                     </div>
                     <div className={SS.FORMAT_BAR_TRACK}>
@@ -3134,9 +3207,11 @@ export function FacebookStrategyTab({
               <HelpCircle className={S.ICON_4} />
             </div>
             <div className={S.MIN_W_0_LEFT}>
-              <div className={S.MODAL_TITLE_TEXT}>QUY TẮC 5 GIAI ĐOẠN MỞ LINK</div>
+              <div className={S.MODAL_TITLE_TEXT}>{isEn ? "5-STAGE LINK UNLOCK RULES" : "QUY TẮC 5 GIAI ĐOẠN MỞ LINK"}</div>
               <p className={S.MODAL_TITLE_SUB}>
-                {`Hiện tại: Giai đoạn ${policy.stage}/5 (${stageNames[policy.stage - 1]}) · ${policy.proof} bài có Reach & Click sau 24h · ${policy.strong} bài ≥ 500 cảm xúc (7 ngày)`}
+                {isEn
+                  ? `Current: Stage ${policy.stage}/5 (${stageNames[policy.stage - 1]}) · ${policy.proof} post(s) with 24h Reach & Clicks · ${policy.strong} post(s) ≥ 500 reactions (7d)`
+                  : `Hiện tại: Giai đoạn ${policy.stage}/5 (${stageNames[policy.stage - 1]}) · ${policy.proof} bài có Reach & Click sau 24h · ${policy.strong} bài ≥ 500 cảm xúc (7 ngày)`}
               </p>
             </div>
           </div>
@@ -3164,11 +3239,11 @@ export function FacebookStrategyTab({
                 }>
                 <div className={SS.GUIDE_CARD_TOP}>
                   <div className={SS.GUIDE_CARD_HEAD}>
-                    <span className={SS.GUIDE_STEP_BADGE}>{`Mức ${m.step} · ${m.ratio} Link`}</span>
+                    <span className={SS.GUIDE_STEP_BADGE}>{isEn ? `Stage ${m.step} · ${m.ratio} Link` : `Mức ${m.step} · ${m.ratio} Link`}</span>
                     {m.done ? (
-                      <span className={SS.GUIDE_STAGE_STATUS_DONE}>Đã qua</span>
+                      <span className={SS.GUIDE_STAGE_STATUS_DONE}>{isEn ? "Completed" : "Đã qua"}</span>
                     ) : m.active ? (
-                      <span className={SS.GUIDE_STAGE_STATUS_NEXT}>Hiện tại</span>
+                      <span className={SS.GUIDE_STAGE_STATUS_NEXT}>{isEn ? "Current" : "Hiện tại"}</span>
                     ) : null}
                   </div>
                   <p className={SS.GUIDE_METRIC_HERO}>{m.phaseName}</p>
@@ -3180,10 +3255,12 @@ export function FacebookStrategyTab({
           <div className={SS.GUIDE_RULE_TILE}>
             <div className={SS.GUIDE_RULE_HEAD}>
               <ShieldAlert className={PS.ICON_3_5_AMBER} />
-              <span>Cơ chế bảo vệ Reach tự động</span>
+              <span>{isEn ? "Automatic Reach Guardrail" : "Cơ chế bảo vệ Reach tự động"}</span>
             </div>
             <p className={SS.GUIDE_RULE_DESC}>
-              Tự động lùi 1 mức khi trung vị Reach hoặc Click/bài giảm trên 25% so với tuần trước (khi hai tuần đủ mẫu ≥ 3 bài). Hệ thống chỉ đề xuất tỷ lệ Link an toàn, không tự động đăng bài.
+              {isEn
+                ? "Automatically steps back 1 stage if median Reach or Clicks/post drops by more than 25% week-over-week (when both weeks have ≥ 3 measured posts). The system only recommends safe Link ratios and never auto-publishes."
+                : "Tự động lùi 1 mức khi trung vị Reach hoặc Click/bài giảm trên 25% so với tuần trước (khi hai tuần đủ mẫu ≥ 3 bài). Hệ thống chỉ đề xuất tỷ lệ Link an toàn, không tự động đăng bài."}
             </p>
           </div>
         </div>
@@ -3239,6 +3316,7 @@ export function FacebookStrategyTab({
         freshnessLabels={freshnessLabels}
         nowMs={nowTick}
         copiedKey={copiedKey}
+        currentLang={currentLang}
         t={t}
         onCopyText={copyText}
         onPostUpdated={handlePostUpdated}

@@ -47,7 +47,10 @@ const resolveInitialTab = (): AppTab => {
 export default function AppShell() {
   useCaptchaAlert();
 
-  const [currentLang, setLang] = useState<Lang>(COMMON_STRINGS.VI);
+  const [currentLang, setLang] = useState<Lang>(() => {
+    const savedLang = storageUtils.get(STORAGE_KEYS.APP_LANG);
+    return savedLang === COMMON_STRINGS.EN ? COMMON_STRINGS.EN : COMMON_STRINGS.VI;
+  });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>(resolveInitialTab);
   const [theme, setTheme] = useState<"dark" | "light">(
@@ -55,6 +58,7 @@ export default function AppShell() {
   );
 
   useEffect(() => {
+    storageUtils.set(STORAGE_KEYS.APP_LANG, currentLang);
     document.documentElement.lang = currentLang;
     setLogLanguage(currentLang);
   }, [currentLang]);

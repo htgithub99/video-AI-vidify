@@ -13,7 +13,7 @@ import { BUTTON_CLASS_NAME } from "../../../constants/ui.js";
 import { CHROME_BACKUP as C } from "../../../constants/chromeBackup.js";
 import { CHROME_MANAGER_UI as U } from "../../../constants/chromeManagerUi.js";
 import { AI_AVAILABILITY as A } from "../../../constants/aiAvailability.js";
-import { CINEMATIC_CHAT_MODEL_OPTIONS } from "../../../constants/cinematicConstants.js";
+import { CINEMATIC_CHAT_MODEL_OPTIONS, resolveChatModelOptionLabel } from "../../../constants/cinematicConstants.js";
 import type { AiPlanningFallbackProvider } from "../../../types.js";
 import { StudioDeleteConfirm, useStudioDeleteConfirm } from "../../../components/common/StudioDeleteConfirm.js";
 type ChromeItem = { id: string; name: string; ready: boolean; port?: number };
@@ -80,9 +80,24 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
   const enabled = settings?.enabled === true;
   const lowSpec = settings?.lowSpec === true;
   const active = settings?.activeId || A.MAIN;
-  const chromes: ChromeItem[] = settings ? [{ id: A.MAIN, name: C.MAIN_NAME, ready: settings.mainReady !== false, port: C.RESERVED_PORTS[0] }, ...(settings.chromes || [])] : [];
+  const mainDisplayName = lang === C.EN ? C.MAIN_NAME_EN : C.MAIN_NAME;
+  const providerLabels = lang === C.EN ? C.PROVIDER_LABEL_EN : C.PROVIDER_LABEL;
+  const localizeChromeName = (rawName: string, id?: string): string => {
+    if (id === A.MAIN || rawName === C.MAIN_NAME) return mainDisplayName;
+    if (lang === C.EN) {
+      const defaultMatch = /^Chrome dự phòng\s+(\d+)$/i.exec(rawName.trim());
+      if (defaultMatch) return C.DEFAULT_NAME_EN(Number(defaultMatch[1]));
+    }
+    return rawName;
+  };
+  const chromes: ChromeItem[] = settings
+    ? [
+        { id: A.MAIN, name: mainDisplayName, ready: settings.mainReady !== false, port: C.RESERVED_PORTS[0] },
+        ...(settings.chromes || []).map((item) => ({ ...item, name: localizeChromeName(item.name, item.id) })),
+      ]
+    : [];
   const checkAll = () =>
-    run({ keys: [U.KEY.ALL], label: T.ACTIVITY.CHECK[lang](chromes[0]?.name || C.MAIN_NAME) }, async () => {
+    run({ keys: [U.KEY.ALL], label: T.ACTIVITY.CHECK[lang](chromes[0]?.name || mainDisplayName) }, async () => {
       for (const chrome of chromes) {
         setPending({ keys: [U.KEY.ALL, U.KEY.CHECK(chrome.id)], label: T.ACTIVITY.CHECK[lang](chrome.name) });
         await call(C.ITEM_CHECK_API(chrome.id), C.UI.POST);
@@ -105,7 +120,10 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
     saveChain(next, moved.provider);
   };
   const modelOptions = (route: ChainRoute) => {
-    const options: { value: string; label: string }[] = [...(CINEMATIC_CHAT_MODEL_OPTIONS[route.provider as AiPlanningFallbackProvider] || [])];
+    const options: { value: string; label: string }[] = (CINEMATIC_CHAT_MODEL_OPTIONS[route.provider as AiPlanningFallbackProvider] || []).map((opt) => ({
+      value: opt.value,
+      label: resolveChatModelOptionLabel(opt, lang),
+    }));
     if (!options.some((option) => option.value === route.model)) options.unshift({ value: route.model, label: route.model || T.SITE_DEFAULT[lang] });
     return options;
   };
@@ -130,7 +148,7 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
           ) : (
             <div role={C.UI.STATUS_ROLE} className={U.ACTIVE_CHIP}>
               <span className={U.LIVE_DOT} />
-              {settings ? M.ACTIVE_STATUS[lang](chromes.find((chrome) => chrome.id === active)?.name || active) : C.MAIN_NAME}
+              {settings ? M.ACTIVE_STATUS[lang](chromes.find((chrome) => chrome.id === active)?.name || localizeChromeName(active, active)) : mainDisplayName}
             </div>
           )}
           <Button variant={C.UI.SECONDARY} size={C.UI.SMALL} disabled={busy} isLoading={isPending(U.KEY.ALL)} onClick={() => void checkAll()}>
@@ -284,7 +302,7 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
                 {isPending(U.KEY.CHAIN(route.provider)) ? <LoadingIcon className={cn(U.HANDLE_ICON, U.SPIN)} /> : <GripVertical className={U.HANDLE_ICON} />}
               </span>
               <div className={U.ORDER}>{index + 1}</div>
-              <span className={U.PROVIDER}>{C.PROVIDER_LABEL[route.provider] || route.provider}</span>
+              <span className={U.PROVIDER}>{providerLabels[route.provider] || route.provider}</span>
               <StudioSelect
                 className={U.MODEL}
                 disabled={locked || !route.enabled}
@@ -338,16 +356,16 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
               <div key={entry.chromeId + entry.provider} className={cn(U.STATUS_ROW, STATUS_ROW[entry.kind])}>
                 <div className={U.STATUS_MAIN}>
                   <span className={U.STATUS_TITLE}>
-                    {C.PROVIDER_LABEL[entry.provider] || entry.provider}
+                    {providerLabels[entry.provider] || entry.provider}
                     {U.STATUS_SEP}
-                    {entry.chromeName}
+                    {localizeChromeName(entry.chromeName, entry.chromeId)}
                   </span>
                   <span className={cn(U.STATUS_KIND, STATUS_KIND[entry.kind])}>{M.UNTIL_TEXT[lang](entry.kindLabel, entry.untilText)}</span>
                   <span className={U.STATUS_NOTICE} title={entry.notice}>
                     {entry.notice}
                   </span>
                 </div>
-                <Button variant={C.UI.SECONDARY} size={C.UI.SMALL} disabled={busy} isLoading={isPending(U.KEY.REOPEN(entry.chromeId, entry.provider))} onClick={() => void send({ keys: [U.KEY.REOPEN(entry.chromeId, entry.provider)], label: T.ACTIVITY.REOPEN[lang](C.PROVIDER_LABEL[entry.provider] || entry.provider) }, C.AVAILABILITY_CLEAR_API(entry.chromeId, entry.provider), C.DELETE)}>
+                <Button variant={C.UI.SECONDARY} size={C.UI.SMALL} disabled={busy} isLoading={isPending(U.KEY.REOPEN(entry.chromeId, entry.provider))} onClick={() => void send({ keys: [U.KEY.REOPEN(entry.chromeId, entry.provider)], label: T.ACTIVITY.REOPEN[lang](providerLabels[entry.provider] || entry.provider) }, C.AVAILABILITY_CLEAR_API(entry.chromeId, entry.provider), C.DELETE)}>
                   {M.REOPEN[lang]}
                 </Button>
               </div>
