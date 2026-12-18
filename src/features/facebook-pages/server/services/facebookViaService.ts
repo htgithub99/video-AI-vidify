@@ -669,10 +669,24 @@ export async function listFacebookPagePosts(viaId: string, pageFolder: string, s
     return resolved;
   });
 }
+const resolveBlogSortTimestamp = (post: Pick<FacebookPost, "postedAt" | "scheduledAt" | "createdAt">): number => {
+  const raw = post.postedAt || post.scheduledAt || post.createdAt || "";
+  const parsed = raw ? Date.parse(raw) : NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const compareBlogPostsNewestFirst = (a: FacebookPost, b: FacebookPost): number =>
+  b.order - a.order ||
+  resolveBlogSortTimestamp(b) - resolveBlogSortTimestamp(a) ||
+  b.folderName.localeCompare(a.folderName, undefined, { numeric: true });
 export async function queryFacebookPagePosts(viaId: string, pageFolder: string, options: FacebookPostsQueryOptions = {}): Promise<FacebookPaginatedPostsResult> {
   const activeScope: FacebookAssetScope = options.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
   const allPosts = await listFacebookPagePosts(viaId, pageFolder, activeScope);
-  const sorted = [...allPosts].sort((a, b) => a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true }));
+  const isBlogScope = activeScope === FB_VIA_SCAN.SCOPE_BLOG;
+  const sorted = [...allPosts].sort((a, b) =>
+    isBlogScope
+      ? compareBlogPostsNewestFirst(a, b)
+      : a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true }),
+  );
   const countsByDate: Record<string, number> = {};
   const nowMs = Date.now();
   let overdueCount = 0;

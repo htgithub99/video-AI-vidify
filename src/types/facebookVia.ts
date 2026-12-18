@@ -273,6 +273,8 @@ export interface FacebookAiMarketingSlotPlan {
   firstCommentDirection: string;
   sampleFirstComment: string;
   sampleSecondComment?: string;
+  webStyle?: string;
+  webRulesText?: string;
   blogTopicAndAngle?: string;
   blogReadNextSuggestion?: string;
 }
@@ -324,6 +326,7 @@ export interface FacebookMatchedExistingBlogInfo {
 export interface FacebookProposedNewBlogInfo {
   proposedTitleEn: string;
   proposedSlug: string;
+  webStyle?: string;
   aboveTheFoldHookVi: string;
   angleAndOutlineVi: string;
   productionPromptMarkdown: string;

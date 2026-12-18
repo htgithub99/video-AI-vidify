@@ -1,3 +1,4 @@
+import { slotWebBrief } from "../lib/webEditorial.js";
 import { blogLink, buildLinkDraft } from "../lib/linkDraft.js";
 import { LayoutLibrary, LayoutPreview } from "./PhotoLayouts.js";
 import { isLayout, layoutBrief } from "../lib/photoLayouts.js";
@@ -1283,6 +1284,7 @@ function FacebookPostLinkHijackModal({
 
                     <div className="custom-scrollbar max-h-[155px] overflow-y-auto overscroll-contain rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] p-3 space-y-1.5">
                       <span className="block text-xs font-extrabold text-[var(--studio-accent)]">{t.hijackProposedHookLabel}</span>
+                      {plan.proposedNewBlog.webStyle && <p className={SS.SLOT_TOPIC_TEXT}>{plan.proposedNewBlog.webStyle}</p>}
                       <p className={SS.SLOT_TOPIC_TEXT}>{plan.proposedNewBlog.aboveTheFoldHookVi}</p>
                       <p className="text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--studio-text-secondary)]">
                         {plan.proposedNewBlog.angleAndOutlineVi}
@@ -2408,12 +2410,7 @@ export function FacebookStrategyTab({
                 const slotBlogCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-blog`);
                 const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-full`);
                 const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slot);
-                const fullBlogBriefText = [
-                  slot.blogTopicAndAngle || "",
-                  slot.blogReadNextSuggestion ? `${t.aiReadNextLabel} ${slot.blogReadNextSuggestion}` : "",
-                ]
-                  .filter(Boolean)
-                  .join("\n\n");
+                const fullBlogBriefText = [slot.sampleEnglishCaption, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
                 const isMultiPhotoSlot =
                   slot.imageSourceMode === "REAL_HD" && (slot.photoCountSuggestion ?? 1) >= 3;
                 const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
@@ -2697,6 +2694,7 @@ export function FacebookStrategyTab({
                               {copiedKey === slotBlogCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                             </Button>
                           </div>
+                          {slot.webStyle && <p className={SS.SLOT_TOPIC_TEXT}>{slot.webStyle}</p>}
                           <p className={SS.PLAN_STEP_BODY}>{slot.blogTopicAndAngle}</p>
                           {slot.blogReadNextSuggestion && (
                             <div className={SS.SLOT_READ_NEXT_BOX}>

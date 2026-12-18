@@ -1,3 +1,4 @@
+import { slotWebBrief } from "./webEditorial.js";
 import { layoutHistory, layoutBrief, recommendLayouts, type LayoutId } from "./photoLayouts.js";
 import { measured, stats, isLink, linkType, decision } from "./marketingAnalytics.js";
 import { FB_STRATEGY_CONSTANTS, FB_VIA_SCAN, FB_VIA_UI } from "../../../constants/facebookVia.js";
@@ -395,7 +396,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     slot3Bonus: 0,
     priorityRank: 7,
     buildVisualSpec: (subject) =>
-      `[100% ẢNH THẬT HD · ƯU TIÊN DÀNH SUẤT ALBUM DUY NHẤT TRONG NGÀY CHO BÀI LINK] Xuất Album 3–5 file ảnh sự kiện thật sắc nét (media_1.jpg..media_4.jpg sạch 0 chữ: 1 ảnh chính diện ${subject} + 2–3 ảnh khoảnh khắc chi tiết) để tăng Photo Clicks bảo vệ Reach vòng đầu (nếu tin nóng 1 khoảnh khắc hoặc ngày đã có Album khác thì dùng 1 ảnh thật 4:5 cận mặt). Bài Blog đi kèm dài 700–950 từ + 4 ảnh thật 1280×720.`,
+      `[100% ẢNH THẬT HD · ƯU TIÊN DÀNH SUẤT ALBUM DUY NHẤT TRONG NGÀY CHO BÀI LINK] Xuất Album 3–5 file ảnh sự kiện thật sắc nét (media_1.jpg..media_4.jpg sạch 0 chữ: 1 ảnh chính diện ${subject} + 2–3 ảnh khoảnh khắc chi tiết) để tăng Photo Clicks bảo vệ Reach vòng đầu (nếu tin nóng 1 khoảnh khắc hoặc ngày đã có Album khác thì dùng 1 ảnh thật 4:5 cận mặt). Bài Blog đi kèm dài 700–950 từ + tối thiểu 4 ảnh thật 1280×720.`,
     buildCaptionSpec: (subject) =>
       `CHUẨN LUẬT META & CÔNG THỨC STEELERS — NGẮN GỌN 22–50 TỪ (1–2 ĐOẠN SÚC TÍCH, KHÔNG BỊ CẮT 'SEE MORE'): Câu 1–2 tóm tắt rõ ràng, minh bạch, đúng sự thật 100% về hành động/phát ngôn của ${subject} (CẤM giấu thông tin câu mồi Withholding Clickbait, CẤM phóng đại mùi AI kiểu "JUST IN... has the ENTIRE NFL talking", CẤM từ khóa nhắc đến link/comments/👇👇👇); có thể kèm 1 câu hỏi thảo luận tự nhiên (8–14 từ) để đẩy khung Bình luận sát ngay dưới ảnh.`,
     buildCommentSpec: (subject, linkDomainHint) =>
@@ -1417,7 +1418,7 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
-  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.weaponTitle,"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slot.blogTopicAndAngle,slot.blogReadNextSuggestion].filter(Boolean).join("\n\n");
+  if(slot.strategy) return [page.name,slot.strategy,slot.timeVn+" VN",slot.weaponTitle,"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot
@@ -1461,12 +1462,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
           `- **Comment #1 mẫu:**`,
           slot.sampleFirstComment,
         ]),
-    ...(slot.isLinkSlot && slot.blogTopicAndAngle
-      ? [`- **Cấu trúc Bài Blog 700–950 từ & Khớp kỳ vọng 3 giây đầu (Above-the-fold không đặt Ads che màn hình đầu, ~70 từ/ads, 4 ảnh thật 1280×720):** ${slot.blogTopicAndAngle}`]
-      : []),
-    ...(slot.isLinkSlot && slot.blogReadNextSuggestion
-      ? [`- **Vòng lặp giữ chân đọc bài thứ 2 trên Web (Internal Recirculation / Read Next):** ${slot.blogReadNextSuggestion}`]
-      : []),
+    slotWebBrief(slot),
   ];
   return `${lines.join("\n").trim()}\n`;
 }

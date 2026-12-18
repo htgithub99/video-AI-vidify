@@ -83,12 +83,16 @@ export function FacebookPostReorderModal({
   const lastTargetKeyRef = useRef("");
   const userEditedOrderRef = useRef(false);
   const currentOrder = target?.order ?? 0;
-  const lockedCount = useMemo(() => allSlots.filter((slot) => slot.order !== currentOrder && slot.status === FB_VIA_UI.STATUS_POSTED).length, [allSlots, currentOrder]);
-  const visibleSlots = useMemo(
-    () => (showLocked ? allSlots : allSlots.filter((slot) => slot.order === currentOrder || slot.status !== FB_VIA_UI.STATUS_POSTED)),
-    [allSlots, showLocked, currentOrder],
+  const orderedSlots = useMemo(
+    () => [...allSlots].sort((a, b) => a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true })),
+    [allSlots],
   );
-  const selectableDraftCount = useMemo(() => allSlots.filter((slot) => slot.order !== currentOrder && slot.status !== FB_VIA_UI.STATUS_POSTED).length, [allSlots, currentOrder]);
+  const lockedCount = useMemo(() => orderedSlots.filter((slot) => slot.order !== currentOrder && slot.status === FB_VIA_UI.STATUS_POSTED).length, [orderedSlots, currentOrder]);
+  const visibleSlots = useMemo(
+    () => (showLocked ? orderedSlots : orderedSlots.filter((slot) => slot.order === currentOrder || slot.status !== FB_VIA_UI.STATUS_POSTED)),
+    [orderedSlots, showLocked, currentOrder],
+  );
+  const selectableDraftCount = useMemo(() => orderedSlots.filter((slot) => slot.order !== currentOrder && slot.status !== FB_VIA_UI.STATUS_POSTED).length, [orderedSlots, currentOrder]);
   useEffect(() => {
     if (!target) {
       lastTargetKeyRef.current = "";
@@ -103,12 +107,12 @@ export function FacebookPostReorderModal({
       setShowLocked(false);
     }
     if (!isNewTarget && userEditedOrderRef.current) return;
-    const suggested = suggestDefaultTargetOrder(target.order, allSlots);
+    const suggested = suggestDefaultTargetOrder(target.order, orderedSlots);
     setOrderText(suggested);
-    const initialList = allSlots.filter((slot) => slot.order === target.order || slot.status !== FB_VIA_UI.STATUS_POSTED);
+    const initialList = orderedSlots.filter((slot) => slot.order === target.order || slot.status !== FB_VIA_UI.STATUS_POSTED);
     setSlotPage(findPageForOrder(initialList, Number(suggested) || target.order));
-  }, [target, allSlots]);
-  const slotByOrder = useMemo(() => new Map(allSlots.map((slot) => [slot.order, slot] as const)), [allSlots]);
+  }, [target, orderedSlots]);
+  const slotByOrder = useMemo(() => new Map(orderedSlots.map((slot) => [slot.order, slot] as const)), [orderedSlots]);
   if (!target) return null;
   const currentSummary = slotByOrder.get(currentOrder) ?? target;
   const sourceHasBlog = resolveSlotHasBlog(currentSummary);
@@ -160,7 +164,7 @@ export function FacebookPostReorderModal({
   const handleToggleShowLocked = () => {
     const nextShow = !showLocked;
     setShowLocked(nextShow);
-    const nextList = nextShow ? allSlots : allSlots.filter((slot) => slot.order === currentOrder || slot.status !== FB_VIA_UI.STATUS_POSTED);
+    const nextList = nextShow ? orderedSlots : orderedSlots.filter((slot) => slot.order === currentOrder || slot.status !== FB_VIA_UI.STATUS_POSTED);
     const anchorOrder = isValidOrder && nextList.some((slot) => slot.order === parsedNumber) ? parsedNumber : currentOrder;
     setSlotPage(findPageForOrder(nextList, anchorOrder));
   };

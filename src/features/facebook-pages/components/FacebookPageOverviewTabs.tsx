@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, ArrowUpRight, BookOpen, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, Clock, Copy, Download, FileText, Globe2, Image as ImageIcon, Link2, Megaphone, RefreshCw, RotateCcw, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { StudioInput, StudioTextarea } from "../../../components/ui/Studio.js";
@@ -552,6 +552,44 @@ const resolveCoverBlogAsset = (assets: FacebookPostAsset[]): FacebookPostAsset |
   assets.find((item) => item.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO) ||
   null;
 const hasPostBlogContent = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
+const parseBlogDateSafe = (value: string | null): Date | null => {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+const formatBlogDisplayDate = (value: string | null): string => {
+  const date = parseBlogDateSafe(value);
+  if (!date) return "";
+  return FB_VIA_UI.displayDateTime(
+    FB_VIA_UI.pad2(date.getHours()),
+    FB_VIA_UI.pad2(date.getMinutes()),
+    FB_VIA_UI.pad2(date.getDate()),
+    FB_VIA_UI.pad2(date.getMonth() + 1),
+    date.getFullYear(),
+  );
+};
+const formatBlogShortDate = (value: string | null): string => {
+  const date = parseBlogDateSafe(value);
+  if (!date) return "";
+  return FB_VIA_UI.shortDateTime(
+    FB_VIA_UI.pad2(date.getHours()),
+    FB_VIA_UI.pad2(date.getMinutes()),
+    FB_VIA_UI.pad2(date.getDate()),
+    FB_VIA_UI.pad2(date.getMonth() + 1),
+  );
+};
+const resolveBlogSortTimestamp = (post: Pick<FacebookPost, "postedAt" | "scheduledAt" | "createdAt">): number => {
+  const raw = post.postedAt || post.scheduledAt || post.createdAt || "";
+  const parsed = raw ? Date.parse(raw) : NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const sortBlogPostsNewestFirst = (posts: readonly FacebookPost[]): FacebookPost[] =>
+  [...posts].sort(
+    (a, b) =>
+      b.order - a.order ||
+      resolveBlogSortTimestamp(b) - resolveBlogSortTimestamp(a) ||
+      b.folderName.localeCompare(a.folderName, undefined, { numeric: true }),
+  );
 const resolveOpenableHttpUrl = (rawUrl: string): string | null => {
   const firstToken = rawUrl
     .split(/[|\s]+/)
@@ -612,6 +650,11 @@ const BlogCard = ({
     [imageBlogAssets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
   );
   const postLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
+  const scheduledText = formatBlogDisplayDate(post.scheduledAt);
+  const postedText = formatBlogDisplayDate(post.postedAt);
+  const hasDualDates = Boolean(isFbPosted && scheduledText && postedText);
+  const scheduledDisplay = hasDualDates ? formatBlogShortDate(post.scheduledAt) : scheduledText;
+  const postedDisplay = hasDualDates ? formatBlogShortDate(post.postedAt) : postedText;
   const copy = (value: string, key: string) => {
     if (!value.trim()) return;
     void copyText(value, key, t.copied);
@@ -664,7 +707,11 @@ const BlogCard = ({
   const openableUrl = resolveOpenableHttpUrl(trimmedBlogUrl);
   const urlDirty = !isUploaded && trimmedBlogUrl !== post.blogUrl.trim();
   const blogWordCount = useMemo(() => {
-    const clean = post.blogBody.trim();
+    const clean = post.blogBody
+      .replace(/^#{1,6}\s+.*$|^\*\*(?:Slug|Meta Description):.*$/gim, "")
+      .replace(/!\[[^\]]*\]\([^)]*\)|<[^>]*>|https?:\/\/\S+/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .trim();
     return clean ? clean.split(/\s+/).filter(Boolean).length : 0;
   }, [post.blogBody]);
   const markdownPreviewText = useMemo(() => {
@@ -760,6 +807,29 @@ const BlogCard = ({
           </Button>
         </div>
       </div>
+      <div className={cn(PS.SCHEDULE_BAR, isUploaded && PS.POSTED_MUTED)}>
+        {scheduledText && (
+          <span className={PS.SCHEDULE_ITEM} title={scheduledText}>
+            <Calendar className={PS.ICON_3_PURPLE} />
+            <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(hasDualDates ? t.scheduledShort : t.scheduledAt)}</span>
+            <span className={PS.SCHEDULE_VALUE}>{scheduledDisplay}</span>
+          </span>
+        )}
+        {isFbPosted && postedText && (
+          <span className={PS.SCHEDULE_ITEM} title={postedText}>
+            <CheckCircle2 className={PS.ICON_3_EMERALD} />
+            <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(hasDualDates ? t.postedShort : t.postedAt)}</span>
+            <span className={PS.SCHEDULE_VALUE_POSTED}>{postedDisplay}</span>
+          </span>
+        )}
+        {!scheduledText && !(isFbPosted && postedText) && (
+          <span className={PS.SCHEDULE_ITEM}>
+            <Calendar className={PS.ICON_3_PURPLE} />
+            <span className={PS.SCHEDULE_LABEL}>{FB_VIA_UI.withColon(t.scheduledAt)}</span>
+            <span className={PS.SCHEDULE_VALUE}>{FB_VIA_UI.DASH}</span>
+          </span>
+        )}
+      </div>
       <div className={TS.BLOG_BODY_BOX}>
         <div className={TS.BLOG_TITLE_ROW}>
           <h4 className={cn(isUploaded ? TS.BLOG_TITLE_TEXT_UPLOADED : TS.BLOG_TITLE_TEXT, isUploaded && PS.POSTED_MUTED)} title={post.blogTitle || postLabel}>
@@ -795,7 +865,12 @@ const BlogCard = ({
           <div className={cn(TS.BLOG_MD_LEFT, isUploaded && PS.POSTED_MUTED)}>
             <FileText className={PS.ICON_3_5_PURPLE_TOP} />
             <span className={TS.BLOG_MD_TEXT}>{markdownPreviewText}</span>
-            {blogWordCount > 0 && <span className={TS.BLOG_WORD_PILL}>{`${blogWordCount} ${t.blogWordUnit}`}</span>}
+            {blogWordCount > 0 && (
+              <span className={cn(TS.BLOG_WORD_PILL, (blogWordCount < 700 || blogWordCount > 950 || imageBlogAssets.length < 4) && "!text-amber-500")}
+                title="Ước tính phần nội dung và số tệp ảnh. Cần 700–950 từ, tối thiểu 4 ảnh thật 1280×720 có chú thích. Kiểm tra thủ công ảnh và 3 câu mở đầu.">
+                {blogWordCount} {t.blogWordUnit} · {imageBlogAssets.length} ảnh
+              </span>
+            )}
           </div>
           <Button
             variant={FB_VIA_UI.UNSTYLED}
@@ -878,7 +953,9 @@ export function FacebookBlogsTab({
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
   const initialBlogsCached = !jumpSearchRequest?.query ? getCachedPaginatedPosts(buildInitialBlogsRoute(viaId, pageFolder)) : undefined;
   const initialSlotsCached = getCachedPaginatedPosts(buildInitialBlogSlotsSummaryRoute(viaId, pageFolder));
-  const [items, setItems] = useState<FacebookPost[]>(() => (initialBlogsCached ? initialBlogsCached.items.filter(hasPostBlogContent) : []));
+  const [items, setItems] = useState<FacebookPost[]>(() =>
+    initialBlogsCached ? sortBlogPostsNewestFirst(initialBlogsCached.items.filter(hasPostBlogContent)) : [],
+  );
   const [page, setPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [pageSize, setPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
   const [filteredTotal, setFilteredTotal] = useState(() => initialBlogsCached?.totalCount ?? 0);
@@ -925,7 +1002,7 @@ export function FacebookBlogsTab({
       const cachedBlogs = getCachedPaginatedPosts(blogsRoute);
       const cachedSlots = getCachedPaginatedPosts(slotsRoute);
       if (cachedBlogs && loadedKey !== targetKey) {
-        setItems(cachedBlogs.items.filter(hasPostBlogContent));
+        setItems(sortBlogPostsNewestFirst(cachedBlogs.items.filter(hasPostBlogContent)));
         setFilteredTotal(cachedBlogs.totalCount);
         setAllTotalCount(cachedBlogs.allTotalCount);
         setUploadedCount(cachedBlogs.blogUploadedTotalCount);
@@ -949,7 +1026,7 @@ export function FacebookBlogsTab({
         if (seq !== seqRef.current) return;
         setCachedPaginatedPosts(blogsRoute, data);
         if (postScopeSummary) setCachedPaginatedPosts(slotsRoute, postScopeSummary);
-        setItems(data.items.filter(hasPostBlogContent));
+        setItems(sortBlogPostsNewestFirst(data.items.filter(hasPostBlogContent)));
         setFilteredTotal(data.totalCount);
         setAllTotalCount(data.allTotalCount);
         setUploadedCount(data.blogUploadedTotalCount);
