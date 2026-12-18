@@ -365,6 +365,11 @@ const newsWorker = FB_STRATEGY_CONSTANTS.CHROME_CHAT_WORKER_PLAN + "-news";
 // Only accept that answer for the optional source lookup, never for a plan.
 function browsingUnavailable(value: unknown): boolean {
   if (typeof value !== "string" || value.length > 800 || /[{}]/.test(value)) return false;
+  const reply = value.normalize("NFC").replace(/\s+/g, " ").trim();
+  if (/vi phạm|chính sách|an toàn|policy|safety/iu.test(reply)) return false;
+  const textOnly = /(?:dựa trên|chỉ (?:xử lý|tạo|hỗ trợ)) văn bản|text[- ](?:based|only)/iu;
+  const capabilityLimit = /ngoài (?:phạm vi|khả năng)|vượt (?:quá )?khả năng|beyond my capabilities/iu;
+  if (textOnly.test(reply) && capabilityLimit.test(reply)) return true;
   return /tôi chỉ có thể tạo văn bản|tôi không thể (?:truy cập|tìm kiếm trên|duyệt) (?:internet|web|mạng)|i (?:can only (?:generate|produce) text|(?:cannot|can't) (?:browse|access|search) (?:the )?(?:internet|web))/iu.test(value);
 }
 

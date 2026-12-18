@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import {
   Activity,
   BarChart3,
@@ -480,11 +481,17 @@ export function MarketingDashboard({
 
   const [comparison, setComparison] = useState<Array<{ name: string; posts: Post[] }>>([]);
   const [comparing, setComparing] = useState(false);
-  const [metric, setMetric] = useState<ChartMetricKey>("median");
-  const [tab, setTab] = useState(0);
-  const [days, setDays] = useState<number>(30);
-  const [selectedPostId, setSelectedPostId] = useState("");
-  const [groupIdx, setGroupIdx] = useState(0);
+  const scope = strategyScope(page.viaId, page.folderName);
+  const [metric, setMetric] = useStrategyPreference<ChartMetricKey>(
+    scope, "chartMetric", "median", v => tx.chartMetrics.some(option => option.value === v));
+  const [tab, setTab] = useStrategyPreference<number>(
+    scope, "dashboardTab", 0, v => tx.tabs.some((_,i) => i === v));
+  const [days, setDays] = useStrategyPreference<number>(
+    scope, "dashboardDays", 30, v => PERIOD_OPTIONS.some(days => days === v));
+  const [selectedPostId, setSelectedPostId] = useStrategyPreference<string>(
+    scope, "dashboardPost", "", v => typeof v === "string");
+  const [groupIdx, setGroupIdx] = useStrategyPreference<number>(
+    scope, "dashboardGroup", 0, v => Number.isInteger(v) && Number(v) >= 0 && Number(v) < 8);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {

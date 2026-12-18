@@ -34,7 +34,7 @@ assert.throws(()=>parseAnalysisOptions({mix:{total:3,links:2,engagement:2}}));
 assert.throws(()=>parseAnalysisOptions({newsHours:5}));
 const src={title:"Lịch thi đấu",url:"https://www.nfl.com/schedules/test",eventAt:new Date(now-1000).toISOString(),publishedAt:new Date(now-1000).toISOString()};
 assert.equal(readSources([src,src,{...src,url:"javascript:alert(1)"},{...src,url:"https://www.nfl.com/old",eventAt:"2018-01-01T00:00:00Z"}],24,now).length,1);
-for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malformed","badPlan","directText","offline","newsTimeout","planTimeout"]) {
+for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malformed","badPlan","directText","offline","newsTimeout","planTimeout","textBased","policy"]) {
  const pageFolderPath=await mkdtemp(join(tmpdir(),"fb-analysis-"));
  let calls=0;
  const controller=new AbortController();
@@ -43,6 +43,11 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  aiDeps:{runChromeChat:async r=>{
    calls++;assert.equal(r.allowFallback,false);
    const research=r.workerId.endsWith("-news");
+   if(research && (mode==="textBased" || mode==="policy")) {
+     const reply="Tôi là một công nghệ trí tuệ nhân tạo dựa trên văn bản, nên điều đó nằm ngoài khả năng của tôi.";
+     const lastCandidate=reply+(mode==="policy"?" Vi phạm chính sách.":"\n\nthumb_up\nthumb_down\nrefresh\ncontent_copy\nmore_horiz");
+     throw Object.assign(new Error("chat_planning_invalid_json_response"),{diagnostics:{lastCandidate}});
+   }
    assert.equal(r.thinkingStallTimeoutMs,research ? undefined : 120000);
    if (research && mode==="newsTimeout") throw Object.assign(new Error("timeout"), {code:"chat_planning_response_timeout"});
    if (!research && mode==="planTimeout") throw new Error("chat_planning_thinking_stall_timeout");
@@ -53,7 +58,7 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
    if((research && ["textOnly","malformed"].includes(mode)) || (!research && mode==="badPlan"))
      throw Object.assign(new Error("chat_planning_invalid_json_response"),{diagnostics:{lastCandidate:mode==="malformed"?"truncated {":textOnly}});
    if(research && mode==="noBrowser") return {provider:AiPlanningFallbackProvider.GeminiChat,text:'{"status":"unavailable","sources":[]}'};
-   if(!research && ["textOnly","directText","noBrowser"].includes(mode)) assert(r.prompt.includes("Tất cả bài dùng sourceId=0"));
+   if(!research && ["textOnly","directText","noBrowser","textBased"].includes(mode)) assert(r.prompt.includes("Tất cả bài dùng sourceId=0"));
    if (!research) assert(r.prompt.includes("Mọi bài, kể cả bài thường và bài gắn link"));
    const result=research?{sources:mode==="empty"?[]:[src]}:{slots:[1,2].map(slotNumber=>({slotNumber,sourceId:mode==="news"&&slotNumber===1?1:0,sampleEnglishCaption:"What caught your eye?",topicAndHookAngle:"Góc nhìn mới",blogTopicAndAngle:"Phân tích trận đấu"}))};
    return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify(result)};
@@ -63,12 +68,13 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
    await assert.rejects(run,mode==="newsTimeout"?/quá thời gian chờ ở bước tìm tin mới/:/quá thời gian chờ ở bước lập kế hoạch/);
    assert.equal(calls,mode==="newsTimeout"?1:2); continue;
  }
+ if(mode==="policy"){await assert.rejects(run,/bước tìm tin mới/);assert.equal(calls,1);continue;}
  if(mode==="malformed" || mode==="badPlan" || mode==="offline"){
    await assert.rejects(run,mode==="malformed"?/bước tìm tin mới/:mode==="badPlan"?/bước lập kế hoạch/:/Mất kết nối/);
    assert.equal(calls,mode==="badPlan"?2:1); continue;
  }
  const plan=await run;
- if(["textOnly","directText","noBrowser"].includes(mode)) assert(plan.researchSummary?.includes("không truy cập được web"));
+ if(["textOnly","directText","noBrowser","textBased"].includes(mode)) assert(plan.researchSummary?.includes("không truy cập được web"));
  assert.equal(calls,mode==="off"?1:2);
  const expectedDate=vnPlanDate(now,mode==="news"?2:1);
  assert.equal(plan.analysisOptions?.targetDate,expectedDate);

@@ -318,6 +318,7 @@ export interface FacebookAiMarketingPlan {
   productionBriefMarkdown: string;
 }
 export interface FacebookAiMarketingPlanStatusResult {
+  lastFailure?: import("../features/facebook-pages/lib/analysisFailure.js").AnalysisFailure | null;
   runId?: string;
   analyzing: boolean;
   startedAt: string | null;

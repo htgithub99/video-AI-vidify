@@ -1,4 +1,6 @@
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
+import { analysisFailure, failureText, isAnalysisFailure, type AnalysisFailure } from "../lib/analysisFailure.js";
+import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
 import { displayPlanDate, sourceLine, vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { slotWebBrief } from "../lib/webEditorial.js";
@@ -460,6 +462,7 @@ const formatShortDayMonth = (iso: string | null): string => {
 };
 
 function FacebookBatchMetricsScanModal({
+  scope,
   isOpen,
   posts,
   postWeaponsByFolder,
@@ -470,6 +473,7 @@ function FacebookBatchMetricsScanModal({
   onPostUpdated,
   onConfirmScan,
 }: {
+  scope: string;
   isOpen: boolean;
   posts: readonly FacebookPost[];
   postWeaponsByFolder: FacebookPageStrategyReport["postWeaponsByFolder"];
@@ -480,8 +484,11 @@ function FacebookBatchMetricsScanModal({
   onPostUpdated: (updated: FacebookPost) => void;
   onConfirmScan: (input: FacebookBatchFetchMetricsInput) => void;
 }) {
-  const [selectedRange, setSelectedRange] = useState<FacebookMetricsScanRange>(FB_STRATEGY_CONSTANTS.SCAN_RANGE_7D);
-  const [scanFilter, setScanFilter] = useState<"all" | "unscanned" | "missingUrl">("all");
+  const defaultRange = useMemo(() => resolveDefaultMetricsScanRange(posts), [posts]);
+  const [selectedRange, setSelectedRange] = useStrategyPreference<FacebookMetricsScanRange>(
+    scope, "scanRange", defaultRange, v => ["7d","14d","30d"].includes(String(v)));
+  const [scanFilter, setScanFilter] = useStrategyPreference<"all" | "unscanned" | "missingUrl">(
+    scope, "scanFilter", "all", v => ["all","unscanned","missingUrl"].includes(String(v)));
   const [modalPage, setModalPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [draftUrls, setDraftUrls] = useState<Record<string, string>>({});
   const [rowBusyFolder, setRowBusyFolder] = useState<string>("");
@@ -489,8 +496,6 @@ function FacebookBatchMetricsScanModal({
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      setSelectedRange(resolveDefaultMetricsScanRange(posts));
-      setScanFilter("all");
       setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
       setDraftUrls({});
       setRowBusyFolder("");
@@ -853,8 +858,18 @@ function FacebookPostLinkHijackModal({
 }) {
   const isEn = currentLang === FB_VIA_UI.LANG_EN;
   const [fbUrlDraft, setFbUrlDraft] = useState("");
-  const [rescanBeforeAi, setRescanBeforeAi] = useState(false);
-  const [activeMode, setActiveMode] = useState<FacebookLinkHijackMode>("matched_existing");
+  const postScope = post ? strategyScope(post.viaId, post.pageFolder) + ":link:" + post.id : "closed";
+  const [preferredRescan, saveRescan] = useStrategyPreference<boolean>(
+    postScope, "rescan", !!post && shouldDefaultRescanBeforeAi(post, nowMs), v => typeof v === "boolean");
+  const [rescanBeforeAi, setRescanBeforeAi] = useState(preferredRescan);
+  const [preferredMode, saveMode] = useStrategyPreference<FacebookLinkHijackMode>(
+    postScope, "mode", post?.linkHijackPlan?.recommendedMode ?? "matched_existing",
+    v => v === "matched_existing" || v === "propose_new");
+  const [activeMode, showMode] = useState(preferredMode);
+  const setActiveMode = (mode: FacebookLinkHijackMode) => {
+    showMode(mode);
+    saveMode(mode);
+  };
   const [matchedUrlDraft, setMatchedUrlDraft] = useState("");
   const [proposedUrlDraft, setProposedUrlDraft] = useState("");
   const [preview, setPreview] = useState<FacebookGeneratePostLinkHijackResult["plan"] | null>(null);
@@ -870,9 +885,7 @@ function FacebookPostLinkHijackModal({
     if (openedPostIdRef.current !== post.id) {
       openedPostIdRef.current = post.id;
       setFbUrlDraft(post.postUrl);
-      setRescanBeforeAi(shouldDefaultRescanBeforeAi(post, Date.now()));
       const existingPlan = post.linkHijackPlan;
-      setActiveMode(existingPlan ? existingPlan.recommendedMode : "matched_existing");
       setMatchedUrlDraft(existingPlan?.matchedBlog?.blogUrl || "");
       setProposedUrlDraft("");
     } else {
@@ -910,7 +923,7 @@ function FacebookPostLinkHijackModal({
         ? "Processing… You can use the instant draft from visible Page data while waiting."
         : "Đang xử lý. Bạn có thể dùng bản nháp từ dữ liệu đang hiển thị trong lúc chờ.",
     );
-    setActiveMode(draft.recommendedMode);
+    showMode(draft.recommendedMode);
     setMatchedUrlDraft(draft.matchedBlog?.blogUrl || "");
     setRunningAi(true);
     try {
@@ -927,7 +940,8 @@ function FacebookPostLinkHijackModal({
       onPostUpdated(result.post);
       setFbUrlDraft(result.post.postUrl);
       if (result.rescanned) setRescanBeforeAi(false);
-      setActiveMode(result.plan.recommendedMode);
+      if (result.draftOnly) showMode(result.plan.recommendedMode);
+      else setActiveMode(result.plan.recommendedMode);
       setMatchedUrlDraft(result.plan.matchedBlog?.blogUrl || "");
       if (result.warning) {
         toast.warning(result.warning);
@@ -1080,7 +1094,10 @@ function FacebookPostLinkHijackModal({
                 aria-checked={effectiveRescan}
                 disabled={isBusy || !hasFbUrl}
                 title={t.hijackRescanToggleHint}
-                onClick={() => setRescanBeforeAi((prev) => !prev)}
+                onClick={() => {
+                  saveRescan(!rescanBeforeAi);
+                  setRescanBeforeAi(!rescanBeforeAi);
+                }}
                 className={cn(SS.HIJACK_TOGGLE_PILL, effectiveRescan ? SS.HIJACK_TOGGLE_ON : SS.HIJACK_TOGGLE_OFF)}>
                 <span>{t.hijackRescanToggleLabel}</span>
                 <span className={effectiveRescan ? SS.HIJACK_SWITCH_TRACK_ON : SS.HIJACK_SWITCH_TRACK_OFF}>
@@ -1657,18 +1674,21 @@ export function FacebookStrategyTab({
   const [loadError, setLoadError] = useState("");
   const [overviewKey, setOverviewKey] = useState(0);
   const [stageGuideModalOpen, setStageGuideModalOpen] = useState(false);
-  const [activeSubview, setActiveSubview] = useState<StrategySubview>(FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN);
-  const [syncFilter, setSyncFilter] = useState<MetricsSyncFilter>(() =>
-    initialBundle && !initialBundle.posts.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)
-      ? FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL
-      : FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED,
-  );
+  const scope = strategyScope(viaId, page.folderName);
+  const [activeSubview, setActiveSubview] = useStrategyPreference<StrategySubview>(
+    scope, "view", FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN, v => ["plan","metrics","insights","overview"].includes(String(v)));
+  const [syncFilter, setSyncFilter] = useStrategyPreference<MetricsSyncFilter>(
+    scope, "metricsFilter", posts.some(item => item.status === FB_VIA_UI.STATUS_POSTED)
+      ? FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED : FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL,
+    v => ["all","posted","missing"].includes(String(v)));
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(() => initialBundle?.aiPlan ?? null);
   const [optionsPage,setOptionsPage] = useState("");
   const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
-  const [analysisErrors, setAnalysisErrors] = useState<Record<string,string>>({});
+  const [lastFailure, saveFailure] = useStrategyPreference<AnalysisFailure | null>(
+    scope, "lastFailure", initialBundle?.statusRes?.lastFailure ?? null, isAnalysisFailure);
+  const [errorDetail, setErrorDetail] = useState<{scope: string; at: number; message: string} | null>(null);
   const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
   const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -1678,8 +1698,10 @@ export function FacebookStrategyTab({
   const [graphModalOpen, setGraphModalOpen] = useState(false);
   const [graphTokenInput, setGraphTokenInput] = useState("");
   const [savingGraphToken, setSavingGraphToken] = useState(false);
-  const [metricsPage, setMetricsPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
-  const [metricsPageSize, setMetricsPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
+  const [metricsPage, setMetricsPage] = useStrategyPreference<number>(
+    scope, "metricsPage", FB_VIA_PAGINATION.FIRST_PAGE, v => Number.isSafeInteger(v) && Number(v) > 0);
+  const [metricsPageSize, setMetricsPageSize] = useStrategyPreference<number>(
+    scope, "metricsPageSize", FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE, v => FB_VIA_PAGINATION.PAGE_SIZE_OPTIONS.some(size => size === v));
   const seqRef = useRef(0);
   const activePageKeyRef = useRef(`${viaId}::${page.folderName}`);
   const flights = useRef(new Map<string,string>());
@@ -1707,13 +1729,15 @@ export function FacebookStrategyTab({
       if (flights.current.has(targetKey)) return;
       const runId = existingId || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
       flights.current.set(targetKey,runId);
-      setAnalysisErrors(prev => ({ ...prev, [targetKey]: "" }));
       try {
         const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
           FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
           FB_VIA_ROUTES.METHOD_POST,
           {runId,attachOnly: !focusPlanTabOnSuccess,analysisOptions},
         );
+        saveFailure(null);
+        const cached = getCachedStrategyBundle(viaId, page.folderName);
+        if (cached) setCachedStrategyBundle(viaId, page.folderName, {...cached, aiPlan: generated, statusRes: null});
         if (activePageKeyRef.current === targetKey) {
           setNowTick(Date.now());
           setAiPlan(generated);
@@ -1725,7 +1749,11 @@ export function FacebookStrategyTab({
       } catch (error) {
         const message = getErrorMessage(error,t.loadError);
         const cancelled = message === FB_STRATEGY_CONSTANTS.CANCELLED_PLAN;
-        if (!cancelled) setAnalysisErrors(prev => ({ ...prev, [targetKey]: message }));
+        if (!cancelled) {
+          const failure = analysisFailure(message);
+          saveFailure(failure);
+          setErrorDetail({scope, at: failure.at, message});
+        }
         if (activePageKeyRef.current === targetKey) {
           if (cancelled) toast.info(t.aiCancelled);
           else toast.error(message);
@@ -1738,7 +1766,7 @@ export function FacebookStrategyTab({
         }
       }
     },
-    [viaId, page.folderName, t.aiAnalyzeSuccessToast, t.aiCancelled, t.loadError],
+    [viaId, page.folderName, t.aiAnalyzeSuccessToast, t.aiCancelled, t.loadError, setActiveSubview, scope, saveFailure],
   );
 
   const loadPosts = useCallback(
@@ -1756,17 +1784,17 @@ export function FacebookStrategyTab({
       try {
         const [list, savedPlan, statusRes] = await Promise.all([
           requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, page.folderName, FB_VIA_SCAN.SCOPE_POST)),
-          requestFacebookViaApi<FacebookAiMarketingPlan | null>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName)).catch(() => null),
+          requestFacebookViaApi<FacebookAiMarketingPlan | null>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName)).catch(() => cached?.aiPlan ?? null),
           requestFacebookViaApi<FacebookAiMarketingPlanStatusResult>(FB_VIA_ROUTES.pageAiMarketingPlanStatus(viaId, page.folderName)).catch(
             () => null,
           ),
         ]);
-        setCachedStrategyBundle(viaId, page.folderName, { posts: list, aiPlan: savedPlan, statusRes });
         if (seq === seqRef.current) {
+          setCachedStrategyBundle(viaId, page.folderName, { posts: list, aiPlan: savedPlan, statusRes });
           setPosts(list);
           setAiPlan(savedPlan);
-          if (!list.some((item) => item.status === FB_VIA_UI.STATUS_POSTED)) {
-            setSyncFilter(FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL);
+          if (isAnalysisFailure(statusRes?.lastFailure) && !flights.current.has(`${viaId}::${page.folderName}`)) {
+            saveFailure(statusRes.lastFailure);
           }
           if (statusRes?.analyzing) {
             void executeOrAttachAiMarketingPlan(false,statusRes.runId);
@@ -1780,11 +1808,10 @@ export function FacebookStrategyTab({
         if (seq === seqRef.current && !silent) setLoading(false);
       }
     },
-    [viaId, page.folderName, t.loadError, executeOrAttachAiMarketingPlan],
+    [viaId, page.folderName, t.loadError, executeOrAttachAiMarketingPlan, saveFailure],
   );
 
   useEffect(() => {
-    setMetricsPage(FB_VIA_PAGINATION.FIRST_PAGE);
     void loadPosts();
   }, [loadPosts]);
 
@@ -1852,10 +1879,11 @@ export function FacebookStrategyTab({
   );
 
   const currentKey = viaId+"::"+page.folderName;
-  const analysisError = analysisErrors[currentKey];
-  const errorLabel = analysisError?.includes("tìm tin mới")
-    ? (isEn ? "News search failed" : "Lỗi tìm tin")
-    : (isEn ? "Analysis failed" : "Lỗi phân tích");
+  const failure = lastFailure && lastFailure.at > (Date.parse(aiPlan?.generatedAt ?? "") || 0)
+    ? failureText(lastFailure, isEn) : null;
+  const analysisError = failure && errorDetail?.scope === scope && errorDetail.at === lastFailure?.at
+    ? errorDetail.message : failure?.title;
+  const errorLabel = failure?.label;
   const cancelAnalysis = async () => {
     const runId = flights.current.get(currentKey);
     if (!runId || cancellingId === runId) return;
@@ -3273,6 +3301,8 @@ export function FacebookStrategyTab({
       </Modal>
 
       <FacebookBatchMetricsScanModal
+        key={scope}
+        scope={scope}
         isOpen={scanModalOpen}
         posts={posts}
         postWeaponsByFolder={report.postWeaponsByFolder}
@@ -3287,7 +3317,7 @@ export function FacebookStrategyTab({
 
 
       {optionsPage === currentKey && !analyzingAiPlan && (
-        <FacebookAnalysisOptionsModal pageName={page.name} slots={report.nextDaySlots} en={isEn}
+        <FacebookAnalysisOptionsModal scope={scope} lastOptions={aiPlan?.analysisOptions} pageName={page.name} slots={report.nextDaySlots} en={isEn}
           onClose={()=>setOptionsPage("")} onStart={options=>{
             setOptionsPage("");
             void executeOrAttachAiMarketingPlan(true,undefined,options);

@@ -10,9 +10,12 @@ import {
 import { cn } from "../../../lib/utils.js";
 import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
 import type { FacebookNextDaySlotPlan } from "../lib/facebookPageStrategyEngine.js";
-import { displayPlanDate, planTimes, vnPlanDate } from "../lib/pageAnalysisOptions.js";
+import { displayPlanDate, parseAnalysisOptions, planTimes, vnPlanDate } from "../lib/pageAnalysisOptions.js";
+import { useStrategyPreference } from "../hooks/useStrategyPreference.js";
 
 type Props = {
+  scope: string;
+  lastOptions?: PageAnalysisOptions;
   pageName: string;
   slots: FacebookNextDaySlotPlan[];
   en: boolean;
@@ -38,10 +41,23 @@ const shortDayMonth = (isoDate: string): string => {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}` : displayPlanDate(isoDate);
 };
 
-export function FacebookAnalysisOptionsModal({ pageName, slots, en, onClose, onStart }: Props) {
+export function FacebookAnalysisOptionsModal({ scope, lastOptions, pageName, slots, en, onClose, onStart }: Props) {
   const [openedAt] = useState(Date.now);
   const tomorrow = vnPlanDate(openedAt, 1);
-  const [options, setOptions] = useState<PageAnalysisOptions>({ targetDate: tomorrow });
+  const [saved, save] = useStrategyPreference(scope, "options", {
+    offset: 1, mix: lastOptions?.mix, newsHours: lastOptions?.newsHours,
+  }, value => {
+    if (!value || typeof value !== "object" || !("offset" in value) || ![0,1,2].includes(value.offset as number)) return false;
+    parseAnalysisOptions(value, openedAt);
+    return true;
+  });
+  const options: PageAnalysisOptions = {
+    targetDate: vnPlanDate(openedAt, saved.offset), mix: saved.mix, newsHours: saved.newsHours,
+  };
+  const setOptions = (next: PageAnalysisOptions) => save({
+    offset: [0,1,2].find(i => vnPlanDate(openedAt,i) === next.targetDate) ?? 1,
+    mix: next.mix, newsHours: next.newsHours,
+  });
   const choose = (vi: string, english: string) => (en ? english : vi);
 
   const autoMix = {

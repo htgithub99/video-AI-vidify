@@ -1,5 +1,6 @@
 import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { analysisFailure, isAnalysisFailure } from "../../lib/analysisFailure.js";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import { execFile } from "child_process";
 import fs from "fs";
@@ -1300,6 +1301,8 @@ const mergePostMetricsInsights = (
 const inFlightPageMarketingPlans = new Map<string, { promise: Promise<FacebookAiMarketingPlan>; controller: AbortController; runId: string; clients: Set<string>; saving: boolean; startedAt: string }>();
 const inFlightPostHijackPlans = new Map<string, Promise<FacebookGeneratePostLinkHijackResult>>();
 const normalizePlanFlightKey = (folderPath: string): string => path.resolve(folderPath).toLowerCase();
+const failureFile = (folder: string, viaId: string) =>
+  path.join(folder, "_ai_marketing_error_" + createHash("sha256").update(viaId).digest("hex").slice(0, 20) + ".json");
 
 export async function getFacebookPageAiMarketingPlanStatus(
   viaId: string,
@@ -1307,8 +1310,11 @@ export async function getFacebookPageAiMarketingPlanStatus(
 ): Promise<FacebookAiMarketingPlanStatusResult> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, pageFolder);
+  const failure = await fs.promises.readFile(failureFile(pageFolderPath, viaId), "utf8")
+    .then(text => JSON.parse(text) as unknown).catch(() => null);
   const existing = inFlightPageMarketingPlans.get(normalizePlanFlightKey(pageFolderPath));
   return {
+    lastFailure: isAnalysisFailure(failure) ? failure : null,
     analyzing: Boolean(existing),
     runId: existing?.runId,
     startedAt: existing?.startedAt ?? null,
@@ -1366,7 +1372,15 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
   })();
   inFlightPageMarketingPlans.set(flightKey, { promise: taskPromise, controller, runId, clients: new Set([runId]), saving: false, startedAt: new Date().toISOString() });
   try {
-    return await taskPromise;
+    const plan = await taskPromise;
+    await fs.promises.unlink(failureFile(pageFolderPath, viaId)).catch(() => undefined);
+    return plan;
+  } catch (error) {
+    if (!controller.signal.aborted && error instanceof Error && error.message !== FB_STRATEGY_CONSTANTS.CANCELLED_PLAN) {
+      await performAtomicDiskWrite(failureFile(pageFolderPath, viaId), stringifyJson(analysisFailure(error.message)))
+        .catch(() => undefined);
+    }
+    throw error;
   } finally {
     if (inFlightPageMarketingPlans.get(flightKey)?.promise === taskPromise) {
       inFlightPageMarketingPlans.delete(flightKey);
