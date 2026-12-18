@@ -24,7 +24,7 @@ export const Badge: FC<HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone; siz
   <span
     {...props}
     className={cn(
-      "box-border inline-flex items-center justify-center gap-1.5 border font-bold leading-none whitespace-nowrap",
+      "box-border inline-flex items-center justify-center gap-1 border font-bold leading-none whitespace-nowrap",
       size === "row" ? "ui-control-badge h-10 rounded-xl px-3.5 text-xs" : "rounded-full px-3 py-1 text-[11px]",
       TONE_CLASS[tone],
       className,

@@ -346,6 +346,8 @@ export interface FacebookGeneratePostLinkHijackInput {
   rescanFirst?: boolean;
 }
 export interface FacebookGeneratePostLinkHijackResult {
+  warning?: string;
+  draftOnly?: boolean;
   post: FacebookPost;
   plan: FacebookPostLinkHijackPlan;
   rescanned: boolean;

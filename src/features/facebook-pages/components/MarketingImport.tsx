@@ -11,7 +11,6 @@ const CSV_ALLOWED_METRIC_KEYS = ["clicks", "impressions", "sessions", "views", "
 type CsvMetricKey = (typeof CSV_ALLOWED_METRIC_KEYS)[number];
 const CSV_HEADER_TEMPLATE = "utm_content,clicks,impressions,sessions,views,revenue";
 
-// Parse CSV or TSV rows matched against posted items' saved UTM campaign ID.
 export function parseWebRows(text: string, posts: Post[]) {
   const lines = text
     .trimEnd()

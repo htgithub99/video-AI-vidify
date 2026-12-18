@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Activity,
   BarChart3,
@@ -46,7 +46,7 @@ import { requestFacebookViaApi } from "../services/facebookViaApi.js";
 import { MarketingImport } from "./MarketingImport.js";
 
 const CARD_SURFACE = "rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 space-y-3";
-const SUB_SURFACE = "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3 space-y-1.5";
+const SUB_SURFACE = "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-1.5 space-y-0.5";
 const PERIOD_OPTIONS = [7, 14, 30, 90] as const;
 const AGE_BUCKETS_HOURS = [0.25, 1, 3, 6, 12, 24, 48, 72] as const;
 const PLACEMENT_OPTIONS = ["0-Link", "Trực tiếp", "Rút gọn", "Tên miền thương hiệu", "Chưa rõ"] as const;
@@ -94,7 +94,7 @@ function MetricsTable({ rows }: { rows: ReturnType<typeof segment> }) {
     <div className="space-y-2">
       <div className="overflow-x-auto rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)]">
         <table className="w-full whitespace-nowrap text-right text-xs tabular-nums">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-[var(--studio-surface-raised)]">
             <tr className="border-b border-[var(--studio-border)] text-[11px] font-extrabold uppercase tracking-wider text-[var(--studio-text-muted)]">
               {headers.map((header, idx) => (
                 <th key={header} className={cn("px-3 py-2.5", idx === 0 && "text-left")}>
@@ -265,6 +265,11 @@ export function MarketingDashboard({
   const [days, setDays] = useState<number>(30);
   const [selectedPostId, setSelectedPostId] = useState("");
   const [groupIdx, setGroupIdx] = useState(0);
+  const contentScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    contentScrollRef.current?.scrollTo({ top: 0 });
+  }, [tab, days, groupIdx, selectedPostId]);
 
   const now = Date.now();
   const policy = decision(posts, now);
@@ -359,111 +364,134 @@ export function MarketingDashboard({
   };
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto scrollbar-none space-y-3 pb-4">
-      {/* Unified 40px top toolbar: sub-tabs on left, contextual dimension/metric & period selector on right */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={PS.FILTER_GROUP}>
-          {DASHBOARD_TABS.map((item, idx) => {
-            const active = tab === idx;
-            const Icon = item.icon;
-            return (
-              <Button
-                key={item.label}
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                aria-pressed={active}
-                title={item.label}
-                onClick={() => setTab(idx)}
-                className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                <Icon className={PS.ICON_3_5} />
-                <span className={S.TRUNCATE}>{item.label}</span>
-              </Button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
-          {tab === 1 && (
-            <StudioSelect
-              aria-label="Chỉ số biểu đồ"
-              value={metric}
-              onChange={(e) => setMetric(e.target.value as ChartMetricKey)}
-              className="w-auto min-w-[165px]">
-              {CHART_METRIC_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </StudioSelect>
-          )}
-
-          {tab === 2 && (
-            <StudioSelect
-              aria-label="Nhóm phân tích"
-              value={groupIdx}
-              onChange={(e) => setGroupIdx(Number(e.target.value))}
-              className="w-auto min-w-[190px]">
-              {segmentDimensions.map(([label], idx) => (
-                <option key={label} value={idx}>
-                  {label}
-                </option>
-              ))}
-            </StudioSelect>
-          )}
-
-          <div className={PS.FILTER_GROUP} role="group" aria-label="Khoảng thời gian">
-            {PERIOD_OPTIONS.map((numDays) => {
-              const active = days === numDays;
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden gap-2">
+      <div className="shrink-0 space-y-2 pb-2 border-b border-[var(--studio-border)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className={PS.FILTER_GROUP}>
+            {DASHBOARD_TABS.map((item, idx) => {
+              const active = tab === idx;
+              const Icon = item.icon;
               return (
                 <Button
-                  key={numDays}
+                  key={item.label}
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}
                   aria-pressed={active}
-                  onClick={() => setDays(numDays)}
+                  title={item.label}
+                  onClick={() => setTab(idx)}
                   className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                  <span>{`${numDays} ngày`}</span>
+                  <Icon className={PS.ICON_3_5} />
+                  <span className={S.TRUNCATE}>{item.label}</span>
                 </Button>
               );
             })}
           </div>
-        </div>
-      </div>
 
-      {/* 6 scannable KPI tiles */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-        {kpiCards.map((item) => {
-          const Icon = item.icon;
-          return (
-            <div key={item.label} className={SUB_SURFACE}>
-              <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold text-[var(--studio-text-muted)]">
-                <span className="truncate">{item.label}</span>
-                <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" />
-              </div>
-              <p className="truncate font-mono text-lg font-black text-[var(--studio-text)] leading-tight">{item.value}</p>
-              <p className="truncate text-[11px] font-medium text-[var(--studio-text-secondary)]">{item.sub}</p>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {tab === 1 && (
+              <StudioSelect
+                aria-label="Chỉ số biểu đồ"
+                value={metric}
+                onChange={(e) => setMetric(e.target.value as ChartMetricKey)}
+                className="w-auto min-w-[165px]">
+                {CHART_METRIC_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </StudioSelect>
+            )}
+
+            {tab === 2 && (
+              <StudioSelect
+                aria-label="Nhóm phân tích"
+                value={groupIdx}
+                onChange={(e) => setGroupIdx(Number(e.target.value))}
+                className="w-auto min-w-[190px]">
+                {segmentDimensions.map(([label], idx) => (
+                  <option key={label} value={idx}>
+                    {label}
+                  </option>
+                ))}
+              </StudioSelect>
+            )}
+
+            <div className={PS.FILTER_GROUP} role="group" aria-label="Khoảng thời gian">
+              {PERIOD_OPTIONS.map((numDays) => {
+                const active = days === numDays;
+                return (
+                  <Button
+                    key={numDays}
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    aria-pressed={active}
+                    onClick={() => setDays(numDays)}
+                    className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                    <span>{`${numDays} ngày`}</span>
+                  </Button>
+                );
+              })}
             </div>
-          );
-        })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+          {kpiCards.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.label} className={SUB_SURFACE}>
+                <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold text-[var(--studio-text-muted)]">
+                  <span className="truncate">{item.label}</span>
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" />
+                </div>
+                <p className="truncate font-mono text-lg font-black text-[var(--studio-text)] leading-tight">{item.value}</p>
+                <p className="truncate text-[11px] font-medium text-[var(--studio-text-secondary)]">{item.sub}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {tab >= 3 && activePost && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StudioSelect
+              aria-label="Chọn bài đăng"
+              value={activePost.id}
+              onChange={(e) => setSelectedPostId(e.target.value)}
+              className="min-w-[260px] flex-1">
+              {list.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {`${formatPostCode(p)} · ${linkType(p)} · ${(p.blogTitle || p.caption).replace(/\s+/g, " ").slice(0, 85)}`}
+                </option>
+              ))}
+            </StudioSelect>
+
+            {tab === 3 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge size="row" tone="accent">{`CTR ${fmt(summary.ctr, "%")}`}</Badge>
+                <Badge size="row" tone="neutral">{`RPM ${fmt(summary.rpm, " USD")}`}</Badge>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(!list.length || undatedPostedCount > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!list.length && (
+              <Badge size="row" tone="warning">
+                {`Chưa có bài đã đăng nào trong ${days} ngày gần nhất`}
+              </Badge>
+            )}
+            {undatedPostedCount > 0 && (
+              <Badge size="row" tone="neutral">
+                {`${undatedPostedCount} bài đã đăng thiếu mốc thời gian (chưa tính vào kỳ)`}
+              </Badge>
+            )}
+          </div>
+        )}
       </div>
 
-      {(!list.length || undatedPostedCount > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {!list.length && (
-            <Badge size="row" tone="warning">
-              {`Chưa có bài đã đăng nào trong ${days} ngày gần nhất`}
-            </Badge>
-          )}
-          {undatedPostedCount > 0 && (
-            <Badge size="row" tone="neutral">
-              {`${undatedPostedCount} bài đã đăng thiếu mốc thời gian (chưa tính vào kỳ)`}
-            </Badge>
-          )}
-        </div>
-      )}
-
-      {/* Tab 0: Overview */}
-      {tab === 0 && (
+      <div ref={contentScrollRef} className="custom-scrollbar flex-1 min-h-[280px] lg:min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1 pb-3">
+        {tab === 0 && (
         <div className="space-y-3">
           <section className={CARD_SURFACE}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -517,7 +545,6 @@ export function MarketingDashboard({
         </div>
       )}
 
-      {/* Tab 1: Growth */}
       {tab === 1 && (
         <div className="space-y-3">
           <section className={CARD_SURFACE}>
@@ -619,7 +646,6 @@ export function MarketingDashboard({
         </div>
       )}
 
-      {/* Tab 2: Content dimensions */}
       {tab === 2 && (
         <section className={CARD_SURFACE}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -634,32 +660,10 @@ export function MarketingDashboard({
         </section>
       )}
 
-      {/* Tab 3 & 4: Traffic/Revenue and Experiment Log */}
       {tab >= 3 && (
         <div className="space-y-3">
           {activePost ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <StudioSelect
-                  aria-label="Chọn bài đăng"
-                  value={activePost.id}
-                  onChange={(e) => setSelectedPostId(e.target.value)}
-                  className="min-w-[260px] flex-1">
-                  {list.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {`${formatPostCode(p)} · ${linkType(p)} · ${(p.blogTitle || p.caption).replace(/\s+/g, " ").slice(0, 85)}`}
-                    </option>
-                  ))}
-                </StudioSelect>
-
-                {tab === 3 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge size="row" tone="accent">{`CTR ${fmt(summary.ctr, "%")}`}</Badge>
-                    <Badge size="row" tone="neutral">{`RPM ${fmt(summary.rpm, " USD")}`}</Badge>
-                  </div>
-                )}
-              </div>
-
               {tab === 3 ? (
                 <>
                   <MarketingImport posts={posts} onUpdate={onUpdate} />
@@ -676,7 +680,7 @@ export function MarketingDashboard({
                         Chưa có bản ghi lịch sử. Hệ thống tự lưu mốc mỗi khi bấm quét số liệu bài viết.
                       </p>
                     ) : (
-                      <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                      <div className="space-y-1.5">
                         {activePostHistory
                           .slice()
                           .reverse()
@@ -710,7 +714,7 @@ export function MarketingDashboard({
                         Gán cột Mục tiêu click ở tab Traffic & Doanh thu để theo dõi kết quả từng bài thử nghiệm.
                       </p>
                     ) : (
-                      <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                      <div className="space-y-1.5">
                         {list
                           .filter((p) => p.metrics.web?.goal != null)
                           .map((p) => {
@@ -756,6 +760,7 @@ export function MarketingDashboard({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -58,7 +58,7 @@ import {
 import { extractSecondaryMailLabel, formatStoredProxyString, maskFacebookUid, parseFacebookAccountVia, parseProxyString } from "./facebookAccountParser.js";
 import {
   generateAndSaveFacebookAiMarketingPlan,
-  generatePostLinkHijackAiPlan,
+  getLinkAnalysis,
   readSavedFacebookAiMarketingPlan,
 } from "./facebookAiMarketingService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
@@ -1425,6 +1425,7 @@ export async function runFacebookPostLinkHijackPlan(
   }
 
   const hijackPromise = (async (): Promise<FacebookGeneratePostLinkHijackResult> => {
+    const warnings: string[] = [];
     let rescanned = false;
     let rescanSource: "graph_api" | "scanner_chrome" | "public" | null = null;
     const hasExplicitUrl = typeof rawInput?.postUrl === "string";
@@ -1434,9 +1435,13 @@ export async function runFacebookPostLinkHijackPlan(
       const initialScan = await scanPost(postsRoot, parsedId.postFolder, 1);
       const targetUrlToScan = hasExplicitUrl ? explicitUrlTrimmed : (initialScan.diskMeta?.postUrl || "").trim();
       if (targetUrlToScan) {
-        const scanRes = await fetchFacebookPagePostMetrics(viaId, postId, targetUrlToScan);
-        rescanned = true;
-        rescanSource = scanRes.source;
+        try {
+          const scanRes = await fetchFacebookPagePostMetrics(viaId, postId, targetUrlToScan);
+          rescanned = true;
+          rescanSource = scanRes.source;
+        } catch (error) {
+          warnings.push("Không quét được Facebook, đã dùng số liệu lưu trước đó. " + (error instanceof Error ? error.message : ""));
+        }
       }
     } else if (hasExplicitUrl) {
       const [branding, scannedList] = await Promise.all([scanBranding(pageFolderPath), scanPosts(pageFolderPath)]);
@@ -1450,19 +1455,18 @@ export async function runFacebookPostLinkHijackPlan(
       }
     }
 
-    const [pages, allPagePosts, branding, scannedList, webWritingRules] = await Promise.all([
+    const [pages, facebookPosts, allPagePosts, webWritingRules] = await Promise.all([
       listFacebookViaPages(viaId),
       listFacebookPagePosts(viaId, parsedId.pageFolder, FB_VIA_SCAN.SCOPE_POST),
-      scanBranding(pageFolderPath),
-      scanPosts(pageFolderPath),
+      listFacebookPagePosts(viaId, parsedId.pageFolder, FB_VIA_SCAN.SCOPE_BLOG),
       getFacebookWebWritingRules().catch(() => null),
     ]);
     const page = pages.find((item) => item.folderName === parsedId.pageFolder);
     if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-    const targetPost = allPagePosts.find((item) => item.folderName === parsedId.postFolder);
+    const targetPost = facebookPosts.find((item) => item.folderName === parsedId.postFolder);
     if (!targetPost) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
 
-    const plan = await generatePostLinkHijackAiPlan({
+    const { plan, warning, draftOnly } = await getLinkAnalysis({
       page,
       targetPost,
       allPagePosts,
@@ -1470,24 +1474,23 @@ export async function runFacebookPostLinkHijackPlan(
       rescannedBeforeAi: rescanned,
     });
 
-    const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
-    const entry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, 1);
-    const schedule = branding?.schedule || defaultPageScheduleConfig();
-    const nowIso = new Date().toISOString();
-    const { meta: currentMeta } = toDiskPostJson(entry, schedule, Math.max(0, idx), nowIso);
-    const nextMeta: DiskPostJson = {
-      ...currentMeta,
-      linkHijackPlan: plan,
-      updatedAt: nowIso,
-    };
-    await writePostJsonFile(entry.folderPath, nextMeta);
-
-    return {
-      post: toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta),
-      plan,
-      rescanned,
-      rescanSource,
-    };
+    if (warning) warnings.push(warning);
+    const response = { plan, rescanned, rescanSource, draftOnly, post: targetPost, warning: warnings.join(" ") };
+    if (draftOnly) return response;
+    try {
+      await withPagePostsLock(pageFolderPath, async () => {
+        const entry = await scanPost(postsRoot, parsedId.postFolder, targetPost.order);
+        if (entry.postDeleted || !entry.diskMeta || entry.caption !== targetPost.caption || entry.diskMeta.postUrl !== targetPost.postUrl)
+          throw new Error("Bài viết đã thay đổi trong lúc phân tích.");
+        const nextMeta = { ...entry.diskMeta, linkHijackPlan: plan, updatedAt: new Date().toISOString() };
+        await writePostJsonFile(entry.folderPath, nextMeta);
+        response.post = toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
+      });
+    } catch (error) {
+      response.warning += " Chưa lưu được kết quả. " + (error instanceof Error ? error.message : "");
+      response.draftOnly = true;
+    }
+    return response;
   })();
 
   inFlightPostHijackPlans.set(hijackFlightKey, hijackPromise);

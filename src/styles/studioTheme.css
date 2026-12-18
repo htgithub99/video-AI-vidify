@@ -60,17 +60,20 @@
 }
 :root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile) {
   align-items: center !important;
-  line-height: 1.25 !important;
+  line-height: 1.48 !important;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+:root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile):not(.app-nav-item):not([role="switch"]):not([data-icon-only="true"]) {
+  gap: 3.5px !important;
+}
 :root:is(.light, .dark) .studio-button:not([class*="flex-col"]):not(.studio-media-tile):not([data-icon-only="true"]) > span:not(.sr-only):not([class*="shrink-0"]) {
   display: inline-block;
   align-self: center;
   min-width: 0;
-  line-height: 1.25 !important;
+  line-height: 1.48 !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -93,6 +96,7 @@
 :root:is(.light, .dark) .studio-button.btn-tag:not([class*="flex-col"]):not(.studio-media-tile) {
   padding-block: 0 !important;
   align-items: center !important;
+  gap: 3px !important;
 }
 :root:is(.light, .dark) .studio-pagination-button,
 :root:is(.light, .dark) .studio-pagination-button[aria-current="page"] {
@@ -534,7 +538,44 @@
   flex-shrink: 0;
   align-self: center;
 }
-:root:is(.light, .dark) :is(.studio-badge, .ui-control-badge, .header-badge),
+:root:is(.light, .dark) :is(
+  button.studio-button:not([data-icon-only="true"]):not(.studio-media-tile):not([class*="flex-col"]):not([role="switch"]),
+  .studio-segmented .studio-segment,
+  .fb-segmented-bar > .studio-button,
+  .studio-badge,
+  .ui-control-badge,
+  .header-badge,
+  span.inline-flex[class*="rounded-"]:not(:has(button, input, select, textarea, [role="img"])),
+  div.inline-flex[class*="rounded-"]:not(:has(button, input, select, textarea, [role="img"])),
+  :is(p, label, h1, h2, h3, h4, span, div):is(.inline-flex, .flex)[class*="items-center"]:not([class*="justify-between"]):not(:has(button, input, select, textarea, a, [role="img"]))
+) > svg:not(.app-loading-spinner):not(.animate-spin) {
+  transform: translateY(-0.5px);
+}
+:root:is(.light, .dark) :is(
+  button.studio-button:not([data-icon-only="true"]):not(.btn-tag):not(.btn-icon-tiny):not(.app-nav-item):not(.studio-media-tile):not([role="switch"]),
+  .fb-segmented-bar[class*="h-10"] > button.studio-button,
+  .studio-segmented > button.studio-segment,
+  .studio-segmented .studio-segment
+) > svg:is([class~="w-3"], [class~="w-3.5"], [class~="h-3"], [class~="h-3.5"]):not(.lucide-chevron-down):not(.lucide-chevron-up) {
+  width: 15.5px !important;
+  height: 15.5px !important;
+}
+:root:is(.light, .dark) :is(.studio-button.btn-tag:not(.fb-segmented-bar[class*="h-10"] > *), span.inline-flex[class*="rounded-"], div.inline-flex[class*="rounded-"]):has(> svg):not(:has(button, input, select, textarea)) > svg:is([class~="w-3"], [class~="h-3"]) {
+  width: 13.5px !important;
+  height: 13.5px !important;
+}
+:root:is(.light, .dark) :is(.studio-badge, .ui-control-badge, .header-badge, .studio-segmented .studio-segment, .studio-disclosure) {
+  align-items: center !important;
+  gap: 3.5px !important;
+}
+:root:is(.light, .dark) :is(span, div):is(.inline-flex, .flex)[class*="rounded-"]:not(.studio-badge):not(.ui-control-badge):not(.header-badge):has(> svg):not(:has(button, input, select, textarea, [role="img"])) {
+  align-items: center !important;
+  gap: 3px !important;
+}
+:root:is(.light, .dark) :is(p, label, h1, h2, h3, h4, h5, h6, span, div):is(.inline-flex, .flex)[class*="items-center"]:not([class*="justify-between"]):not([class*="rounded-"]):has(> svg):not(:has(button, input, select, textarea, a, .studio-badge, .ui-control-badge, [role="img"])) {
+  align-items: center !important;
+  gap: 4px !important;
+}
 :root:is(.light, .dark) :is(span, div, label, p):is(.flex, .inline-flex)[class*="items-center"]:has(> svg) {
   align-items: center !important;
 }
@@ -546,7 +587,7 @@
 :root:is(.light, .dark) :is(.studio-badge, .ui-control-badge, .header-badge, span.inline-flex[class*="rounded-"], div.inline-flex[class*="rounded-"]):has(> svg) > span:not(:has(svg)) {
   display: inline-block;
   align-self: center;
-  line-height: 1.25 !important;
+  line-height: 1.45 !important;
 }
 :root:is(.light, .dark) :is(span, div).inline-flex.truncate > span:not(:has(svg)) {
   min-width: 0;
@@ -555,7 +596,8 @@
   white-space: nowrap;
 }
 :root:is(.light, .dark) :is(p, span, label, h1, h2, h3, h4, td, th):not(.flex):not(.inline-flex) > svg.inline {
-  vertical-align: -0.15em;
+  vertical-align: -0.18em;
+  margin-right: 4px !important;
 }
 :root:is(.light, .dark) .studio-button[data-icon-only="true"]:disabled {
   opacity: 0.45;

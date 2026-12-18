@@ -11,7 +11,7 @@ import { analyzeFacebookPageStrategy, computeBlogFunnelKpis } from "../src/featu
 import { emptyFacebookPostMetrics } from "../src/constants/facebookVia";
 import type { FacebookPost, FacebookPage } from "../src/types/facebookVia";
 import { normalizePostMetrics } from "../src/features/facebook-pages/server/services/facebookScanService";
-import { generateAndSaveFacebookAiMarketingPlan, generatePostLinkHijackAiPlan, type FacebookMarketingAiExecutionDeps, hasVietnamesePlanText } from "../src/features/facebook-pages/server/services/facebookAiMarketingService";
+import { getLinkAnalysis, generateAndSaveFacebookAiMarketingPlan, generatePostLinkHijackAiPlan, type FacebookMarketingAiExecutionDeps, hasVietnamesePlanText } from "../src/features/facebook-pages/server/services/facebookAiMarketingService";
 const now = Date.now(),
   at = new Date(now).toISOString();
 const page = { name: "Fixture", niche: "Country", followersCount: 100, folderName: "demo", websiteUrl: "", bio: "" } as FacebookPage;
@@ -151,6 +151,30 @@ async function run() {
       assert.equal(await readFile(join(dir,"_strategy_snapshot.md"),"utf8"),priorBrief);
     }
   }
+  const targetPost = {...all[0],caption:"Dolly Parton and Porter Wagoner shared the stage.",pageFolder:"demo"};
+  const web = {...all[1],pageFolder:"demo",blogTitle:"Dolly Parton and Porter Wagoner",blogStatus:"uploaded" as const,blogUrl:"https://example.org/duets"};
+  for (const rescannedBeforeAi of [false,true]) {
+    for (const failure of ["offline","bad JSON","{}"]) {
+      let calls=0;
+      const draft = await getLinkAnalysis({page,targetPost,allPagePosts:[web],rescannedBeforeAi,aiDeps:{
+        runChromeChat:async req=>{calls++; if(failure==="offline")throw new Error("offline");return {provider:req.provider,text:failure}},
+        closeChromeRoom:async()=>{}
+      }});
+      assert.equal(calls,1);
+      assert.ok(draft.draftOnly && draft.warning && draft.plan.proposedNewBlog.productionPromptMarkdown);
+      assert.equal(draft.plan.matchedBlog?.blogUrl,web.blogUrl);
+      assert.equal(draft.plan.rescannedBeforeAi,rescannedBeforeAi);
+    }
+  }
+  const noWeb = await getLinkAnalysis({page,targetPost,allPagePosts:[{...web,blogUrl:"https://example.org/<slug>"}],rescannedBeforeAi:false,
+    aiDeps:{runChromeChat:async()=>{throw new Error("quota")},closeChromeRoom:async()=>{}}});
+  assert.equal(noWeb.plan.recommendedMode,"propose_new");
+  assert.ok(noWeb.plan.proposedCommentTemplateEn.includes("<URL>"));
+  const nested = await getLinkAnalysis({page,targetPost,allPagePosts:[],rescannedBeforeAi:false,
+    aiDeps:{runChromeChat:async req=>({provider:req.provider,text:JSON.stringify({proposedNewBlog:{proposedTitleEn:"Dolly Parton on stage"}})})}});
+  assert.equal(nested.draftOnly,false);
+  assert.equal(nested.plan.proposedNewBlog.proposedTitleEn,"Dolly Parton on stage");
+  console.log("PASS · link analysis drafts, catalog match and nested Chrome response");
   const linkPlan = await generatePostLinkHijackAiPlan({
     page, targetPost:all[0], allPagePosts:all, rescannedBeforeAi:false,
     aiDeps:{runChromeChat: async req=>({provider:req.provider,text:JSON.stringify({recommendedMode:"propose_new",proposedTitleEn:"Test story"})})}

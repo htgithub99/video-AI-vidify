@@ -3,7 +3,7 @@ import type { ButtonVariant } from "../types";
 export type ButtonSize = "xs" | "sm" | "md" | "lg" | "icon";
 
 export const BUTTON_CLASS_NAME = {
-  BASE: "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center justify-center gap-2 rounded-xl font-bold leading-none select-none cursor-pointer shadow-none outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden",
+  BASE: "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center justify-center gap-[5px] rounded-xl font-bold leading-none select-none cursor-pointer shadow-none outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden",
   LOADING: "!opacity-100 disabled:!opacity-100 cursor-wait active:scale-100 leading-none",
   LOADING_CONTENT: "relative inline-flex items-center justify-center w-full h-full leading-none",
   LOADING_SPINNER: "w-4 h-4 animate-spin shrink-0 app-loading-spinner inline-block text-current",

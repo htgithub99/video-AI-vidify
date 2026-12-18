@@ -58,7 +58,7 @@ const SidebarItem: FC<{
       onClick={() => onSelect(item.id)}
       data-active={isSelected}
       className={cn(
-        "app-nav-item group box-border flex h-11 w-full items-center gap-3 rounded-xl border px-3 text-[15px] font-bold transition-colors",
+        "app-nav-item group box-border flex h-11 w-full items-center gap-2.5 rounded-xl border px-3 text-[15px] font-bold transition-colors",
         isSelected
           ? "border-[var(--studio-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent)]"
           : "border-transparent text-[var(--studio-text-secondary)] hover:border-[var(--studio-border)] hover:bg-[var(--studio-surface-raised)] hover:text-[var(--studio-text)]",

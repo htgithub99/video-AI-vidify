@@ -1,3 +1,4 @@
+import { blogLink, buildLinkDraft } from "../lib/linkDraft.js";
 import { LayoutLibrary, LayoutPreview } from "./PhotoLayouts.js";
 import { isLayout, layoutBrief } from "../lib/photoLayouts.js";
 import { MarketingDashboard } from "./MarketingDashboard";
@@ -754,9 +755,11 @@ function FacebookBatchMetricsScanModal({
             <span className={SS.SCAN_FOOTER_LINKED_TAG}>
               {FB_VIA_UI.withCountToken(t.scanPreviewTitle, readyToScanPosts.length)}
             </span>
-            <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
-            <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>
-              {hasGraphToken ? t.scanEngineGraphNote : t.scanEngineIsolatedNote}
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
+              <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>
+                {hasGraphToken ? t.scanEngineGraphNote : t.scanEngineIsolatedNote}
+              </span>
             </span>
           </div>
 
@@ -806,7 +809,6 @@ function FacebookPostLinkHijackModal({
   post,
   allPosts,
   weaponTag,
-  fallbackDomainHint,
   freshnessLabels,
   nowMs,
   copiedKey,
@@ -819,7 +821,6 @@ function FacebookPostLinkHijackModal({
   post: FacebookPost | null;
   allPosts: readonly FacebookPost[];
   weaponTag: string;
-  fallbackDomainHint: string;
   freshnessLabels: AiPlanFreshnessLabels;
   nowMs: number;
   copiedKey: string | null;
@@ -834,6 +835,8 @@ function FacebookPostLinkHijackModal({
   const [activeMode, setActiveMode] = useState<FacebookLinkHijackMode>("matched_existing");
   const [matchedUrlDraft, setMatchedUrlDraft] = useState("");
   const [proposedUrlDraft, setProposedUrlDraft] = useState("");
+  const [preview, setPreview] = useState<FacebookGeneratePostLinkHijackResult["plan"] | null>(null);
+  const [notice, setNotice] = useState("");
   const [runningAi, setRunningAi] = useState(false);
   const openedPostIdRef = useRef<string>("");
 
@@ -860,7 +863,7 @@ function FacebookPostLinkHijackModal({
   const codeStr = String(post.order).padStart(FB_VIA_SCAN.REORDER_PAD_DIGITS, "0");
   const pubInfo = describePostPublishedTime(post, { labels: freshnessLabels, nowMs });
   const scanInfo = describeMetricsScannedAgo(post.metrics.fetchedAt, { labels: freshnessLabels, nowMs });
-  const plan = post.linkHijackPlan ?? null;
+  const plan = preview ?? post.linkHijackPlan ?? null;
   const planScanInfo = plan ? describeMetricsScannedAgo(plan.generatedAt, { labels: freshnessLabels, nowMs }) : null;
   const fanComments = post.metrics.insights?.sampleComments ?? [];
   const hasFbUrl = Boolean(fbUrlDraft.trim());
@@ -878,6 +881,11 @@ function FacebookPostLinkHijackModal({
 
   const handleRunHijackAi = async () => {
     if (isBusy) return;
+    const draft = buildLinkDraft(post, allPosts);
+    setPreview(draft);
+    setNotice("Đang xử lý. Bạn có thể dùng bản nháp từ dữ liệu đang hiển thị trong lúc chờ.");
+    setActiveMode(draft.recommendedMode);
+    setMatchedUrlDraft(draft.matchedBlog?.blogUrl || "");
     setRunningAi(true);
     try {
       const result = await requestFacebookViaApi<FacebookGeneratePostLinkHijackResult>(
@@ -888,18 +896,24 @@ function FacebookPostLinkHijackModal({
           rescanFirst: effectiveRescan,
         },
       );
+      setPreview(result.draftOnly ? result.plan : null);
+      setNotice(result.warning || "");
       onPostUpdated(result.post);
       setFbUrlDraft(result.post.postUrl);
       if (result.rescanned) setRescanBeforeAi(false);
       setActiveMode(result.plan.recommendedMode);
       setMatchedUrlDraft(result.plan.matchedBlog?.blogUrl || "");
-      if (result.plan.matchedBlog) {
+      if (result.warning) {
+        toast.warning(result.warning);
+      } else if (result.plan.matchedBlog) {
         toast.success(FB_VIA_UI.withCodeToken(t.hijackDoneToastMatched, result.plan.matchedBlog.codeLabel));
       } else {
         toast.success(t.hijackDoneToastProposed);
       }
     } catch (error) {
-      toast.error(getErrorMessage(error, t.loadError));
+      const message = getErrorMessage(error, t.loadError);
+      setNotice(message + " Đang hiển thị bản nháp từ dữ liệu trên màn hình. Bản nháp chưa lưu.");
+      toast.warning(message);
     } finally {
       setRunningAi(false);
     }
@@ -911,26 +925,12 @@ function FacebookPostLinkHijackModal({
       ) ?? null
     : null;
 
-  const effectiveMatchedBlogUrl =
-    matchedUrlDraft.trim() ||
-    matchedPostEntity?.blogUrl?.trim() ||
-    plan?.matchedBlog?.blogUrl ||
-    (plan?.matchedBlog?.blogSlug ? `${fallbackDomainHint.replace(/\/<slug>$/, "")}/${plan.matchedBlog.blogSlug}` : fallbackDomainHint);
-
+  const openableMatchedBlogUrl = blogLink(matchedUrlDraft);
+  const openableProposedBlogUrl = blogLink(proposedUrlDraft);
   const finalMatchedComment = plan?.matchedBlog
-    ? injectUrlIntoHijackComment(plan.matchedCommentTemplateEn, effectiveMatchedBlogUrl, fallbackDomainHint)
-    : "";
-  const openableMatchedBlogUrl = resolveHttpUrl(effectiveMatchedBlogUrl);
-
-  const effectiveProposedBlogUrl =
-    proposedUrlDraft.trim() ||
-    (plan?.proposedNewBlog.proposedSlug
-      ? `${fallbackDomainHint.replace(/\/<slug>$/, "")}/${plan.proposedNewBlog.proposedSlug}`
-      : fallbackDomainHint);
+    ? injectUrlIntoHijackComment(plan.matchedCommentTemplateEn, openableMatchedBlogUrl, "<URL>") : "";
   const finalProposedComment = plan
-    ? injectUrlIntoHijackComment(plan.proposedCommentTemplateEn, effectiveProposedBlogUrl, fallbackDomainHint)
-    : "";
-  const openableProposedBlogUrl = resolveHttpUrl(proposedUrlDraft);
+    ? injectUrlIntoHijackComment(plan.proposedCommentTemplateEn, openableProposedBlogUrl, "<URL>") : "";
 
   const matchedCommentCopyKey = FB_VIA_UI.strategyCopyKey(post.pageFolder, `hijack-${post.folderName}-match-cmt`);
   const proposedPromptCopyKey = FB_VIA_UI.strategyCopyKey(post.pageFolder, `hijack-${post.folderName}-new-prompt`);
@@ -954,19 +954,18 @@ function FacebookPostLinkHijackModal({
       onClose={() => !isBusy && onClose()}
       maxWidth={FB_VIA_UI.MODAL_3XL}
       title={
-        <div className={S.MODAL_TITLE_WRAP}>
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className={S.MODAL_TITLE_ICON}>
             <Sparkles className={S.ICON_4} />
           </div>
-          <div className={S.MIN_W_0_LEFT}>
-            <span className={S.MODAL_TITLE_TEXT}>{FB_VIA_UI.withCodeToken(t.hijackModalTitle, codeStr)}</span>
-            <p className={S.MODAL_TITLE_SUB}>{t.hijackModalSubtitle}</p>
-          </div>
+          <span className="truncate text-sm font-extrabold text-[var(--studio-text)]">
+            {FB_VIA_UI.withCodeToken(t.hijackModalTitle, codeStr)}
+          </span>
         </div>
       }>
       <div className={S.MODAL_FORM_SHELL}>
-        <div className={SS.HIJACK_MODAL_SCROLL_BODY}>
-          <div className={SS.HIJACK_MODAL_HERO}>
+        <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3.5">
+          <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
             <div className={SS.HIJACK_HERO_TOP}>
               <div className={SS.HIJACK_HERO_BADGES}>
                 <span className={SS.SYNC_POST_CODE}>{`#${codeStr}`}</span>
@@ -1012,8 +1011,10 @@ function FacebookPostLinkHijackModal({
             </div>
 
             {post.caption.trim() && (
-              <div className={SS.HIJACK_CAPTION_BOX}>
-                <p className={SS.HIJACK_CAPTION_TEXT}>{post.caption.trim()}</p>
+              <div className="custom-scrollbar max-h-[68px] overflow-y-auto overscroll-contain rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] px-3 py-2">
+                <p className="text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--studio-text-secondary)]">
+                  {post.caption.trim()}
+                </p>
               </div>
             )}
 
@@ -1023,7 +1024,7 @@ function FacebookPostLinkHijackModal({
                   <MessageCircle className={PS.ICON_3} />
                   <span>{t.hijackFanCommentsLabel}</span>
                 </span>
-                {fanComments.slice(0, 4).map((cmt, idx) => (
+                {fanComments.slice(0, 3).map((cmt, idx) => (
                   <p key={idx}>{`• "${cmt}"`}</p>
                 ))}
               </div>
@@ -1067,6 +1068,12 @@ function FacebookPostLinkHijackModal({
                 <span>{primaryActionLabel}</span>
               </Button>
             </div>
+
+            {notice && (
+              <p role="status" className="border-l-2 border-amber-400 pl-2.5 text-xs leading-snug text-amber-300 break-words">
+                {notice}
+              </p>
+            )}
           </div>
 
           {!plan ? (
@@ -1080,8 +1087,8 @@ function FacebookPostLinkHijackModal({
               </div>
             </div>
           ) : (
-            <div className={S.SPACE_Y_4}>
-              <div className={SS.HIJACK_MODE_TABS}>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className={PS.FILTER_GROUP}>
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
@@ -1090,6 +1097,7 @@ function FacebookPostLinkHijackModal({
                     onClick={() => setActiveMode("matched_existing")}
                     className={cn(
                       PS.FILTER_SEG_BASE,
+                      "px-3.5",
                       activeMode === "matched_existing" ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
                     )}>
                     <Link2 className={PS.ICON_3_5} />
@@ -1111,6 +1119,7 @@ function FacebookPostLinkHijackModal({
                     onClick={() => setActiveMode("propose_new")}
                     className={cn(
                       PS.FILTER_SEG_BASE,
+                      "px-3.5",
                       activeMode === "propose_new" ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
                     )}>
                     <Sparkles className={PS.ICON_3_5} />
@@ -1119,92 +1128,89 @@ function FacebookPostLinkHijackModal({
                 </div>
 
                 {planScanInfo?.hasScanned && (
-                  <span className={cn(SS.AI_MODAL_TIME_BADGE, "box-border !h-10 !min-h-[40px] !max-h-[40px] !py-0 px-3.5 rounded-xl")} title={`${planScanInfo.fullDateTime} · ${plan.providerModel}`}>
+                  <span
+                    className="inline-flex h-10 items-center rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-xs font-semibold text-[var(--studio-text-secondary)]"
+                    title={`${planScanInfo.fullDateTime} · ${plan.providerModel}`}>
                     <Clock className={PS.ICON_3_5_CYAN} />
-                    <span>{`${planScanInfo.relativeFull} · ${plan.providerModel}`}</span>
+                    <span>{planScanInfo.relativeFull}</span>
                   </span>
                 )}
               </div>
 
               {plan.postInsightSummaryVi && (
-                <div className={SS.SLOT_CURIOSITY_BOX}>
-                  <span className={SS.SLOT_CURIOSITY_LABEL}>{FB_VIA_UI.withCodeToken(t.hijackInsightLabel, codeStr)}</span>
+                <p className="border-l-2 border-[var(--studio-accent)] pl-3 text-xs leading-relaxed text-[var(--studio-text-secondary)]">
+                  <strong className="font-extrabold text-[var(--studio-accent)]">{`${FB_VIA_UI.withCodeToken(t.hijackInsightLabel, codeStr)} `}</strong>
                   <span>{plan.postInsightSummaryVi}</span>
-                </div>
+                </p>
               )}
 
               {activeMode === "matched_existing" ? (
                 plan.matchedBlog ? (
-                  <div className={SS.HIJACK_RESULT_CARD_MATCH}>
-                    <div className={SS.HIJACK_MATCH_HEADER}>
-                      <div className={SS.HIJACK_HERO_BADGES}>
-                        <span className={SS.SYNC_POST_CODE}>{`#${plan.matchedBlog.codeLabel}`}</span>
-                        <span
-                          className={
-                            (matchedPostEntity?.blogStatus ?? plan.matchedBlog.blogStatus) === FB_VIA_SCAN.BLOG_UPLOADED
-                              ? PS.BLOG_BADGE_UPLOADED
-                              : PS.BLOG_BADGE_NOT_UPLOADED
-                          }>
-                          {(matchedPostEntity?.blogStatus ?? plan.matchedBlog.blogStatus) === FB_VIA_SCAN.BLOG_UPLOADED
-                            ? t.blogToggleUploaded
-                            : t.blogToggleNotUploaded}
-                        </span>
-                        <span className={SS.HIJACK_SCORE_BADGE}>
-                          {FB_VIA_UI.withCountToken(t.hijackMatchScoreTag, plan.matchedBlog.matchScorePct)}
-                        </span>
-                      </div>
+                  <div className="space-y-3">
+                    <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className={SS.HIJACK_HERO_BADGES}>
+                          <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
+                            Bước 1 · Bài Web khớp
+                          </span>
+                          <span className={SS.SYNC_POST_CODE}>{`#${plan.matchedBlog.codeLabel}`}</span>
+                          <span
+                            className={
+                              (matchedPostEntity?.blogStatus ?? plan.matchedBlog.blogStatus) === FB_VIA_SCAN.BLOG_UPLOADED
+                                ? PS.BLOG_BADGE_UPLOADED
+                                : PS.BLOG_BADGE_NOT_UPLOADED
+                            }>
+                            {(matchedPostEntity?.blogStatus ?? plan.matchedBlog.blogStatus) === FB_VIA_SCAN.BLOG_UPLOADED
+                              ? t.blogToggleUploaded
+                              : t.blogToggleNotUploaded}
+                          </span>
+                          <span className={SS.HIJACK_SCORE_BADGE}>
+                            {FB_VIA_UI.withCountToken(t.hijackMatchScoreTag, plan.matchedBlog.matchScorePct)}
+                          </span>
+                        </div>
 
-                      {matchedPostEntity && onOpenInWebTab && (
-                        <Button
-                          variant={FB_VIA_UI.UNSTYLED}
-                          type={FB_VIA_UI.TYPE_BUTTON}
-                          title={t.hijackOpenInWebTabBtn}
-                          onClick={() => {
-                            onClose();
-                            onOpenInWebTab(matchedPostEntity);
-                          }}
-                          className={PS.BTN}>
-                          <ArrowUpRight className={PS.ICON_3_5} />
-                          <span className={S.TRUNCATE}>{t.hijackOpenInWebTabBtn}</span>
-                        </Button>
-                      )}
-                    </div>
-
-                    <div className={SS.HIJACK_SUB_BOX}>
-                      <span className={SS.HIJACK_SUB_HEAD}>{t.hijackMatchedHeaderLabel}</span>
-                      <p className={SS.HIJACK_TITLE_EN}>{plan.matchedBlog.blogTitle}</p>
-                      {plan.matchedBlog.blogSlug && <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.matchedBlog.blogSlug}`}</p>}
-                      <p className={SS.PLAN_STEP_BODY}>{plan.matchedBlog.matchReasonVi}</p>
-                    </div>
-
-                    <div className={SS.HIJACK_SUB_BOX}>
-                      <div className={SS.HIJACK_SUB_HEAD}>
-                        <span>{FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr)}</span>
-                        <div className={SS.SLOT_HEAD_RIGHT}>
-                          {openableMatchedBlogUrl && (
-                            <Button
-                              variant={FB_VIA_UI.UNSTYLED}
-                              type={FB_VIA_UI.TYPE_BUTTON}
-                              title={t.openWebLinkTitle}
-                              aria-label={t.openWebLinkTitle}
-                              onClick={() => window.open(openableMatchedBlogUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
-                              className={PS.INLINE_ROW_ICON_BTN}>
-                              <ArrowUpRight className={PS.ICON_3_5} />
-                            </Button>
-                          )}
+                        {matchedPostEntity && onOpenInWebTab && (
                           <Button
                             variant={FB_VIA_UI.UNSTYLED}
                             type={FB_VIA_UI.TYPE_BUTTON}
-                            title={t.hijackCopyCommentWithLinkBtn}
-                            onClick={() => void onCopyText(finalMatchedComment, matchedCommentCopyKey, t.copied)}
-                            className={cn(SS.AUDIT_ACTION_BTN, copiedKey === matchedCommentCopyKey && S.BTN_ACTIVE)}>
-                            {copiedKey === matchedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                            <span className={S.TRUNCATE}>{t.hijackCopyCommentWithLinkBtn}</span>
+                            title={t.hijackOpenInWebTabBtn}
+                            onClick={() => {
+                              onClose();
+                              onOpenInWebTab(matchedPostEntity);
+                            }}
+                            className={PS.BTN}>
+                            <ArrowUpRight className={PS.ICON_3_5} />
+                            <span className={S.TRUNCATE}>{t.hijackOpenInWebTabBtn}</span>
                           </Button>
-                        </div>
+                        )}
                       </div>
 
-                      <div className={SS.HIJACK_CUSTOM_URL_ROW}>
+                      <div className="space-y-1">
+                        <p className={SS.HIJACK_TITLE_EN}>{plan.matchedBlog.blogTitle}</p>
+                        {plan.matchedBlog.blogSlug && <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.matchedBlog.blogSlug}`}</p>}
+                        <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">{plan.matchedBlog.matchReasonVi}</p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
+                          {`Bước 2 · ${FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr).replace(/:\s*$/, "")}`}
+                        </span>
+                        {openableMatchedBlogUrl && (
+                          <Button
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            title={t.openWebLinkTitle}
+                            aria-label={t.openWebLinkTitle}
+                            onClick={() => window.open(openableMatchedBlogUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                            className={PS.INLINE_ROW_ICON_BTN}>
+                            <ArrowUpRight className={PS.ICON_3_5} />
+                          </Button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                         <StudioInput
                           value={matchedUrlDraft}
                           spellCheck={false}
@@ -1213,87 +1219,96 @@ function FacebookPostLinkHijackModal({
                           placeholder={t.hijackPasteUrlPlaceholder}
                           className={SS.HIJACK_URL_INPUT}
                         />
+                        <Button
+                          variant={FB_VIA_UI.UNSTYLED}
+                          type={FB_VIA_UI.TYPE_BUTTON}
+                          title={openableMatchedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu chưa có link"}
+                          onClick={() => void onCopyText(finalMatchedComment, matchedCommentCopyKey, t.copied)}
+                          className={cn(PS.BTN, openableMatchedBlogUrl && PS.BTN_PRIMARY, copiedKey === matchedCommentCopyKey && S.BTN_ACTIVE)}>
+                          {copiedKey === matchedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                          <span className={S.TRUNCATE}>{openableMatchedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu bình luận"}</span>
+                        </Button>
                       </div>
 
-                      <div className={SS.SLOT_COPY_SURFACE}>
+                      <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] px-3 py-2.5">
                         <p className={SS.PLAN_STEP_COMMENT}>{finalMatchedComment}</p>
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div className={SS.HIJACK_NO_MATCH_BANNER}>
-                    <AlertTriangle className={PS.ICON_3_5_AMBER} />
-                    <span className={S.MIN_W_0_FLEX_1}>{FB_VIA_UI.withCodeToken(t.hijackNoMatchBanner, codeStr)}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 text-xs text-[var(--studio-text-secondary)]">
+                    <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+                      <AlertTriangle className={PS.ICON_3_5_AMBER} />
+                      <span>{FB_VIA_UI.withCodeToken(t.hijackNoMatchBanner, codeStr)}</span>
+                    </span>
                     <Button
                       variant={FB_VIA_UI.UNSTYLED}
                       type={FB_VIA_UI.TYPE_BUTTON}
                       title={t.hijackTabProposeNew}
                       onClick={() => setActiveMode("propose_new")}
-                      className={PS.BTN}>
+                      className={cn(PS.BTN, PS.BTN_PRIMARY)}>
+                      <Sparkles className={PS.ICON_3_5} />
                       <span className={S.TRUNCATE}>{t.hijackTabProposeNew}</span>
                     </Button>
                   </div>
                 )
               ) : (
-                <div className={SS.HIJACK_RESULT_CARD_NEW}>
-                  <div className={SS.HIJACK_MATCH_HEADER}>
-                    <div className={S.MIN_W_0_FLEX_1}>
-                      <span className={SS.HIJACK_SUB_HEAD}>{FB_VIA_UI.withCodeToken(t.hijackProposedHeaderLabel, codeStr)}</span>
-                      <p className={SS.HIJACK_TITLE_EN}>{plan.proposedNewBlog.proposedTitleEn}</p>
-                      <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.proposedNewBlog.proposedSlug}`}</p>
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
+                          {`Bước 1 · ${FB_VIA_UI.withCodeToken(t.hijackProposedHeaderLabel, codeStr)}`}
+                        </span>
+                        <p className={SS.HIJACK_TITLE_EN}>{plan.proposedNewBlog.proposedTitleEn}</p>
+                        <p className={SS.HIJACK_SLUG_MONO}>{`/${plan.proposedNewBlog.proposedSlug}`}</p>
+                      </div>
+
+                      <Button
+                        variant={FB_VIA_UI.UNSTYLED}
+                        type={FB_VIA_UI.TYPE_BUTTON}
+                        title={t.hijackCopyBlogPromptBtn}
+                        onClick={() =>
+                          void onCopyText(
+                            plan.proposedNewBlog.productionPromptMarkdown,
+                            proposedPromptCopyKey,
+                            t.hijackCopyBlogPromptToast,
+                          )
+                        }
+                        className={cn(PS.BTN, PS.BTN_PRIMARY, copiedKey === proposedPromptCopyKey && S.BTN_ACTIVE)}>
+                        {copiedKey === proposedPromptCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                        <span className={S.TRUNCATE}>{t.hijackCopyBlogPromptBtn}</span>
+                      </Button>
                     </div>
 
-                    <Button
-                      variant={FB_VIA_UI.UNSTYLED}
-                      type={FB_VIA_UI.TYPE_BUTTON}
-                      title={t.hijackCopyBlogPromptBtn}
-                      onClick={() =>
-                        void onCopyText(
-                          plan.proposedNewBlog.productionPromptMarkdown,
-                          proposedPromptCopyKey,
-                          t.hijackCopyBlogPromptToast,
-                        )
-                      }
-                      className={cn(PS.BTN, PS.BTN_PRIMARY, copiedKey === proposedPromptCopyKey && S.BTN_ACTIVE)}>
-                      {copiedKey === proposedPromptCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                      <span className={S.TRUNCATE}>{t.hijackCopyBlogPromptBtn}</span>
-                    </Button>
+                    <div className="custom-scrollbar max-h-[155px] overflow-y-auto overscroll-contain rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] p-3 space-y-1.5">
+                      <span className="block text-xs font-extrabold text-[var(--studio-accent)]">{t.hijackProposedHookLabel}</span>
+                      <p className={SS.SLOT_TOPIC_TEXT}>{plan.proposedNewBlog.aboveTheFoldHookVi}</p>
+                      <p className="text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--studio-text-secondary)]">
+                        {plan.proposedNewBlog.angleAndOutlineVi}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className={SS.HIJACK_SUB_BOX}>
-                    <span className={SS.HIJACK_SUB_HEAD}>{t.hijackProposedHookLabel}</span>
-                    <p className={SS.SLOT_TOPIC_TEXT}>{plan.proposedNewBlog.aboveTheFoldHookVi}</p>
-                    <p className={SS.PLAN_STEP_BODY}>{plan.proposedNewBlog.angleAndOutlineVi}</p>
-                  </div>
-
-                  <div className={SS.HIJACK_SUB_BOX}>
-                    <div className={SS.HIJACK_SUB_HEAD}>
-                      <span>{FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr)}</span>
-                      <div className={SS.SLOT_HEAD_RIGHT}>
-                        {openableProposedBlogUrl && (
-                          <Button
-                            variant={FB_VIA_UI.UNSTYLED}
-                            type={FB_VIA_UI.TYPE_BUTTON}
-                            title={t.openWebLinkTitle}
-                            aria-label={t.openWebLinkTitle}
-                            onClick={() => window.open(openableProposedBlogUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
-                            className={PS.INLINE_ROW_ICON_BTN}>
-                            <ArrowUpRight className={PS.ICON_3_5} />
-                          </Button>
-                        )}
+                  <div className="rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex h-[26px] items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-accent-soft)] px-2.5 text-xs font-extrabold text-[var(--studio-accent)]">
+                        {`Bước 2 · ${FB_VIA_UI.withCodeToken(t.hijackReadyCommentLabel, codeStr).replace(/:\s*$/, "")}`}
+                      </span>
+                      {openableProposedBlogUrl && (
                         <Button
                           variant={FB_VIA_UI.UNSTYLED}
                           type={FB_VIA_UI.TYPE_BUTTON}
-                          title={t.hijackCopyCommentWithLinkBtn}
-                          onClick={() => void onCopyText(finalProposedComment, proposedCommentCopyKey, t.copied)}
-                          className={cn(SS.AUDIT_ACTION_BTN, copiedKey === proposedCommentCopyKey && S.BTN_ACTIVE)}>
-                          {copiedKey === proposedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
-                          <span className={S.TRUNCATE}>{t.hijackCopyCommentWithLinkBtn}</span>
+                          title={t.openWebLinkTitle}
+                          aria-label={t.openWebLinkTitle}
+                          onClick={() => window.open(openableProposedBlogUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                          className={PS.INLINE_ROW_ICON_BTN}>
+                          <ArrowUpRight className={PS.ICON_3_5} />
                         </Button>
-                      </div>
+                      )}
                     </div>
 
-                    <div className={SS.HIJACK_CUSTOM_URL_ROW}>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                       <StudioInput
                         value={proposedUrlDraft}
                         spellCheck={false}
@@ -1302,9 +1317,18 @@ function FacebookPostLinkHijackModal({
                         placeholder={t.hijackPasteUrlPlaceholder}
                         className={SS.HIJACK_URL_INPUT}
                       />
+                      <Button
+                        variant={FB_VIA_UI.UNSTYLED}
+                        type={FB_VIA_UI.TYPE_BUTTON}
+                        title={openableProposedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu chưa có link"}
+                        onClick={() => void onCopyText(finalProposedComment, proposedCommentCopyKey, t.copied)}
+                        className={cn(PS.BTN, openableProposedBlogUrl && PS.BTN_PRIMARY, copiedKey === proposedCommentCopyKey && S.BTN_ACTIVE)}>
+                        {copiedKey === proposedCommentCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                        <span className={S.TRUNCATE}>{openableProposedBlogUrl ? t.hijackCopyCommentWithLinkBtn : "Chép mẫu bình luận"}</span>
+                      </Button>
                     </div>
 
-                    <div className={SS.SLOT_COPY_SURFACE}>
+                    <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] px-3 py-2.5">
                       <p className={SS.PLAN_STEP_COMMENT}>{finalProposedComment}</p>
                     </div>
                   </div>
@@ -1316,10 +1340,12 @@ function FacebookPostLinkHijackModal({
 
         <div className={SS.SCAN_FOOTER_BETWEEN}>
           <div className={SS.SCAN_FOOTER_STATUS}>
-            <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
-            <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>{t.scanEngineIsolatedNote}</span>
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
+              <span className={SS.SCAN_FOOTER_ENGINE_TEXT}>{t.scanEngineIsolatedNote}</span>
+            </span>
             <span className={SS.HIJACK_ENGINE_BADGE} title={t.aiEngineChromeNeonHint}>
-              <Sparkles className={PS.ICON_3} />
+              <Sparkles className={PS.ICON_3_5} />
               <span>{plan?.providerModel || t.aiEngineChromeNeonBadge}</span>
             </span>
           </div>
@@ -3206,12 +3232,12 @@ export function FacebookStrategyTab({
       />
 
       <FacebookPostLinkHijackModal
+        key={activeHijackPost?.id ?? "closed"}
         post={activeHijackPost}
         allPosts={posts}
         weaponTag={
           (activeHijackPost && report.postWeaponsByFolder[activeHijackPost.folderName]?.shortTag) || t.mediaPhoto
         }
-        fallbackDomainHint={fallbackDomainHint}
         freshnessLabels={freshnessLabels}
         nowMs={nowTick}
         copiedKey={copiedKey}
