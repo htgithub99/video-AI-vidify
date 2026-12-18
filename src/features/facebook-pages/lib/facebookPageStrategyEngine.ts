@@ -876,7 +876,7 @@ function filterCandidatesWithinPeriod<T extends MetricsScanCandidate>(
 
   return pool
     .filter((item) => {
-      if (onlyUnscanned && hasTrackedPostMetrics(item.metrics)) return false;
+      if (onlyUnscanned && (!item.postUrl?.trim() || hasTrackedPostMetrics(item.metrics))) return false;
       if (days <= 0) return true;
       const effectiveMs = parseValidTimestampMs(item.postedAt) ?? parseValidTimestampMs(item.scheduledAt);
       if (effectiveMs !== null) {

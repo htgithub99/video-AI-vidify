@@ -1,6 +1,6 @@
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
 import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
-import { displayPlanDate, sourceLine } from "../lib/pageAnalysisOptions.js";
+import { displayPlanDate, sourceLine, vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { slotWebBrief } from "../lib/webEditorial.js";
 import { blogLink, buildLinkDraft } from "../lib/linkDraft.js";
 import { LayoutLibrary, LayoutPreview } from "./PhotoLayouts.js";
@@ -481,7 +481,7 @@ function FacebookBatchMetricsScanModal({
   onConfirmScan: (input: FacebookBatchFetchMetricsInput) => void;
 }) {
   const [selectedRange, setSelectedRange] = useState<FacebookMetricsScanRange>(FB_STRATEGY_CONSTANTS.SCAN_RANGE_7D);
-  const [onlyUnscanned, setOnlyUnscanned] = useState(false);
+  const [scanFilter, setScanFilter] = useState<"all" | "unscanned" | "missingUrl">("all");
   const [modalPage, setModalPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [draftUrls, setDraftUrls] = useState<Record<string, string>>({});
   const [rowBusyFolder, setRowBusyFolder] = useState<string>("");
@@ -490,23 +490,13 @@ function FacebookBatchMetricsScanModal({
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
       setSelectedRange(resolveDefaultMetricsScanRange(posts));
-      setOnlyUnscanned(false);
+      setScanFilter("all");
       setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
       setDraftUrls({});
       setRowBusyFolder("");
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, posts]);
-
-  const postsWithDrafts = useMemo(
-    () =>
-      posts.map((post) =>
-        Object.prototype.hasOwnProperty.call(draftUrls, post.folderName)
-          ? { ...post, postUrl: draftUrls[post.folderName] }
-          : post,
-      ),
-    [posts, draftUrls],
-  );
 
   const rangeTabs = useMemo(
     () =>
@@ -518,10 +508,10 @@ function FacebookBatchMetricsScanModal({
         ] as const
       ).map((tab) => ({
         ...tab,
-        count: filterPeriodPostsForScanModal(postsWithDrafts, tab.key, { onlyUnscanned: false }).length,
+        count: filterPeriodPostsForScanModal(posts, tab.key, { onlyUnscanned: false }).length,
       })),
     [
-      postsWithDrafts,
+      posts,
       t.scanRange7dTitle,
       t.scanRange7dSub,
       t.scanRange14dTitle,
@@ -532,21 +522,29 @@ function FacebookBatchMetricsScanModal({
   );
 
   const allPeriodPosts = useMemo(
-    () => filterPeriodPostsForScanModal(postsWithDrafts, selectedRange, { onlyUnscanned: false }),
-    [postsWithDrafts, selectedRange],
+    () => filterPeriodPostsForScanModal(posts, selectedRange, { onlyUnscanned: false }),
+    [posts, selectedRange],
   );
-  const unscannedPeriodCount = useMemo(
-    () => allPeriodPosts.filter((post) => !hasTrackedPostMetrics(post.metrics)).length,
-    [allPeriodPosts],
-  );
-  const visiblePeriodPosts = useMemo(
-    () => filterPeriodPostsForScanModal(postsWithDrafts, selectedRange, { onlyUnscanned }),
-    [postsWithDrafts, selectedRange, onlyUnscanned],
-  );
+  // Keep rows in their saved group until blur saves the URL, so typing never unmounts the input.
+  const groups = useMemo(() => ({
+    all: allPeriodPosts,
+    unscanned: allPeriodPosts.filter(post => post.postUrl.trim() && !hasTrackedPostMetrics(post.metrics)),
+    missingUrl: allPeriodPosts.filter(post => !post.postUrl.trim()),
+  }), [allPeriodPosts]);
+  const visiblePeriodPosts = useMemo(() => groups[scanFilter].map(post =>
+    Object.prototype.hasOwnProperty.call(draftUrls, post.folderName)
+      ? { ...post, postUrl: draftUrls[post.folderName] }
+      : post
+  ), [groups, scanFilter, draftUrls]);
   const readyToScanPosts = useMemo(
-    () => visiblePeriodPosts.filter((post) => Boolean(post.postUrl.trim())),
+    () => visiblePeriodPosts.filter(post => Boolean(post.postUrl.trim())),
     [visiblePeriodPosts],
   );
+  const filters = [
+    { key: "all", label: t.scanModeRefreshAllTitle, tip: t.scanModeRefreshAllDesc },
+    { key: "unscanned", label: t.scanModeOnlyMissingTitle, tip: t.scanModeOnlyMissingDesc },
+    { key: "missingUrl", label: t.scanNoUrlTitle, tip: t.scanNoUrlDesc },
+  ] as const;
 
   const { page: safeModalPage, start: rowStart, end: rowEnd } = getPagination(
     visiblePeriodPosts.length,
@@ -649,44 +647,26 @@ function FacebookBatchMetricsScanModal({
             </div>
 
             <div className={PS.FILTER_GROUP}>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                aria-pressed={!onlyUnscanned}
-                disabled={isBusy}
-                title={t.scanModeRefreshAllDesc}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setOnlyUnscanned(false);
-                  setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
-                }}
-                className={cn(PS.FILTER_SEG_BASE, !onlyUnscanned ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                <span className={S.TRUNCATE}>{t.scanModeRefreshAllTitle}</span>
-                <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(allPeriodPosts.length)}</span>
-              </Button>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                aria-pressed={onlyUnscanned}
-                disabled={isBusy}
-                title={t.scanModeOnlyMissingDesc}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setOnlyUnscanned(true);
-                  setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
-                }}
-                className={cn(PS.FILTER_SEG_BASE, onlyUnscanned ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                <span className={S.TRUNCATE}>{t.scanModeOnlyMissingTitle}</span>
-                <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(unscannedPeriodCount)}</span>
-              </Button>
+              {filters.map(({key,label,tip}) => (
+                <Button key={key} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON}
+                  aria-pressed={scanFilter === key} disabled={isBusy} title={tip}
+                  onClick={() => {
+                    setScanFilter(key);
+                    setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                  }}
+                  className={cn(PS.FILTER_SEG_BASE, scanFilter === key ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                  <span className={S.TRUNCATE}>{label}</span>
+                  <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(groups[key].length)}</span>
+                </Button>
+              ))}
             </div>
           </div>
 
           <div className={SS.SCAN_LIST_BOX}>
             {pagedPeriodPosts.length === 0 ? (
               <div className={SS.SCAN_EMPTY_BOX}>
-                <p className={S.DELETE_HINT}>{t.scanPreviewEmptyRange}</p>
-                {selectedRange !== FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D && (
+                <p className={S.DELETE_HINT}>{!allPeriodPosts.length ? t.scanPreviewEmptyRange : scanFilter === "missingUrl" ? t.scanNoUrlEmpty : t.scanNoUnmeasured}</p>
+                {!allPeriodPosts.length && selectedRange !== FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D && (
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
@@ -694,7 +674,7 @@ function FacebookBatchMetricsScanModal({
                     disabled={isBusy}
                     onClick={() => {
                       setSelectedRange(FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D);
-                      setOnlyUnscanned(false);
+                      setScanFilter("all");
                       setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
                     }}
                     className={SS.STAT_JUMP_BTN}>
@@ -744,7 +724,7 @@ function FacebookBatchMetricsScanModal({
                             <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
                           </span>
                         ) : (
-                          <span className={SS.METRIC_EMPTY_TEXT}>{t.scanNoStatsShort}</span>
+                          <span className={SS.METRIC_EMPTY_TEXT}>{hasUrl ? t.scanNoStatsShort : t.scanNoUrlTitle}</span>
                         )}
                         <Button
                           variant={FB_VIA_UI.UNSTYLED}
@@ -824,7 +804,7 @@ function FacebookBatchMetricsScanModal({
                 });
                 onConfirmScan({
                   range: selectedRange,
-                  onlyUnscanned,
+                  onlyUnscanned: scanFilter === "unscanned",
                   postFolders: readyToScanPosts.map((item) => item.folderName),
                   urlOverrides: overridesPayload,
                 });
@@ -1688,6 +1668,7 @@ export function FacebookStrategyTab({
   const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(() => initialBundle?.aiPlan ?? null);
   const [optionsPage,setOptionsPage] = useState("");
   const [analyzingAiPlan, setAnalyzingAiPlan] = useState(false);
+  const [analysisErrors, setAnalysisErrors] = useState<Record<string,string>>({});
   const [aiDiagnosisModalOpen, setAiDiagnosisModalOpen] = useState(false);
   const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -1726,6 +1707,7 @@ export function FacebookStrategyTab({
       if (flights.current.has(targetKey)) return;
       const runId = existingId || crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
       flights.current.set(targetKey,runId);
+      setAnalysisErrors(prev => ({ ...prev, [targetKey]: "" }));
       try {
         const generated = await requestFacebookViaApi<FacebookAiMarketingPlan>(
           FB_VIA_ROUTES.pageAiMarketingPlan(viaId, page.folderName),
@@ -1741,9 +1723,11 @@ export function FacebookStrategyTab({
           toast.success(t.aiAnalyzeSuccessToast);
         }
       } catch (error) {
+        const message = getErrorMessage(error,t.loadError);
+        const cancelled = message === FB_STRATEGY_CONSTANTS.CANCELLED_PLAN;
+        if (!cancelled) setAnalysisErrors(prev => ({ ...prev, [targetKey]: message }));
         if (activePageKeyRef.current === targetKey) {
-          const message = getErrorMessage(error,t.loadError);
-          if (message === FB_STRATEGY_CONSTANTS.CANCELLED_PLAN) toast.info(t.aiCancelled);
+          if (cancelled) toast.info(t.aiCancelled);
           else toast.error(message);
         }
       } finally {
@@ -1868,6 +1852,10 @@ export function FacebookStrategyTab({
   );
 
   const currentKey = viaId+"::"+page.folderName;
+  const analysisError = analysisErrors[currentKey];
+  const errorLabel = analysisError?.includes("tìm tin mới")
+    ? (isEn ? "News search failed" : "Lỗi tìm tin")
+    : (isEn ? "Analysis failed" : "Lỗi phân tích");
   const cancelAnalysis = async () => {
     const runId = flights.current.get(currentKey);
     if (!runId || cancellingId === runId) return;
@@ -2334,10 +2322,6 @@ export function FacebookStrategyTab({
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
         aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
-            {aiPlan.analysisOptions?.targetDate && <p className="text-sm font-semibold text-[var(--studio-accent)]">
-              {isEn ? "Posting date (VN) · " : "Ngày đăng dự kiến (VN) · "}{displayPlanDate(aiPlan.analysisOptions.targetDate)}
-            </p>}
-            {aiPlan.researchSummary && <p className={SS.SLOT_WHY_SUB}>{aiPlan.researchSummary}</p>}
             {aiPlan.slots.some(s=>s.imageSourceMode==="REAL_HD" && !s.layoutId) && (
               <p className="text-amber-500 text-sm">
                 {isEn
@@ -2419,12 +2403,12 @@ export function FacebookStrategyTab({
                     <LoadingIcon className={PS.ICON_3_5_SPIN} />
                     <span>{t.aiBarAnalyzingLive}</span>
                   </span>
-                ) : aiFreshness?.isOutdated ? (
+                ) : analysisError || aiFreshness?.isOutdated ? (
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
                     disabled={syncingAll}
-                    title={FB_VIA_UI.withTimeAndAgoTokens(
+                    title={analysisError || FB_VIA_UI.withTimeAndAgoTokens(
                       t.aiBarStaleTooltip,
                       aiFreshness.fullDateTime,
                       aiFreshness.relativeFull,
@@ -2433,7 +2417,7 @@ export function FacebookStrategyTab({
                     className={SS.AI_STALE_PILL_BTN}>
                     <AlertTriangle className={PS.ICON_3_5_AMBER} />
                     <span>
-                      {FB_VIA_UI.withTimeAndAgoTokens(
+                      {analysisError ? errorLabel : FB_VIA_UI.withTimeAndAgoTokens(
                         t.aiBarStaleTime,
                         aiFreshness.compactTimeLabel,
                         aiFreshness.relativeShort,
@@ -2475,7 +2459,14 @@ export function FacebookStrategyTab({
 
             <div className={cn(SS.PLAN_GRID,aiPlan.slots.length===4 && "lg:!grid-cols-4")}>
               {(aiPlan.slots ?? []).map((slot) => {
-                const slotLabel = isEn ? `Post ${slot.slotNumber} · ${slot.timeVn} VN` : "Bài "+slot.slotNumber+" · "+slot.timeVn+" VN";
+                const fallbackPlanDate = Number.isFinite(Date.parse(aiPlan.generatedAt))
+                  ? vnPlanDate(Date.parse(aiPlan.generatedAt), 1)
+                  : "";
+                const slotDateIso = slot.targetDate || aiPlan.analysisOptions?.targetDate || fallbackPlanDate;
+                const slotDateSuffix = slotDateIso ? ` · ${displayPlanDate(slotDateIso)}` : "";
+                const slotLabel = isEn
+                  ? `Post ${slot.slotNumber} · ${slot.timeVn} VN${slotDateSuffix}`
+                  : `Bài ${slot.slotNumber} · ${slot.timeVn} VN${slotDateSuffix}`;
                 const label = slot.strategy || slot.postSequenceRole;
                 const slotSub = currentLang === "vi"
                   ? ({"Engagement":"Tương tác","Golden Storytelling":"Kể chuyện cảm xúc","Hybrid":"Kết hợp","Storytelling":"Bài thường"} as Record<string,string>)[label] || label
@@ -2533,7 +2524,7 @@ export function FacebookStrategyTab({
                     <div className={SS.PLAN_TOP_STACK}>
                       <div className={SS.SLOT_HEAD_ROW}>
                         <div className={SS.SLOT_HEAD_LEFT}>
-                          <span className={SS.PLAN_TIME_PILL}>
+                          <span className={SS.PLAN_TIME_PILL} title={slotLabel}>
                             <Clock className={PS.ICON_3_5} />
                             <span>{slotLabel}</span>
                           </span>
@@ -2814,7 +2805,7 @@ export function FacebookStrategyTab({
             <div className={SS.HIJACK_HERO_BADGES}>
               <span className={SS.AI_UNANALYZED_BADGE}>
                 <Clock className={PS.ICON_3_5_AMBER} />
-                <span>{analyzingAiPlan ? t.aiBarAnalyzingLive : t.aiUnanalyzedBadge}</span>
+                <span title={analysisError || undefined}>{analyzingAiPlan ? t.aiBarAnalyzingLive : analysisError ? errorLabel : t.aiUnanalyzedBadge}</span>
               </span>
               <span className={SS.HIJACK_ENGINE_BADGE} title={t.aiEngineChromeNeonHint}>
                 <Sparkles className={PS.ICON_3} />
