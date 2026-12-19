@@ -54,9 +54,9 @@ export function MotionVoiceAudioUpload({ title, hint, accept, disabled, multiple
         <span className={W.UPLOAD_ICON}>
           <Upload className={W.ICON} />
         </span>
-        <span className={W.COPY}>
+        <span className={W.UPLOAD_COPY}>
           <span className={W.UPLOAD_TITLE}>{title}</span>
-          <span className={W.META}>{hint}</span>
+          <span className={W.UPLOAD_HINT}>{hint}</span>
         </span>
       </Button>
     </>

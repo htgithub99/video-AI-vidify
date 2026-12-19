@@ -291,7 +291,7 @@ export function FacebookAnalysisOptionsModal({
                     aria-hidden="true"
                     className={cn(
                       "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                      restart ? "border-current" : "border-[var(--studio-border-strong)]",
+                      restart ? "border-current" : "border-[var(--studio-border)]",
                     )}>
                     {restart && <Check className="w-3 h-3 stroke-[3]" />}
                   </span>
