@@ -6,6 +6,7 @@ import type {
   FacebookReactionBreakdown,
 } from "../../../../types/facebookVia";
 import { evaluateUrlInIsolatedPublicBrowser } from "./facebookBrowserService.js";
+import {commentSignals} from "../../lib/commentSignals.js";
 
 export interface ParsedFacebookEngagementCounts {
   reach: number;
@@ -14,6 +15,9 @@ export interface ParsedFacebookEngagementCounts {
   shares: number;
   linkClicks: number;
   matchedAny: boolean;
+  missing?: FacebookPostMetrics['missing'];
+  reachKnown?: boolean;
+  clicksKnown?: boolean;
   insights?: FacebookPostMetricsInsights;
 }
 
@@ -378,7 +382,7 @@ function parseRelayPostDeepInsights(
   }
 
   const sampleComments: string[] = [];
-  const commentRegex = /"(?:preferred_body|body)"\s*:\s*\{[^{}]{0,140}?"text"\s*:\s*"([^"\\]{4,160})"/g;
+  const commentRegex = /"__typename"\s*:\s*"Comment"(?:(?!"__typename")[\s\S]){0,600}?"(?:preferred_body|body)"\s*:\s*\{[^{}]{0,140}?"text"\s*:\s*"([^"\\]{4,160})"/g;
   let cmtHit = commentRegex.exec(scopedHtml);
   while (cmtHit && sampleComments.length < 5) {
     const text = cmtHit[1]
@@ -395,14 +399,16 @@ function parseRelayPostDeepInsights(
     cmtHit = commentRegex.exec(scopedHtml);
   }
   if (sampleComments.length > 0) {
-    base.sampleComments = sampleComments;
+    base.sampleComments = commentSignals(sampleComments);
   }
 
   return buildComputedVelocityInsights(base, counts, scanNowMs);
 }
 
+const requiresLogin=(url="")=>/^https?:\/\/[^/]+\/(?:login|checkpoint|challenge)(?:[/?\.]|$)/i.test(url);
 export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText = "", resolvedUrl = ""): ParsedFacebookEngagementCounts {
   const html = String(rawHtml || "");
+  if (requiresLogin(resolvedUrl)) return {reach:0,reactions:0,comments:0,shares:0,linkClicks:0,matchedAny:false};
   const scopedJsonHtml = extractTargetRelayJsonScope(html, resolvedUrl);
 
   const jsonReactions = pickBestPatternValue(scopedJsonHtml, JSON_REACTION_PATTERNS);
@@ -445,7 +451,11 @@ export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText =
     ? parseRelayPostDeepInsights(scopedJsonHtml, html, { reactions, comments, shares })
     : undefined;
 
-  return { reach, reactions, comments, shares, linkClicks, matchedAny, ...(insights ? { insights } : {}) };
+  const missing:FacebookPostMetrics["missing"]=[];
+  if(!jsonReactions.matched&&!textReactions.matched) missing.push("reactions");
+  if(!jsonComments.matched&&!textComments.matched) missing.push("comments");
+  if(!jsonShares.matched&&!textShares.matched) missing.push("shares");
+  return { missing, reachKnown:jsonReach.matched || textReach.matched, clicksKnown:jsonClicks.matched || textClicks.matched, reach, reactions, comments, shares, linkClicks, matchedAny, ...(insights ? { insights } : {}) };
 }
 
 interface GraphApiReactionSummaryNode {
@@ -545,6 +555,7 @@ async function tryFetchViaMetaGraphApi(normalizedUrl: string, rawToken: string):
   const shares = Number(payload.shares?.count ?? 0) || 0;
   let reach = 0;
   let linkClicks = 0;
+  let reachKnown=false, clicksKnown=false;
   const rawInsights: FacebookPostMetricsInsights = {};
   if (payload.created_time) {
     const parsedCreated = new Date(payload.created_time);
@@ -584,11 +595,12 @@ async function tryFetchViaMetaGraphApi(normalizedUrl: string, rawToken: string):
     .map((item) => String(item.message || "").replace(/\s+/g, " ").trim())
     .filter((msg) => msg.length >= 4 && !/@followers|@everyone|^read more:/i.test(msg))
     .slice(0, 5);
-  if (sampleComments.length > 0) rawInsights.sampleComments = sampleComments;
+  if (sampleComments.length > 0) rawInsights.sampleComments = commentSignals(sampleComments);
 
   (payload.insights?.data ?? []).forEach((item) => {
     const val = item.values?.[0]?.value;
     if (item.name === "post_impressions_unique" && typeof val === "number") {
+      reachKnown=true;
       reach = Math.max(0, Math.round(val));
     }
     if (item.name === "post_impressions" && typeof val === "number" && val > 0) {
@@ -603,7 +615,7 @@ async function tryFetchViaMetaGraphApi(normalizedUrl: string, rawToken: string):
     if (item.name === "post_clicks_by_type" && val && typeof val === "object") {
       const mapObj = val as Record<string, number>;
       const clickVal = Number(mapObj["link clicks"] ?? 0);
-      if (Number.isFinite(clickVal) && clickVal > 0) linkClicks = Math.round(clickVal);
+      if (mapObj["link clicks"] != null && Number.isFinite(clickVal) && clickVal >= 0) {clicksKnown=true; linkClicks = Math.round(clickVal);}
       const photoVal = Number(mapObj["photo view"] ?? 0);
       if (Number.isFinite(photoVal) && photoVal > 0) rawInsights.photoViews = Math.round(photoVal);
       const otherVal = Number(mapObj["other clicks"] ?? 0);
@@ -611,8 +623,12 @@ async function tryFetchViaMetaGraphApi(normalizedUrl: string, rawToken: string):
     }
   });
   const insights = buildComputedVelocityInsights(rawInsights, { reactions, comments, shares });
-  const hasCounts = payload.reactions !== undefined || payload.comments !== undefined || payload.shares !== undefined || Boolean(payload.og_object);
-  return hasCounts ? { reach, reactions, comments, shares, linkClicks, matchedAny: true, ...(insights ? { insights } : {}) } : null;
+  const missing:FacebookPostMetrics["missing"]=[];
+  if(payload.reactions?.summary?.total_count==null) missing.push("reactions");
+  if(payload.comments?.summary?.total_count==null) missing.push("comments");
+  if(payload.shares?.count==null) missing.push("shares");
+  const hasCounts = [payload.reactions?.summary?.total_count,payload.comments?.summary?.total_count,payload.shares?.count].some(n=>typeof n==="number");
+  return hasCounts ? { missing, reachKnown, clicksKnown, reach, reactions, comments, shares, linkClicks, matchedAny: true, ...(insights ? { insights } : {}) } : null;
 }
 
 export async function fetchFacebookPostMetricsByUrl(
@@ -620,7 +636,7 @@ export async function fetchFacebookPostMetricsByUrl(
   graphAccessToken = "",
 ): Promise<{ normalizedUrl: string; metrics: FacebookPostMetrics; source: "graph_api" | "scanner_chrome" | "public" }> {
   const normalizedUrl = validateFacebookPostUrl(rawUrl);
-  const nowIso = new Date().toISOString();
+
 
   if (graphAccessToken.trim()) {
     const graphCounts = await tryFetchViaMetaGraphApi(normalizedUrl, graphAccessToken);
@@ -629,12 +645,13 @@ export async function fetchFacebookPostMetricsByUrl(
         normalizedUrl,
         source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
         metrics: {
+          missing: graphCounts.missing, reachKnown: graphCounts.reachKnown, clicksKnown: graphCounts.clicksKnown,
           reach: graphCounts.reach,
           reactions: graphCounts.reactions,
           comments: graphCounts.comments,
           shares: graphCounts.shares,
           linkClicks: graphCounts.linkClicks,
-          fetchedAt: nowIso,
+          fetchedAt: new Date().toISOString(),
           source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
           ...(graphCounts.insights ? { insights: graphCounts.insights } : {}),
         },
@@ -655,7 +672,7 @@ export async function fetchFacebookPostMetricsByUrl(
     .then(async (res) => (res.ok ? { html: await res.text(), finalUrl: res.url || normalizedUrl } : null))
     .catch(() => null);
 
-  if (publicRes && publicRes.html) {
+  if (publicRes && publicRes.html && !requiresLogin(publicRes.finalUrl)) {
     if (graphAccessToken.trim() && publicRes.finalUrl !== normalizedUrl) {
       const resolvedGraphCounts = await tryFetchViaMetaGraphApi(publicRes.finalUrl, graphAccessToken);
       if (resolvedGraphCounts && resolvedGraphCounts.matchedAny) {
@@ -663,12 +680,13 @@ export async function fetchFacebookPostMetricsByUrl(
           normalizedUrl,
           source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
           metrics: {
+            missing: resolvedGraphCounts.missing, reachKnown: resolvedGraphCounts.reachKnown, clicksKnown: resolvedGraphCounts.clicksKnown,
             reach: resolvedGraphCounts.reach,
             reactions: resolvedGraphCounts.reactions,
             comments: resolvedGraphCounts.comments,
             shares: resolvedGraphCounts.shares,
             linkClicks: resolvedGraphCounts.linkClicks,
-            fetchedAt: nowIso,
+            fetchedAt: new Date().toISOString(),
             source: FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
             ...(resolvedGraphCounts.insights ? { insights: resolvedGraphCounts.insights } : {}),
           },
@@ -682,12 +700,13 @@ export async function fetchFacebookPostMetricsByUrl(
         normalizedUrl,
         source: FB_VIA_UI.METRICS_SOURCE_PUBLIC,
         metrics: {
+          missing: parsedPublic.missing, reachKnown: parsedPublic.reachKnown, clicksKnown: parsedPublic.clicksKnown,
           reach: parsedPublic.reach,
           reactions: parsedPublic.reactions,
           comments: parsedPublic.comments,
           shares: parsedPublic.shares,
           linkClicks: parsedPublic.linkClicks,
-          fetchedAt: nowIso,
+          fetchedAt: new Date().toISOString(),
           source: FB_VIA_UI.METRICS_SOURCE_PUBLIC,
           ...(parsedPublic.insights ? { insights: parsedPublic.insights } : {}),
         },
@@ -707,12 +726,13 @@ export async function fetchFacebookPostMetricsByUrl(
         normalizedUrl,
         source: FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
         metrics: {
+          missing: parsedIsolated.missing, reachKnown: parsedIsolated.reachKnown, clicksKnown: parsedIsolated.clicksKnown,
           reach: parsedIsolated.reach,
           reactions: parsedIsolated.reactions,
           comments: parsedIsolated.comments,
           shares: parsedIsolated.shares,
           linkClicks: parsedIsolated.linkClicks,
-          fetchedAt: nowIso,
+          fetchedAt: new Date().toISOString(),
           source: FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
           ...(parsedIsolated.insights ? { insights: parsedIsolated.insights } : {}),
         },
@@ -720,6 +740,7 @@ export async function fetchFacebookPostMetricsByUrl(
     }
   }
 
+  if(requiresLogin(publicRes?.finalUrl) || requiresLogin(isolatedSnapshot?.finalUrl)) throw new Error("Facebook yêu cầu đăng nhập");
   throw new Error(FB_VIA_ERRORS.FETCH_METRICS_FAILED);
 }
 

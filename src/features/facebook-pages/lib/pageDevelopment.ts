@@ -1,5 +1,6 @@
+import { checkpoint } from "./smartScan.js";
 import type { FacebookPost, PageAnalysisOptions, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
-import { day, decision, median, period, published, samples } from "./marketingAnalytics.js";
+import { day, decision, median, period } from "./marketingAnalytics.js";
 import { growthModes, vnPlanDate } from "./pageAnalysisOptions.js";
 
 const phases = [
@@ -55,9 +56,7 @@ export function developmentCheckpoints(posts: readonly FacebookPost[], now: numb
   const recent = period(posts,30,now);
   return [24,72].map(hours => {
     const matches = recent.flatMap(p => {
-      const delta = (at: string) => Math.abs((Date.parse(at)-published(p))/3600000-hours);
-      const best = samples(p.metrics).filter(s=>Date.parse(s.at)<=now && delta(s.at)<=hours/6)
-        .sort((a,b)=>delta(a.at)-delta(b.at))[0];
+      const best = checkpoint(p,hours,now);
       return best ? [best] : [];
     });
     return {hours,count:matches.length,reactions:median(matches.map(s=>s.reactions)),

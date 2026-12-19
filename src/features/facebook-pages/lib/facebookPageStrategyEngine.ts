@@ -1,3 +1,4 @@
+import {scanKey} from "./smartScan.js";
 import { developmentSchedule } from "./pageDevelopment.js";
 import { audienceBrief, belongsToPage, pageAudience, type PageAudience } from "./pageAudience.js";
 import { hashtagRule } from "./pageHashtags.js";
@@ -875,18 +876,16 @@ function filterCandidatesWithinPeriod<T extends MetricsScanCandidate>(
   const referenceNowMs = options?.referenceNowMs ?? Date.now();
   const days = FB_STRATEGY_CONSTANTS.SCAN_RANGE_DAYS_MAP[range];
   const maxPoolOrder = pool.reduce((max, item) => Math.max(max, item.order || 0), 0);
-  const refDate = new Date(referenceNowMs);
-  const cutoffStartMs =
-    days > 0 ? new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate() - (days - 1), 0, 0, 0, 0).getTime() : 0;
+  const cutoffStartMs = referenceNowMs-days*86400000;
   const minFallbackOrder = days > 0 ? Math.max(1, maxPoolOrder - days * FB_STRATEGY_CONSTANTS.POSTS_PER_DAY_SKILL + 1) : 0;
 
   return pool
     .filter((item) => {
-      if (onlyUnscanned && (!item.postUrl?.trim() || hasTrackedPostMetrics(item.metrics))) return false;
+      if (onlyUnscanned && (!scanKey(item.postUrl || "") || hasTrackedPostMetrics(item.metrics))) return false;
       if (days <= 0) return true;
-      const effectiveMs = parseValidTimestampMs(item.postedAt) ?? parseValidTimestampMs(item.scheduledAt);
+      const effectiveMs = parseValidTimestampMs(item.metrics.insights?.fbPublishedAt ?? null) ?? parseValidTimestampMs(item.postedAt) ?? parseValidTimestampMs(item.scheduledAt);
       if (effectiveMs !== null) {
-        return effectiveMs >= cutoffStartMs;
+        return effectiveMs > cutoffStartMs && effectiveMs <= referenceNowMs;
       }
       return item.order >= minFallbackOrder;
     })
@@ -898,7 +897,7 @@ export function filterPostsByMetricsScanRange<T extends MetricsScanCandidate>(
   rawRange: FacebookMetricsScanRange,
   options?: { onlyUnscanned?: boolean; referenceNowMs?: number },
 ): T[] {
-  const linkedItems = items.filter((item) => Boolean(item.postUrl && item.postUrl.trim()));
+  const linkedItems = items.filter((item) => Boolean(scanKey(item.postUrl || "")));
   return filterCandidatesWithinPeriod(linkedItems, rawRange, options);
 }
 
@@ -967,8 +966,8 @@ export function analyzeFacebookPageStrategy(
   const postedPosts = sortedPosts.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED);
   const unpostedPosts = sortedPosts.filter((post) => post.status !== FB_VIA_UI.STATUS_POSTED);
   const trackedPosts = postedPosts.filter(hasTrackedMetrics);
-  const untrackedPostedCount = postedPosts.filter((post) => !hasTrackedMetrics(post)).length;
-  const linkedUrlPostsCount = sortedPosts.filter((post) => Boolean(post.postUrl.trim())).length;
+  const untrackedPostedCount = postedPosts.filter((post) => scanKey(post.postUrl) && !hasTrackedMetrics(post)).length;
+  const linkedUrlPostsCount = sortedPosts.filter((post) => Boolean(scanKey(post.postUrl))).length;
 
   const totals = trackedPosts.reduce(
     (acc, post) => ({

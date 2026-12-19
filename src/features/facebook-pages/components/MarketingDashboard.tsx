@@ -1,3 +1,4 @@
+import { LinkTime, ScanQuality } from "./ScanEvidence.js";
 import { hashtagKeys } from "../lib/marketingAnalytics.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
@@ -358,9 +359,10 @@ function PostWebOutcomeEditor({
     event.preventDefault();
     if (saving) return;
     const formData = new FormData(event.currentTarget);
-    const web: WebOutcome = {};
+    const web: WebOutcome = currentWeb.linkedAt ? { linkedAt: currentWeb.linkedAt } : {};
 
     tx.webFields.forEach(({ key }) => {
+      if (key === "delay" && currentWeb.linkedAt) return;
       const raw = String(formData.get(key) ?? "").trim();
       if (raw !== "") {
         (web as Record<string, number | string>)[key] = Number(raw);
@@ -401,21 +403,46 @@ function PostWebOutcomeEditor({
         </Button>
       </div>
 
+      <LinkTime key={post.id} post={post} en={lang === "en"} onUpdate={onUpdate} disabled={saving} />
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {tx.webFields.map(({ key, label }) => (
-          <label key={key} className="block space-y-1 text-xs">
-            <span className="font-bold text-[var(--studio-text-secondary)]">{label}</span>
-            <StudioInput
-              type="number"
-              min={0}
-              step={key === "revenue" ? "any" : 1}
-              name={key}
-              defaultValue={currentWeb[key] as number | undefined}
-              placeholder={key === "clicks" ? fmt(clicks(post)) : key === "impressions" ? fmt(impressions(post)) : "—"}
-              className="w-full font-mono"
-            />
-          </label>
-        ))}
+        {tx.webFields.map(({ key, label }) => {
+          const lockedByLinkTime = key === "delay" && Boolean(currentWeb.linkedAt);
+          const autoDelayMinutes =
+            lockedByLinkTime && currentWeb.linkedAt
+              ? Math.max(0, Math.round((Date.parse(currentWeb.linkedAt) - published(post)) / 60000))
+              : null;
+          return (
+            <label key={key} className="block space-y-1 text-xs">
+              <span className="flex items-center justify-between gap-1 font-bold text-[var(--studio-text-secondary)]">
+                <span>{label}</span>
+                {lockedByLinkTime && (
+                  <span className="text-[10px] font-semibold text-[var(--studio-accent)]">
+                    {lang === "en" ? "From link time" : "Tự tính từ giờ gắn"}
+                  </span>
+                )}
+              </span>
+              <StudioInput
+                type="number"
+                min={0}
+                step={key === "revenue" ? "any" : 1}
+                readOnly={lockedByLinkTime}
+                name={key}
+                defaultValue={lockedByLinkTime ? undefined : (currentWeb[key] as number | undefined)}
+                placeholder={
+                  autoDelayMinutes != null
+                    ? fmt(autoDelayMinutes)
+                    : key === "clicks"
+                      ? fmt(clicks(post))
+                      : key === "impressions"
+                        ? fmt(impressions(post))
+                        : "—"
+                }
+                className={cn("w-full font-mono", lockedByLinkTime && "opacity-75 cursor-not-allowed")}
+              />
+            </label>
+          );
+        })}
 
         <label className="block space-y-1 text-xs">
           <span className="font-bold text-[var(--studio-text-secondary)]">{tx.strategyField}</span>
@@ -465,11 +492,13 @@ export function MarketingDashboard({
   page,
   posts,
   plan,
+  openScan,
   onUpdate,
   lang = "vi",
 }: {
   page: FacebookPage;
   posts: Post[];
+  openScan?:(filter:"smart"|"missingUrl")=>void;
   plan: FacebookAiMarketingPlan | null;
   onUpdate: (post: Post) => void;
   lang?: "vi" | "en";
@@ -720,6 +749,7 @@ export function MarketingDashboard({
       </div>
 
       <div ref={contentScrollRef} className="custom-scrollbar flex-1 min-h-[280px] lg:min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1 pb-3">
+        {tab === 0 && openScan && <ScanQuality posts={posts} en={lang==="en"} open={openScan}/>}
         {tab === 0 && (
           <div className="space-y-3">
             <section className={CARD_SURFACE}>

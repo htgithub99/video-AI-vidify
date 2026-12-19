@@ -1,3 +1,4 @@
+import {uniqueTargets,scanKey} from "../../lib/smartScan.js";
 import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
 import { createHash, randomUUID } from "node:crypto";
 import { analysisFailure, isAnalysisFailure } from "../../lib/analysisFailure.js";
@@ -1159,11 +1160,18 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
     const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
     const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
     const currentMetrics = normalizePostMetrics(current.metrics);
+    const nextWeb = patch.web === undefined ? currentMetrics.web : cleanWeb({...patch.web,linkedAt:patch.web.linkedAt ?? currentMetrics.web?.linkedAt});
+    if (patch.web && nextWeb?.linkedAt) {
+      const at = Date.parse(nextWeb.linkedAt), start = Date.parse(currentMetrics.insights?.fbPublishedAt || resolvedPostedAt || resolvedScheduledAt || "");
+      if (!(at >= start && at <= Date.now())) throw new Error("Giờ gắn link không hợp lệ");
+      nextWeb.delay = Math.round((at-start)/60000);
+    }
     const nextMetrics: FacebookPostMetrics =
       patch.metrics !== undefined
         ? normalizePostMetrics({
             ...currentMetrics,
             ...patch.metrics,
+            missing:currentMetrics.missing?.filter(k=>patch.metrics?.[k]===undefined),
             fetchedAt: patch.metrics.fetchedAt !== undefined ? patch.metrics.fetchedAt : now,
             source: patch.metrics.source ?? FB_VIA_UI.METRICS_SOURCE_MANUAL,
           })
@@ -1175,14 +1183,14 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
       postedAt: resolvedPostedAt,
       postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl.trim(),
       notes: patch.notes === undefined ? current.notes : patch.notes,
-      metrics: { ...nextMetrics, history: samples({...nextMetrics,history:currentMetrics.history}), web: patch.web === undefined ? currentMetrics.web : cleanWeb(patch.web) },
+      metrics: { ...nextMetrics, history: samples({...nextMetrics,history:currentMetrics.history}), web: nextWeb },
       blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
       updatedAt: now,
     };
     await writePostJsonFile(entry.folderPath, nextMeta);
     return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
   });
-  if (patch.metrics !== undefined || patch.postUrl !== undefined) {
+  if (patch.web !== undefined || patch.metrics !== undefined || patch.postUrl !== undefined) {
     await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
   }
   return updated;
@@ -1388,6 +1396,31 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
     }
   }
 }
+// Network reads run outside the lock. Re-read the post before committing so a slow scan
+// cannot roll back newer edits, link times, measurements, or a concurrent deletion.
+export async function saveScannedMetrics(pageFolderPath:string, entry:ScannedPost, schedule:FacebookPageScheduleConfig,
+  index:number, fetched:Awaited<ReturnType<typeof fetchFacebookPostMetricsByUrl>>) {
+  return withPagePostsLock(pageFolderPath,async()=>{
+    const latest=await scanPost(path.dirname(entry.folderPath),entry.folderName,entry.order);
+    const now=new Date().toISOString();
+    const {meta}=toDiskPostJson(latest,schedule,index,now);
+    const old=normalizePostMetrics(meta.metrics), fresh=fetched.metrics;
+    if(latest.postDeleted || latest.caption!==entry.caption || latest.diskMeta?.createdAt!==entry.diskMeta?.createdAt ||
+      (latest.diskMeta?.postUrl!==entry.diskMeta?.postUrl && scanKey(meta.postUrl)!==scanKey(fetched.normalizedUrl)) ||
+      (old.fetchedAt && Date.parse(old.fetchedAt)>Date.parse(fresh.fetchedAt!))) throw new Error("Bài đã thay đổi, hãy quét lại");
+    const metrics:FacebookPostMetrics={
+      ...fresh,source:fetched.source,web:old.web,history:samples({...fresh,history:old.history}),
+      reachKnown:fresh.reachKnown || old.reachKnown,clicksKnown:fresh.clicksKnown || old.clicksKnown,
+      reach:fresh.reachKnown || fresh.reach>0 ? fresh.reach : old.reach,
+      linkClicks:fresh.clicksKnown || fresh.linkClicks>0 ? fresh.linkClicks : old.linkClicks,
+      insights:mergePostMetricsInsights(old.insights,fresh.insights),
+    };
+    for(const key of fresh.missing??[]) metrics[key]=old[key];
+    const nextMeta={...latest.diskMeta,...meta,postUrl:fetched.normalizedUrl,metrics,updatedAt:now};
+    await writePostJsonFile(latest.folderPath,nextMeta);
+    return {latest,nextMeta};
+  });
+}
 export async function fetchFacebookPagePostMetrics(viaId: string, postId: string, rawPostUrl?: string): Promise<FacebookFetchPostMetricsResult> {
   const parsedId = parsePagePostId(postId);
   if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
@@ -1409,28 +1442,10 @@ export async function fetchFacebookPagePostMetrics(viaId: string, postId: string
   const { meta: current } = toDiskPostJson(entry, schedule, Math.max(0, index), now);
   const candidateUrl = (typeof rawPostUrl === "string" && rawPostUrl.trim() ? rawPostUrl.trim() : current.postUrl).trim();
   const fetched = await fetchFacebookPostMetricsByUrl(candidateUrl, graphToken);
-  const prevMetrics = normalizePostMetrics(current.metrics);
-  const mergedInsights = mergePostMetricsInsights(prevMetrics.insights, fetched.metrics.insights);
-  const mergedMetrics: FacebookPostMetrics = {
-    reach: fetched.metrics.reach > 0 ? fetched.metrics.reach : prevMetrics.reach,
-    reactions: fetched.metrics.reactions,
-    comments: fetched.metrics.comments,
-    shares: fetched.metrics.shares,
-    linkClicks: fetched.metrics.linkClicks > 0 ? fetched.metrics.linkClicks : prevMetrics.linkClicks,
-    fetchedAt: fetched.metrics.fetchedAt,
-    source: fetched.source,
-    ...(mergedInsights ? { insights: mergedInsights } : {}),
-  };
-  const nextMeta: DiskPostJson = {
-    ...current,
-    postUrl: fetched.normalizedUrl,
-    metrics: { ...mergedMetrics, web: prevMetrics.web, history: samples({...mergedMetrics,history:prevMetrics.history}) },
-    updatedAt: now,
-  };
-  await writePostJsonFile(entry.folderPath, nextMeta);
+  const {latest,nextMeta}=await saveScannedMetrics(pageFolderPath,entry,schedule,Math.max(0,index),fetched);
   await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
   return {
-    post: toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta),
+    post: toFacebookPostDto(viaId, parsedId.pageFolder, latest, nextMeta),
     source: fetched.source,
   };
 }
@@ -1547,7 +1562,7 @@ export async function fetchAllFacebookPagePostMetrics(
   const schedule = branding?.schedule || defaultPageScheduleConfig();
   const range = normalizeMetricsScanRange(rawInput?.range);
   const onlyUnscanned = rawInput?.onlyUnscanned === true;
-  const requestedFolderSet = Array.isArray(rawInput?.postFolders) && rawInput.postFolders.length > 0
+  const requestedFolderSet = Array.isArray(rawInput?.postFolders)
     ? new Set(rawInput.postFolders.map((item) => String(item || "").trim()).filter(Boolean))
     : null;
   const urlOverrides = rawInput?.urlOverrides && typeof rawInput.urlOverrides === "object" ? rawInput.urlOverrides : null;
@@ -1572,7 +1587,7 @@ export async function fetchAllFacebookPagePostMetrics(
     })
     .filter((item) => !item.entry.postDeleted);
 
-  const matchedTargets = requestedFolderSet
+  const matchedTargets = uniqueTargets(requestedFolderSet
     ? hydratedEntries
         .filter(
           (item) =>
@@ -1581,37 +1596,20 @@ export async function fetchAllFacebookPagePostMetrics(
             (!onlyUnscanned || !hasTrackedPostMetrics(item.metrics)),
         )
         .sort((a, b) => b.order - a.order)
-    : filterPostsByMetricsScanRange(hydratedEntries, range, { onlyUnscanned });
+    : filterPostsByMetricsScanRange(hydratedEntries, range, { onlyUnscanned }));
 
   const skippedCount = Math.max(0, hydratedEntries.length - matchedTargets.length);
   let updatedCount = 0;
   let failedCount = 0;
+  let loginRequired = 0;
 
   for (const target of matchedTargets) {
-    const now = new Date().toISOString();
     try {
       const fetched = await fetchFacebookPostMetricsByUrl(target.postUrl, graphToken);
-      const prevMetrics = target.metrics;
-      const mergedInsights = mergePostMetricsInsights(prevMetrics.insights, fetched.metrics.insights);
-      const nextMeta: DiskPostJson = {
-        ...target.meta,
-        postUrl: fetched.normalizedUrl,
-        metrics: {
-          web: prevMetrics.web, history: samples({...fetched.metrics,history:prevMetrics.history}),
-          reach: fetched.metrics.reach > 0 ? fetched.metrics.reach : prevMetrics.reach,
-          reactions: fetched.metrics.reactions,
-          comments: fetched.metrics.comments,
-          shares: fetched.metrics.shares,
-          linkClicks: fetched.metrics.linkClicks > 0 ? fetched.metrics.linkClicks : prevMetrics.linkClicks,
-          fetchedAt: fetched.metrics.fetchedAt,
-          source: fetched.source,
-          ...(mergedInsights ? { insights: mergedInsights } : {}),
-        },
-        updatedAt: now,
-      };
-      await writePostJsonFile(target.entry.folderPath, nextMeta);
+      await saveScannedMetrics(pageFolderPath,target.entry,schedule,target.index,fetched);
       updatedCount++;
-    } catch {
+    } catch (e) {
+      if(e instanceof Error && e.message==="Facebook yêu cầu đăng nhập") loginRequired++;
       failedCount++;
     }
   }
@@ -1619,7 +1617,7 @@ export async function fetchAllFacebookPagePostMetrics(
     await fetchAndSaveFacebookPageFollowers(viaId, pageFolder).catch(() => undefined);
     await syncPageStrategySnapshotFile(viaId, pageFolder).catch(() => undefined);
   }
-  return { updatedCount, failedCount, skippedCount, matchedCount: matchedTargets.length, range };
+  return { updatedCount, failedCount, skippedCount, matchedCount: matchedTargets.length, range, loginRequired };
 }
 async function validatedAssetFile(filePath: string, allowedExtensions: Set<string>): Promise<string> {
   if (!allowedExtensions.has(path.extname(filePath).toLowerCase())) throw new Error(FB_VIA_ERRORS.INVALID_FILE_TYPE);

@@ -1,3 +1,4 @@
+import {commentSignals} from "../../lib/commentSignals.js";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import fs from "fs";
 import path from "path";
@@ -190,10 +191,7 @@ const normalizeMetricsInsights = (raw?: FacebookPostMetricsInsights | null): Fac
   if (clampMetricInt(raw.otherClicks) > 0) next.otherClicks = clampMetricInt(raw.otherClicks);
   if (clampMetricInt(raw.negativeFeedback) > 0) next.negativeFeedback = clampMetricInt(raw.negativeFeedback);
   if (Array.isArray(raw.sampleComments)) {
-    const samples = raw.sampleComments
-      .map((item) => (typeof item === "string" ? item.trim() : ""))
-      .filter(Boolean)
-      .slice(0, 5);
+    const samples = commentSignals(raw.sampleComments);
     if (samples.length > 0) next.sampleComments = samples;
   }
   return Object.keys(next).length > 0 ? next : undefined;
@@ -205,6 +203,9 @@ export const normalizePostMetrics = (raw?: Partial<FacebookPostMetrics> | null):
   const insights = normalizeMetricsInsights(raw.insights);
   return {
     history: samples(raw),
+    ...(Array.isArray(raw.missing)&&raw.missing.length?{missing:raw.missing}:{}),
+    reachKnown: raw.reachKnown === true,
+    clicksKnown: raw.clicksKnown === true,
     web: cleanWeb(raw.web),
     reach: clampMetricInt(raw.reach),
     reactions: clampMetricInt(raw.reactions),

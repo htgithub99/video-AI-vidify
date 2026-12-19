@@ -1,3 +1,5 @@
+import {LinkTime} from "./ScanEvidence.js";
+import {scanGroups,uniqueTargets,dueAt,movement,scanKey,type ScanFilter} from "../lib/smartScan.js";
 import { developmentLabel } from "../lib/pageDevelopment.js";
 import { cleanPlanCaptions, readyPageCaption } from "../lib/pageCaption.js";
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
@@ -264,18 +266,55 @@ function FacebookAiMarketingDiagnosisModal({
                 </span>
               </div>
             </div>
+            <p className={SS.AI_MODAL_HERO_TEXT}>{aiPlan.executiveDiagnosis}</p>
+
             {aiPlan.development && (
-              <div className={SS.AI_MODAL_HERO_TEXT}>
-                <strong>{developmentLabel(aiPlan.development,en)} · {aiPlan.development.summary}</strong>
-                <div className="mt-1 text-xs">{en ? "30 days · Median reactions / comments / shares" : "30 ngày · Trung vị cảm xúc / bình luận / chia sẻ"}</div>
-                {aiPlan.development.checkpoints.map(c => (
-                  <div key={c.hours} className="text-xs tabular-nums">
-                    {c.hours}h ± {c.hours/6}h · {c.count ? c.count + (en ? " posts · " : " bài · ") + [c.reactions,c.comments,c.shares].join(" / ") : en ? "No samples" : "Chưa có mẫu"}
+              <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--studio-text)]">
+                    <Sparkles className={PS.ICON_3_5_AMBER} aria-hidden="true" />
+                    <span>{developmentLabel(aiPlan.development, en)}</span>
                   </div>
-                ))}
+                  <span className="text-xs text-[var(--studio-text-secondary)]">{aiPlan.development.summary}</span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {aiPlan.development.checkpoints.map((c) => (
+                    <div
+                      key={c.hours}
+                      className="box-border min-h-[40px] rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="inline-flex items-center gap-1.5 font-bold text-[var(--studio-text)]">
+                        <Clock className={PS.ICON_3_5_CYAN} aria-hidden="true" />
+                        <span>{en ? `${c.hours}h median` : `Trung vị mốc ${c.hours}h`}</span>
+                        <span className="text-[11px] font-semibold text-[var(--studio-text-muted)]">
+                          {c.count > 0 ? `(${c.count} ${en ? "posts" : "bài"})` : ""}
+                        </span>
+                      </div>
+                      {c.count > 0 ? (
+                        <div className="inline-flex items-center gap-1.5 tabular-nums">
+                          <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
+                            <Heart className={PS.ICON_3} />
+                            <span>{c.reactions ?? FB_VIA_UI.DASH}</span>
+                          </span>
+                          <span className={SS.METRIC_CHIP_CMT} title={t.metricComments}>
+                            <MessageCircle className={PS.ICON_3} />
+                            <span>{c.comments ?? FB_VIA_UI.DASH}</span>
+                          </span>
+                          <span className={SS.METRIC_CHIP_SHARE} title={t.metricShares}>
+                            <Share2 className={PS.ICON_3} />
+                            <span>{c.shares ?? FB_VIA_UI.DASH}</span>
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-[var(--studio-text-muted)]">
+                          {en ? "No samples yet" : "Chưa có mẫu"}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-            <p className={SS.AI_MODAL_HERO_TEXT}>{aiPlan.executiveDiagnosis}</p>
 
             <div className={SS.AI_MODAL_KPIS_GRID}>
               <div className={SS.AI_MODAL_KPI_TILE}>
@@ -476,7 +515,8 @@ const formatShortDayMonth = (iso: string | null): string => {
   return FB_VIA_UI.shortDayLabel(FB_VIA_UI.pad2(parsed.getDate()), FB_VIA_UI.pad2(parsed.getMonth() + 1));
 };
 
-function FacebookBatchMetricsScanModal({
+export function FacebookBatchMetricsScanModal({
+  shortcut,en,now,
   scope,
   isOpen,
   posts,
@@ -489,6 +529,7 @@ function FacebookBatchMetricsScanModal({
   onConfirmScan,
 }: {
   scope: string;
+  shortcut?: ScanFilter; en:boolean; now:number;
   isOpen: boolean;
   posts: readonly FacebookPost[];
   postWeaponsByFolder: FacebookPageStrategyReport["postWeaponsByFolder"];
@@ -502,8 +543,8 @@ function FacebookBatchMetricsScanModal({
   const defaultRange = useMemo(() => resolveDefaultMetricsScanRange(posts), [posts]);
   const [selectedRange, setSelectedRange] = useStrategyPreference<FacebookMetricsScanRange>(
     scope, "scanRange", defaultRange, v => ["7d","14d","30d"].includes(String(v)));
-  const [scanFilter, setScanFilter] = useStrategyPreference<"all" | "unscanned" | "missingUrl">(
-    scope, "scanFilter", "all", v => ["all","unscanned","missingUrl"].includes(String(v)));
+  const [scanFilter, setScanFilter] = useStrategyPreference<ScanFilter>(
+    scope, "scanFilter", "smart", v => ["smart","due","growing","linked","all","unscanned","missingUrl"].includes(String(v)));
   const [modalPage, setModalPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [draftUrls, setDraftUrls] = useState<Record<string, string>>({});
   const [rowBusyFolder, setRowBusyFolder] = useState<string>("");
@@ -511,12 +552,13 @@ function FacebookBatchMetricsScanModal({
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
+      if(shortcut){setScanFilter(shortcut);setSelectedRange('30d');}
       setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
       setDraftUrls({});
       setRowBusyFolder("");
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, posts]);
+  }, [isOpen, posts, shortcut, setScanFilter, setSelectedRange]);
 
   const rangeTabs = useMemo(
     () =>
@@ -528,10 +570,11 @@ function FacebookBatchMetricsScanModal({
         ] as const
       ).map((tab) => ({
         ...tab,
-        count: filterPeriodPostsForScanModal(posts, tab.key, { onlyUnscanned: false }).length,
+        count: filterPeriodPostsForScanModal(posts, tab.key, { referenceNowMs:now }).length,
       })),
     [
       posts,
+      now,
       t.scanRange7dTitle,
       t.scanRange7dSub,
       t.scanRange14dTitle,
@@ -542,28 +585,28 @@ function FacebookBatchMetricsScanModal({
   );
 
   const allPeriodPosts = useMemo(
-    () => filterPeriodPostsForScanModal(posts, selectedRange, { onlyUnscanned: false }),
-    [posts, selectedRange],
+    () => filterPeriodPostsForScanModal(posts, selectedRange, { referenceNowMs:now }),
+    [posts, selectedRange,now],
   );
   // Keep rows in their saved group until blur saves the URL, so typing never unmounts the input.
-  const groups = useMemo(() => ({
-    all: allPeriodPosts,
-    unscanned: allPeriodPosts.filter(post => post.postUrl.trim() && !hasTrackedPostMetrics(post.metrics)),
-    missingUrl: allPeriodPosts.filter(post => !post.postUrl.trim()),
-  }), [allPeriodPosts]);
+  const groups = useMemo(()=>scanGroups(allPeriodPosts,now),[allPeriodPosts,now]);
   const visiblePeriodPosts = useMemo(() => groups[scanFilter].map(post =>
     Object.prototype.hasOwnProperty.call(draftUrls, post.folderName)
       ? { ...post, postUrl: draftUrls[post.folderName] }
       : post
   ), [groups, scanFilter, draftUrls]);
   const readyToScanPosts = useMemo(
-    () => visiblePeriodPosts.filter(post => Boolean(post.postUrl.trim())),
+    () => uniqueTargets(visiblePeriodPosts),
     [visiblePeriodPosts],
   );
   const filters = [
+    { key:"smart",label:en?"Smart scan":"Quét thông minh",tip:en?"Due, unmeasured or growing":"Đến mốc, chưa đo hoặc đang tăng" },
+    { key:"due",label:en?"Due":"Đến mốc",tip:"1h · 6h · 24h · 72h · 7d" },
+    { key:"growing",label:en?"Growing":"Đang tăng",tip:en?"Growing, last measured 1–24h ago":"Tương tác tăng, lần đo cuối cách 1–24 giờ" },
+    { key:"linked",label:en?"Linked":"Có link web",tip:en?"Posts with links":"Bài có link" },
     { key: "all", label: t.scanModeRefreshAllTitle, tip: t.scanModeRefreshAllDesc },
     { key: "unscanned", label: t.scanModeOnlyMissingTitle, tip: t.scanModeOnlyMissingDesc },
-    { key: "missingUrl", label: t.scanNoUrlTitle, tip: t.scanNoUrlDesc },
+    { key: "missingUrl", label: en?"Missing FB URL":"Thiếu URL FB", tip: t.scanNoUrlDesc },
   ] as const;
 
   const { page: safeModalPage, start: rowStart, end: rowEnd } = getPagination(
@@ -593,7 +636,7 @@ function FacebookBatchMetricsScanModal({
 
   const handleRowSingleScan = async (post: FacebookPost) => {
     const cleanUrl = post.postUrl.trim();
-    if (!cleanUrl || scanning || Boolean(rowBusyFolder)) return;
+    if (!scanKey(cleanUrl) || scanning || Boolean(rowBusyFolder)) return;
     setRowBusyFolder(post.folderName);
     try {
       const result = await requestFacebookViaApi<FacebookFetchPostMetricsResult>(
@@ -623,11 +666,13 @@ function FacebookBatchMetricsScanModal({
 
   const isBusy = scanning || Boolean(rowBusyFolder);
 
+  const activeFilterTip = filters.find((item) => item.key === scanFilter)?.tip ?? "";
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={() => !isBusy && onClose()}
-      maxWidth={FB_VIA_UI.MODAL_2XL}
+      maxWidth={FB_VIA_UI.MODAL_3XL}
       title={
         <div className={S.MODAL_TITLE_WRAP}>
           <div className={S.MODAL_TITLE_ICON}>
@@ -641,51 +686,70 @@ function FacebookBatchMetricsScanModal({
       }>
       <div className={S.MODAL_FORM_SHELL}>
         <div className={SS.SCAN_MODAL_BODY}>
-          <div className={SS.SCAN_TOOLBAR_ROW}>
-            <div className={PS.FILTER_GROUP}>
-              {rangeTabs.map((tab) => {
-                const active = selectedRange === tab.key;
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className={PS.FILTER_GROUP}>
+                {rangeTabs.map((tab) => {
+                  const active = selectedRange === tab.key;
+                  return (
+                    <Button
+                      key={tab.key}
+                      variant={FB_VIA_UI.UNSTYLED}
+                      type={FB_VIA_UI.TYPE_BUTTON}
+                      aria-pressed={active}
+                      disabled={isBusy}
+                      title={tab.tip}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        setSelectedRange(tab.key);
+                        setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                      }}
+                      className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
+                      <span className={S.TRUNCATE}>{tab.label}</span>
+                      <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <div className="box-border inline-flex h-10 min-h-[40px] max-h-[40px] flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3.5 text-xs font-semibold text-[var(--studio-text-secondary)] overflow-hidden">
+                <Sparkles className="h-3.5 w-3.5 text-[var(--studio-accent)] shrink-0" aria-hidden="true" />
+                <span className={S.TRUNCATE}>{activeFilterTip}</span>
+              </div>
+            </div>
+
+            <div role="group" aria-label={en ? "Scan filters" : "Bộ lọc bài quét"} className="flex flex-wrap gap-1.5">
+              {filters.map(({ key, label, tip }) => {
+                const active = scanFilter === key;
                 return (
                   <Button
-                    key={tab.key}
+                    key={key}
                     variant={FB_VIA_UI.UNSTYLED}
                     type={FB_VIA_UI.TYPE_BUTTON}
                     aria-pressed={active}
                     disabled={isBusy}
-                    title={tab.tip}
-                    onMouseDown={(event) => event.preventDefault()}
+                    title={tip}
                     onClick={() => {
-                      setSelectedRange(tab.key);
+                      setScanFilter(key);
                       setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
                     }}
-                    className={cn(PS.FILTER_SEG_BASE, active ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                    <span className={S.TRUNCATE}>{tab.label}</span>
-                    <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>
+                    className={cn(
+                      S.BTN,
+                      "box-border !h-10 !min-h-[40px] !max-h-[40px] flex-1 !min-w-[155px] justify-center px-3 !gap-1.5",
+                      active && S.BTN_ACTIVE,
+                    )}>
+                    <span className={S.TRUNCATE}>{label}</span>
+                    <span className={cn(PS.FILTER_COUNT, "shrink-0")}>{FB_VIA_UI.filterCount(groups[key].length)}</span>
                   </Button>
                 );
               })}
-            </div>
-
-            <div className={PS.FILTER_GROUP}>
-              {filters.map(({key,label,tip}) => (
-                <Button key={key} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON}
-                  aria-pressed={scanFilter === key} disabled={isBusy} title={tip}
-                  onClick={() => {
-                    setScanFilter(key);
-                    setModalPage(FB_VIA_PAGINATION.FIRST_PAGE);
-                  }}
-                  className={cn(PS.FILTER_SEG_BASE, scanFilter === key ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE)}>
-                  <span className={S.TRUNCATE}>{label}</span>
-                  <span className={PS.FILTER_COUNT}>{FB_VIA_UI.filterCount(groups[key].length)}</span>
-                </Button>
-              ))}
             </div>
           </div>
 
           <div className={SS.SCAN_LIST_BOX}>
             {pagedPeriodPosts.length === 0 ? (
               <div className={SS.SCAN_EMPTY_BOX}>
-                <p className={S.DELETE_HINT}>{!allPeriodPosts.length ? t.scanPreviewEmptyRange : scanFilter === "missingUrl" ? t.scanNoUrlEmpty : t.scanNoUnmeasured}</p>
+                <p className={S.DELETE_HINT}>{!allPeriodPosts.length ? t.scanPreviewEmptyRange : scanFilter === "missingUrl" ? t.scanNoUrlEmpty : scanFilter==="unscanned"?t.scanNoUnmeasured:en?"No matching posts":"Không có bài phù hợp"}</p>
                 {!allPeriodPosts.length && selectedRange !== FB_STRATEGY_CONSTANTS.SCAN_RANGE_30D && (
                   <Button
                     variant={FB_VIA_UI.UNSTYLED}
@@ -709,15 +773,30 @@ function FacebookBatchMetricsScanModal({
                   const weapon = postWeaponsByFolder[post.folderName];
                   const dateShort = formatShortDayMonth(post.postedAt || post.scheduledAt);
                   const hasStats = hasTrackedPostMetrics(post.metrics);
-                  const hasUrl = Boolean(post.postUrl.trim());
+                  const hasUrl = Boolean(scanKey(post.postUrl));
                   const openableRowUrl = resolveHttpUrl(post.postUrl);
                   const isRowScanning = rowBusyFolder === post.folderName;
+                  const dueLabel = dueAt(post, now);
+                  const speedPerHour = movement(post, now).perHour;
+                  const hasLiveTag = Boolean(dueLabel) || (speedPerHour != null && speedPerHour > 0);
                   return (
-                    <div key={post.id} className={cn(SS.SCAN_ROW, hasUrl && SS.SCAN_ROW_HAS_LINK)}>
+                    <div
+                      key={post.id}
+                      className={cn(SS.SCAN_ROW, "sm:!grid-cols-[232px_minmax(0,1fr)_auto]", hasUrl && SS.SCAN_ROW_HAS_LINK)}>
                       <div className={SS.SCAN_ROW_META} title={post.caption || post.blogTitle}>
                         <span className={SS.SCAN_ROW_CODE}>{`#${codeStr}`}</span>
                         <span className={SS.SCAN_ROW_DATE}>{dateShort}</span>
-                        {weapon && <span className={cn(SS.SYNC_WEAPON_TAG, S.TRUNCATE)}>{weapon.shortTag}</span>}
+                        {dueLabel && (
+                          <span className="rounded-md border border-amber-500/40 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-amber-500 shrink-0">
+                            {dueLabel}
+                          </span>
+                        )}
+                        {speedPerHour != null && speedPerHour > 0 && (
+                          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-emerald-500 shrink-0">
+                            {`+${speedPerHour}/h`}
+                          </span>
+                        )}
+                        {!hasLiveTag && weapon && <span className={cn(SS.SYNC_WEAPON_TAG, S.TRUNCATE)}>{weapon.shortTag}</span>}
                       </div>
 
                       <StudioInput
@@ -741,7 +820,7 @@ function FacebookBatchMetricsScanModal({
                         {hasStats ? (
                           <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
                             <Heart className={PS.ICON_3} />
-                            <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+                            <span>{post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}</span>
                           </span>
                         ) : (
                           <span className={SS.METRIC_EMPTY_TEXT}>{hasUrl ? t.scanNoStatsShort : t.scanNoUrlTitle}</span>
@@ -1048,15 +1127,15 @@ function FacebookPostLinkHijackModal({
               <div className={SS.HIJACK_HERO_METRICS}>
                 <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
                   <Heart className={PS.ICON_3} />
-                  <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+                  <span>{post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}</span>
                 </span>
                 <span className={SS.METRIC_CHIP_CMT} title={t.metricComments}>
                   <MessageCircle className={PS.ICON_3} />
-                  <span>{post.metrics.comments.toLocaleString("en-US")}</span>
+                  <span>{post.metrics.missing?.includes("comments") ? "—" : post.metrics.comments.toLocaleString("en-US")}</span>
                 </span>
                 <span className={SS.METRIC_CHIP_SHARE} title={t.metricShares}>
                   <Share2 className={PS.ICON_3} />
-                  <span>{post.metrics.shares.toLocaleString("en-US")}</span>
+                  <span>{post.metrics.missing?.includes("shares") ? "—" : post.metrics.shares.toLocaleString("en-US")}</span>
                 </span>
                 {openableFbUrl && (
                   <Button
@@ -1081,13 +1160,17 @@ function FacebookPostLinkHijackModal({
             )}
 
             {fanComments.length > 0 && (
-              <div className={SS.HIJACK_FAN_CMTS_BOX}>
-                <span className={SS.HIJACK_FAN_CMTS_LABEL}>
-                  <MessageCircle className={PS.ICON_3} />
-                  <span>{t.hijackFanCommentsLabel}</span>
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[var(--studio-accent)] mr-1">
+                  <MessageCircle className={PS.ICON_3} aria-hidden="true" />
+                  <span>{isEn ? "Feedback signals:" : "Tín hiệu bình luận:"}</span>
                 </span>
-                {fanComments.slice(0, 3).map((cmt, idx) => (
-                  <p key={idx}>{`• "${cmt}"`}</p>
+                {fanComments.slice(0, 5).map((cmt, idx) => (
+                  <span
+                    key={`${cmt}-${idx}`}
+                    className="inline-flex items-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--studio-text)]">
+                    {cmt}
+                  </span>
                 ))}
               </div>
             )}
@@ -1133,6 +1216,8 @@ function FacebookPostLinkHijackModal({
                 <span>{primaryActionLabel}</span>
               </Button>
             </div>
+
+            <LinkTime key={post.id} post={post} en={isEn} onUpdate={onPostUpdated} disabled={isBusy} />
 
             {notice && (
               <p role="status" className="border-l-2 border-amber-400 pl-2.5 text-xs leading-snug text-amber-300 break-words">
@@ -1626,15 +1711,15 @@ function PostSyncCompactRow({
             <>
               <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
                 <Heart className={PS.ICON_3} />
-                <span>{post.metrics.reactions.toLocaleString("en-US")}</span>
+                <span>{post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}</span>
               </span>
               <span className={SS.METRIC_CHIP_CMT} title={t.metricComments}>
                 <MessageCircle className={PS.ICON_3} />
-                <span>{post.metrics.comments.toLocaleString("en-US")}</span>
+                <span>{post.metrics.missing?.includes("comments") ? "—" : post.metrics.comments.toLocaleString("en-US")}</span>
               </span>
               <span className={SS.METRIC_CHIP_SHARE} title={t.metricShares}>
                 <Share2 className={PS.ICON_3} />
-                <span>{post.metrics.shares.toLocaleString("en-US")}</span>
+                <span>{post.metrics.missing?.includes("shares") ? "—" : post.metrics.shares.toLocaleString("en-US")}</span>
               </span>
               {post.metrics.reach > 0 && (
                 <span className={SS.METRIC_CHIP_REACH} title={t.metricReach}>
@@ -1698,6 +1783,7 @@ export function FacebookStrategyTab({
     scope, "metricsFilter", posts.some(item => item.status === FB_VIA_UI.STATUS_POSTED)
       ? FB_STRATEGY_CONSTANTS.SYNC_FILTER_POSTED : FB_STRATEGY_CONSTANTS.SYNC_FILTER_ALL,
     v => ["all","posted","missing"].includes(String(v)));
+  const [shortcut,setShortcut]=useState<ScanFilter>();
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [aiPlan, setAiPlan] = useState<FacebookAiMarketingPlan | null>(() => initialBundle?.aiPlan ?? null);
@@ -2010,9 +2096,10 @@ export function FacebookStrategyTab({
       setScanModalOpen(false);
       if (result.updatedCount > 0) {
         toast.success(FB_VIA_UI.withCountToken(t.fetchAllMetricsDoneToast, result.updatedCount));
-      } else {
+      } else if (!result.failedCount) {
         toast.error(t.loadError);
       }
+      if(result.failedCount) toast.error((isEn?"Scan failed · ":"Quét lỗi · ")+result.failedCount+(result.loginRequired?(isEn?" · Facebook requires login":" · Facebook yêu cầu đăng nhập"):""));
       if (result.warning) toast.message(result.warning);
     } catch (error) {
       toast.error(getErrorMessage(error, t.loadError));
@@ -2033,7 +2120,7 @@ export function FacebookStrategyTab({
       return sorted.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED);
     }
     if (syncFilter === FB_STRATEGY_CONSTANTS.SYNC_FILTER_MISSING) {
-      return sorted.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED && !hasAnyPostMetric(post.metrics));
+      return sorted.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED && scanKey(post.postUrl) && !hasAnyPostMetric(post.metrics));
     }
     return sorted;
   }, [posts, syncFilter]);
@@ -2332,7 +2419,7 @@ export function FacebookStrategyTab({
             type={FB_VIA_UI.TYPE_BUTTON}
             title={t.fetchAllMetricsTitle}
             disabled={syncingAll}
-            onClick={() => setScanModalOpen(true)}
+            onClick={() => {setShortcut(undefined);setScanModalOpen(true);}}
             className={cn(PS.BTN, report.linkedUrlPostsCount > 0 && PS.BTN_PRIMARY, scanModalOpen && S.BTN_ACTIVE)}>
             {syncingAll ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>
@@ -2372,6 +2459,7 @@ export function FacebookStrategyTab({
 
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_OVERVIEW && (
         <MarketingDashboard
+          openScan={filter=>{setShortcut(filter);setScanModalOpen(true);}}
           key={`${viaId}:${page.folderName}:${overviewKey}`}
           page={page}
           posts={posts}
@@ -2383,12 +2471,15 @@ export function FacebookStrategyTab({
       {activeSubview === FB_STRATEGY_CONSTANTS.SUBVIEW_PLAN && (
         aiPlan ? (
           <div className={SS.PLAN_WORKSPACE_FIXED_SHELL}>
-            {aiPlan.slots.some(s=>s.imageSourceMode==="REAL_HD" && !s.layoutId) && (
-              <p className="text-amber-500 text-sm">
-                {isEn
-                  ? "Legacy plan preserved. Click AI Re-analyze to apply the latest layout rules."
-                  : "Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc mới."}
-              </p>
+            {aiPlan.slots.some((s) => s.imageSourceMode === "REAL_HD" && !s.layoutId) && (
+              <div className="box-border min-h-[40px] shrink-0 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 flex items-center gap-2 text-xs font-bold text-amber-500">
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {isEn
+                    ? "Legacy plan preserved. Click AI Re-analyze to apply the latest layout rules."
+                    : "Kế hoạch cũ được giữ nguyên. Chọn AI Phân tích lại để áp dụng quy tắc bố cục mới."}
+                </span>
+              </div>
             )}
             <div className={SS.AI_DIRECTOR_BAR}>
               <div className={SS.AI_DIRECTOR_BAR_LEFT}>
@@ -2898,7 +2989,7 @@ export function FacebookStrategyTab({
                 type={FB_VIA_UI.TYPE_BUTTON}
                 disabled={syncingAll || analyzingAiPlan}
                 title={t.fetchAllMetricsTitle}
-                onClick={() => setScanModalOpen(true)}
+                onClick={() => {setShortcut(undefined);setScanModalOpen(true);}}
                 className={PS.BTN}>
                 <RefreshCw className={PS.ICON_3_5} />
                 <span className={S.TRUNCATE}>
@@ -3336,6 +3427,7 @@ export function FacebookStrategyTab({
       </Modal>
 
       <FacebookBatchMetricsScanModal
+        en={isEn} shortcut={shortcut} now={nowTick}
         key={scope}
         scope={scope}
         isOpen={scanModalOpen}

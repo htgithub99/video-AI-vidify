@@ -11,6 +11,7 @@ export function cleanWeb(raw?: WebOutcome) {
     const v = raw?.[k];
     if (typeof v === "string" && v.trim()) data[k] = v.trim().slice(0, 120);
   }
+  if (raw?.linkedAt && Number.isFinite(Date.parse(raw.linkedAt))) data.linkedAt = new Date(raw.linkedAt).toISOString();
   return data;
 }
 
@@ -29,10 +30,11 @@ export function samples(m: Partial<Metrics>): MetricSample[] {
   if (m.fetchedAt && Number.isFinite(Date.parse(m.fetchedAt)) && list.at(-1)?.at !== m.fetchedAt) {
     list.push({
       at: m.fetchedAt,
+      ...(m.missing?.length?{missing:m.missing}:{}),
       reactions: m.reactions ?? 0,
       comments: m.comments ?? 0,
       shares: m.shares ?? 0,
-      ...(m.reach ? { reach: m.reach } : {}),
+      ...(m.reach || m.reachKnown ? { reach: m.reach } : {}),
     });
   }
   return list.slice(-200);
@@ -41,10 +43,11 @@ export function samples(m: Partial<Metrics>): MetricSample[] {
 export const measured = (m: Metrics) =>
   !!(m.fetchedAt && Number.isFinite(Date.parse(m.fetchedAt))) || [m.reach, m.reactions, m.comments, m.shares, m.linkClicks].some((n) => n > 0);
 export const published = (p: Post) => Date.parse(p.metrics.insights?.fbPublishedAt || p.postedAt || p.scheduledAt || "");
-export const clicks = (p: Post) => p.metrics.web?.clicks ?? (p.metrics.linkClicks > 0 ? p.metrics.linkClicks : undefined);
+export const clicks = (p: Post) => p.metrics.web?.clicks ?? (p.metrics.linkClicks > 0 || p.metrics.clicksKnown ? p.metrics.linkClicks : undefined);
 export const impressions = (p: Post) => p.metrics.web?.impressions ?? p.metrics.insights?.impressions;
 export function linkType(p: Post, lang: "vi" | "en" = "vi") {
   const raw = (() => {
+    if (p.metrics.web?.linkedAt || p.metrics.web?.delay != null) return "Có link";
     if (p.metrics.web?.placement) return p.metrics.web.placement;
     const urls = (p.caption + " " + p.comment).match(/https?:\/\/[^\s]+/gi) || [];
     if (
@@ -81,15 +84,15 @@ export function total(a: (number | undefined)[]) {
 }
 export function stats(posts: Post[]) {
   const tracked = posts.filter((p) => measured(p.metrics));
-  const r = tracked.map((p) => p.metrics.reactions);
+  const r = tracked.filter(p=>!p.metrics.missing?.includes("reactions")).map((p) => p.metrics.reactions);
   const pairs = posts.filter((p) => clicks(p) != null && (impressions(p) ?? 0) > 0);
   const views = posts.filter((p) => p.metrics.web?.revenue != null && (p.metrics.web.views ?? 0) > 0);
   return {
     n: posts.length,
-    measured: r.length,
+    measured: tracked.length,
     median: median(r),
     mean: r.length ? Math.round((total(r) ?? 0) / r.length) : null,
-    reach: median(tracked.flatMap((p) => (p.metrics.reach > 0 ? [p.metrics.reach] : []))),
+    reach: median(tracked.flatMap((p) => (p.metrics.reach > 0 || p.metrics.reachKnown ? [p.metrics.reach] : []))),
     top2: total(r)
       ? Math.round(
           (100 *
@@ -100,8 +103,8 @@ export function stats(posts: Post[]) {
             total(r)!,
         )
       : null,
-    comments: median(tracked.map((p) => p.metrics.comments)),
-    shares: median(tracked.map((p) => p.metrics.shares)),
+    comments: median(tracked.filter(p=>!p.metrics.missing?.includes("comments")).map((p) => p.metrics.comments)),
+    shares: median(tracked.filter(p=>!p.metrics.missing?.includes("shares")).map((p) => p.metrics.shares)),
     clicks: total(posts.map(clicks)),
     ctrN: pairs.length,
     ctr: pairs.length ? (100 * total(pairs.map(clicks))!) / total(pairs.map(impressions))! : null,

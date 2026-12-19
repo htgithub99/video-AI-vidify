@@ -167,11 +167,16 @@ export interface FacebookPostMetricsInsights {
   sampleComments?: string[];
 }
 export interface WebOutcome {
+  linkedAt?: string;
   clicks?: number; impressions?: number; sessions?: number; views?: number; revenue?: number;
   delay?: number; campaign?: string; strategy?: string; subject?: string; placement?: string; goal?: number;
 }
-export interface MetricSample { at: string; reactions: number; comments: number; shares: number; reach?: number }
+export type MissingEngagement = ('comments'|'shares'|'reactions')[];
+export interface MetricSample { missing?: MissingEngagement; at: string; reactions: number; comments: number; shares: number; reach?: number }
 export interface FacebookPostMetrics {
+  missing?: MissingEngagement;
+  reachKnown?: boolean;
+  clicksKnown?: boolean;
   web?: WebOutcome;
   history?: MetricSample[];
   reach: number;
@@ -394,6 +399,7 @@ export interface FacebookBatchFetchMetricsInput {
   urlOverrides?: Record<string, string>;
 }
 export interface FacebookBatchFetchMetricsResult {
+  loginRequired?: number;
   updatedCount: number;
   failedCount: number;
   skippedCount: number;
