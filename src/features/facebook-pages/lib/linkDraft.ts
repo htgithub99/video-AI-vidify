@@ -1,3 +1,4 @@
+import { pageCaption } from "./pageCaption.js";
 import { eligibleBlog, webRules, webStyle } from "./webEditorial.js";
 import type { FacebookPost, FacebookPostLinkHijackPlan } from "../../../types/facebookVia";
 
@@ -23,7 +24,7 @@ export function buildLinkDraft(
 ): FacebookPostLinkHijackPlan {
   const isEn = lang === "en";
   const code = String(post.order).padStart(3, "0");
-  const plain = post.caption.replace(/https?:\/\/\S+/gi, "").trim();
+  const plain = pageCaption(post.caption);
   const lead = plain.split(/\n|(?<=[.!?])\s/)[0]?.trim() || post.blogTitle || post.pageFolder || "This Story";
   const topic = lead.split(/,\s+(?:yet|but|and|so)\s+/i)[0].replace(/[,.:;!?]+$/, "");
   const terms = words(plain);

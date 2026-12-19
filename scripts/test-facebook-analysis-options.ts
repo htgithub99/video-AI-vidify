@@ -62,7 +62,8 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
    if(research && mode==="noBrowser") return {provider:AiPlanningFallbackProvider.GeminiChat,text:'{"status":"unavailable","sources":[]}'};
    if(!research && ["textOnly","directText","noBrowser","textBased"].includes(mode)) assert(r.prompt.includes("Tất cả bài dùng sourceId=0"));
    if (!research) assert(r.prompt.includes("Mọi bài, kể cả bài thường và bài gắn link"));
-   const result=research?{sources:mode==="empty"?[]:[src]}:{slots:[1,2].map(slotNumber=>({slotNumber,sourceId:mode==="news"&&slotNumber===1?1:0,sampleEnglishCaption:"What caught your eye?",topicAndHookAngle:"Góc nhìn mới",blogTopicAndAngle:"Phân tích trận đấu"}))};
+   if (!research) assert(r.prompt.includes("hashtags (mảng chuỗi)"));
+   const result=research?{sources:mode==="empty"?[]:[src]}:{slots:[1,2].map(slotNumber=>({slotNumber,sourceId:mode==="news"&&slotNumber===1?1:0,sampleEnglishCaption:"What caught your eye?",hashtags:slotNumber===1?["#ChiefsKingdom","NFL","Football"]:["#Chiefs", "NFL", "#viral", "#nfl", "Patrick Mahomes"],topicAndHookAngle:"Góc nhìn mới",blogTopicAndAngle:"Phân tích trận đấu"}))};
    return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify(result)};
  },closeChromeRoom:async()=>undefined}});
  if(mode==="cancel"){await assert.rejects(run);assert.equal(calls,1);continue;}
@@ -86,7 +87,11 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  assert.equal(plan.productionBriefMarkdown.includes(src.url),mode==="news");
  assert(plan.slots.every(slot=>slot.captionDirection.includes("bình luận, chia sẻ và cảm xúc")));
  assert.equal(plan.slots[0].postCategory,"ENGAGEMENT");
+ assert.equal(plan.slots[0].sampleEnglishCaption,"What caught your eye?\n\n#ChiefsKingdom #NFL"+(mode==="news"?" #Football":""));
  assert.equal(plan.slots[1].isLinkSlot,true);
+ assert.equal(plan.slots[1].sampleEnglishCaption,"What caught your eye?\n\n#Chiefs #NFL #PatrickMahomes");
+ assert.equal(plan.slots[1].sampleFirstComment,"[LINK_BLOG]");
+ assert(plan.productionBriefMarkdown.includes(plan.slots[1].sampleEnglishCaption));
 }
 const folder=await mkdtemp(join(tmpdir(),"fb-refusal-"));
 const saved=join(folder,"_ai_marketing_plan.json");

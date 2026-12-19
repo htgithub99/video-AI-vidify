@@ -1,3 +1,5 @@
+import { hashtagRule } from "./pageHashtags.js";
+import { captionSourceRule, readyPageCaption } from "./pageCaption.js";
 import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
 import { engagementIdeas, sourceLine, displayPlanDate, planTimes, vnPlanDate } from "./pageAnalysisOptions.js";
 import { slotWebBrief } from "./webEditorial.js";
@@ -313,7 +315,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[ẢNH AI 4:5 · 1080×1350] Chân dung điện ảnh của ${subject} (xoay vòng trang phục & bối cảnh mới), nửa dưới chuyển tối sâu tự nhiên. Đặt chữ điểm danh bằng font mềm Candara Bold viết thường (Sentence Case) + bóng mờ Gaussian mịn + huy hiệu tròn đáy (CẤM dùng font Impact cứng hay khung hộp đen viền vàng).`,
     buildCaptionSpec: (subject) =>
-      `Cực ngắn: chỉ 2–3 hashtag cộng đồng ${subject} hoặc 3–4 dòng khẩu hiệu siêu ngắn (3–6 từ/dòng) để mắt đọc tập trung vào chữ trên ảnh.`,
+      `Cực ngắn: tối đa 1 hashtag cộng đồng ${subject} hoặc 3–4 dòng khẩu hiệu siêu ngắn (3–6 từ/dòng) để mắt đọc tập trung vào chữ trên ảnh.`,
     buildCommentSpec: (subject) =>
       `@followers Checking in! Drop your city or state below if you're still riding with ${subject} for life! 👇❤️`,
   },
@@ -364,7 +366,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: () =>
       "[PHÔNG NỀN MÀU GỐC FACEBOOK · 0% FILE ẢNH] CẤM tải ảnh .png toàn chữ lên Facebook. Chọn trực tiếp ô Nền Màu gốc của Facebook khi đăng bài.",
     buildCaptionSpec: (subject) =>
-      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện cài đúng 1 #Hashtag của ${subject} ở giữa câu]?"`,
+      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện về ${subject} ]?" Có thể thêm 1 hashtag cuối bài trong giới hạn ký tự.`,
     buildCommentSpec: (subject) =>
       `@followers Mine is locked in! Drop yours in the comments and let's see which ${subject} favorite wins! 👇`,
   },
@@ -1565,7 +1567,8 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
-  if(slot.strategy) return [page.name,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && [slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,slot.sampleEnglishCaption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
+  const caption = readyPageCaption(slot.sampleEnglishCaption || "", slot);
+  if(slot.strategy) return [page.name,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && ["Nguồn đối chiếu nội bộ",slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,captionSourceRule,hashtagRule,caption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot
@@ -1589,13 +1592,15 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `- **Chủ đề & Góc đánh tâm lý (Hook):** ${slot.topicAndHookAngle}`,
     `- **Lý do xếp ở vị trí này:** ${slot.whyOrderAndTiming}`,
     `- **Chỉ đạo sản xuất Hình ảnh (1080×1350 · 4:5):** ${slot.visualDirection}`,
+    captionSourceRule,
+    hashtagRule,
     `- **Chỉ đạo viết Caption thu hút:** ${slot.captionDirection}`,
     ...(slot.curiosityGapHook ? [`- **Phân vai Tóm tắt minh bạch trên FB → Chiều sâu trên Blog (Chuẩn Luật Meta):** ${slot.curiosityGapHook}`] : []),
-    ...(slot.debateClosingQuestion && !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, slot.sampleEnglishCaption)
+    ...(slot.debateClosingQuestion && !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, caption)
       ? [`- **Câu hỏi thảo luận cuối bài (Giữ bình luận 15 phút đầu):** ${slot.debateClosingQuestion}`]
       : []),
     `- **Caption tiếng Anh mẫu định hướng:**`,
-    slot.sampleEnglishCaption,
+    caption,
     ...(slot.isLinkSlot && linkComments
       ? [
           `- **Quy trình 2 Bình luận chống bóp Reach:** ${slot.firstCommentDirection}`,
@@ -1619,7 +1624,7 @@ export function buildSingleSlotStrategyMarkdown(page: FacebookPage, slot: Facebo
     `# KẾ HOẠCH BÀI #${slot.slotNumber} (${slot.timeVn} VN) — ${page.name}`,
     `- **Hình thức:** ${slot.weaponTitle} (${slot.isLinkSlot ? "Được gắn link Web ở bình luận đầu tiên" : "Không gắn link"})`,
     `- **Làm ảnh:** ${slot.visualSpec}`,
-    `- **Viết nội dung:** ${slot.captionSpec}`,
+    `- **Viết nội dung:** ${slot.captionSpec} ${captionSourceRule} ${hashtagRule}`,
     `- **Bình luận đầu tiên:** ${slot.comment1Spec}`,
     `- **Mục tiêu:** ${slot.rationale}`,
   ].join("\n");
@@ -1645,7 +1650,7 @@ export function buildFacebookStrategyMarkdown(page: FacebookPage, report: Facebo
       `### Bài #${slot.slotNumber} — ${slot.timeVn} VN · [${slot.postCategory === "POST" ? "BÀI POST" : "BÀI TƯƠNG TÁC"}] (${slot.isLinkSlot ? "ĐẶT LINK WEB Ở BÌNH LUẬN ĐẦU TIÊN" : "KHÔNG GẮN LINK"})`,
       `- **Kiểu bài:** ${slot.weaponTitle}`,
       `- **Hình ảnh:** ${slot.visualSpec}`,
-      `- **Nội dung chữ (Caption):** ${slot.captionSpec}`,
+      `- **Nội dung chữ (Caption):** ${slot.captionSpec} ${captionSourceRule} ${hashtagRule}`,
       `- **Bình luận đầu tiên:** ${slot.comment1Spec}`,
       `- **Lý do chọn:** ${slot.rationale}`,
       "",

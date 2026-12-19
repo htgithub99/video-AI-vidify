@@ -1,3 +1,4 @@
+import { readyPageCaption } from "../lib/pageCaption.js";
 import { actualLayout, layouts, layoutsEn } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -358,6 +359,8 @@ const PostCard = ({
   const layoutLabel = layout ? (post.aiLayoutSuggestion ? t.layoutAiSuggestedPrefix : "") + layout + " · " + layoutDict[layout][0] : t.layoutNoneLabel;
   const blogBadgeClass = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? PS.BLOG_BADGE_UPLOADED : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? PS.BLOG_BADGE_NOT_UPLOADED : PS.BLOG_BADGE_UNKNOWN;
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
+  const captionForPage = readyPageCaption(post.caption);
+  const previewCaption = isPosted ? post.caption : captionForPage;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
   const commentKey = FB_VIA_UI.commentCopyKey(post.id);
   const seedCommentOnlyKey = `${commentKey}-seed`;
@@ -552,23 +555,23 @@ const PostCard = ({
         <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
           <div className={expanded ? PS.CAPTION_TOP_ROW : PS.CAPTION_TOP_ROW_COLLAPSED}>
             <p ref={captionRef} className={cn(PS.CAPTION_TEXT_FLEX, isPosted ? cn(PS.CAPTION_TEXT_POSTED, PS.POSTED_MUTED) : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
-              {post.caption || FB_VIA_UI.DASH}
+              {previewCaption || FB_VIA_UI.DASH}
             </p>
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
               title={t.copyCaption}
               aria-label={t.copyCaption}
-              disabled={!post.caption}
+              disabled={!captionForPage}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => copy(post.caption, captionKey)}
-              className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && Boolean(post.caption) && PS.POSTED_INTERACTIVE, copiedKey === captionKey && S.BTN_ACTIVE)}>
+              onClick={() => copy(captionForPage, captionKey)}
+              className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && Boolean(captionForPage) && PS.POSTED_INTERACTIVE, copiedKey === captionKey && S.BTN_ACTIVE)}>
               {copiedKey === captionKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
           </div>
           <div className={PS.CAPTION_MORE_ROW}>
             <div className={cn(S.BTN_SHRINK_0, isPosted && PS.POSTED_MUTED)}>
-              {post.caption && canExpand && (
+              {previewCaption && canExpand && (
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}

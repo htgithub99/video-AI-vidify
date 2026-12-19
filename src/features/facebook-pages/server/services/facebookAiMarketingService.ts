@@ -1,9 +1,11 @@
+import { captionSourceRule, readyPageCaption } from "../../lib/pageCaption.js";
+import { hashtagRule, captionTags } from "../../lib/pageHashtags.js";
 import type { PageAnalysisOptions, PageNewsSource } from "../../../../types/facebookVia.js";
 import { displayPlanDate, parseAnalysisOptions, planTimes, readSources, vnPlanDate } from "../../lib/pageAnalysisOptions.js";
 import { eligibleBlog, formatPrompt, webRules, webStyle } from "../../lib/webEditorial.js";
 import { blogLink, buildLinkDraft } from "../../lib/linkDraft.js";
 import { layoutBrief, layouts, isLayout, type LayoutId } from "../../lib/photoLayouts.js";
-import { decision, clicks, impressions, linkType, style, samples } from "../../lib/marketingAnalytics.js";
+import { decision, clicks, impressions, linkType, style, samples, segment, hashtagKeys, period } from "../../lib/marketingAnalytics.js";
 import fs from "fs";
 import path from "path";
 import { CINEMATIC_CHAT_PLANNING_CONFIG } from "../../../../constants/cinematicConstants.js";
@@ -220,6 +222,8 @@ function buildAiMarketingDirectorPrompt(
   sources: PageNewsSource[] = [],
 ): string {
   const data = decision(posts);
+  const tagHistory = segment(period(posts, 30), hashtagKeys).filter(row => row.measured > 0).slice(0, 15)
+    .map(({name, measured, median, comments, shares}) => ({name, measured, reactions: median, comments, shares}));
   const needsBlog = report.nextDaySlots.some(slot => slot.isLinkSlot);
   const schedule = report.nextDaySlots.map(({slotNumber, timeVn, strategy, isLinkSlot, engagementFormat, captionSpec, layoutChoices}) =>
     ({slotNumber, timeVn, strategy, isLinkSlot, engagementFormat, captionSpec, layoutChoices}));
@@ -264,6 +268,9 @@ function buildAiMarketingDirectorPrompt(
     "Lịch VN cố định " + JSON.stringify(schedule),
     "Bố cục khả dụng " + JSON.stringify(Object.fromEntries(allowedLayouts.map(id => [id, layouts[id]]))),
     "Chọn layoutId từ layoutChoices của từng bài, ưu tiên mã đầu và tránh lặp. Chỉ L10 là album 3–5 ảnh, tối đa một album/ngày. visualDirection mô tả cảnh, nhân vật và chi tiết cần tìm. Với status hoặc minh họa AI có ghi nhãn, bỏ layoutId. Tối đa một minh họa AI/ngày. Golden dùng một ảnh ghép tư liệu.",
+    captionSourceRule,
+    hashtagRule,
+    "Mỗi slot trả mảng chuỗi hashtags riêng, ưu tiên thẻ sát nội dung nhất trước. sampleEnglishCaption chỉ chứa phần văn bản. Ảnh chữ AI_GENERATED dùng tối đa 1 thẻ. Dữ liệu 30 ngày của Page dưới đây là trung vị trên bài đã đo theo từng thẻ, một bài có thể thuộc nhiều nhóm. Dưới 5 bài chỉ tham khảo. Không kết luận quan hệ nhân quả. " + JSON.stringify(tagHistory),
     "Tuân thủ captionSpec. Mỗi bài nêu KPI và phương án nếu chưa đạt trong whyOrderAndTiming.",
     ...(needsBlog ? [
       "Chỉ với bài link, thêm webFormat, blogTopicAndAngle (dàn ý tiếng Việt), blogReadNextSuggestion. Đặt sampleFirstComment là [LINK_BLOG]. Không viết toàn bài web.",
@@ -274,7 +281,7 @@ function buildAiMarketingDirectorPrompt(
     buildAntiDuplicationRegistryForPrompt(posts, previousPlan),
     "Trả các trường chuỗi executiveDiagnosis, dailyMixRationale, conversionDiagnosis, linkStrategyDecision, freeTrafficHijackTip, orderStrategyRationale, weekly, monthly, mảng chuỗi winningPatterns, weaknessAndFixes. Mảng slots đúng " +
       report.nextDaySlots.length +
-      " phần tử. Mỗi phần tử có slotNumber số nguyên, weaponTitle, topicAndHookAngle, whyOrderAndTiming, layoutId, visualDirection, sampleEnglishCaption, sampleFirstComment, sourceId (0 nếu không có nguồn), imageSourceMode (REAL_HD, AI_GENERATED hoặc FB_NATIVE_COLOR), photoCountSuggestion (1 hoặc 3–5).",
+      " phần tử. Mỗi phần tử có slotNumber số nguyên, weaponTitle, topicAndHookAngle, whyOrderAndTiming, layoutId, visualDirection, sampleEnglishCaption, hashtags (mảng chuỗi), sampleFirstComment, sourceId (0 nếu không có nguồn), imageSourceMode (REAL_HD, AI_GENERATED hoặc FB_NATIVE_COLOR), photoCountSuggestion (1 hoặc 3–5).",
   ].join("\n");
 }
 
@@ -285,6 +292,7 @@ export function normalizeAiMarketingSlots(
   pageContext = "",
 ): FacebookAiMarketingSlotPlan[] {
   const usedLayouts = new Set<LayoutId>();
+  const usedHashtagSets = new Set<string>();
   const reserved = new Set(fallbackSlots.map(s=>s.layoutChoices?.[0]));
   let usedAi = false;
   return fallbackSlots.map((spec): FacebookAiMarketingSlotPlan => {
@@ -298,9 +306,8 @@ export function normalizeAiMarketingSlots(
     if (chosen) usedLayouts.add(chosen);
     const brief = chosen ? layoutBrief(chosen, Number(row.photoCountSuggestion)) : undefined;
     const subject = cleanStr(row.visualDirection);
-    const caption = cleanStr(row.sampleEnglishCaption)
-      .replace(/https?:\/\/\S+/gi, "")
-      .trim();
+    const imageSourceMode = ai ? "AI_GENERATED" : color ? "FB_NATIVE_COLOR" : "REAL_HD";
+    const caption = readyPageCaption(cleanStr(row.sampleEnglishCaption), { ...spec, imageSourceMode, newsSource: Number(row.sourceId) > 0, usedHashtagSets }, row.hashtags);
     return {
       slotNumber: spec.slotNumber,
       strategy: spec.strategy,
@@ -313,7 +320,7 @@ export function normalizeAiMarketingSlots(
       isLinkSlot: spec.isLinkSlot,
       weaponCode: ai ? "W1_HOLDING_SIGN" : color ? "W4_COLORED_STATUS" : spec.weaponCode,
       weaponTitle: cleanStr(row.weaponTitle, spec.weaponTitle),
-      imageSourceMode: ai ? "AI_GENERATED" : color ? "FB_NATIVE_COLOR" : "REAL_HD",
+      imageSourceMode,
       ...(chosen && brief ? {layoutId: chosen, layoutReason: spec.layoutReason, photoSubject: subject} : {}),
       photoCountSuggestion: brief ? brief.files :
         spec.strategy === "Golden Storytelling" || ai || color
@@ -324,7 +331,7 @@ export function normalizeAiMarketingSlots(
       topicAndHookAngle: cleanStr(row.topicAndHookAngle),
       whyOrderAndTiming: cleanStr(row.whyOrderAndTiming, spec.rationale),
       visualDirection: brief ? [brief.text, subject].filter(Boolean).join(" ") : subject || (color ? "Dùng nền màu Facebook." : ai ? "Ghi nhãn ảnh minh họa AI." : spec.visualSpec),
-      captionDirection: spec.captionSpec + " · Khuyến khích bình luận, chia sẻ và cảm xúc tự nhiên · " + caption.split(/\s+/).length + " từ",
+      captionDirection: spec.captionSpec + " · Khuyến khích bình luận, chia sẻ và cảm xúc tự nhiên · " + caption.split(/\s+/).filter(word => !word.startsWith("#")).length + " từ · " + captionTags(caption).length + " hashtag",
       sampleEnglishCaption: caption,
       firstCommentDirection: spec.comment1Spec,
       sampleFirstComment: spec.isLinkSlot ? "[LINK_BLOG]" : cleanStr(row.sampleFirstComment).replace(/https?:\/\/\S+/gi, ""),
@@ -526,7 +533,7 @@ export async function generateAndSaveFacebookAiMarketingPlan(options: {
       report.nextDaySlots.every((spec) => {
         const row = (obj.slots as Record<string, unknown>[]).find((v) => Number(v?.slotNumber) === spec.slotNumber);
         return !!(
-          cleanStr(row?.sampleEnglishCaption) &&
+          readyPageCaption(cleanStr(row?.sampleEnglishCaption)) &&
           cleanStr(row?.topicAndHookAngle) &&
           (!spec.isLinkSlot || cleanStr(row?.blogTopicAndAngle))
         );
@@ -665,7 +672,7 @@ export function buildStandaloneHijackBlogProductionMarkdown(options: {
     ...(targetPost.postUrl ? [`- **Link bài Facebook:** ${targetPost.postUrl}`] : []),
     `- **Nội dung Caption của Bài #${codeStr}:**`,
     "```text",
-    targetPost.caption.trim() || "(Bài ảnh tương tác)",
+    readyPageCaption(targetPost.caption) || "(Bài ảnh tương tác)",
     "```",
     ...(fanCmts.length > 0
       ? [`- **Bình luận thực tế của fan Mỹ dưới Bài #${codeStr}:**`, ...fanCmts.slice(0, 5).map((cmt) => `  - "${cmt}"`)]

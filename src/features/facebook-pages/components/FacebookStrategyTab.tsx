@@ -1,3 +1,4 @@
+import { cleanPlanCaptions, readyPageCaption } from "../lib/pageCaption.js";
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
 import { analysisFailure, failureText, isAnalysisFailure, type AnalysisFailure } from "../lib/analysisFailure.js";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
@@ -1834,13 +1835,13 @@ export function FacebookStrategyTab({
       (Number.isFinite(Date.parse(aiPlan.generatedAt)) ? vnPlanDate(Date.parse(aiPlan.generatedAt), 1) : "")
     : "";
   const activePlanMarkdown = useMemo(() => {
-    const raw = aiPlan?.productionBriefMarkdown || "";
+    const raw = cleanPlanCaptions(aiPlan?.productionBriefMarkdown || "", aiPlan?.slots || []);
     if (!raw || !resolvedPlanTargetDate || raw.includes("Ngày đăng dự kiến (VN) · ")) return raw;
     const displayDate = displayPlanDate(resolvedPlanTargetDate);
     const dateLine = `Ngày đăng dự kiến (VN) · ${displayDate}`;
     const withTopDate = raw.startsWith("# ") ? raw.replace(/^([^\r\n]+)/, `$1\n\n${dateLine}`) : `${dateLine}\n\n${raw}`;
     return withTopDate.replace(/\n\n(\d{2}:\d{2} VN)\n\n/g, `\n\n${displayDate}\n\n$1\n\n`);
-  }, [aiPlan?.productionBriefMarkdown, resolvedPlanTargetDate]);
+  }, [aiPlan?.productionBriefMarkdown, aiPlan?.slots, resolvedPlanTargetDate]);
 
   useEffect(() => {
     setNowTick(Date.now());
@@ -2521,7 +2522,8 @@ export function FacebookStrategyTab({
                 const slotCardCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `ai-slot-${slot.slotNumber}-full`);
                 const slotWithDate = slotDateIso && !slot.targetDate ? { ...slot, targetDate: slotDateIso } : slot;
                 const slotMarkdown = buildSingleAiSlotBriefMarkdown(page, slotWithDate);
-                const fullBlogBriefText = [slotDateIso && displayPlanDate(slotDateIso)+" · "+slot.timeVn+" VN", slot.sampleEnglishCaption, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
+                const captionForPage = readyPageCaption(slot.sampleEnglishCaption || "", slot);
+                const fullBlogBriefText = [slotDateIso && displayPlanDate(slotDateIso)+" · "+slot.timeVn+" VN", captionForPage, slot.visualDirection, slotWebBrief(slot)].filter(Boolean).join("\n\n");
                 const isMultiPhotoSlot =
                   slot.imageSourceMode === "REAL_HD" && (slot.photoCountSuggestion ?? 1) >= 3;
                 const imgBadgeMap: Record<FacebookAiImageSourceMode, { cls: string; label: string }> = {
@@ -2687,13 +2689,13 @@ export function FacebookStrategyTab({
                             <FileText className={PS.ICON_3_5_AMBER} />
                             <span>{t.strategyStepCaption}</span>
                           </span>
-                          {slot.sampleEnglishCaption && (
+                          {captionForPage && (
                             <Button
                               variant={FB_VIA_UI.UNSTYLED}
                               type={FB_VIA_UI.TYPE_BUTTON}
                               title={t.aiStepSampleCaption}
                               aria-label={t.aiStepSampleCaption}
-                              onClick={() => void copyText(slot.sampleEnglishCaption, slotCapCopyKey, t.copied)}
+                              onClick={() => void copyText(captionForPage, slotCapCopyKey, t.copied)}
                               className={PS.INLINE_ROW_ICON_BTN}>
                               {copiedKey === slotCapCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                             </Button>
@@ -2707,15 +2709,15 @@ export function FacebookStrategyTab({
                           </div>
                         )}
                         {slot.debateClosingQuestion &&
-                          !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, slot.sampleEnglishCaption) && (
+                          !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, captionForPage) && (
                             <div className={SS.SLOT_DEBATE_BOX}>
                               <span className={SS.SLOT_DEBATE_LABEL}>{t.aiDebateQuestionLabel}</span>
                               <span>{slot.debateClosingQuestion}</span>
                             </div>
                           )}
-                        {slot.sampleEnglishCaption && (
+                        {captionForPage && (
                           <div className={SS.SLOT_COPY_SURFACE}>
-                            <p className={SS.SLOT_ENGLISH_COPY}>{slot.sampleEnglishCaption}</p>
+                            <p className={SS.SLOT_ENGLISH_COPY}>{captionForPage}</p>
                           </div>
                         )}
                       </div>

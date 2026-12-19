@@ -1,3 +1,4 @@
+import { hashtagKeys } from "../lib/marketingAnalytics.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import {
@@ -491,7 +492,7 @@ export function MarketingDashboard({
   const [selectedPostId, setSelectedPostId] = useStrategyPreference<string>(
     scope, "dashboardPost", "", v => typeof v === "string");
   const [groupIdx, setGroupIdx] = useStrategyPreference<number>(
-    scope, "dashboardGroup", 0, v => Number.isInteger(v) && Number(v) >= 0 && Number(v) < 8);
+    scope, "dashboardGroup", 0, v => Number.isInteger(v) && Number(v) >= 0 && Number(v) < 9);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -506,7 +507,7 @@ export function MarketingDashboard({
   const activePost = list.find((p) => p.id === selectedPostId) ?? list[0] ?? null;
   const activePostHistory = activePost ? samples(activePost.metrics) : [];
 
-  const segmentDimensions: ReadonlyArray<[string, (p: Post) => string]> = [
+  const segmentDimensions: ReadonlyArray<[string, (p: Post) => string | string[]]> = [
     [tx.dimStrategy, (p) => style(p, uiLang)],
     [tx.dimSubject, (p) => p.metrics.web?.subject || tx.unassigned],
     [tx.dimFormat, (p) => resolveWeaponDisplayMeta(classifyFacebookPostWeapon(p), uiLang).shortTag],
@@ -521,6 +522,7 @@ export function MarketingDashboard({
     ],
     [tx.dimImageOrigin, (p) => (p.isAiImage ? tx.originAi : p.assets.length > 1 ? tx.originAlbum : tx.originSingle)],
     [tx.dimLinkDelay, (p) => (p.metrics.web?.delay == null ? tx.notMeasured : tx.minutesSuffix(p.metrics.web.delay))],
+    [uiLang === "vi" ? "Theo hashtag" : "By hashtag", (p) => hashtagKeys(p, uiLang)],
   ];
 
   const chartPoints =
@@ -875,7 +877,7 @@ export function MarketingDashboard({
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
                 {tx.contentAnalysisTitle(segmentDimensions[groupIdx][0])}
               </h3>
-              <span className="text-[11px] text-[var(--studio-text-muted)]">{tx.contentAnalysisHint}</span>
+              <span className="text-[11px] text-[var(--studio-text-muted)]">{groupIdx === 8 ? (uiLang === "vi" ? "Một bài có thể thuộc nhiều nhóm. Dưới 5 bài đã đo chỉ để tham khảo. Chênh lệch không chứng minh tác động của hashtag." : "Posts may appear in multiple groups. Fewer than 5 measured posts is a small sample. Differences do not prove a hashtag effect.") : tx.contentAnalysisHint}</span>
             </div>
             <MetricsTable rows={segment(list, segmentDimensions[groupIdx][1])} lang={uiLang} />
           </section>

@@ -1,3 +1,4 @@
+import { captionTags } from "./pageHashtags.js";
 import type { FacebookPost as Post, FacebookPostMetrics as Metrics, WebOutcome, MetricSample } from "../../../types/facebookVia";
 
 export function cleanWeb(raw?: WebOutcome) {
@@ -114,12 +115,18 @@ export const day = 86400000;
 export function period(posts: readonly Post[], days: number, now = Date.now()) {
   return posts.filter((p) => p.status === "posted" && published(p) <= now && published(p) > now - days * day);
 }
-export function segment(posts: Post[], key: (p: Post) => string) {
+export function hashtagKeys(p: Post, lang: "vi" | "en" = "vi") {
+  const tags = captionTags(p.caption).map(t => t.toLowerCase());
+  return tags.length ? tags : [lang === "vi" ? "Không có hashtag" : "No hashtags"];
+}
+export function segment(posts: Post[], key: (p: Post) => string | string[]) {
   const groups = new Map<string, Post[]>();
   for (const p of posts) {
-    const k = key(p);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(p);
+    const keys = key(p);
+    for (const k of typeof keys === "string" ? [keys] : keys) {
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k)!.push(p);
+    }
   }
   return [...groups].map(([name, v]) => ({ name, ...stats(v) })).sort((a, b) => b.measured - a.measured);
 }
