@@ -248,7 +248,19 @@ export interface FacebookFetchPageFollowersResult {
 }
 export type FacebookAiImageSourceMode = "REAL_HD" | "AI_GENERATED" | "FB_NATIVE_COLOR";
 export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
+export type PageGrowthMode = "auto" | "launch" | "recovery" | "growth" | "traffic" | "steady";
+export interface PageDevelopment {
+  mode: PageGrowthMode;
+  startDate?: string;
+  day?: number;
+  phase: number;
+  summary: string;
+  history: {date: string; mode: PageGrowthMode; total: number; links: number; engagement: number; topics: string[]}[];
+  checkpoints: {hours: number; count: number; reactions: number | null; comments: number | null; shares: number | null}[];
+}
 export interface PageAnalysisOptions {
+  mode?: PageGrowthMode;
+  restartLaunch?: boolean;
   targetDate?: string;
   mix?: { total: number; engagement: number; links: number };
   newsHours?: 6 | 24 | 72 | 168;
@@ -293,6 +305,7 @@ export interface FacebookAiMarketingSlotPlan {
   blogReadNextSuggestion?: string;
 }
 export interface FacebookAiMarketingPlan {
+  development?: PageDevelopment;
   analysisOptions?: PageAnalysisOptions;
   researchSummary?: string;
   weekly?: string; monthly?: string;

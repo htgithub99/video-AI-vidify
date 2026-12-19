@@ -951,6 +951,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   />
                 ) : activePageTab === FB_VIA_UI.TAB_STRATEGY && selectedPage ? (
                   <FacebookStrategyTab
+                    key={JSON.stringify([selectedVia.id, selectedPage.folderName])}
                     viaId={selectedVia.id}
                     page={selectedPage}
                     currentLang={currentLang}

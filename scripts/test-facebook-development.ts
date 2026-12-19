@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { developmentCheckpoints, developmentSchedule } from "../src/features/facebook-pages/lib/pageDevelopment.js";
+import { growthModes, parseAnalysisOptions, vnPlanDate } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
+import { analyzeFacebookPageStrategy } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
+import { generateAndSaveFacebookAiMarketingPlan } from "../src/features/facebook-pages/server/services/facebookAiMarketingService.js";
+import { AiPlanningFallbackProvider } from "../src/types.js";
+import type { FacebookPage, FacebookPost, PageDevelopment, PageGrowthMode } from "../src/types/facebookVia.js";
+const page = {name:"Chiefs",folderName:"kc",viaId:"one",niche:"Sports",followersCount:200} as FacebookPage;
+const now = Date.parse("2026-12-29T01:00:00Z");
+const previous = {startDate:vnPlanDate(now,0)} as PageDevelopment;
+const post = {pageFolder:"kc",status:"posted",caption:"NFL",comment:"",assets:[],blogAssets:[],postedAt:new Date(now-96*3600000).toISOString(),
+  metrics:{reactions:50,comments:10,shares:5,history:[19,23,25,32,73].map(h=>({at:new Date(now-(96-h)*3600000).toISOString(),reactions:h,comments:1,shares:2}))}} as FacebookPost;
+const posts = Array.from({length:5},()=>post);
+assert.deepEqual(developmentCheckpoints(posts,now).map(s=>[s.count,s.reactions]),[[5,23],[5,73]]);
+assert.deepEqual(developmentCheckpoints([],now).map(s=>s.reactions),[null,null]);
+for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
+  for (let i=1;i<=16;i++) {
+    const targetDate=vnPlanDate(now,i-1);
+    const options={mode,targetDate};
+    const schedule=developmentSchedule(posts,options,previous,now);
+    if(mode==="launch") {
+      assert.equal(schedule.day,i);
+      assert.equal(schedule.phase,i<=3?1:i<=7?2:i<=10?3:i<=14?4:5);
+      if(i<=14) assert.equal(schedule.mix?.links,[10,12].includes(i)?1:0);
+    }
+    const slots=analyzeFacebookPageStrategy(page,[],now,"vi",options,previous).nextDaySlots;
+    const empty=developmentSchedule([],options,previous,now);
+    assert.equal(slots.length,empty.mix?.total??3);
+    assert.equal(slots.filter(s=>s.isLinkSlot).length,0);
+    const mix={total:4,engagement:1,links:2};
+    const custom=analyzeFacebookPageStrategy(page,[],now,"vi",{...options,mix},previous).nextDaySlots;
+    assert.equal(custom.filter(s=>s.isLinkSlot).length,2);
+    assert.equal(custom.filter(s=>s.engagementFormat).length,1);
+  }
+}
+assert.throws(()=>parseAnalysisOptions({mode:"constructor"}));
+assert.throws(()=>parseAnalysisOptions({restartLaunch:true,mode:"growth"}));
+assert.throws(()=>analyzeFacebookPageStrategy(page,[],now,"vi",{mode:"launch",targetDate:vnPlanDate(now,-1)},previous));
+const dir=await mkdtemp(join(tmpdir(),"fb-development-"));
+let calls=0;
+async function run(mode:PageGrowthMode,offset:number,restartLaunch=false,abort=false) {
+  const signal=new AbortController();
+  return generateAndSaveFacebookAiMarketingPlan({page,posts:[],pageFolderPath:dir,signal:signal.signal,
+    analysisOptions:{mode,targetDate:vnPlanDate(Date.now(),offset),...(restartLaunch?{restartLaunch}:{}),mix:{total:2,engagement:1,links:0}},
+    aiDeps:{runChromeChat:async req=>{
+      calls++;
+      assert.equal(req.allowFallback,false);
+      assert(req.prompt.includes("Chế độ và mục tiêu ngày đăng"));
+      assert(!req.prompt.includes("Golden Hits Rewind"));
+      if(abort) signal.abort();
+      return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify({slots:[1,2].map(slotNumber=>({slotNumber,sampleEnglishCaption:"Which play stood out?",topicAndHookAngle:"Góc nhìn chiến thuật mới"}))})};
+    },closeChromeRoom:async()=>undefined}});
+}
+const first=await run("launch",1);
+assert.equal(first.development?.day,1);
+assert(first.productionBriefMarkdown.includes("Ngày 1/14"));
+assert.equal((await run("launch",1)).development?.history.length,1);
+await run("growth",1);
+const next=await run("launch",2);
+assert.equal(next.development?.day,2);
+assert.equal(next.development?.history.length,2);
+const file=join(dir,"_ai_marketing_plan.json");
+const saved=await readFile(file,"utf8");
+await assert.rejects(run("launch",2,true,true));
+assert.equal(await readFile(file,"utf8"),saved);
+const reset=await run("launch",2,true);
+assert.equal(reset.development?.day,1);
+assert.equal(reset.analysisOptions?.restartLaunch,undefined);
+assert.equal(calls,6);
+console.log("PASS: six modes, date boundaries, overrides, measurement windows, scoped history, restart and cancellation");

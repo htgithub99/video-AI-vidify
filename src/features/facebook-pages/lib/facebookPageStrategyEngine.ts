@@ -1,7 +1,9 @@
+import { developmentSchedule } from "./pageDevelopment.js";
+import { audienceBrief, belongsToPage, pageAudience, type PageAudience } from "./pageAudience.js";
 import { hashtagRule } from "./pageHashtags.js";
 import { captionSourceRule, readyPageCaption } from "./pageCaption.js";
-import type { PageAnalysisOptions } from "../../../types/facebookVia.js";
-import { engagementIdeas, sourceLine, displayPlanDate, planTimes, vnPlanDate } from "./pageAnalysisOptions.js";
+import type { PageAnalysisOptions, PageDevelopment } from "../../../types/facebookVia.js";
+import { sourceLine, displayPlanDate, planTimes, vnPlanDate } from "./pageAnalysisOptions.js";
 import { slotWebBrief } from "./webEditorial.js";
 import { layoutHistory, layoutBrief, recommendLayouts, type LayoutId } from "./photoLayouts.js";
 import { measured, stats, isLink, linkType, decision } from "./marketingAnalytics.js";
@@ -234,6 +236,8 @@ export function resolveLinkSlotCommentPair(
 }
 
 export interface FacebookPageStrategyReport {
+  audience: PageAudience;
+  development: ReturnType<typeof developmentSchedule>;
   subjectLabel: string;
   followersCount: number;
   totalPosts: number;
@@ -366,7 +370,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: () =>
       "[PHÔNG NỀN MÀU GỐC FACEBOOK · 0% FILE ẢNH] CẤM tải ảnh .png toàn chữ lên Facebook. Chọn trực tiếp ô Nền Màu gốc của Facebook khi đăng bài.",
     buildCaptionSpec: (subject) =>
-      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện về ${subject} ]?" Có thể thêm 1 hashtag cuối bài trong giới hạn ký tự.`,
+      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện về ${subject}]?" Có thể thêm 1 hashtag cuối bài trong giới hạn ký tự.`,
     buildCommentSpec: (subject) =>
       `@followers Mine is locked in! Drop yours in the comments and let's see which ${subject} favorite wins! 👇`,
   },
@@ -933,12 +937,17 @@ export function analyzeFacebookPageStrategy(
   referenceNowMs?: number,
   lang: "vi" | "en" = "vi",
   options: PageAnalysisOptions = {},
+  previous?: PageDevelopment,
 ): FacebookPageStrategyReport {
   const isEn = lang === "en";
   const postPrefix = isEn ? "Post" : "Bài";
+  posts = posts.filter(p => belongsToPage(page, p));
+  const audience = pageAudience(page, posts, referenceNowMs);
   const baseline = decision(posts, referenceNowMs, lang);
-  const mix = options.mix;
-  const policy = mix ? {...baseline, count:mix.total, quota:mix.links, reason:"Lịch tự chọn gồm "+mix.engagement+" bài tương tác, "+mix.links+" bài link và "+(mix.total-mix.engagement-mix.links)+" bài thường."} : baseline;
+  const development = developmentSchedule(posts, options, previous, referenceNowMs, isEn, baseline);
+  if (development.day != null && development.day < 1) throw new Error("Ngày đăng trước ngày bắt đầu. Hãy chọn ngày khác hoặc bắt đầu lại chu kỳ.");
+  const mix = development.mix;
+  const policy = mix ? {...baseline, count:mix.total, quota:mix.links, reason:development.summary + " " + (options.mix ? "Lịch tự chọn gồm " : "Lịch đề xuất gồm ") + mix.engagement+" bài tương tác, "+mix.links+" bài link và "+(mix.total-mix.engagement-mix.links)+" bài thường."} : baseline;
   const sortedPosts = [...posts].sort((a, b) => a.order - b.order);
   const subjectLabel = (page.niche || page.category || page.name || page.folderName).trim();
   const followersCount = Math.max(0, Math.round(page.followersCount || 0));
@@ -1436,9 +1445,10 @@ export function analyzeFacebookPageStrategy(
   const dayIndex = Date.parse(targetDate) / 86400000;
   const nextDaySlots: FacebookNextDaySlotPlan[] = times.map((timeVn,i)=>{
     const isLinkSlot=order.slice(0,policy.quota).includes(i);
-    const golden=isLinkSlot && (order.indexOf(i)%2===(preferShort?1:0));
-    const engagement = !isLinkSlot && (mix ? engagementIndex < mix.engagement : i !== 1);
-    const engagementFormat = engagement ? engagementIdeas(dayIndex+engagementIndex++) : undefined;
+    const golden=audience.golden && isLinkSlot && (order.indexOf(i)%2===(preferShort?1:0));
+    const alternate = !options.mix && development.mode === "launch" && development.phase < 5 && !policy.quota;
+    const engagement = !isLinkSlot && (alternate ? i === (development.day! % 2) : mix ? engagementIndex < mix.engagement : i !== 1);
+    const engagementFormat = engagement ? audience.focus + " · " + audience.questions[(dayIndex+engagementIndex++) % audience.questions.length] : undefined;
     const strategy=golden?"Golden Storytelling":isLinkSlot?"Hybrid":engagement?"Engagement":"Storytelling";
     const weaponCode=isLinkSlot?FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK:!engagement?FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK:FB_STRATEGY_CONSTANTS.WEAPON_W5;
     return {targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
@@ -1475,12 +1485,21 @@ export function analyzeFacebookPageStrategy(
   const history = layoutHistory(postedPosts, referenceNowMs);
   const used = new Set<LayoutId>();
   const rotation = dayIndex;
+  const preferred: LayoutId[] = audience.topic === "politics" || audience.topic === "news" ? ["L15","L12","L02","L04","L03","L06"]
+    : audience.formats.includes("sport_news") ? ["L02","L04","L14","L06","L03","L05"]
+    : audience.topic === "general" ? [] : ["L01","L13","L03","L05","L14","L04"];
   for (const slot of [...nextDaySlots].sort((a,b)=>Number(b.isLinkSlot)-Number(a.isLinkSlot))) {
     const { choices, reason } = recommendLayouts(history, slot.isLinkSlot, rotation + slot.slotNumber, used);
+    if (choices.length > 1 && preferred.length) {
+      const priority = [...preferred.slice(dayIndex % preferred.length), ...preferred.slice(0,dayIndex % preferred.length)];
+      const rank = (id: LayoutId) => priority.includes(id) ? priority.indexOf(id) : priority.length;
+      choices.sort((a,b) => rank(a) - rank(b));
+    }
     slot.layoutChoices = slot.isLinkSlot ? choices.slice(0, 1) : choices;
     slot.layoutReason = reason;
     used.add(choices[0]);
-    slot.visualSpec = layoutBrief(choices[0], undefined, lang).text + (isEn ? " Verify image licensing rights." : " Kiểm tra quyền sử dụng ảnh.");
+    slot.captionSpec += " " + audience.angle;
+    slot.visualSpec = audience.visual + " " + layoutBrief(choices[0], undefined, lang).text + (isEn ? " Verify image licensing rights." : " Kiểm tra quyền sử dụng ảnh.");
   }
   const aiPostsAll = postedPosts.filter((post) => isEffectiveAiImagePost(post));
   const aiExplicitTaggedPosts = postedPosts.filter((post) => post.isAiImage === true).length;
@@ -1524,6 +1543,8 @@ export function analyzeFacebookPageStrategy(
   ).label;
 
   return {
+    audience,
+    development,
     subjectLabel,
     followersCount,
     totalPosts: sortedPosts.length,
@@ -1637,6 +1658,8 @@ export function buildFacebookStrategyMarkdown(page: FacebookPage, report: Facebo
     `- **Chủ đề Page:** ${report.subjectLabel} · **Người theo dõi:** ${report.followersCount.toLocaleString("en-US")}`,
     `- **Bài đã đăng:** ${report.postedCount}/${report.totalPosts} · **Bài đã có số liệu:** ${report.trackedPostsCount}`,
     `- **Trung bình lượt thích:** ${report.avgReactions.toLocaleString("en-US")}/bài (Cao nhất: ${report.maxReactions.toLocaleString("en-US")}) · **Tiếp cận TB:** ${report.avgReach.toLocaleString("en-US")}`,
+    "",
+    audienceBrief(report.audience),
     "",
     "## 1. Kết luận thời điểm gắn Link Web",
     `- **Mã trạng thái:** ${report.linkReadiness} (Tích lũy 7 ngày gần nhất: ${report.breakoutPostsCount}/2 bài ≥ ${FB_STRATEGY_CONSTANTS.BREAKOUT_REACTION_MIN} lượt thích · Tổng lịch sử: ${report.allTimeBreakoutPostsCount} bài)`,

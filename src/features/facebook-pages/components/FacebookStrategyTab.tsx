@@ -1,3 +1,4 @@
+import { developmentLabel } from "../lib/pageDevelopment.js";
 import { cleanPlanCaptions, readyPageCaption } from "../lib/pageCaption.js";
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
 import { analysisFailure, failureText, isAnalysisFailure, type AnalysisFailure } from "../lib/analysisFailure.js";
@@ -177,6 +178,7 @@ const localizeSavedPlanRuleText = (raw: string | undefined | null, isEn: boolean
 };
 
 function FacebookAiMarketingDiagnosisModal({
+  en,
   isOpen,
   aiPlan,
   funnelKpis,
@@ -195,6 +197,7 @@ function FacebookAiMarketingDiagnosisModal({
   onClose,
 }: {
   isOpen: boolean;
+  en: boolean;
   aiPlan: FacebookAiMarketingPlan | null;
   funnelKpis: FacebookBlogFunnelKpis;
   topHijackCandidate: FacebookHijackCandidate | null;
@@ -261,6 +264,17 @@ function FacebookAiMarketingDiagnosisModal({
                 </span>
               </div>
             </div>
+            {aiPlan.development && (
+              <div className={SS.AI_MODAL_HERO_TEXT}>
+                <strong>{developmentLabel(aiPlan.development,en)} · {aiPlan.development.summary}</strong>
+                <div className="mt-1 text-xs">{en ? "30 days · Median reactions / comments / shares" : "30 ngày · Trung vị cảm xúc / bình luận / chia sẻ"}</div>
+                {aiPlan.development.checkpoints.map(c => (
+                  <div key={c.hours} className="text-xs tabular-nums">
+                    {c.hours}h ± {c.hours/6}h · {c.count ? c.count + (en ? " posts · " : " bài · ") + [c.reactions,c.comments,c.shares].join(" / ") : en ? "No samples" : "Chưa có mẫu"}
+                  </div>
+                ))}
+              </div>
+            )}
             <p className={SS.AI_MODAL_HERO_TEXT}>{aiPlan.executiveDiagnosis}</p>
 
             <div className={SS.AI_MODAL_KPIS_GRID}>
@@ -831,6 +845,7 @@ function FacebookBatchMetricsScanModal({
 }
 
 function FacebookPostLinkHijackModal({
+  page,
   post,
   allPosts,
   weaponTag,
@@ -844,6 +859,7 @@ function FacebookPostLinkHijackModal({
   onOpenInWebTab,
   onClose,
 }: {
+  page: FacebookPage;
   post: FacebookPost | null;
   allPosts: readonly FacebookPost[];
   weaponTag: string;
@@ -917,7 +933,7 @@ function FacebookPostLinkHijackModal({
 
   const handleRunHijackAi = async () => {
     if (isBusy) return;
-    const draft = buildLinkDraft(post, allPosts, undefined, currentLang);
+    const draft = buildLinkDraft(post, allPosts, undefined, currentLang, page);
     setPreview(draft);
     setNotice(
       isEn
@@ -1791,13 +1807,15 @@ export function FacebookStrategyTab({
           ),
         ]);
         if (seq === seqRef.current) {
-          setCachedStrategyBundle(viaId, page.folderName, { posts: list, aiPlan: savedPlan, statusRes });
+          const latest = getCachedStrategyBundle(viaId, page.folderName)?.aiPlan;
+          const fresh = latest && (!savedPlan || Date.parse(latest.generatedAt) > Date.parse(savedPlan.generatedAt)) ? latest : savedPlan;
+          setCachedStrategyBundle(viaId, page.folderName, { posts: list, aiPlan: fresh, statusRes });
           setPosts(list);
-          setAiPlan(savedPlan);
+          setAiPlan(current => current && (!fresh || Date.parse(current.generatedAt)>Date.parse(fresh.generatedAt)) ? current : fresh);
           if (isAnalysisFailure(statusRes?.lastFailure) && !flights.current.has(`${viaId}::${page.folderName}`)) {
             saveFailure(statusRes.lastFailure);
           }
-          if (statusRes?.analyzing) {
+          if (statusRes?.analyzing && !(fresh && Date.parse(fresh.generatedAt) >= Date.parse(statusRes.startedAt || ""))) {
             void executeOrAttachAiMarketingPlan(false,statusRes.runId);
           } else if (!flights.current.has(`${viaId}::${page.folderName}`)) {
             setAnalyzingAiPlan(false);
@@ -2055,13 +2073,15 @@ export function FacebookStrategyTab({
   }
 
   const policy = decision(posts, nowTick, currentLang);
-  const isReady = policy.quota>0;
+  const planned = aiPlan && (aiPlan.analysisOptions?.mix || (aiPlan.development && aiPlan.development.mode !== "auto")) ? aiPlan : null;
+  const plannedLinks = planned?.slots.filter(s=>s.isLinkSlot).length ?? 0;
+  const isReady = (planned ? plannedLinks : policy.quota)>0;
   const isWarming = report.linkReadiness === FB_STRATEGY_CONSTANTS.READINESS_WARMING;
   const verdictCardClass = isReady ? SS.VERDICT_CARD_READY : isWarming ? SS.VERDICT_CARD_WARMING : SS.VERDICT_CARD_LOCKED;
   const verdictIconClass = isReady ? SS.VERDICT_ICON_READY : isWarming ? SS.VERDICT_ICON_WARMING : SS.VERDICT_ICON_LOCKED;
   const verdictBadgeClass = isReady ? SS.VERDICT_BADGE_READY : isWarming ? SS.VERDICT_BADGE_WARMING : SS.VERDICT_BADGE_LOCKED;
   const verdictBadgeLabel = isEn ? `Stage ${policy.stage}/5` : "Giai đoạn "+policy.stage+"/5";
-  const verdictTitle = isEn
+  const verdictTitle = planned ? (isEn ? "Saved plan · " : "Lịch đã lưu · ") + plannedLinks + "/" + planned.slots.length + (isEn ? " with links" : " bài có link") : isEn
     ? `Recommend ${policy.quota} link post${policy.quota === 1 ? "" : "s"} out of ${policy.count} posts`
     : "Đề xuất "+policy.quota+" bài có link trên "+policy.count+" bài";
   const strategyPromptCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, "full-prompt");
@@ -2125,7 +2145,7 @@ export function FacebookStrategyTab({
               <span className={verdictBadgeClass}>{verdictBadgeLabel}</span>
             </div>
           </div>
-          <p className={SS.VERDICT_DESC}>{policy.reason}</p>
+          <p className={SS.VERDICT_DESC}>{planned && (isEn ? "Automatic benchmark · " : "Mốc tự động · ")}{planned && (policy.quota + "/" + policy.count + " · ")}{policy.reason}</p>
           <div className={SS.MILESTONE_GRID}>
             {milestones.map((m) => (
               <Button
@@ -2374,7 +2394,7 @@ export function FacebookStrategyTab({
               <div className={SS.AI_DIRECTOR_BAR_LEFT}>
                 <span className={SS.AI_DIRECTOR_BADGE}>
                   <Sparkles className={PS.ICON_3} />
-                  <span>{t.aiDirectorBadge}</span>
+                  <span title={aiPlan.development?.summary}>{aiPlan.development ? developmentLabel(aiPlan.development, isEn) : t.aiDirectorBadge}</span>
                 </span>
                 <span
                   className={SS.AI_MIX_PILL}
@@ -3332,13 +3352,14 @@ export function FacebookStrategyTab({
 
 
       {optionsPage === currentKey && !analyzingAiPlan && (
-        <FacebookAnalysisOptionsModal scope={scope} lastOptions={aiPlan?.analysisOptions} pageName={page.name} slots={report.nextDaySlots} en={isEn}
+        <FacebookAnalysisOptionsModal scope={scope} lastOptions={aiPlan?.analysisOptions} previous={aiPlan?.development} posts={posts} pageName={page.name} slots={report.nextDaySlots} en={isEn}
           onClose={()=>setOptionsPage("")} onStart={options=>{
             setOptionsPage("");
             void executeOrAttachAiMarketingPlan(true,undefined,options);
           }}/>
       )}
       <FacebookAiMarketingDiagnosisModal
+        en={isEn}
         isOpen={aiDiagnosisModalOpen}
         aiPlan={aiPlan}
         funnelKpis={funnelKpis}
@@ -3367,6 +3388,7 @@ export function FacebookStrategyTab({
       <FacebookPostLinkHijackModal
         key={activeHijackPost?.id ?? "closed"}
         post={activeHijackPost}
+        page={page}
         allPosts={posts}
         weaponTag={
           (activeHijackPost && report.postWeaponsByFolder[activeHijackPost.folderName]?.shortTag) || t.mediaPhoto

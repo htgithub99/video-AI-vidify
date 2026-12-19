@@ -1,4 +1,4 @@
-export const hashtagRule = "Chọn hashtag theo nhân vật, đội, cộng đồng, chủ đề hoặc sự kiện thực sự có trong bài. Thể thao ưu tiên vận động viên, đội và giải. Giải trí ưu tiên nghệ sĩ, tác phẩm và cộng đồng. Thời sự và chính trị dùng tên sự kiện, địa điểm hoặc tổ chức trung lập. Không lặp máy móc bộ thẻ, không dùng #viral, #fyp, #trending. Bài tương tác 1–2, kể chuyện hoặc gắn link 2–3, tin mới có nguồn 2–4. Riêng ảnh chữ và nền màu 0–1. Tối đa 5, không thêm thẻ không liên quan để đủ số lượng. Đặt ở dòng cuối, cách nội dung một dòng trống.";
+export const hashtagRule = "Chọn hashtag theo nhân vật, đội, cộng đồng, chủ đề hoặc sự kiện thực sự có trong bài. Không lặp máy móc bộ thẻ, không dùng #viral, #fyp, #trending. Bài tương tác 1–2, kể chuyện hoặc gắn link 2–3, tin mới có nguồn 2–4. Riêng ảnh chữ và nền màu 0–1. Tối đa 5, không thêm thẻ không liên quan để đủ số lượng. Đặt ở dòng cuối, cách nội dung một dòng trống.";
 
 const tag = /(?<![\p{L}\p{M}\p{N}_#])#([\p{L}\p{M}\p{N}_]+)/gu;
 const generic = /^#(?:viral|fyp|trending|foryou|foryoupage|viralpost|explorepage)$/i;

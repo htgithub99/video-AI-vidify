@@ -1,4 +1,10 @@
-import type { PageAnalysisOptions, PageNewsSource } from "../../../types/facebookVia.js";
+import type { PageAnalysisOptions, PageGrowthMode, PageNewsSource } from "../../../types/facebookVia.js";
+
+export const growthModes: Record<PageGrowthMode, [string,string]> = {
+  auto: ["Tự động", "Automatic"], launch: ["Xây Page mới 14 ngày", "14-day launch"],
+  recovery: ["Phục hồi Page", "Recovery"], growth: ["Tăng trưởng Page", "Growth"],
+  traffic: ["Tối ưu Traffic", "Traffic"], steady: ["Duy trì ổn định", "Maintenance"],
+};
 
 export function vnPlanDate(now: number, offset = 0) {
   return new Date(now + (7 + offset * 24) * 3600000).toISOString().slice(0,10);
@@ -23,23 +29,16 @@ export function parseAnalysisOptions(raw: unknown, now = Date.now()): PageAnalys
   if (raw == null) return {};
   const invalid = () => { throw new Error("Tùy chọn phân tích không hợp lệ. Hãy kiểm tra số bài và thời gian tìm tin."); };
   if (typeof raw !== "object" || Array.isArray(raw)) return invalid();
-  const {mix, newsHours, targetDate} = raw as PageAnalysisOptions;
+  const {mix, newsHours, targetDate, mode, restartLaunch} = raw as PageAnalysisOptions;
+  if (mode !== undefined && (typeof mode !== "string" || !Object.hasOwn(growthModes, mode))) return invalid();
+  if (restartLaunch !== undefined && (typeof restartLaunch !== "boolean" || mode !== "launch")) return invalid();
   if (targetDate !== undefined && ![0,1,2].some(n=>vnPlanDate(now,n)===targetDate))
     throw new Error("Ngày tạo lịch không còn hợp lệ. Vui lòng chọn lại ngày theo giờ Việt Nam.");
   if (mix !== undefined && (!mix || ![mix.total,mix.engagement,mix.links].every(n=>Number.isInteger(n) && n>=0 && n<=4)
       || mix.total < 1 || mix.links + mix.engagement > mix.total)) return invalid();
   if (newsHours !== undefined && ![6,24,72,168].includes(newsHours)) return invalid();
-  return {targetDate,mix:mix && {total:mix.total, engagement:mix.engagement, links:mix.links},newsHours};
-}
-
-const pool = [
-  "Câu hỏi mở", "Kỷ niệm chung", "Khoảnh khắc cảm xúc", "So sánh hai lựa chọn",
-  "Câu chuyện cộng đồng", "Tri ân", "Dự đoán có căn cứ", "Ảnh tư liệu có nguồn",
-  "Thảo luận hai góc nhìn", "Status ngắn",
-];
-
-export function engagementIdeas(index: number) {
-  return pool[index % pool.length];
+  return {targetDate,mix:mix && {total:mix.total, engagement:mix.engagement, links:mix.links},newsHours,
+    ...(mode ? {mode} : {}), ...(restartLaunch ? {restartLaunch} : {})};
 }
 
 // Validate metadata only. The source content still requires editorial review.

@@ -43,6 +43,7 @@ export function invalidatePagePosts(viaId: string, pageFolder: string) {
   for (const key of paginatedPostsCache.keys()) if (key.startsWith(prefix)) paginatedPostsCache.delete(key);
   for (const key of paginatedPostsInflight.keys()) if (key.startsWith(prefix)) paginatedPostsInflight.delete(key);
   strategyBundleCache.delete(pagePairKey(viaId, pageFolder));
+  strategyBundleInflight.delete(pagePairKey(viaId, pageFolder));
 }
 
 export const getCachedPaginatedPosts = (routeUrl: string): FacebookPaginatedPostsResult | undefined =>
@@ -71,7 +72,9 @@ export const getCachedStrategyBundle = (viaId: string, pageFolder: string): Cach
   strategyBundleCache.get(pagePairKey(viaId, pageFolder));
 
 export const setCachedStrategyBundle = (viaId: string, pageFolder: string, bundle: CachedStrategyBundle): void => {
-  strategyBundleCache.set(pagePairKey(viaId, pageFolder), bundle);
+  const key = pagePairKey(viaId, pageFolder);
+  strategyBundleInflight.delete(key);
+  strategyBundleCache.set(key, bundle);
 };
 
 export const fetchStrategyBundleWithCache = (viaId: string, pageFolder: string): Promise<CachedStrategyBundle> => {
@@ -87,11 +90,11 @@ export const fetchStrategyBundleWithCache = (viaId: string, pageFolder: string):
   ])
     .then(([posts, aiPlan, statusRes]) => {
       const bundle: CachedStrategyBundle = { posts, aiPlan, statusRes };
-      strategyBundleCache.set(key, bundle);
-      return bundle;
+      if (strategyBundleInflight.get(key) === promise) strategyBundleCache.set(key, bundle);
+      return strategyBundleCache.get(key) ?? bundle;
     })
     .finally(() => {
-      strategyBundleInflight.delete(key);
+      if (strategyBundleInflight.get(key) === promise) strategyBundleInflight.delete(key);
     });
   strategyBundleInflight.set(key, promise);
   return promise;

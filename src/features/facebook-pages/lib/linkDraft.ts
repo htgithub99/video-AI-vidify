@@ -1,6 +1,7 @@
+import { pageAudience } from "./pageAudience.js";
 import { pageCaption } from "./pageCaption.js";
 import { eligibleBlog, webRules, webStyle } from "./webEditorial.js";
-import type { FacebookPost, FacebookPostLinkHijackPlan } from "../../../types/facebookVia";
+import type { FacebookPage, FacebookPost, FacebookPostLinkHijackPlan } from "../../../types/facebookVia";
 
 export function blogLink(raw: string) {
   if (!raw || /[<>\s]|%3[ce]|\[LINK/i.test(raw.trim())) return "";
@@ -21,6 +22,7 @@ export function buildLinkDraft(
   catalog: readonly FacebookPost[],
   savedRules?: string,
   lang: "vi" | "en" = "vi",
+  page?: FacebookPage,
 ): FacebookPostLinkHijackPlan {
   const isEn = lang === "en";
   const code = String(post.order).padStart(3, "0");
@@ -60,7 +62,7 @@ export function buildLinkDraft(
       .replace(/[^a-z0-9]+/g, "-")
       .slice(0, 72)
       .replace(/^-|-$/g, "") || "story-" + code;
-  const style = webStyle(null, plain, post.pageFolder, lang);
+  const style = webStyle(null, plain, post.pageFolder, lang, page ? pageAudience(page, catalog).formats : undefined);
   const secondLine = plain.split(/\n+/).filter(Boolean)[1]?.slice(0, 160) || topic;
   const aboveTheFoldHookVi = isEn
     ? `In the opening 3 sentences, directly answer the detail in Post #${code} — “${lead.slice(0, 240)}”. Ground the context with a verifiable source.`

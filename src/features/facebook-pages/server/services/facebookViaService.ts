@@ -1344,6 +1344,7 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
   const activeFlight = inFlightPageMarketingPlans.get(flightKey);
   if (activeFlight) {
     if (attachOnly && requestedId !== activeFlight.runId) throw new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN);
+    if (!attachOnly && requestedId !== activeFlight.runId) throw new Error("Page đang phân tích. Vui lòng chờ hoặc hủy lượt đang chạy.");
     if (requestedId && /^[a-zA-Z0-9-]{8,80}$/.test(requestedId)) activeFlight.clients.add(requestedId);
     return activeFlight.promise;
   }

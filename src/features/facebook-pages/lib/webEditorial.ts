@@ -16,11 +16,14 @@ export const formats = [
   ["public", "Thời sự · Chân dung", "Vai trò công khai → hành động có nguồn → bối cảnh và các góc nhìn. Tách bình luận khỏi bản tin.", /public figure|press secretary|political portrait|chân dung chính khách|news anchor/i],
 ] as const;
 
-export const formatPrompt = [
+export function formatPromptFor(allowed?: readonly string[]) {
+  if (allowed && !allowed.length) return "Dùng webFormat general. Xác định độc giả và cách triển khai riêng cho từng chủ đề, dựa vào bằng chứng trong bài.";
+  return [
   "Chọn webFormat theo từng câu chuyện và điều caption hứa, ưu tiên nội dung hơn tên Page. Dùng mã sau hoặc general nếu ngoài nhóm.",
-  ...formats.map(([id,label,guide]) => id + " = " + label + ". " + guide),
+  ...formats.filter(([id]) => !allowed || allowed.includes(id)).map(([id,label,guide]) => id + " = " + label + ". " + guide),
   "Dùng góc này cho caption và dàn ý. Nêu nguồn cần đối chiếu, câu trả lời trong 3 câu đầu, gợi ý ảnh và bài đọc tiếp. Không sao chép số ảnh hay độ dài của Page mẫu.",
 ].join("\n");
+}
 
 export const formatsEn: Record<(typeof formats)[number][0], readonly [string, string]> = {
   sport_news: ["Sports · Breaking News", "Confirmed score/result → turning point → next matchup."],
@@ -37,9 +40,10 @@ export const formatsEn: Record<(typeof formats)[number][0], readonly [string, st
   public: ["Current Affairs · Public Figure", "Official role → sourced action → broader context and viewpoints. Separate commentary from news."],
 };
 
-export function webStyle(code: unknown, text: string, page = "", lang: "vi" | "en" = "vi") {
-  const match = (s: string) => [...formats].reverse().find((f) => f[3].test(s));
-  const selected = formats.find((f) => f[0] === code) ?? (code === "general" ? undefined : match(text) ?? match(page));
+export function webStyle(code: unknown, text: string, page = "", lang: "vi" | "en" = "vi", allowed?: readonly string[]) {
+  const available = allowed ? formats.filter(([id]) => allowed.includes(id)) : formats;
+  const match = (s: string) => [...available].reverse().find((f) => f[3].test(s));
+  const selected = available.find((f) => f[0] === code) ?? (code === "general" ? undefined : match(text) ?? match(page) ?? available.find(([id]) => id === allowed?.[0]));
   if (lang === "en") {
     if (!selected) return "General Feature — Answer the core hook → verified context → supporting evidence → what comes next.";
     const enPair = formatsEn[selected[0]];
