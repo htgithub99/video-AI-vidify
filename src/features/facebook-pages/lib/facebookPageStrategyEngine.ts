@@ -1,10 +1,11 @@
+import { captionRange, editorialGoals, pageTimes, preferContext } from "./pageEditorial.js";
 import {scanKey} from "./smartScan.js";
 import { developmentSchedule } from "./pageDevelopment.js";
 import { audienceBrief, belongsToPage, pageAudience, type PageAudience } from "./pageAudience.js";
 import { hashtagRule } from "./pageHashtags.js";
 import { captionSourceRule, readyPageCaption } from "./pageCaption.js";
 import type { PageAnalysisOptions, PageDevelopment } from "../../../types/facebookVia.js";
-import { sourceLine, displayPlanDate, planTimes, vnPlanDate } from "./pageAnalysisOptions.js";
+import { sourceLine, displayPlanDate, vnPlanDate } from "./pageAnalysisOptions.js";
 import { slotWebBrief } from "./webEditorial.js";
 import { layoutHistory, layoutBrief, recommendLayouts, type LayoutId } from "./photoLayouts.js";
 import { measured, stats, isLink, linkType, decision } from "./marketingAnalytics.js";
@@ -93,6 +94,7 @@ export interface FacebookNextDaySlotPlan {
   visualSpec: string;
   layoutChoices?: LayoutId[];
   layoutReason?: string;
+  wordRange?: [number,number];
   captionSpec: string;
   comment1Spec: string;
   rationale: string;
@@ -1438,8 +1440,9 @@ export function analyzeFacebookPageStrategy(
   const preferShort=tested.length===2 && (tested.find(v=>v.name==="Hybrid")?.ctr??0)>(tested.find(v=>v.name==="Golden Storytelling")?.ctr??0);
   const clock = referenceNowMs ?? Date.now();
   const targetDate = options.targetDate ?? vnPlanDate(clock,1);
-  const times = planTimes(policy.count,targetDate,clock);
+  const times = pageTimes(policy.count,targetDate,clock,posts);
   const order = [[0],[1,0],[1,2,0],[2,3,0,1]][policy.count-1];
+  const contextFirst = preferContext(posts,clock) ?? false;
   let engagementIndex = 0;
   const dayIndex = Date.parse(targetDate) / 86400000;
   const nextDaySlots: FacebookNextDaySlotPlan[] = times.map((timeVn,i)=>{
@@ -1450,24 +1453,17 @@ export function analyzeFacebookPageStrategy(
     const engagementFormat = engagement ? audience.focus + " · " + audience.questions[(dayIndex+engagementIndex++) % audience.questions.length] : undefined;
     const strategy=golden?"Golden Storytelling":isLinkSlot?"Hybrid":engagement?"Engagement":"Storytelling";
     const weaponCode=isLinkSlot?FB_STRATEGY_CONSTANTS.WEAPON_BLOG_LINK:!engagement?FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK:FB_STRATEGY_CONSTANTS.WEAPON_W5;
-    return {targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
+    const launch = development.mode === "launch" && development.phase < 5;
+    const context = ["news","politics"].includes(audience.topic) || (engagement && engagementIndex % 2 === (contextFirst ? 1 : 0));
+    const wordRange = captionRange(strategy,launch,context);
+    const format = engagement ? (context ? "Một câu bối cảnh rồi hỏi." : "Hỏi nhanh ngay dòng đầu.")
+      : golden ? "Kể 5–7 đoạn, mở bằng khoảnh khắc cụ thể, kết bằng lý do đọc tiếp."
+      : isLinkSlot ? "Đưa giá trị chính lên đầu, để link trong bình luận." : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
+    return {wordRange,targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:String(Number(timeVn.slice(0,2))-7).padStart(2,"0")+timeVn.slice(2)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
       imageSourceMode:"REAL_HD",visualSpec:"",
-      captionSpec: engagementFormat
-        ? engagementFormat + ". Một ý rõ ràng, đủ ngữ cảnh, không link, không yêu cầu thả tim, chia sẻ hay gõ từ khóa."
-        : !isLinkSlot ? "Kể chuyện có mở đầu, bối cảnh và kết quả. Bài độc lập, không link."
-        : isEn
-        ? golden
-          ? "240–320 words, 5–7 paragraphs. Opening moment, context, turning point, outcome, and natural bridge to full story."
-          : isLinkSlot
-            ? "22–50 words with standalone reader value."
-            : "Storytelling or thoughtful open discussion question without engagement bait."
-        : golden
-          ? "240–320 từ, 5–7 đoạn. Khoảnh khắc, bối cảnh, chi tiết, lựa chọn, kết quả và câu dẫn đọc thêm tự nhiên."
-          : isLinkSlot
-            ? "22–50 từ, có giá trị độc lập."
-            : "Kể chuyện hoặc câu hỏi mở có chiều sâu, không câu tương tác.",
-      comment1Spec: isEn
+      captionSpec: wordRange.join("–") + (isEn ? " words. " : " từ. ") + format + " " + editorialGoals[launch ? "launch" : development.mode === "launch" ? "auto" : development.mode],
+      comment1Spec: engagement ? "Nêu một góc nhìn cụ thể, không lặp câu hỏi, không bịa trải nghiệm cá nhân." : isEn
         ? golden
           ? "Test direct article URL in the first comment at publish."
           : isLinkSlot
@@ -1494,7 +1490,7 @@ export function analyzeFacebookPageStrategy(
       const rank = (id: LayoutId) => priority.includes(id) ? priority.indexOf(id) : priority.length;
       choices.sort((a,b) => rank(a) - rank(b));
     }
-    slot.layoutChoices = slot.isLinkSlot ? choices.slice(0, 1) : choices;
+    slot.layoutChoices = slot.isLinkSlot ? choices.slice(0, 3) : choices;
     slot.layoutReason = reason;
     used.add(choices[0]);
     slot.captionSpec += " " + audience.angle;
@@ -1582,13 +1578,15 @@ export function analyzeFacebookPageStrategy(
 
 const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
   REAL_HD: "100% ẢNH THẬT HD (Cấm dùng AI, 0 watermark)",
+  AI_RESTORED_REAL: "ẢNH THẬT PHỤC DỰNG BẰNG AI 4:5 (giữ nhận diện nhân vật, ghi nhãn AI)",
+  AI_EXTENDED_REAL: "ẢNH THẬT + AI MỞ RỘNG 4:5 (giữ ảnh tham chiếu, mở rộng bối cảnh, ghi nhãn AI)",
   AI_GENERATED: "ẢNH AI 4:5 (Tối đa 1 bài AI/ngày · Xoay vòng câu hỏi tự nhiên tránh lặp HIT A BIG YES · Font Candara Bold Sentence Case)",
   FB_NATIVE_COLOR: "PHÔNG NỀN MÀU GỐC FACEBOOK (0% tải file ảnh .png, ≤ 115 ký tự)",
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
   const caption = readyPageCaption(slot.sampleEnglishCaption || "", slot);
-  if(slot.strategy) return [page.name,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && ["Nguồn đối chiếu nội bộ",slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+slot.photoCountSuggestion+" tệp",slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,captionSourceRule,hashtagRule,caption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
+  if(slot.strategy) return [page.name,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && ["Nguồn đối chiếu nội bộ",slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+(slot.photoCountSuggestion ?? 1)+" tệp · post.json isAiImage="+slot.imageSourceMode.startsWith("AI_"),slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,captionSourceRule,hashtagRule,caption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot
@@ -1601,7 +1599,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     slot.photoCountSuggestion && slot.photoCountSuggestion >= 3
       ? ` · **Bố cục Album ${slot.photoCountSuggestion} file ảnh thật rời (\`media_1.jpg .. media_${slot.photoCountSuggestion}.jpg\`)**`
       : "";
-  const isAiSlot = slot.imageSourceMode === "AI_GENERATED";
+  const isAiSlot = slot.imageSourceMode === "AI_GENERATED" || slot.imageSourceMode === "AI_RESTORED_REAL" || slot.imageSourceMode === "AI_EXTENDED_REAL";
   const lines = [
     `# LỆNH SẢN XUẤT BÀI #${slot.slotNumber} (${slot.timeVn} VN / ${slot.timeUtc}) — ${page.name}`,
     `- **Phân loại bài:** ${roleName}`,

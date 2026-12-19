@@ -2644,6 +2644,8 @@ export function FacebookStrategyTab({
                         label: FB_VIA_UI.withCountToken(t.aiImgModeAlbumBadge, slot.photoCountSuggestion ?? 4),
                       }
                     : { cls: SS.AI_IMG_MODE_REAL, label: t.aiImgModeRealBadge },
+                  AI_RESTORED_REAL: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeRestoredBadge },
+                  AI_EXTENDED_REAL: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeExtendedBadge },
                   AI_GENERATED: { cls: SS.AI_IMG_MODE_AI, label: t.aiImgModeAiBadge },
                   FB_NATIVE_COLOR: { cls: SS.AI_IMG_MODE_COLOR, label: t.aiImgModeColorBadge },
                 };

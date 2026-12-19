@@ -88,7 +88,7 @@ async function run() {
   const dir = await mkdtemp(join(tmpdir(), "fb-mkt-"));
   const plan = await generateAndSaveFacebookAiMarketingPlan({
     pageFolderPath: dir,
-    page,
+    page: { ...page, name: "Golden Hits Rewind" },
     posts: all,
     aiDeps: {
       runChromeChat: async (req) => {
@@ -100,8 +100,10 @@ async function run() {
             monthly: "30 ngày",
             slots: [1, 2, 3, 4].map((slotNumber) => ({
               slotNumber,
-              topicAndHookAngle: "Story " + slotNumber,
-              sampleEnglishCaption: "This is a story. ".repeat(60) + "Further context follows below.",
+              topicAndHookAngle: "Câu chuyện âm nhạc " + slotNumber,
+              sampleEnglishCaption: "Story number " + slotNumber + " begins here. " + "This is a story. ".repeat(60) + "Further context follows below.",
+              alternateTopicAndHookAngle:"Câu chuyện âm nhạc khác", alternateVisualDirection:"Ảnh phòng thu", alternateBlogTopicAndAngle:"Bối cảnh bản thu", alternateForm:"hybrid",
+              alternateCaption: "Track number " + slotNumber + " sounds different when you listen closely to the guitar and the harmony behind the lead singer. Further context follows below.",
               blogTopicAndAngle: "Article",
               visualDirection: "Photo",
             })),

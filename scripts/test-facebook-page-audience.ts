@@ -10,7 +10,7 @@ const make = (name: string, niche: string) => ({name, niche, viaId:"one", folder
 const cases = [
   ["Kansas City Chiefs","Sports","nfl"], ["Manchester United","Thể thao","soccer"],
   ["Los Angeles Lakers","Sports","basketball"], ["Yankees","Sports","baseball"],
-  ["Dolly Parton","Music","country"], ["Rock Radio","Music","music"],
+  ["Country Radio Keepsakes","Digital creator","country"], ["Dolly Parton","Music","country"], ["Rock Radio","Music","music"],
   ["Golden Hits Rewind","Entertainment","music"], ["Hollywood","Giải trí","film"],
   ["People","Người nổi tiếng","celebrity"], ["Performances","Giải trí","entertainment"],
   ["White House","News","politics"], ["Local News","Thời sự","news"],
@@ -31,12 +31,12 @@ for (const [name, niche, topic] of cases) {
   assert(a.questions.some(q=>engagement.engagementFormat?.includes(q)));
   assert(engagement.visualSpec.includes(a.visual));
   const link = report.nextDaySlots.find(s=>s.isLinkSlot)!;
-  assert.equal(link.strategy === "Golden Storytelling", name === "Golden Hits Rewind");
-  assert.equal(formatPromptFor(a.formats).includes("Golden Hits Rewind"), name === "Golden Hits Rewind");
+  assert.equal(link.strategy === "Golden Storytelling", ["country","music"].includes(topic));
+  assert.equal(formatPromptFor(a.formats).includes("Golden Hits Rewind"), ["country","music"].includes(topic));
   const slots = normalizeAiMarketingSlots(report.nextDaySlots.map(s=>({
     slotNumber:s.slotNumber, webFormat:"golden", imageSourceMode:"AI_GENERATED", sampleEnglishCaption:"Which moment stood out?",
   })), report.nextDaySlots, undefined, name, a);
-  assert.equal(slots.some(s=>s.webStyle?.includes("Golden Hits Rewind")), name === "Golden Hits Rewind");
+  assert.equal(slots.some(s=>s.webStyle?.includes("Golden Hits Rewind")), ["country","music"].includes(topic));
   if (topic === "news" || topic === "politics") assert(slots.every(s=>s.imageSourceMode === "REAL_HD"));
 }
 assert.equal(angles.size, 13);
@@ -53,4 +53,4 @@ assert.equal(a.topic,"basketball");
 assert.equal(a.measuredCount,3);
 assert.deepEqual(a.themes,[{name:"#nba",measured:3,reactions:10,comments:2,shares:2}]);
 assert.equal(pageAudience(make("Manchester United","Sports"),posts,now).topic,"soccer");
-console.log("PASS: 14 Pages, 13 profiles, scoped audience evidence, editorial formats and image rules");
+console.log("PASS: 15 Pages, 13 profiles, scoped audience evidence, editorial formats and image rules");

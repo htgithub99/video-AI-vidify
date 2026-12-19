@@ -100,8 +100,8 @@ const patterns: [Topic, RegExp][] = [
   ["soccer", /\b(soccer|premier league|manchester united|man utd|manchester city|tottenham|chelsea fc|bundesliga|champions league|arsenal|liverpool|real madrid|barcelona|uefa|fifa|la liga|messi|ronaldo)\b|bóng đá/i],
   ["basketball", /\b(nba|wnba|basketball|lakers|celtics|lebron|miami heat|chicago bulls|los angeles clippers|stephen curry|golden state warriors)\b|bóng rổ/i],
   ["baseball", /\b(mlb|baseball|yankees|dodgers|pitcher|ohtani)\b|bóng chày/i],
-  ["country", /\b(country music|country songs?|country legends?|country singers?|nashville country|classic country|country hits|dolly parton|george strait|johnny cash)\b|nhạc (country|đồng quê)/i],
-  ["music", /\b(music|singer|songwriter|concert|album|golden hits rewind|rock and roll|taylor swift|elvis presley)\b|âm nhạc|ca sĩ|nhạc sĩ/i],
+  ["country", /\b(country music|country radio|country songs?|country legends?|country singers?|nashville country|classic country|country hits|dolly parton|george strait|johnny cash)\b|nhạc (country|đồng quê)/i],
+  ["music", /\b(music|singer|songwriter|concert|album|hits rewind|rock and roll|rock radio|classic rock|rock music|taylor swift|elvis presley)\b|âm nhạc|ca sĩ|nhạc sĩ/i],
   ["film", /\b(cinema|movies?|films?|hollywood|tv series|netflix|sitcom)\b|phim ảnh|điện ảnh|truyền hình/i],
   ["politics", /\b(politics?|political|policy|us government|elections?|congress|white house|senator|legislation|trump|biden)\b|chính trị|chính sách|quốc hội/i],
   ["celebrity", /\b(celebrit(?:y|ies)|actors?|actress|public figure)\b|người nổi tiếng|diễn viên/i],
@@ -143,7 +143,7 @@ export function pageAudience(page: FacebookPage, posts: readonly FacebookPost[],
     const subject = p.metrics.web?.subject?.trim();
     return subject ? [subject] : captionTags(p.caption).map(t=>t.toLowerCase()).slice(0,5);
   }).slice(0,8).map(({name,measured,median,comments,shares})=>({name,measured,reactions:median,comments,shares}));
-  const golden = (topic === "music" || topic === "country") && /golden hits rewind/i.test(page.name || "");
+  const golden = topic === "music" || topic === "country";
   return { ...guide, topic, focus, themes, measuredCount:tracked.length,
     golden, formats: golden ? ["golden", ...guide.formats] : guide.formats };
 }

@@ -251,7 +251,12 @@ export interface FacebookFetchPageFollowersResult {
   resolvedPageUrl: string;
   source: "graph_api" | "scanner_chrome" | "public";
 }
-export type FacebookAiImageSourceMode = "REAL_HD" | "AI_GENERATED" | "FB_NATIVE_COLOR";
+export type FacebookAiImageSourceMode =
+  | "REAL_HD"
+  | "AI_RESTORED_REAL"
+  | "AI_EXTENDED_REAL"
+  | "AI_GENERATED"
+  | "FB_NATIVE_COLOR";
 export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
 export type PageGrowthMode = "auto" | "launch" | "recovery" | "growth" | "traffic" | "steady";
 export interface PageDevelopment {

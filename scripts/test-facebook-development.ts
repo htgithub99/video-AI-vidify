@@ -41,7 +41,7 @@ assert.throws(()=>parseAnalysisOptions({restartLaunch:true,mode:"growth"}));
 assert.throws(()=>analyzeFacebookPageStrategy(page,[],now,"vi",{mode:"launch",targetDate:vnPlanDate(now,-1)},previous));
 const dir=await mkdtemp(join(tmpdir(),"fb-development-"));
 let calls=0;
-async function run(mode:PageGrowthMode,offset:number,restartLaunch=false,abort=false) {
+async function run(mode:PageGrowthMode,offset:number,restartLaunch=false,abort=false,invalid=false) {
   const signal=new AbortController();
   return generateAndSaveFacebookAiMarketingPlan({page,posts:[],pageFolderPath:dir,signal:signal.signal,
     analysisOptions:{mode,targetDate:vnPlanDate(Date.now(),offset),...(restartLaunch?{restartLaunch}:{}),mix:{total:2,engagement:1,links:0}},
@@ -51,7 +51,7 @@ async function run(mode:PageGrowthMode,offset:number,restartLaunch=false,abort=f
       assert(req.prompt.includes("Chế độ và mục tiêu ngày đăng"));
       assert(!req.prompt.includes("Golden Hits Rewind"));
       if(abort) signal.abort();
-      return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify({slots:[1,2].map(slotNumber=>({slotNumber,sampleEnglishCaption:"Which play stood out?",topicAndHookAngle:"Góc nhìn chiến thuật mới"}))})};
+      return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify({slots:[1,2].map(slotNumber=>({slotNumber,sampleEnglishCaption:invalid?"Too short?":slotNumber===1?"Which part of the Chiefs offense would you change before their next game?":"The best protection sometimes starts before the snap. Watch how the center points out a possible rush and how the running back shifts to meet it. A small adjustment can give a receiver time to finish a route and turn a hurried throw into a comfortable one. Next time you watch Kansas City, follow the blockers for a few plays instead of following the ball. Which player makes the biggest difference when the defense brings pressure from an unexpected angle?",sampleFirstComment:"The offensive line would be my first priority.",topicAndHookAngle:"Góc nhìn chiến thuật mới"}))})};
     },closeChromeRoom:async()=>undefined}});
 }
 const first=await run("launch",1);
@@ -66,8 +66,11 @@ const file=join(dir,"_ai_marketing_plan.json");
 const saved=await readFile(file,"utf8");
 await assert.rejects(run("launch",2,true,true));
 assert.equal(await readFile(file,"utf8"),saved);
+await assert.rejects(run("launch",2,false,false,true),/Bài 1/);
+assert.equal(await readFile(file,"utf8"),saved);
+assert.equal(calls,6);
 const reset=await run("launch",2,true);
 assert.equal(reset.development?.day,1);
 assert.equal(reset.analysisOptions?.restartLaunch,undefined);
-assert.equal(calls,6);
+assert.equal(calls,7);
 console.log("PASS: six modes, date boundaries, overrides, measurement windows, scoped history, restart and cancellation");

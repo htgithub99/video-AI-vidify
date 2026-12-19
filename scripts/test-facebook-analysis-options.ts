@@ -63,7 +63,7 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
    if(!research && ["textOnly","directText","noBrowser","textBased"].includes(mode)) assert(r.prompt.includes("Tất cả bài dùng sourceId=0"));
    if (!research) assert(r.prompt.includes("Mọi bài, kể cả bài thường và bài gắn link"));
    if (!research) assert(r.prompt.includes("hashtags (mảng chuỗi)"));
-   const result=research?{sources:mode==="empty"?[]:[src]}:{slots:[1,2].map(slotNumber=>({slotNumber,sourceId:mode==="news"&&slotNumber===1?1:0,sampleEnglishCaption:"What caught your eye?",hashtags:slotNumber===1?["#ChiefsKingdom","NFL","Football"]:["#Chiefs", "NFL", "#viral", "#nfl", "Patrick Mahomes"],topicAndHookAngle:"Góc nhìn mới",blogTopicAndAngle:"Phân tích trận đấu"}))};
+   const result=research?{sources:mode==="empty"?[]:[src]}:{slots:[1,2].map(slotNumber=>({slotNumber,sourceId:mode==="news"&&slotNumber===1?1:0,sampleEnglishCaption:slotNumber===1?"Which part of the Chiefs offense would you change before their next game?":"Kansas City fans have plenty to discuss about the offensive line and how better protection could give the quarterback more time to make decisions.",sampleFirstComment:"The offensive line would be my first priority.",hashtags:slotNumber===1?["#ChiefsKingdom","NFL","Football"]:["#Chiefs", "NFL", "#viral", "#nfl", "Patrick Mahomes"],topicAndHookAngle:"Góc nhìn mới",blogTopicAndAngle:"Phân tích trận đấu"}))};
    return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify(result)};
  },closeChromeRoom:async()=>undefined}});
  if(mode==="cancel"){await assert.rejects(run);assert.equal(calls,1);continue;}
@@ -87,9 +87,9 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  assert.equal(plan.productionBriefMarkdown.includes(src.url),mode==="news");
  assert(plan.slots.every(slot=>slot.captionDirection.includes("bình luận, chia sẻ và cảm xúc")));
  assert.equal(plan.slots[0].postCategory,"ENGAGEMENT");
- assert.equal(plan.slots[0].sampleEnglishCaption,"What caught your eye?\n\n#ChiefsKingdom #NFL"+(mode==="news"?" #Football":""));
+ assert.equal(plan.slots[0].sampleEnglishCaption,"Which part of the Chiefs offense would you change before their next game?\n\n#ChiefsKingdom #NFL"+(mode==="news"?" #Football":""));
  assert.equal(plan.slots[1].isLinkSlot,true);
- assert.equal(plan.slots[1].sampleEnglishCaption,"What caught your eye?\n\n#Chiefs #NFL #PatrickMahomes");
+ assert.equal(plan.slots[1].sampleEnglishCaption,"Kansas City fans have plenty to discuss about the offensive line and how better protection could give the quarterback more time to make decisions.\n\n#Chiefs #NFL #PatrickMahomes");
  assert.equal(plan.slots[1].sampleFirstComment,"[LINK_BLOG]");
  assert(plan.productionBriefMarkdown.includes(plan.slots[1].sampleEnglishCaption));
 }

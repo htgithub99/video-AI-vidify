@@ -1,3 +1,4 @@
+import { pageTimes } from "../lib/pageEditorial.js";
 import { useState } from "react";
 import {
   Calendar,
@@ -28,7 +29,7 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookPost, PageAnalysisOptions, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
 import { useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import type { FacebookNextDaySlotPlan } from "../lib/facebookPageStrategyEngine.js";
-import { displayPlanDate, growthModes, parseAnalysisOptions, planTimes, vnPlanDate } from "../lib/pageAnalysisOptions.js";
+import { displayPlanDate, growthModes, parseAnalysisOptions, vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { developmentLabel, developmentSchedule } from "../lib/pageDevelopment.js";
 
 type Props = {
@@ -143,7 +144,7 @@ export function FacebookAnalysisOptionsModal({
 
   let previewTimes: string[] = [];
   try {
-    previewTimes = planTimes(total, activeDay, openedAt);
+    previewTimes = pageTimes(total, activeDay, openedAt, posts);
   } catch {
     previewTimes = [];
   }
