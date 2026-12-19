@@ -1335,7 +1335,7 @@ export const FB_PAGE_TAB_STYLES = {
   ASSIGN_SUB: "text-[11px] font-mono text-slate-400 truncate",
   ASSIGN_RIGHT: "flex items-center gap-1.5 shrink-0",
   ASSIGN_OWNER_PILL: "px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-800/90 text-slate-300 border border-slate-700/80 max-w-[140px] truncate",
-  ASSIGN_EMPTY: "rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-5 text-center text-xs text-slate-400",
+  ASSIGN_EMPTY: "min-h-[160px] rounded-xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface)] p-6 flex flex-col items-center justify-center gap-2 text-center text-xs text-[var(--studio-text-muted)]",
   SCROLL_PANEL: "h-full min-h-0 overflow-y-auto scrollbar-none pb-2",
   BRAND_LAYOUT: "grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)] gap-3.5 items-stretch",
   BRAND_PREVIEW_CARD: "h-full rounded-2xl border border-slate-800/90 bg-slate-900/85 overflow-hidden shadow-md flex flex-col",
