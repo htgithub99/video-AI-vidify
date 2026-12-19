@@ -341,7 +341,15 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
     </div>
   );
 }
-export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, onPreviewImage }: { viaId: string; pageFolder: string; pageName: string; currentLang: Lang; t: FbViaTextSet; onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void }) {
+export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, onPreviewImage, onCountChange }: {
+  viaId: string;
+  pageFolder: string;
+  pageName: string;
+  currentLang: Lang;
+  t: FbViaTextSet;
+  onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void;
+  onCountChange: (viaId: string, pageFolder: string, count: number) => void;
+}) {
   const initialAds = getCachedPageAds(viaId, pageFolder) ?? null;
   const [ads, setAds] = useState<FacebookPageAdsOverview | null>(() => initialAds);
   const [loading, setLoading] = useState(() => !initialAds);
@@ -367,17 +375,25 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
     setLoadError("");
     try {
       const data = await requestFacebookViaApi<FacebookPageAdsOverview>(FB_VIA_ROUTES.pageAds(viaId, pageFolder));
+      if (seq !== seqRef.current) return;
       setCachedPageAds(viaId, pageFolder, data);
-      if (seq === seqRef.current) setAds(data);
+      setAds(data);
+      onCountChange(viaId, pageFolder, data.assets.length);
     } catch (error) {
       if (seq === seqRef.current && !cached) setLoadError(getErrorMessage(error, t.loadError));
     } finally {
       if (seq === seqRef.current) setLoading(false);
     }
-  }, [viaId, pageFolder, t.loadError]);
+  }, [viaId, pageFolder, t.loadError, onCountChange]);
   useEffect(() => {
     setAdsPage(FB_VIA_PAGINATION.FIRST_PAGE);
     void load();
+    const refresh = () => void load();
+    window.addEventListener("focus", refresh);
+    return () => {
+      seqRef.current++;
+      window.removeEventListener("focus", refresh);
+    };
   }, [load]);
   const copy = (value: string, key: string) => {
     if (!value.trim()) return;

@@ -80,6 +80,21 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const [pagesLoading, setPagesLoading] = useState(false);
   const [pagesError, setPagesError] = useState("");
   const pagesCacheRef = useRef<Map<string, FacebookPaginatedPagesResult>>(new Map());
+  const syncAdsCount = useCallback((viaId: string, folder: string, count: number) => {
+    const sync = (page: FacebookPage) =>
+      page.viaId === viaId && page.folderName === folder && page.adsCount !== count ? { ...page, adsCount: count } : page;
+    const syncList = (items: FacebookPage[]) => items.some(p => p.viaId === viaId && p.folderName === folder && p.adsCount !== count)
+      ? items.map(sync) : items;
+    setPages(syncList);
+    setActiveSelectedPage(page => page && sync(page));
+    pagesCacheRef.current.forEach((cached, key) => {
+      const items = syncList(cached.items);
+      const selectedPage = cached.selectedPage && sync(cached.selectedPage);
+      if (items !== cached.items || selectedPage !== cached.selectedPage) {
+        pagesCacheRef.current.set(key, { ...cached, items, selectedPage });
+      }
+    });
+  }, []);
   const prefetchedPageKeysRef = useRef<Set<string>>(new Set());
   const pagesLoadSeqRef = useRef(0);
   const [previewImage, setPreviewImage] = useState<ImagePreviewState | null>(null);
@@ -978,7 +993,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                 ) : activePageTab === FB_VIA_UI.TAB_BRANDING && selectedPage ? (
                   <FacebookBrandingTab viaId={selectedVia.id} page={selectedPage} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} />
                 ) : activePageTab === FB_VIA_UI.TAB_ADS ? (
-                  <FacebookAdsTab viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} />
+                  <FacebookAdsTab key={JSON.stringify([selectedVia.id, selectedPageFolder])} viaId={selectedVia.id} pageFolder={selectedPageFolder} pageName={selectedPage?.name || selectedPageFolder} currentLang={currentLang} t={t} onPreviewImage={openImagePreview} onCountChange={syncAdsCount} />
                 ) : (
                   <FacebookPostPanel
                     viaId={selectedVia.id}
