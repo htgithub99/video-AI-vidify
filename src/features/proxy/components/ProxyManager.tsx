@@ -699,7 +699,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   </Button>
                 )}
               </div>
-              <div className={SOURCE_TEXT_FLEX_1_MIN_H_360PX_MAX_H}>
+              <div className={cn(SOURCE_TEXT_FLEX_1_MIN_H_360PX_MAX_H, !visible.length && "!flex !flex-col")}>
                 {visible.map((profile) => {
                   const isSelected = selectedId === profile.id;
                   const serverStr = proxyServer(profile);
@@ -753,7 +753,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   );
                 })}
                 {!visible.length && (
-                  <div className={SOURCE_TEXT_FLEX_1_FLEX_FLEX_COL_ITEMS_CENTER}>
+                  <div className={cn(SOURCE_TEXT_FLEX_1_FLEX_FLEX_COL_ITEMS_CENTER, "h-full min-h-[320px] w-full")}>
                     <Globe className={SOURCE_TEXT_W_9_H_9_TEXT_SLATE_600} />
                     <p className={SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_300}>{profiles.length ? t.noMatch : t.empty}</p>
                     <p className={SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_500_MT_1}>{profiles.length ? t.noMatchHint : t.emptyHint}</p>
@@ -1166,7 +1166,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
               </span>
               <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{t.optional}</span>
             </div>
-            <StudioTextarea maxLength={2000} rows={3} className={controlClass} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder={t.notesPlaceholder} />
+            <StudioTextarea maxLength={2000} rows={4} className={controlClass} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder={t.notesPlaceholder} />
           </label>
           {form.protocol === SOURCE_TEXT_SOCKS5 && (
             <div className={SOURCE_TEXT_ROUNDED_XL_BORDER_BORDER_AMBER_500_30}>

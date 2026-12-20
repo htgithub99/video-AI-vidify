@@ -197,14 +197,17 @@ function getMasterKey(): Promise<Buffer> {
   if (existing) return existing;
   const promise = (async () => {
     const keyFile = path.join(dir, FB_VIA_STORE.MASTER_KEY_FILE);
-    try {
-      const wrapped = (await fs.promises.readFile(keyFile, FB_VIA_STORE.UTF8)).trim();
-      if (wrapped) {
-        const unwrappedBase64 = await transformWithRetry(wrapped, true);
+    const existingWrapped = await fs.promises.readFile(keyFile, FB_VIA_STORE.UTF8).then((value) => value.trim()).catch(() => "");
+    if (existingWrapped) {
+      try {
+        const unwrappedBase64 = await transformWithRetry(existingWrapped, true);
         const keyBuffer = Buffer.from(unwrappedBase64, FB_VIA_STORE.BASE64);
         if (keyBuffer.length === FB_VIA_STORE.MASTER_KEY_BYTES) return keyBuffer;
+      } catch (error) {
+        throw new Error("Không thể giải mã khóa bảo mật của Via bằng tài khoản Windows hiện tại. Không tự tạo khóa mới để tránh làm mất dữ liệu cũ.", { cause: error });
       }
-    } catch {}
+      throw new Error("Khóa bảo mật của Via không hợp lệ. Không tự tạo khóa mới để tránh làm mất dữ liệu cũ.");
+    }
     const freshKey = randomBytes(FB_VIA_STORE.MASTER_KEY_BYTES);
     const wrappedKey = await transformWithRetry(freshKey.toString(FB_VIA_STORE.BASE64), false);
     await performAtomicWrite(keyFile, wrappedKey);
@@ -253,7 +256,16 @@ export async function encryptFacebookAccount(account: StoredFacebookAccount): Pr
 }
 export async function decryptFacebookAccount(account: StoredFacebookAccount): Promise<StoredFacebookAccount> {
   const normalized: StoredFacebookAccount = { ...account, secondaryMail: account.secondaryMail || "" };
-  const entries = await Promise.all(FB_VIA_STORE.SECRET_FIELDS.map(async (field) => [field, normalized[field] ? await decryptFacebookSecret(normalized[field]) : ""] as const));
+  const entries = await Promise.all(FB_VIA_STORE.SECRET_FIELDS.map(async (field) => {
+    if (!normalized[field]) return [field, ""] as const;
+    try {
+      return [field, await decryptFacebookSecret(normalized[field])] as const;
+    } catch {
+      // Decrypt fields independently. One damaged legacy secret must not hide
+      // every other field that is still readable.
+      return [field, ""] as const;
+    }
+  }));
   return { ...normalized, ...Object.fromEntries(entries) };
 }
 export async function encryptProxyConfig(proxy: StoredProxyConfig): Promise<StoredProxyConfig> {

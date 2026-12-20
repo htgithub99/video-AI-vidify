@@ -33,9 +33,15 @@ import {
   invalidatePagePosts,
   getCachedPaginatedPosts,
   getCachedWritingRules,
+  resolveInstantPaginatedPosts,
   setCachedPageAds,
   setCachedPaginatedPosts,
+
   setCachedWritingRules,
+  updateCachedPagePostItem,
+
+
+
 } from "../services/facebookPagePrefetch.js";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
@@ -141,7 +147,7 @@ const buildAdCampaignCards = (ads: FacebookPageAdsOverview, t: FbViaTextSet): Ad
 };
 export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImage }: { viaId: string; page: FacebookPage; currentLang: Lang; t: FbViaTextSet; onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void }) {
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
-  const [copyingAssetKey, setCopyingAssetKey] = useState<string | null>(null);
+  const copyingAssetRef = useRef(false);
   const [copiedAssetKey, setCopiedAssetKey] = useState<string | null>(null);
   const assetTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(assetTimerRef.current), []);
@@ -150,8 +156,8 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
     void copyText(value, key, t.copied);
   };
   const copyImageFromUrl = async (url: string, key: string) => {
-    if (!url || copyingAssetKey) return;
-    setCopyingAssetKey(key);
+    if (!url || copyingAssetRef.current) return;
+    copyingAssetRef.current = true;
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error(t.imageCopyError);
@@ -164,7 +170,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
     } catch (error) {
       toast.error(getErrorMessage(error, t.imageCopyError));
     } finally {
-      setCopyingAssetKey(null);
+      copyingAssetRef.current = false;
     }
   };
   const downloadAsset = async (url: string, fileName: string) => {
@@ -226,8 +232,8 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
             )}
             {coverUrl && (
               <div className={TS.BRAND_FLOAT_ACTIONS} onClick={(event) => event.stopPropagation()}>
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyCoverShort} disabled={copyingAssetKey === coverCopyKey} className={cn(TS.BRAND_FLOAT_BTN, copiedAssetKey === coverCopyKey && S.BTN_ACTIVE)} onClick={() => void copyImageFromUrl(coverUrl, coverCopyKey)}>
-                  {copyingAssetKey === coverCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === coverCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyCoverShort} className={cn(TS.BRAND_FLOAT_BTN, copiedAssetKey === coverCopyKey && S.BTN_ACTIVE)} onClick={() => void copyImageFromUrl(coverUrl, coverCopyKey)}>
+                  {copiedAssetKey === coverCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.copyCoverShort}</span>
                 </Button>
                 <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadImage} aria-label={t.downloadImage} className={TS.BRAND_FLOAT_ICON_BTN} onClick={() => void downloadAsset(coverUrl, page.coverFile)}>
@@ -249,8 +255,8 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
               </div>
               {avatarUrl && (
                 <div className={TS.BRAND_AVATAR_BTNS}>
-                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyAvatarShort} disabled={copyingAssetKey === avatarCopyKey} className={cn(S.INLINE_COPY_BTN, copiedAssetKey === avatarCopyKey && S.BTN_ACTIVE)} onClick={() => void copyImageFromUrl(avatarUrl, avatarCopyKey)}>
-                    {copyingAssetKey === avatarCopyKey ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : copiedAssetKey === avatarCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+                  <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyAvatarShort} className={cn(S.INLINE_COPY_BTN, copiedAssetKey === avatarCopyKey && S.BTN_ACTIVE)} onClick={() => void copyImageFromUrl(avatarUrl, avatarCopyKey)}>
+                    {copiedAssetKey === avatarCopyKey ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                     <span className={S.TRUNCATE}>{t.copyAvatarShort}</span>
                   </Button>
                   <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadAvatarShort} aria-label={t.downloadAvatarShort} className={cn(S.BTN, S.BTN_ICON_SM)} onClick={() => void downloadAsset(avatarUrl, page.avatarFile)}>
@@ -354,7 +360,7 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
   const [ads, setAds] = useState<FacebookPageAdsOverview | null>(() => initialAds);
   const [loading, setLoading] = useState(() => !initialAds);
   const [loadError, setLoadError] = useState("");
-  const [copyingFile, setCopyingFile] = useState<string | null>(null);
+  const copyingFileRef = useRef(false);
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
   const [adsPage, setAdsPage] = useState<number>(FB_VIA_PAGINATION.FIRST_PAGE);
   const [adsPageSize, setAdsPageSize] = useState<number>(FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE);
@@ -400,8 +406,8 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
     void copyText(value, key, t.copied);
   };
   const copyAdImage = async (fileName: string) => {
-    if (copyingFile) return;
-    setCopyingFile(fileName);
+    if (copyingFileRef.current) return;
+    copyingFileRef.current = true;
     try {
       const url = facebookAdsAssetUrl(viaId, pageFolder, fileName);
       const response = await fetch(url);
@@ -415,7 +421,7 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
     } catch (error) {
       toast.error(getErrorMessage(error, t.imageCopyError));
     } finally {
-      setCopyingFile(null);
+      copyingFileRef.current = false;
     }
   };
   const downloadAdImage = async (fileName: string) => {
@@ -463,7 +469,6 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
           {visibleCampaignCards.map((card) => {
           const imgUrl = card.fileName ? facebookAdsAssetUrl(viaId, pageFolder, card.fileName) : "";
           const isImgCopied = copiedFile === card.fileName;
-          const isImgCopying = copyingFile === card.fileName;
           const bundleCopyKey = FB_VIA_UI.adsFieldCopyKey(pageFolder, `${card.id}-bundle`);
           const bundleText = [
             card.title,
@@ -507,8 +512,8 @@ export function FacebookAdsTab({ viaId, pageFolder, pageName, currentLang, t, on
                       <img src={imgUrl} alt={card.title} className={cn(TS.ADS_IMAGE_EL, S.ZOOMABLE)} loading={FB_VIA_UI.LAZY} />
                     </div>
                     <div className={TS.ADS_CREATIVE_BTNS}>
-                      <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyImage} disabled={isImgCopying} className={cn(S.INLINE_COPY_BTN, isImgCopied && S.BTN_ACTIVE)} onClick={() => void copyAdImage(card.fileName)}>
-                        {isImgCopying ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : isImgCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
+                      <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.copyImage} className={cn(S.INLINE_COPY_BTN, isImgCopied && S.BTN_ACTIVE)} onClick={() => void copyAdImage(card.fileName)}>
+                        {isImgCopied ? <CheckCircle2 className={S.ICON_3_5_COPIED} /> : <Copy className={S.ICON_3_5} />}
                         <span className={S.TRUNCATE}>{t.copyImageShort}</span>
                       </Button>
                       <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.downloadImage} className={S.INLINE_COPY_BTN} onClick={() => void downloadAdImage(card.fileName)}>
@@ -647,8 +652,10 @@ const BlogCard = ({
   onPreviewImage: (url: string, galleryUrls?: readonly string[]) => void;
 }) => {
   const [blogUrl, setBlogUrl] = useState(post.blogUrl);
+  const [blogStatus, setBlogStatus] = useState<FacebookPostBlogStatus>(post.blogStatus);
+  const savingToggleRef = useRef(false);
   const [saving, setSaving] = useState(false);
-  const [copyingCover, setCopyingCover] = useState(false);
+  const copyingCoverRef = useRef(false);
   const [coverCopied, setCoverCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS, language: currentLang });
@@ -656,14 +663,17 @@ const BlogCard = ({
     setBlogUrl(post.blogUrl);
   }, [post.blogUrl]);
   useEffect(() => () => clearTimeout(timerRef.current), []);
-  const isUploaded = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED;
+  useEffect(() => {
+    setBlogStatus(post.blogStatus);
+  }, [post.blogStatus]);
+  const isUploaded = blogStatus === FB_VIA_SCAN.BLOG_UPLOADED;
   const isFbPosted = post.status === FB_VIA_UI.STATUS_POSTED;
   const imageBlogAssets = useMemo(() => post.blogAssets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO), [post.blogAssets]);
   const coverAsset = resolveCoverBlogAsset(imageBlogAssets);
-  const coverUrl = coverAsset ? facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, coverAsset.fileName, post.updatedAt) : "";
+  const coverUrl = coverAsset ? facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, coverAsset.fileName, String(coverAsset.sizeBytes)) : "";
   const blogGalleryUrls = useMemo(
-    () => imageBlogAssets.map((asset) => facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt)),
-    [imageBlogAssets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
+    () => imageBlogAssets.map((asset) => facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, String(asset.sizeBytes))),
+    [imageBlogAssets, post.viaId, post.pageFolder, post.folderName],
   );
   const postLabel = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   const scheduledText = formatBlogDisplayDate(post.scheduledAt);
@@ -680,7 +690,9 @@ const BlogCard = ({
     setSaving(true);
     try {
       const updated = await requestFacebookViaApi<FacebookPost>(FB_VIA_ROUTES.postItem(post.viaId, post.id), FB_VIA_ROUTES.METHOD_PUT, patch);
+      updateCachedPagePostItem(updated);
       setBlogUrl(updated.blogUrl);
+      setBlogStatus(updated.blogStatus);
       onUpdated(updated);
       toast.success(t.statusSaved);
     } catch (error) {
@@ -691,8 +703,8 @@ const BlogCard = ({
     }
   };
   const handleCopyCover = async () => {
-    if (!coverUrl || copyingCover) return;
-    setCopyingCover(true);
+    if (!coverUrl || copyingCoverRef.current) return;
+    copyingCoverRef.current = true;
     try {
       const response = await fetch(coverUrl);
       if (!response.ok) throw new Error(t.imageCopyError);
@@ -705,15 +717,32 @@ const BlogCard = ({
     } catch (error) {
       toast.error(getErrorMessage(error, t.imageCopyError));
     } finally {
-      setCopyingCover(false);
+      copyingCoverRef.current = false;
     }
   };
   const handleToggleBlogStatus = (targetStatus: FacebookPostBlogStatus) => {
-    if (saving || post.blogStatus === targetStatus) return;
+    if (saving || savingToggleRef.current || blogStatus === targetStatus) return;
     if (targetStatus === FB_VIA_SCAN.BLOG_UPLOADED) {
       setBlogUrl(post.blogUrl);
     }
-    void saveBlogPatch({ blogStatus: targetStatus });
+    setBlogStatus(targetStatus);
+    savingToggleRef.current = true;
+    void requestFacebookViaApi<FacebookPost>(FB_VIA_ROUTES.postItem(post.viaId, post.id), FB_VIA_ROUTES.METHOD_PUT, { blogStatus: targetStatus })
+      .then((updated) => {
+        updateCachedPagePostItem(updated);
+        setBlogUrl(updated.blogUrl);
+        setBlogStatus(updated.blogStatus);
+        onUpdated(updated);
+        toast.success(t.statusSaved);
+      })
+      .catch((error) => {
+        setBlogUrl(post.blogUrl);
+        setBlogStatus(post.blogStatus);
+        toast.error(getErrorMessage(error, t.loadError));
+      })
+      .finally(() => {
+        savingToggleRef.current = false;
+      });
   };
   const titleCopyKey = FB_VIA_UI.blogFieldCopyKey(post.id, "title");
   const slugCopyKey = FB_VIA_UI.blogFieldCopyKey(post.id, "slug");
@@ -752,7 +781,7 @@ const BlogCard = ({
           type={FB_VIA_UI.TYPE_BUTTON}
           title={!coverUrl ? t.noImageToCopy : t.copyImage}
           aria-label={t.copyImage}
-          disabled={!coverUrl || copyingCover}
+          disabled={!coverUrl}
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
             event.stopPropagation();
@@ -763,7 +792,7 @@ const BlogCard = ({
             !coverUrl ? PS.POSTED_MUTED : isUploaded && PS.POSTED_INTERACTIVE,
             coverCopied && Boolean(coverUrl) && S.BTN_ACTIVE,
           )}>
-          {copyingCover ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : coverCopied && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+          {coverCopied && Boolean(coverUrl) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
         </Button>
       </div>
       <div className={TS.BLOG_HEAD_BAR}>
@@ -801,12 +830,12 @@ const BlogCard = ({
         </div>
         <div className={TS.BLOG_HEAD_RIGHT}>
           <div className={cn(PS.TOGGLE_GROUP, isUploaded ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS}>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogFilterNotUploaded} disabled={saving} aria-pressed={!isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_NOT_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
-              {saving && !isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogFilterNotUploaded} aria-pressed={!isUploaded} onMouseDown={(event) => event.preventDefault()} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_NOT_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, !isUploaded ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
+              <Clock className={PS.ICON_3_5} />
               <span>{t.blogToggleNotUploaded}</span>
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogFilterUploaded} disabled={saving} aria-pressed={isUploaded} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, isUploaded ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
-              {saving && isUploaded ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
+            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogFilterUploaded} aria-pressed={isUploaded} onMouseDown={(event) => event.preventDefault()} onClick={() => handleToggleBlogStatus(FB_VIA_SCAN.BLOG_UPLOADED)} className={cn(PS.TOGGLE_OPTION_BASE, isUploaded ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
+              <CheckCircle2 className={PS.ICON_3_5} />
               <span>{t.blogToggleUploaded}</span>
             </Button>
           </div>
@@ -904,7 +933,7 @@ const BlogCard = ({
           <div className={TS.BLOG_THUMBS_ROW}>
             {imageBlogAssets.length > 0 ? (
               imageBlogAssets.map((asset) => {
-                const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, post.updatedAt);
+                const thumbUrl = facebookBlogAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, String(asset.sizeBytes));
                 return (
                   <Button key={asset.fileName} variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.zoomImage} className={cn(TS.BLOG_THUMB_ITEM, isUploaded && PS.POSTED_INTERACTIVE)} onClick={() => onPreviewImage(thumbUrl, blogGalleryUrls)}>
                     <img src={thumbUrl} alt={asset.fileName} className={PS.THUMB_IMG} loading={FB_VIA_UI.LAZY} />
@@ -1000,7 +1029,7 @@ export function FacebookBlogsTab({
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
   const load = useCallback(
-    async (silent = false) => {
+    async (silent = false, manualRefresh = false) => {
       const seq = ++seqRef.current;
       const blogsRoute = FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
         scope: FB_VIA_SCAN.SCOPE_BLOG,
@@ -1015,9 +1044,15 @@ export function FacebookBlogsTab({
         pageSize: FB_VIA_PAGINATION.FIRST_PAGE,
         dateFilter: FB_VIA_UI.FILTER_ALL,
       });
-      const cachedBlogs = getCachedPaginatedPosts(blogsRoute);
+      const cachedBlogs = resolveInstantPaginatedPosts(viaId, pageFolder, blogsRoute, {
+        scope: FB_VIA_SCAN.SCOPE_BLOG,
+        page,
+        pageSize,
+        blogFilter,
+        query,
+      });
       const cachedSlots = getCachedPaginatedPosts(slotsRoute);
-      if (cachedBlogs && loadedKey !== targetKey) {
+      if (cachedBlogs && !manualRefresh) {
         setItems(sortBlogPostsNewestFirst(cachedBlogs.items.filter(hasPostBlogContent)));
         setFilteredTotal(cachedBlogs.totalCount);
         setAllTotalCount(cachedBlogs.allTotalCount);
@@ -1030,7 +1065,7 @@ export function FacebookBlogsTab({
         setLoading(false);
       } else if (!silent && loadedKey !== targetKey) {
         setLoading(true);
-      } else if (!silent && !cachedBlogs) {
+      } else if (manualRefresh) {
         setRefreshingList(true);
       }
       setLoadError("");
@@ -1097,14 +1132,45 @@ export function FacebookBlogsTab({
   useEffect(() => {
     void load();
   }, [load]);
+  const latestBlogsQueryRef = useRef({ viaId, pageFolder, targetKey, pageSize, blogFilter, query });
+  latestBlogsQueryRef.current = { viaId, pageFolder, targetKey, pageSize, blogFilter, query };
+  const tryApplyInstantBlogsQuery = useCallback((nextPage: number, nextPageSize: number, nextFilter: "all" | FacebookPostBlogStatus, nextQuery: string) => {
+    const cur = latestBlogsQueryRef.current;
+    const blogsRoute = FB_VIA_ROUTES.postsPaginated(cur.viaId, cur.pageFolder, {
+      scope: FB_VIA_SCAN.SCOPE_BLOG,
+      page: nextPage,
+      pageSize: nextPageSize,
+      blogFilter: nextFilter,
+      query: nextQuery,
+    });
+    const instant = resolveInstantPaginatedPosts(cur.viaId, cur.pageFolder, blogsRoute, {
+      scope: FB_VIA_SCAN.SCOPE_BLOG,
+      page: nextPage,
+      pageSize: nextPageSize,
+      blogFilter: nextFilter,
+      query: nextQuery,
+    });
+    if (!instant) return;
+    setItems(sortBlogPostsNewestFirst(instant.items.filter(hasPostBlogContent)));
+    setFilteredTotal(instant.totalCount);
+    setAllTotalCount(instant.allTotalCount);
+    setUploadedCount(instant.blogUploadedTotalCount);
+    setNotUploadedCount(instant.blogNotUploadedTotalCount);
+    setAllFilteredFolders(instant.allFilteredFolderNames);
+    setAllItemsSummary(instant.allItemsSummary);
+    setLoadedKey(cur.targetKey);
+    setLoading(false);
+  }, []);
   const handleChangeFilter = useCallback((nextFilter: "all" | FacebookPostBlogStatus) => {
     setBlogFilter(nextFilter);
+    tryApplyInstantBlogsQuery(FB_VIA_PAGINATION.FIRST_PAGE, latestBlogsQueryRef.current.pageSize, nextFilter, latestBlogsQueryRef.current.query);
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     scrollAreaRef.current?.scrollTo({ top: 0 });
   }, []);
   const handleChangeQuery = useCallback(
     (nextQuery: string) => {
       setQuery(nextQuery);
+      tryApplyInstantBlogsQuery(FB_VIA_PAGINATION.FIRST_PAGE, latestBlogsQueryRef.current.pageSize, latestBlogsQueryRef.current.blogFilter, nextQuery);
       setPage(FB_VIA_PAGINATION.FIRST_PAGE);
       scrollAreaRef.current?.scrollTo({ top: 0 });
       onConsumeJumpSearch?.();
@@ -1112,18 +1178,27 @@ export function FacebookBlogsTab({
     [onConsumeJumpSearch],
   );
   const handleClearQuery = useCallback(() => {
+    tryApplyInstantBlogsQuery(FB_VIA_PAGINATION.FIRST_PAGE, latestBlogsQueryRef.current.pageSize, latestBlogsQueryRef.current.blogFilter, "");
     setQuery("");
     setSearchInputEpoch((value) => value + 1);
     setPage(FB_VIA_PAGINATION.FIRST_PAGE);
     scrollAreaRef.current?.scrollTo({ top: 0 });
     onConsumeJumpSearch?.();
   }, [onConsumeJumpSearch]);
+  const handlePageSizeChange = useCallback((nextPageSize: number) => {
+    setPageSize(nextPageSize);
+    setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+    tryApplyInstantBlogsQuery(FB_VIA_PAGINATION.FIRST_PAGE, nextPageSize, latestBlogsQueryRef.current.blogFilter, latestBlogsQueryRef.current.query);
+    scrollAreaRef.current?.scrollTo({ top: 0 });
+  }, [tryApplyInstantBlogsQuery]);
   const handlePageChange = useCallback((nextPage: number) => {
+    tryApplyInstantBlogsQuery(nextPage, latestBlogsQueryRef.current.pageSize, latestBlogsQueryRef.current.blogFilter, latestBlogsQueryRef.current.query);
     setPage(nextPage);
     scrollAreaRef.current?.scrollTo({ top: 0 });
   }, []);
   const handleUpdated = useCallback(
     (updated: FacebookPost) => {
+      updateCachedPagePostItem(updated);
       setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       void load(true);
     },
@@ -1329,7 +1404,7 @@ export function FacebookBlogsTab({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, PS.TOOLBAR_BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, PS.TOOLBAR_BTN, "!min-w-[106px]", allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingBlogs} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
                   <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
                 </Button>
               ),
@@ -1337,7 +1412,7 @@ export function FacebookBlogsTab({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_REFRESH,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={cn(PS.BTN, PS.TOOLBAR_BTN)} disabled={refreshingList || deletingBlogs} onClick={() => void load()}>
+                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={cn(PS.BTN, PS.TOOLBAR_BTN)} disabled={refreshingList || deletingBlogs} onClick={() => void load(false, true)}>
                   {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.refresh}</span>
                 </Button>
@@ -1391,7 +1466,7 @@ export function FacebookBlogsTab({
           </div>
         )}
       </div>
-      <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={setPageSize} />
+      <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={handlePageSizeChange} />
       <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_BLOG} deleting={deletingBlogs} t={t} onClose={() => !deletingBlogs && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_BLOG} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingBlogs} t={t} onClose={() => !deletingBlogs && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookPostReorderModal target={reorderTarget} allSlots={allPostSlots.length ? allPostSlots : allItemsSummary} schedule={schedule} reordering={reordering} t={t} onClose={() => !reordering && setReorderTarget(null)} onConfirm={(sourceFolder, targetOrder) => void executeReorderBlog(sourceFolder, targetOrder)} />
@@ -1577,7 +1652,7 @@ export function FacebookWritingRulesTab({ currentLang, t }: { currentLang: Lang;
             </label>
             <label className={TS.RULES_TEXTAREA_FIELD}>
               <span className={S.FIELD_HEAD}>{t.rulesListFieldLabel}</span>
-              <StudioTextarea rows={8} value={shownRulesText} onChange={(event) => setRulesText(event.target.value)} className={cn(PS.CONTROL, TS.RULES_TEXTAREA_CONTROL)} />
+              <StudioTextarea rows={10} value={shownRulesText} onChange={(event) => setRulesText(event.target.value)} className={cn(PS.CONTROL, TS.RULES_TEXTAREA_CONTROL)} />
             </label>
           </div>
           <div className={TS.RULES_FOOTER_NOTE}>

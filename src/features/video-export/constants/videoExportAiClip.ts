@@ -43,7 +43,7 @@ export const VIDEO_EXPORT_AI_CLIP_CONSTANTS = {
   ACCEPT_IMAGES: "image/png,image/jpeg,image/webp",
   INPUT_ID_PREFIX: "ai-input-",
   SOURCE_ID_PREFIX: "ai-source-",
-  NOTE_ROWS: 3,
+  NOTE_ROWS: 4,
   PROGRESS_WEIGHT_NORMALIZE: 50,
   FILE_INPUT_TYPE: "file",
   FIELD_ID: "id",

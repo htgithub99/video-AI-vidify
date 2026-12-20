@@ -1,10 +1,20 @@
 import { FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB_VIA_UI } from "../../../constants/facebookVia.js";
-import type { PageDevelopment, FacebookPageAdsOverview, FacebookPageDetailTab, FacebookPaginatedPostsResult, FacebookPost, FacebookWebWritingRules } from "../../../types/facebookVia.js";
+import type {
+  FacebookAssetScope,
+  FacebookPageAdsOverview,
+  FacebookPageDetailTab,
+  FacebookPaginatedPostsResult,
+  FacebookPost,
+  FacebookPostsQueryOptions,
+  FacebookWebWritingRules,
+  PageDevelopment,
+} from "../../../types/facebookVia.js";
+import { projectPaginatedFacebookPosts } from "../lib/paginatedPostsQuery.js";
 import { requestFacebookViaApi } from "./facebookViaApi.js";
 
 export interface CachedStrategyBundle {
   posts: FacebookPost[];
-  development: Pick<PageDevelopment,"mode"|"startDate"> | null;
+  development: Pick<PageDevelopment, "mode" | "startDate"> | null;
 }
 
 const paginatedPostsCache = new Map<string, FacebookPaginatedPostsResult>();
@@ -12,6 +22,9 @@ const paginatedPostsInflight = new Map<string, Promise<FacebookPaginatedPostsRes
 
 const strategyBundleCache = new Map<string, CachedStrategyBundle>();
 const strategyBundleInflight = new Map<string, Promise<CachedStrategyBundle>>();
+
+const allBlogPostsCache = new Map<string, FacebookPost[]>();
+const allBlogPostsInflight = new Map<string, Promise<FacebookPost[]>>();
 
 const pageAdsCache = new Map<string, FacebookPageAdsOverview>();
 const pageAdsInflight = new Map<string, Promise<FacebookPageAdsOverview>>();
@@ -28,8 +41,34 @@ export function invalidatePagePosts(viaId: string, pageFolder: string) {
   const prefix = FB_VIA_ROUTES.posts(viaId, pageFolder).split("?")[0] + "?";
   for (const key of paginatedPostsCache.keys()) if (key.startsWith(prefix)) paginatedPostsCache.delete(key);
   for (const key of paginatedPostsInflight.keys()) if (key.startsWith(prefix)) paginatedPostsInflight.delete(key);
-  strategyBundleCache.delete(pagePairKey(viaId, pageFolder));
-  strategyBundleInflight.delete(pagePairKey(viaId, pageFolder));
+  const key = pagePairKey(viaId, pageFolder);
+  strategyBundleCache.delete(key);
+  strategyBundleInflight.delete(key);
+  allBlogPostsCache.delete(key);
+  allBlogPostsInflight.delete(key);
+}
+
+// Synchronously updates all warm in-memory caches when a single post is patched so subsequent filter switches stay exact.
+export function updateCachedPagePostItem(updated: FacebookPost): void {
+  const key = pagePairKey(updated.viaId, updated.pageFolder);
+  const existingBundle = strategyBundleCache.get(key);
+  if (existingBundle) {
+    strategyBundleCache.set(key, {
+      ...existingBundle,
+      posts: existingBundle.posts.map((item) => (item.id === updated.id ? updated : item)),
+    });
+  }
+  const existingBlogs = allBlogPostsCache.get(key);
+  if (existingBlogs) {
+    allBlogPostsCache.set(
+      key,
+      existingBlogs.map((item) => (item.id === updated.id ? updated : item)),
+    );
+  }
+  const prefix = FB_VIA_ROUTES.posts(updated.viaId, updated.pageFolder).split("?")[0] + "?";
+  for (const routeKey of paginatedPostsCache.keys()) {
+    if (routeKey.startsWith(prefix)) paginatedPostsCache.delete(routeKey);
+  }
 }
 
 export const getCachedPaginatedPosts = (routeUrl: string): FacebookPaginatedPostsResult | undefined =>
@@ -38,6 +77,25 @@ export const getCachedPaginatedPosts = (routeUrl: string): FacebookPaginatedPost
 export const setCachedPaginatedPosts = (routeUrl: string, data: FacebookPaginatedPostsResult): void => {
   paginatedPostsCache.set(routeUrl, data);
 };
+
+// Resolves any filter/date/search/page view in 0ms from either exact route cache or the full pre-warmed Page post list.
+export function resolveInstantPaginatedPosts(
+  viaId: string,
+  pageFolder: string,
+  routeUrl: string,
+  options: FacebookPostsQueryOptions = {},
+): FacebookPaginatedPostsResult | undefined {
+  const exact = paginatedPostsCache.get(routeUrl);
+  if (exact) return exact;
+  const activeScope: FacebookAssetScope = options.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
+  const key = pagePairKey(viaId, pageFolder);
+  const sourcePosts =
+    activeScope === FB_VIA_SCAN.SCOPE_BLOG ? allBlogPostsCache.get(key) : strategyBundleCache.get(key)?.posts;
+  if (!sourcePosts) return undefined;
+  const projected = projectPaginatedFacebookPosts(sourcePosts, activeScope, options);
+  paginatedPostsCache.set(routeUrl, projected);
+  return projected;
+}
 
 export const fetchPaginatedPostsWithCache = (routeUrl: string): Promise<FacebookPaginatedPostsResult> => {
   const existing = paginatedPostsInflight.get(routeUrl);
@@ -54,6 +112,22 @@ export const fetchPaginatedPostsWithCache = (routeUrl: string): Promise<Facebook
   return promise;
 };
 
+export const fetchAllBlogPostsWithCache = (viaId: string, pageFolder: string): Promise<FacebookPost[]> => {
+  const key = pagePairKey(viaId, pageFolder);
+  const existing = allBlogPostsInflight.get(key);
+  if (existing) return existing;
+  const promise = requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, pageFolder, FB_VIA_SCAN.SCOPE_BLOG))
+    .then((posts) => {
+      if (allBlogPostsInflight.get(key) === promise) allBlogPostsCache.set(key, posts);
+      return allBlogPostsCache.get(key) ?? posts;
+    })
+    .finally(() => {
+      if (allBlogPostsInflight.get(key) === promise) allBlogPostsInflight.delete(key);
+    });
+  allBlogPostsInflight.set(key, promise);
+  return promise;
+};
+
 export const getCachedStrategyBundle = (viaId: string, pageFolder: string): CachedStrategyBundle | undefined =>
   strategyBundleCache.get(pagePairKey(viaId, pageFolder));
 
@@ -63,18 +137,21 @@ export const setCachedStrategyBundle = (viaId: string, pageFolder: string, bundl
   strategyBundleCache.set(key, bundle);
 };
 
-export function loadDevelopment(viaId:string,pageFolder:string) {
-  const cached=getCachedStrategyBundle(viaId,pageFolder);
-  if(cached?.development) return Promise.resolve(cached.development);
-  return requestFacebookViaApi<CachedStrategyBundle["development"]>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId,pageFolder)+"?fields=development").catch(()=>null);
+export function loadDevelopment(viaId: string, pageFolder: string) {
+  const cached = getCachedStrategyBundle(viaId, pageFolder);
+  if (cached?.development) return Promise.resolve(cached.development);
+  return requestFacebookViaApi<CachedStrategyBundle["development"]>(
+    FB_VIA_ROUTES.pageAiMarketingPlan(viaId, pageFolder) + "?fields=development",
+  ).catch(() => null);
 }
+
 export const fetchStrategyBundleWithCache = (viaId: string, pageFolder: string): Promise<CachedStrategyBundle> => {
   const key = pagePairKey(viaId, pageFolder);
   const existing = strategyBundleInflight.get(key);
   if (existing) return existing;
   const promise = Promise.all([
     requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, pageFolder, FB_VIA_SCAN.SCOPE_POST)),
-    loadDevelopment(viaId,pageFolder),
+    loadDevelopment(viaId, pageFolder),
   ])
     .then(([posts, development]) => {
       const bundle: CachedStrategyBundle = { posts, development };
@@ -139,6 +216,15 @@ export const buildInitialPostsRoute = (viaId: string, pageFolder: string): strin
     statusFilter: FB_VIA_UI.STATUS_FILTER_ALL,
   });
 
+export const buildAllDatesPostsRoute = (viaId: string, pageFolder: string): string =>
+  FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+    page: FB_VIA_PAGINATION.FIRST_PAGE,
+    pageSize: FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE,
+    dateFilter: FB_VIA_UI.FILTER_ALL,
+    tzOffsetMinutes: new Date().getTimezoneOffset(),
+    statusFilter: FB_VIA_UI.STATUS_FILTER_ALL,
+  });
+
 export const buildInitialBlogsRoute = (viaId: string, pageFolder: string): string =>
   FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
     scope: FB_VIA_SCAN.SCOPE_BLOG,
@@ -166,6 +252,7 @@ export const prefetchFacebookPageTab = async (
     if (tab === FB_VIA_UI.TAB_BLOGS) {
       await Promise.all([
         fetchPaginatedPostsWithCache(buildInitialBlogsRoute(viaId, pageFolder)),
+        fetchAllBlogPostsWithCache(viaId, pageFolder).catch(() => []),
         fetchPaginatedPostsWithCache(buildInitialBlogSlotsSummaryRoute(viaId, pageFolder)).catch(() => null),
       ]);
       return;
@@ -183,18 +270,26 @@ export const prefetchFacebookPageTab = async (
       return;
     }
     if (tab === FB_VIA_UI.TAB_POSTS) {
-      await fetchPaginatedPostsWithCache(buildInitialPostsRoute(viaId, pageFolder));
+      await Promise.all([
+        fetchPaginatedPostsWithCache(buildInitialPostsRoute(viaId, pageFolder)),
+        fetchPaginatedPostsWithCache(buildAllDatesPostsRoute(viaId, pageFolder)).catch(() => null),
+        fetchStrategyBundleWithCache(viaId, pageFolder).catch(() => null),
+      ]);
     }
   } catch {
     // Let individual panel surface its own error UI if needed.
   }
 };
 
-// Warms all detail tabs for a Page in the background so tab switching has zero loading states.
+// Warms all detail tabs and full post/blog lists for a Page so tab and filter switching occur in 0ms.
 export const warmFacebookPageAllTabs = (viaId: string, pageFolder: string): void => {
   const postsRoute = buildInitialPostsRoute(viaId, pageFolder);
   if (!paginatedPostsCache.has(postsRoute)) {
     void fetchPaginatedPostsWithCache(postsRoute).catch(() => undefined);
+  }
+  const allDatesRoute = buildAllDatesPostsRoute(viaId, pageFolder);
+  if (!paginatedPostsCache.has(allDatesRoute)) {
+    void fetchPaginatedPostsWithCache(allDatesRoute).catch(() => undefined);
   }
   const blogsRoute = buildInitialBlogsRoute(viaId, pageFolder);
   if (!paginatedPostsCache.has(blogsRoute)) {
@@ -204,6 +299,9 @@ export const warmFacebookPageAllTabs = (viaId: string, pageFolder: string): void
   const pairKey = pagePairKey(viaId, pageFolder);
   if (!strategyBundleCache.has(pairKey)) {
     void fetchStrategyBundleWithCache(viaId, pageFolder).catch(() => undefined);
+  }
+  if (!allBlogPostsCache.has(pairKey)) {
+    void fetchAllBlogPostsWithCache(viaId, pageFolder).catch(() => undefined);
   }
   if (!pageAdsCache.has(pairKey)) {
     void fetchPageAdsWithCache(viaId, pageFolder).catch(() => undefined);

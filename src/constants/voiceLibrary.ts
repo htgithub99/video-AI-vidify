@@ -347,7 +347,7 @@ export const MOTION_VOICE_PANEL_STYLES = {
   PLAY_BTN_CIRCULAR: "w-8 h-8 rounded-full flex items-center justify-center border border-purple-500/35 hover:border-pink-400/80 text-purple-400 hover:text-pink-300 bg-transparent hover:bg-transparent transition-all duration-200 hover:scale-110 active:scale-95 shrink-0 cursor-pointer disabled:opacity-40",
   PLAY_BTN_PLAYING: "w-8 h-8 rounded-full flex items-center justify-center border border-rose-500/70 hover:border-rose-400 text-rose-400 hover:text-rose-300 bg-transparent hover:bg-transparent transition-all duration-200 hover:scale-110 active:scale-95 animate-pulse shrink-0 cursor-pointer",
   ICON: "w-3.5 h-3.5",
-  EMPTY: "text-xs text-slate-400 text-center py-10 px-4 border border-dashed border-slate-800 rounded-2xl bg-slate-955/30 flex flex-col items-center justify-center gap-3",
+  EMPTY: "flex-1 h-full min-h-[240px] w-full text-xs text-slate-400 text-center py-10 px-4 border border-dashed border-slate-800 rounded-2xl bg-slate-955/30 flex flex-col items-center justify-center gap-3",
   DROPZONE: "border-2 border-dashed border-purple-500/30 hover:border-purple-500/60 bg-purple-950/10 hover:bg-purple-950/20 rounded-2xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2",
   BUSY: "text-xs text-purple-300 flex items-center gap-2 font-medium",
   ACTIONS: "flex items-center justify-end gap-2.5 flex-wrap pt-2",

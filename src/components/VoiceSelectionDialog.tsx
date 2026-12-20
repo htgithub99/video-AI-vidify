@@ -293,7 +293,7 @@ export const VoiceSelectionDialog: React.FC<VoiceSelectionDialogProps> = ({ isOp
           </div>
         </div>
         <div
-          className={cn(REFACTOR_CONSTANTS.VOICE_DIALOG_SCROLL_CLASS)}
+          className={cn(REFACTOR_CONSTANTS.VOICE_DIALOG_SCROLL_CLASS, _.isEmpty(filteredVoices) && !loading && "flex flex-col")}
           onScroll={(event) => {
             if (_.gt(event.currentTarget.scrollTop, SecurityConstants.ZERO)) {
               userRequestedNextPageRef.current = true;
@@ -306,12 +306,12 @@ export const VoiceSelectionDialog: React.FC<VoiceSelectionDialogProps> = ({ isOp
           ) : (
             <>
               {_.isEmpty(filteredVoices) && !loading && (
-                <div className={cn(RT_UI.FLEX_FLEX_COL_ITEMS_CENTER_JUSTIFY_CENTER_TEXT_SLATE_500)}>
+                <div className={cn(RT_UI.FLEX_FLEX_COL_ITEMS_CENTER_JUSTIFY_CENTER_TEXT_SLATE_500, "flex-1 h-full min-h-[380px] w-full rounded-2xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-8")}>
                   <Mic className={cn(RT_UI.W_16_H_16_MB_3_OPACITY_20)} />
                   <p className={cn(RT_UI.TEXT_XS_FONT_SEMIBOLD_OPACITY_70)}>{dialogTexts.noVoices}</p>
                 </div>
               )}
-              <div className={cn(RT_UI.GRID_GRID_COLS_1_LG_GRID_COLS_2_XL_GRID)}>
+              {!_.isEmpty(filteredVoices) && <div className={cn(RT_UI.GRID_GRID_COLS_1_LG_GRID_COLS_2_XL_GRID)}>
                 {_.map(filteredVoices, (voice) => {
                   const isSelected = _.isEqual(selectedVoiceId, _.get(voice, SOURCE_TEXT_VOICE_ID));
                   const isPlaying = _.isEqual(playingId, _.get(voice, REFACTOR_CONSTANTS.VD_VOICE_ID_KEY));
@@ -364,8 +364,8 @@ export const VoiceSelectionDialog: React.FC<VoiceSelectionDialogProps> = ({ isOp
                     </div>
                   );
                 })}
-              </div>
-              <div ref={observerTarget} className={cn(RT_UI.H_4_W_FULL_MT_4)} />
+              </div>}
+              {!_.isEmpty(filteredVoices) && <div ref={observerTarget} className={cn(RT_UI.H_4_W_FULL_MT_4)} />}
               {loading && !_.isEmpty(filteredVoices) && (
                 <div className={cn(RT_UI.PY_6_FLEX_FLEX_COL_ITEMS_CENTER_JUSTIFY_CENTER_GAP)}>
                   <div className={cn(RT_UI.W_6_H_6_BORDER_2_BORDER_SLATE_700_BORDER)} />

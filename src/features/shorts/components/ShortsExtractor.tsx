@@ -486,7 +486,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
                     disabled={isProcessing}
                     onClick={() => setAspectRatio(ShortsAspectRatio.VERTICAL_9_16)}
                     className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT, {
-                      "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md scale-[1.02]": aspectRatio === ShortsAspectRatio.VERTICAL_9_16,
+                      "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md": aspectRatio === ShortsAspectRatio.VERTICAL_9_16,
                       "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": aspectRatio !== ShortsAspectRatio.VERTICAL_9_16,
                     })}>
                     <Smartphone className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />
@@ -498,7 +498,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
                     disabled={isProcessing}
                     onClick={() => setAspectRatio(ShortsAspectRatio.HORIZONTAL_16_9)}
                     className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT, {
-                      "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md scale-[1.02]": aspectRatio === ShortsAspectRatio.HORIZONTAL_16_9,
+                      "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md": aspectRatio === ShortsAspectRatio.HORIZONTAL_16_9,
                       "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": aspectRatio !== ShortsAspectRatio.HORIZONTAL_16_9,
                     })}>
                     <Tv className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />
@@ -510,7 +510,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
                     disabled={isProcessing}
                     onClick={() => setAspectRatio(ShortsAspectRatio.SQUARE_1_1)}
                     className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT, {
-                      "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md scale-[1.02]": aspectRatio === ShortsAspectRatio.SQUARE_1_1,
+                      "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md": aspectRatio === ShortsAspectRatio.SQUARE_1_1,
                       "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": aspectRatio !== ShortsAspectRatio.SQUARE_1_1,
                     })}>
                     <Square className={cn(RT_SHARED.W_3_5_H_3_5_SHRINK_0)} />
@@ -540,7 +540,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
                             type={SOURCE_TEXT_BUTTON}
                             disabled={isProcessing}
                             onClick={() => setReframeMode(item.mode)}
-                            className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT_C0290D, { "bg-gradient-to-r from-indigo-600 to-purple-600 border-indigo-400 text-white shadow-indigo-600/30 shadow-md scale-[1.02]": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-indigo-500/40 hover:bg-slate-900": !isSelected })}>
+                            className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT_C0290D, { "bg-gradient-to-r from-indigo-600 to-purple-600 border-indigo-400 text-white shadow-indigo-600/30 shadow-md": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-indigo-500/40 hover:bg-slate-900": !isSelected })}>
                             <Icon className={cn(RT_SHORTS.W_3_H_3_SHRINK_0)} />
                             <span className={RT_SHARED.TRUNCATE}>{item.label}</span>
                           </Button>
@@ -565,7 +565,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
                       type={SOURCE_TEXT_BUTTON}
                       disabled={isProcessing}
                       onClick={() => setClipCount(num)}
-                      className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT_46701E, { "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md scale-[1.02]": clipCount === num, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": clipCount !== num })}>
+                      className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT_46701E, { "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md": clipCount === num, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": clipCount !== num })}>
                       {num}
                     </Button>
                   ))}
@@ -593,7 +593,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
                         type={SOURCE_TEXT_BUTTON}
                         disabled={isProcessing}
                         onClick={() => setDurationMode(opt.value)}
-                        className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT_F550DB, { "bg-gradient-to-r from-amber-600 to-rose-600 border-amber-400 text-white shadow-amber-600/30 shadow-md scale-[1.02]": durationMode === opt.value, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-amber-500/40 hover:bg-slate-900": durationMode !== opt.value })}>
+                        className={cn(RT_SHORTS.H_8_ROUNDED_XL_BORDER_FONT_MONO_FONT_BOLD_TEXT_F550DB, { "bg-gradient-to-r from-amber-600 to-rose-600 border-amber-400 text-white shadow-amber-600/30 shadow-md": durationMode === opt.value, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-amber-500/40 hover:bg-slate-900": durationMode !== opt.value })}>
                         {opt.label}
                       </Button>
                     ),
@@ -652,7 +652,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
             </StudioCard>
           </div>
         </div>
-        <StudioCard className={cn(RT_SHARED.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_5_SPACE)}>
+        <StudioCard className={cn(RT_SHARED.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_5_SPACE, !hasClips && "flex-1 flex flex-col")}>
           <div className={cn(RT_SHORTS.FLEX_FLEX_COL_SM_FLEX_ROW_SM_ITEMS_CENTER_JUSTIFY)}>
             <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_5_MIN_W_0)}>
               <span className={cn(RT_SHARED.W_6_H_6_ROUNDED_XL_BG_PURPLE_500_15)}>{text.STEP_03}</span>

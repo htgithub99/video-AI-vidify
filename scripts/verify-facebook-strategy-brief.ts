@@ -19,7 +19,7 @@ const blog = { ...target, blogStatus: "uploaded", blogTitle: "Country song", blo
 const input = { page, posts: [target, { ...target, pageFolder: "other", caption: "SECRET" }], blogs: [blog, { ...blog, viaId: "x", blogTitle: "SECRET" }, { ...blog, blogUrl: "https://www.facebook.com/SECRET" }], rules: "CUSTOM_RULE", now };
 for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   const result = strategyBrief({ ...input, options: { mode, targetDate: "2026-12-20" } });
-  assert.ok(result.text.includes('"additional":1'));
+  assert.ok(mode === "link_push" ? result.text.includes('"mode":"link_push"') && result.text.includes('"maxNewLinks":2') : result.text.includes('"additional":1'));
   assert.ok(result.text.includes("08:00"));
   assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
   for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "REAL_HD requires light AI", "status draft", "media.png", "Verify each news story using one reliable source only", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
@@ -121,11 +121,11 @@ for (const [name, niche] of [
     assert.ok(text.includes("3–5 source photos · 3–5 separate files") && !text.includes("This applies to every source photo"));
     assert.ok(text.includes("Only when REAL_HD is selected"));
     if (!["politics", "news"].includes(niche)) {
-      for (const detail of ["Preserve identity, age", "extend only the surrounding background", "clearly labeled illustration", "115 characters", "Do not default to REAL_HD", "zero source photos and one output", "no layout and zero files"]) assert.ok(text.includes(detail), detail);
+    for (const detail of ["Preserve identity, age", "extend only the surrounding background", "clearly labeled illustration", "115 characters", "Do not default to REAL_HD", "zero source photos", "use L16", "native Facebook background"]) assert.ok(text.includes(detail), detail);
     }
     if (niche === "NFL") assert.ok(text.includes("America/Chicago"));
     if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("180–320"));
-    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /AI_GENERATED|FB_NATIVE_COLOR|create generated artwork|For original illustrations/);
+    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /AI_GENERATED|create generated artwork|For original illustrations/);
   }
 }
 console.log("PASS: link deduplication, reserved slots, old posts, launch checkpoints, 09:00 schedule, 6 modes x 5 niches");

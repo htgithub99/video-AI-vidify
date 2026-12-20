@@ -100,7 +100,7 @@ export const MotionVoiceTrainPanel: FC<Props> = ({ lang, onTrained }) => {
             </MotionVoiceField>
           </div>
           <MotionVoiceField label={t.DESCRIPTION_LABEL}>
-            <StudioTextarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t.DESCRIPTION_HINT} rows={2} className={W.TEXTAREA} disabled={busy} />
+            <StudioTextarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t.DESCRIPTION_HINT} rows={3} className={W.TEXTAREA} disabled={busy} />
           </MotionVoiceField>
           <div className={W.FORM}>
             <div className={W.ASIDE_TITLE}>

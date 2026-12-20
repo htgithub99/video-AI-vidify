@@ -61,7 +61,7 @@ const SidebarItem: FC<{
         "app-nav-item group box-border flex h-11 w-full items-center gap-2.5 rounded-xl border px-3 text-[15px] font-bold transition-colors",
         isSelected
           ? "border-[var(--studio-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent)]"
-          : "border-transparent text-[var(--studio-text-secondary)] hover:border-[var(--studio-border)] hover:bg-[var(--studio-surface-raised)] hover:text-[var(--studio-text)]",
+          : "border-transparent text-[var(--studio-text-secondary)]",
         isCollapsed ? "justify-center px-0" : "justify-start text-left",
       )}
       title={isCollapsed ? item.label : undefined}
@@ -71,7 +71,7 @@ const SidebarItem: FC<{
           "app-nav-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
           isSelected
             ? "bg-[var(--studio-primary)] text-[var(--studio-on-primary)]"
-            : "text-[var(--studio-text-muted)] group-hover:text-[var(--studio-accent)]",
+            : "text-[var(--studio-text-muted)]",
         )}
       >
         <Icon className="h-[18px] w-[18px] shrink-0" />

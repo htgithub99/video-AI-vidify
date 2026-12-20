@@ -458,7 +458,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
                         type={SOURCE_TEXT_BUTTON}
                         disabled={!!busy}
                         onClick={() => setRequest(sample.text)}
-                        className={cn(RT_FLOW.RELATIVE_H_8_PX_3_ROUNDED_XL_BORDER_FONT_BOLD, { "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md scale-[1.02]": isSelected, "bg-slate-955/90 border-slate-800 !text-slate-300 hover:!text-white hover:border-purple-500/40 hover:bg-slate-900/90": !isSelected })}
+                        className={cn(RT_FLOW.RELATIVE_H_8_PX_3_ROUNDED_XL_BORDER_FONT_BOLD, { "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md": isSelected, "bg-slate-955/90 border-slate-800 !text-slate-300 hover:!text-white hover:border-purple-500/40 hover:bg-slate-900/90": !isSelected })}
                       >
                         <span>{sample.title}</span>
                       </Button>
@@ -561,7 +561,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
             </div>
             <div className={cn(RT_FLOW.FLEX_1_MIN_H_0_FLEX_FLEX_COL_OVERFLOW_HIDDEN)}>
               {!clips.length ? (
-                <div className={cn(RT_FLOW.FLEX_1_FLEX_ITEMS_CENTER_JUSTIFY_CENTER_TEXT_CENTER_PY)}>
+                <div className={cn(RT_FLOW.FLEX_1_FLEX_ITEMS_CENTER_JUSTIFY_CENTER_TEXT_CENTER_PY, "h-full min-h-[220px] w-full rounded-xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-6")}>
                   <p className={cn(RT_FLOW.TEXT_XS_FONT_MEDIUM)}>{flowTexts.ENTER_REQUEST}</p>
                 </div>
               ) : (
@@ -593,7 +593,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
             </div>
           </StudioCard>
         </div>
-        <StudioCard className={cn(RT_FLOW.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_5_SM)}>
+        <StudioCard className={cn(RT_FLOW.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_5_SM, !clips.length && "flex-1 flex flex-col")}>
           <div className={cn(RT_FLOW.FLEX_FLEX_WRAP_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_3_BORDER_254F0C)}>
             <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_GAP_2_5)}>
               <span className={cn(RT_FLOW.W_6_H_6_ROUNDED_XL_BG_ROSE_500_15)}>{SOURCE_TEXT_03}</span>
@@ -609,7 +609,7 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
             </div>
           </div>
           {!clips.length ? (
-            <div className={cn(RT_FLOW.TEXT_CENTER_PY_10_SPACE_Y_2_TEXT_SLATE_500)}>
+            <div className={cn(RT_FLOW.TEXT_CENTER_PY_10_SPACE_Y_2_TEXT_SLATE_500, "flex-1 h-full min-h-[240px] w-full rounded-2xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-8 flex flex-col items-center justify-center")}>
               <div className={cn(RT_FLOW.W_10_H_10_ROUNDED_2XL_BG_SLATE_800_60)}>
                 <Video className={cn(RT_FLOW.W_5_H_5_TEXT_SLATE_500)} />
               </div>

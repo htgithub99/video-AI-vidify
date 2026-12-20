@@ -76,12 +76,12 @@ export const ReupScriptReview: FC<{ studio: ReupStudio }> = ({ studio }) => {
                             <p className={S.SHOT_TIME}>{reupClock(at.start)}</p>
                           </div>
                         )}
-                        <StudioTextarea className={cn(S.INPUT, S.TEXTAREA)} rows={2} aria-label={text.CUE} value={cue.text} onChange={(e) => edit((d) => void (d.outputs[o].sections[i].cues![k].text = e.target.value))} />
+                        <StudioTextarea className={cn(S.INPUT, S.TEXTAREA)} rows={3} aria-label={text.CUE} value={cue.text} onChange={(e) => edit((d) => void (d.outputs[o].sections[i].cues![k].text = e.target.value))} />
                       </div>
                     );
                   })
                 ) : (
-                  <StudioTextarea className={cn(S.INPUT, S.TEXTAREA)} rows={Math.min(8, Math.max(2, Math.ceil(section.text.length / 110)))} value={section.text} onChange={(e) => edit((d) => void (d.outputs[o].sections[i].text = e.target.value))} />
+                  <StudioTextarea className={cn(S.INPUT, S.TEXTAREA)} rows={Math.min(8, Math.max(3, Math.ceil(section.text.length / 110)))} value={section.text} onChange={(e) => edit((d) => void (d.outputs[o].sections[i].text = e.target.value))} />
                 )}
                 {!section.cues?.length && !!section.shots.length && (
                   <div className={S.SHOTS}>

@@ -148,7 +148,7 @@ export function FacebookViaFormModal({
                   </Button>
                 </div>
               </div>
-              <StudioTextarea id={FB_VIA_UI.FIELD_ID_VIA} rows={2} placeholder={t.quickPastePlaceholder} value={form.via} onChange={(event) => applyRawViaString(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
+              <StudioTextarea id={FB_VIA_UI.FIELD_ID_VIA} rows={3} placeholder={t.quickPastePlaceholder} value={form.via} onChange={(event) => applyRawViaString(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
               <span className={S.FIELD_HINT}>{t.viaHint}</span>
             </div>
             <div className={S.CRED_SECTION}>
@@ -272,7 +272,7 @@ export function FacebookViaFormModal({
                     <span className={S.TRUNCATE}>{t.copy}</span>
                   </Button>
                 </div>
-                <StudioTextarea id={FB_VIA_UI.FIELD_ID_COOKIE} rows={2} placeholder={t.cookiePlaceholder} value={credentials.cookie} onChange={(event) => onChangeCredentials({ cookie: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO)} />
+                <StudioTextarea id={FB_VIA_UI.FIELD_ID_COOKIE} rows={3} placeholder={t.cookiePlaceholder} value={credentials.cookie} onChange={(event) => onChangeCredentials({ cookie: event.target.value })} className={cn(S.CONTROL, S.CONTROL_MONO)} />
               </div>
             </div>
             <div className={S.FIELD}>
@@ -303,7 +303,7 @@ export function FacebookViaFormModal({
                 </label>
                 <span className={S.OPTIONAL_TAG}>{t.optional}</span>
               </div>
-              <StudioTextarea id={FB_VIA_UI.FIELD_ID_NOTES} rows={2} value={form.notes} onChange={(event) => onChangeForm({ notes: event.target.value })} className={S.CONTROL} />
+              <StudioTextarea id={FB_VIA_UI.FIELD_ID_NOTES} rows={3} value={form.notes} onChange={(event) => onChangeForm({ notes: event.target.value })} className={S.CONTROL} />
             </div>
             {formError && (
               <div role={FB_VIA_UI.ROLE_ALERT} className={S.FORM_ERROR_BOX}>

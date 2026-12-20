@@ -985,7 +985,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
                           setResults([]);
                         }}
                         disabled={isBusy}
-                        className={cn(SOURCE_TEXT_H_8_ROUNDED_XL_BORDER_FONT_MONO, { "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md scale-[1.02]": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": !isSelected })}
+                        className={cn(SOURCE_TEXT_H_8_ROUNDED_XL_BORDER_FONT_MONO, { "bg-gradient-to-r from-purple-600 to-pink-600 border-purple-400 text-white shadow-purple-600/30 shadow-md": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-purple-500/40 hover:bg-slate-900": !isSelected })}
                       >
                         <span>{count}</span>
                       </Button>
@@ -1025,7 +1025,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
                           setResults([]);
                         }}
                         disabled={isBusy}
-                        className={cn(SOURCE_TEXT_H_8_ROUNDED_XL_BORDER_FONT_MONO, { "bg-gradient-to-r from-amber-600 to-rose-600 border-amber-400 text-white shadow-amber-600/30 shadow-md scale-[1.02]": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-amber-500/40 hover:bg-slate-900": !isSelected })}
+                        className={cn(SOURCE_TEXT_H_8_ROUNDED_XL_BORDER_FONT_MONO, { "bg-gradient-to-r from-amber-600 to-rose-600 border-amber-400 text-white shadow-amber-600/30 shadow-md": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-amber-500/40 hover:bg-slate-900": !isSelected })}
                       >
                         <span>{count}</span>
                       </Button>
@@ -1069,7 +1069,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
                             setResults([]);
                           }}
                           disabled={isBusy}
-                          className={cn(SOURCE_TEXT_H_8_ROUNDED_XL_BORDER_FONT_MONO_2, { "bg-gradient-to-r from-indigo-600 to-purple-600 border-indigo-400 text-white shadow-indigo-600/30 shadow-md scale-[1.02]": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-indigo-500/40 hover:bg-slate-900": !isSelected })}
+                          className={cn(SOURCE_TEXT_H_8_ROUNDED_XL_BORDER_FONT_MONO_2, { "bg-gradient-to-r from-indigo-600 to-purple-600 border-indigo-400 text-white shadow-indigo-600/30 shadow-md": isSelected, "bg-slate-955/90 border-slate-800 text-slate-300 hover:text-white hover:border-indigo-500/40 hover:bg-slate-900": !isSelected })}
                         >
                           <span className={SOURCE_TEXT_TRUNCATE}>{item.label}</span>
                         </Button>
@@ -1164,7 +1164,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
             </StudioCard>
           </div>
         </div>
-        <StudioCard className={cn(SOURCE_TEXT_GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_2)}>
+        <StudioCard className={cn(SOURCE_TEXT_GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_2, _.isEmpty(results) && "flex-1 flex flex-col")}>
           <div className={cn(SOURCE_TEXT_FLEX_FLEX_COL_SM_FLEX_ROW_SM_2)}>
             <div className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5_MIN)}>
               <span className={cn(SOURCE_TEXT_W_6_H_6_ROUNDED_XL_BG)}>{text.STEP_03}</span>

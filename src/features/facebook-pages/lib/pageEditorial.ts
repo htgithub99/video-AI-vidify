@@ -12,6 +12,7 @@ export const editorialGoals: Record<PageGrowthMode, string> = {
   growth: "Cho người mới đủ bối cảnh, ưu tiên chi tiết hữu ích hoặc cảm xúc đáng chia sẻ.",
   traffic: "Trả lời ý chính ngay trên Page. Blog bổ sung bằng chứng hoặc diễn biến, không giấu đáp án.",
   steady: "Giữ giọng quen thuộc và chủ đề ổn định, mỗi lần chỉ thử thay một yếu tố.",
+  link_push: "Trả lời giá trị chính ngay trên Page rồi dùng hai bài web để mở rộng chủ đề và đo traffic.",
 };
 
 export function captionRange(strategy: string, launch: boolean, context: boolean): [number, number] {

@@ -225,9 +225,9 @@ export default function WorkflowActivityDialog({ isOpen, onClose, language }: Wo
             </Tooltip>
           </div>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pr-1" role={WORKFLOW_ACTIVITY_CONFIG.A11Y.ROLE_LOG} aria-live={WORKFLOW_ACTIVITY_CONFIG.A11Y.ARIA_LIVE_POLITE}>
+        <div className={cn("flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1", !shown.length ? "flex flex-col" : "space-y-2.5")} role={WORKFLOW_ACTIVITY_CONFIG.A11Y.ROLE_LOG} aria-live={WORKFLOW_ACTIVITY_CONFIG.A11Y.ARIA_LIVE_POLITE}>
           {!shown.length ? (
-            <div className={cn(SOURCE_TEXT_PY_14_PX_4_FLEX_FLEX_COL)}>
+            <div className={cn(SOURCE_TEXT_PY_14_PX_4_FLEX_FLEX_COL, "flex-1 h-full min-h-[280px] w-full justify-center")}>
               <div className={cn(SOURCE_TEXT_W_12_H_12_ROUNDED_2XL_BG_2)}>
                 <ClipboardList className={cn(SOURCE_TEXT_W_6_H_6)} />
               </div>

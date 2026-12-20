@@ -53,6 +53,10 @@
 @source "../index.html";
 @custom-variant dark (&:where(.dark, .dark *));
 @variant dark (&:where(.dark, .dark *));
+@custom-variant hover (&:where([data-allow-hover="true"]:hover));
+@variant hover (&:where([data-allow-hover="true"]:hover));
+@custom-variant group-hover (&:is(:where(.group\/hint, .group\/video, .group\/vol, .group\/track):hover *));
+@variant group-hover (&:is(:where(.group\/hint, .group\/video, .group\/vol, .group\/track):hover *));
 @theme {
   --color-slate-205: #e9e3f0;
   --color-slate-250: #ddd5e6;
@@ -415,7 +419,7 @@
   }
 }
 .tab-content-fade {
-  animation: tabFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: none !important;
 }
 .tab-loading-overlay {
   position: absolute;
@@ -527,9 +531,9 @@ html.light .advanced-config-icon {
 :root.light .header-control-container button {
   color: var(--color-slate-350) !important;
 }
-:root.light .header-control-container button:hover {
-  background: rgba(225, 29, 72, 0.12) !important;
-  color: var(--color-rose-600) !important;
+:root.light .header-control-container button[data-allow-hover="true"]:hover {
+  background: transparent !important;
+  color: var(--studio-accent) !important;
 }
 :root.light .header-control-item {
   background: rgba(255, 253, 249, 0.95) !important;
@@ -602,14 +606,14 @@ button:not(.btn-icon-tiny):not(.btn-tag):not(.header-action-btn):not(.btn-lang-i
     color 0.15s ease,
     transform 0.15s ease !important;
 }
-.toast-close-btn:hover,
-[data-close-button]:hover {
+.toast-close-btn[data-allow-hover="true"]:hover,
+[data-close-button][data-allow-hover="true"]:hover {
   color: var(--color-rose-500) !important;
   background: transparent !important;
   background-color: transparent !important;
   border: none !important;
   box-shadow: none !important;
-  transform: scale(1.15) !important;
+  transform: none !important;
 }
 ::-webkit-scrollbar {
   width: 6px;
@@ -654,7 +658,7 @@ input[type="button"],
 select {
   cursor: pointer !important;
   transition-property: color, background-color, border-color, box-shadow, opacity, transform !important;
-  transition-duration: 160ms !important;
+  transition-duration: 0s !important;
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1) !important;
 }
 button:disabled,
@@ -668,7 +672,7 @@ input,
 textarea,
 select {
   transition-property: color, background-color, border-color, box-shadow !important;
-  transition-duration: 160ms !important;
+  transition-duration: 0s !important;
 }
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]):not([type="file"]):not(.bg-transparent):not(.search-input-clean),
 select:not([multiple]),
@@ -685,9 +689,9 @@ a:focus-visible,
   outline-offset: 2px !important;
 }
 a {
-  transition: color 0.2s ease-in-out !important;
+  transition: none !important;
 }
-a:hover {
+a[data-allow-hover="true"]:hover {
   color: var(--studio-accent) !important;
 }
 .shadow-2xl,
@@ -880,7 +884,7 @@ textarea:not(.bg-transparent) {
   color: var(--color-slate-100);
   border: 1px solid var(--color-slate-800);
   border-radius: 0.75rem;
-  transition: all 0.2s ease-in-out;
+  transition: none !important;
 }
 :root.light input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not(.bg-transparent):not(.search-input-clean),
 :root.light textarea:not(.bg-transparent) {
@@ -1446,7 +1450,7 @@ select optgroup {
   justify-content: center !important;
   transition: color 0.15s ease !important;
 }
-[data-sonner-toast] [data-close-button]:is(:hover, :focus-visible) {
+[data-sonner-toast] [data-close-button][data-allow-hover="true"]:hover {
   background: transparent !important;
   background-color: transparent !important;
   color: var(--studio-danger) !important;
@@ -1576,12 +1580,12 @@ html.dark .modal-close-button-custom,
   box-shadow: none !important;
   opacity: 1 !important;
 }
-:root.light .modal-close-button-custom:is(:hover, :focus-visible),
-html.light .modal-close-button-custom:is(:hover, :focus-visible),
-.light .modal-close-button-custom:is(:hover, :focus-visible),
-:root.dark .modal-close-button-custom:is(:hover, :focus-visible),
-html.dark .modal-close-button-custom:is(:hover, :focus-visible),
-.dark .modal-close-button-custom:is(:hover, :focus-visible) {
+:root.light .modal-close-button-custom[data-allow-hover="true"]:hover,
+html.light .modal-close-button-custom[data-allow-hover="true"]:hover,
+.light .modal-close-button-custom[data-allow-hover="true"]:hover,
+:root.dark .modal-close-button-custom[data-allow-hover="true"]:hover,
+html.dark .modal-close-button-custom[data-allow-hover="true"]:hover,
+.dark .modal-close-button-custom[data-allow-hover="true"]:hover {
   background: transparent !important;
   background-color: transparent !important;
   color: var(--studio-danger) !important;

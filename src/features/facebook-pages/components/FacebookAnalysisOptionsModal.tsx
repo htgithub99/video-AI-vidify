@@ -17,7 +17,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
 import {
@@ -51,6 +50,7 @@ const GROWTH_MODE_ICONS: Record<PageGrowthMode, LucideIcon> = {
   growth: TrendingUp,
   traffic: ExternalLink,
   steady: ShieldCheck,
+  link_push: Link2,
 };
 
 const SECTION_CARD =
@@ -58,7 +58,7 @@ const SECTION_CARD =
 const SECTION_HEAD = "flex flex-wrap items-center justify-between gap-2";
 const SECTION_TITLE =
   "inline-flex items-center gap-1.5 text-[13px] font-extrabold text-[var(--studio-text)] leading-none";
-const HINT_ROW = "text-xs leading-snug text-[var(--studio-text-muted)]";
+const HINT_ROW = "min-h-[38px] flex items-center text-xs leading-snug text-[var(--studio-text-muted)]";
 const MODE_TILE_BTN =
   "box-border !h-10 !min-h-[40px] !max-h-[40px] w-full px-3 justify-center !gap-1.5 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none";
 const CONTROL_BOX_40 =
@@ -189,12 +189,12 @@ export function FacebookAnalysisOptionsModal({
                 setCopying(false);
               }
             }}>
-            {copying ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Copy className={S.ICON_3_5} aria-hidden="true" />}
-            <span>{copying ? choose("Đang chép…", "Copying…") : choose("Chép kế hoạch", "Copy planning prompt")}</span>
+            <Copy className={S.ICON_3_5} aria-hidden="true" />
+            <span>{choose("Chép kế hoạch", "Copy planning prompt")}</span>
           </Button>
         </>
       }>
-      <fieldset disabled={copying} className="m-0 min-w-0 border-0 p-0 space-y-2.5 text-sm text-[var(--studio-text)]">
+      <fieldset className="m-0 min-w-0 border-0 p-0 space-y-2.5 text-sm text-[var(--studio-text)]">
         {/* 1. Page growth mode */}
         <section className={SECTION_CARD}>
           <div className={SECTION_HEAD}>
@@ -229,52 +229,64 @@ export function FacebookAnalysisOptionsModal({
             })}
           </div>
 
-          {schedule.mode === "launch" && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                aria-live="polite"
-                className={cn(
-                  CONTROL_BOX_40,
-                  "flex-1 min-w-[200px] gap-2 overflow-hidden",
-                  beforeStart && "!border-amber-500/45 !bg-amber-500/10 !text-amber-400",
-                )}>
-                <Rocket
-                  className={cn(S.ICON_3_5_SHRINK, beforeStart ? "text-amber-400" : "text-[var(--studio-accent)]")}
-                  aria-hidden="true"
-                />
-                <span className={S.TRUNCATE}>
-                  {beforeStart
-                    ? choose("Trước ngày bắt đầu chu kỳ", "Before cycle start")
-                    : developmentLabel(schedule, en)}
-                  {schedule.startDate ? ` · ${choose("Từ", "From")} ${displayPlanDate(schedule.startDate)}` : ""}
-                </span>
-              </div>
-
-              {previous?.startDate && (
-                <Button
-                  type="button"
-                  variant={UI.UNSTYLED}
-                  role={UI.ROLE_CHECKBOX}
-                  aria-checked={restart}
-                  onClick={() => setRestart((prev) => !prev)}
+          {(() => {
+            const ActiveModeIcon = GROWTH_MODE_ICONS[schedule.mode];
+            return (
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  aria-live="polite"
                   className={cn(
-                    S.BTN,
-                    "!h-10 !min-h-[40px] !max-h-[40px] shrink-0 px-3.5 !shadow-none !ring-0 !outline-none",
-                    restart && S.BTN_ACTIVE,
+                    CONTROL_BOX_40,
+                    "flex-1 min-w-[200px] gap-2 overflow-hidden",
+                    schedule.mode === "launch" && beforeStart && "!border-amber-500/45 !bg-amber-500/10 !text-amber-400",
                   )}>
-                  <span
-                    aria-hidden="true"
+                  <ActiveModeIcon
                     className={cn(
-                      "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                      restart ? "border-current" : "border-[var(--studio-border)]",
-                    )}>
-                    {restart && <Check className="w-3 h-3 stroke-[3]" />}
+                      S.ICON_3_5_SHRINK,
+                      schedule.mode === "launch" && beforeStart ? "text-amber-400" : "text-[var(--studio-accent)]",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className={S.TRUNCATE}>
+                    {schedule.mode === "launch" ? (
+                      <>
+                        {beforeStart
+                          ? choose("Trước ngày bắt đầu chu kỳ", "Before cycle start")
+                          : developmentLabel(schedule, en)}
+                        {schedule.startDate ? ` · ${choose("Từ", "From")} ${displayPlanDate(schedule.startDate)}` : ""}
+                      </>
+                    ) : (
+                      `${developmentLabel(schedule, en)} · ${displayPlanDate(activeDay)}`
+                    )}
                   </span>
-                  <span>{choose("Đặt lại Ngày 1/14", "Reset Day 1/14")}</span>
-                </Button>
-              )}
-            </div>
-          )}
+                </div>
+
+                {schedule.mode === "launch" && previous?.startDate && (
+                  <Button
+                    type="button"
+                    variant={UI.UNSTYLED}
+                    role={UI.ROLE_CHECKBOX}
+                    aria-checked={restart}
+                    onClick={() => setRestart((prev) => !prev)}
+                    className={cn(
+                      S.BTN,
+                      "!h-10 !min-h-[40px] !max-h-[40px] shrink-0 px-3.5 !shadow-none !ring-0 !outline-none",
+                      restart && S.BTN_ACTIVE,
+                    )}>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                        restart ? "border-current" : "border-[var(--studio-border)]",
+                      )}>
+                      {restart && <Check className="w-3 h-3 stroke-[3]" />}
+                    </span>
+                    <span>{choose("Đặt lại Ngày 1/14", "Reset Day 1/14")}</span>
+                  </Button>
+                )}
+              </div>
+            );
+          })()}
 
           <div aria-live="polite" className={cn(HINT_ROW, beforeStart && "text-amber-500 font-semibold")}>
             {beforeStart

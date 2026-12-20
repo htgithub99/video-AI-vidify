@@ -17,6 +17,7 @@ const goals: Record<Exclude<PageGrowthMode,"launch">,[string,string]> = {
   growth:["Mở rộng chuỗi có chia sẻ tốt và thử một góc cho độc giả mới", "Expand shareable series and test one new angle"],
   traffic:["Đánh giá lượt nhấp trên tiếp cận và phiên web, giữ bài độc lập để đối chiếu", "Compare clicks per reach and sessions against standalone posts"],
   steady:["Giữ nhịp đăng và chủ đề ổn định, chỉ thay một yếu tố mỗi lần", "Keep a consistent cadence and test one change at a time"],
+  link_push:["Tạo đúng 2 bài link phù hợp nhất, theo dõi click và phiên web trước khi tăng thêm", "Create exactly two eligible link posts and measure clicks and web sessions before scaling"],
 };
 
 export function developmentLabel(state: Pick<PageDevelopment,"mode"|"day"|"phase">, en = false) {
@@ -46,6 +47,7 @@ export function developmentSchedule(posts: readonly FacebookPost[], options: Pag
     : mode === "growth" ? {total:3, engagement:2, links:Math.min(1,baseline.quota)}
     : mode === "traffic" ? {total:baseline.count, engagement:1, links:Math.min(baseline.count-1,Math.max(enough && mature>=5 ? 1 : 0,baseline.quota))}
     : mode === "steady" ? {total:3, engagement:1, links:Math.min(1,baseline.quota)}
+    : mode === "link_push" ? {total:4, engagement:2, links:2}
     : undefined;
   const mix = options.mix ?? suggested;
   const note = options.mix ? (en ? "Custom counts take priority." : "Ưu tiên số bài tự chọn.")

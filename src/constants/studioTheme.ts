@@ -14,14 +14,14 @@ export const STUDIO_UI = {
   LOADING_COPY: "space-y-1",
   LOADING_TITLE: "text-sm font-extrabold text-slate-200",
   LOADING_DESCRIPTION: "text-xs text-slate-400",
-  EMPTY_STATE: "py-14 flex flex-col items-center justify-center text-center space-y-3.5",
+  EMPTY_STATE: "flex-1 h-full min-h-[260px] w-full py-12 px-6 rounded-2xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] flex flex-col items-center justify-center text-center space-y-3.5",
   EMPTY_FRAME: "w-14 h-14 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-center text-slate-500 shadow-inner",
   EMPTY_ICON: "w-7 h-7 text-purple-400/80",
   EMPTY_COPY: "space-y-1 max-w-sm",
   EMPTY_TITLE: "text-sm font-extrabold text-slate-200",
   EMPTY_DESCRIPTION: "text-xs text-slate-400 leading-relaxed",
   PAGE: "studio-page creation-workspace w-full h-full min-h-0 flex flex-col overflow-y-auto overflow-x-hidden p-4 sm:p-6 custom-scrollbar",
-  CANVAS: "studio-canvas w-full min-w-0 rounded-2xl p-4 sm:p-6 space-y-5 relative",
+  CANVAS: "studio-canvas w-full flex-1 shrink-0 flex flex-col min-w-0 rounded-2xl p-4 sm:p-6 space-y-5 relative",
   CARD: "studio-card glass-card min-w-0 rounded-2xl",
   FIELDSET: "studio-card glass-card min-w-0 rounded-2xl p-4 space-y-4",
   HEADER: "studio-header flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3",
@@ -89,6 +89,7 @@ export const STUDIO_CONTROL_CONTENT = {
   ICON_NAME: /Icon$/,
   ICON_APPEARANCE: /(?:^|:)!?(?:bg-|from-|via-|to-|border(?:-|$)|shadow(?:-|$)|ring(?:-|$))|^(?:hover|active|focus|group-hover):!?(?:text-|scale-|-?translate-|rotate-|opacity-|brightness-)/,
   INTERACTION_APPEARANCE: /(?:^|:)(?:hover|active|focus|focus-within|focus-visible|group-hover|group-active|group-focus-within):!?(?:bg-|from-|via-|to-|border(?:-|$)|ring(?:-|$)|shadow(?:-|$))/,
+  HOVER_APPEARANCE: /(?:^|:)(?:hover|group-hover(?!\/(?:hint|video|vol|track)\b)(?:\/[^\s:]+)?):/,
 } as const;
 export const STUDIO_CONFIRM = {
   TITLE: "inline-flex items-center gap-2 leading-none text-slate-100",
@@ -151,7 +152,7 @@ export const STUDIO_PLAYER_STEP_SECONDS = 5;
 export const STUDIO_PLAYER_HOVER_WORDS = 3;
 export const STUDIO_PLAYER_PLAY_EVENT = "studio-player-play";
 export const STUDIO_DOWNLOAD = {
-  BUTTON: "inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl studio-download text-xs font-bold text-purple-300 bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/20 shadow-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait",
+  BUTTON: "inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl studio-download text-xs font-bold text-purple-300 bg-purple-500/15 border border-purple-400/20 shadow-lg cursor-pointer disabled:opacity-60 disabled:cursor-wait",
   ICON: "w-3.5 h-3.5 shrink-0",
   SPIN: "w-3.5 h-3.5 shrink-0 animate-spin",
   WIDE: "h-10 justify-center",

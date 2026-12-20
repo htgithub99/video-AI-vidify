@@ -3,7 +3,7 @@ import _ from "lodash";
 import { BUTTON_CLASS_NAME, BUTTON_SIZE_CLASS_NAME, BUTTON_VARIANT_CLASS_NAME } from "../../constants/ui.js";
 import { SOURCE_TEXT_MD, SOURCE_TEXT_PRIMARY, SOURCE_TEXT_UNSTYLED } from "../../constants/sourceText.js";
 import { STUDIO_UI } from "../../constants/studioTheme.js";
-import { isIconOnlyButton, isStudioControlRole, studioButtonVariant, studioControlClassName, studioIconButtonClassName } from "../../lib/studioTheme.js";
+import { isIconOnlyButton, isStudioControlRole, studioButtonClassName, studioButtonVariant, studioControlClassName, studioIconButtonClassName } from "../../lib/studioTheme.js";
 import { cn } from "../../lib/utils.js";
 import type { IBaseButtonProps } from "../../types.js";
 import { LoadingIcon } from "./LoadingIcon.js";
@@ -33,7 +33,7 @@ export const Button: React.FC<IBaseButtonProps> = ({
       data-variant={studioButtonVariant(variant, className)}
       data-icon-only={iconOnly || undefined}
       aria-busy={Boolean(isLoading) || undefined}
-      className={iconOnly ? studioIconButtonClassName(buttonClassName) : isControl ? studioControlClassName(buttonClassName) : buttonClassName}
+      className={iconOnly ? studioIconButtonClassName(buttonClassName) : isControl ? studioControlClassName(buttonClassName) : studioButtonClassName(buttonClassName)}
       disabled={disabled || isLoading}
       {...props}
     >

@@ -144,6 +144,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const applyPagesPayload = useCallback((targetKey: string, data: FacebookPaginatedPagesResult) => {
     pagesCacheRef.current.set(targetKey, data);
     prefetchedPageKeysRef.current.add(targetKey);
+    data.items.forEach((pageItem) => warmFacebookPageAllTabs(pageItem.viaId, pageItem.folderName));
     setPages(data.items);
     setPagesTotal(data.totalCount);
     setAllViaPages(data.allPages);
@@ -346,6 +347,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         if (!mounted.current || seq !== detailSequence.current) return;
         setCredentials({ uid: detail.uid, password: detail.password, twoFactor: detail.twoFactor, email: detail.email, emailPassword: detail.emailPassword, secondaryMail: detail.secondaryMail, cookie: detail.cookie, userAgent: detail.userAgent });
         setForm((current) => ({ ...current, label: current.label || detail.label, proxy: detail.proxy, parentFolder: current.parentFolder || detail.parentFolder, assignedPageFolders: detail.assignedPageFolders, notes: current.notes || detail.notes, via: "", clearAccount: false, clearProxy: false }));
+        if (detail.warning) toast.warning(detail.warning);
       } catch (error) {
         if (mounted.current && seq === detailSequence.current) setFormError(getErrorMessage(error, t.loadError));
       } finally {
@@ -1043,7 +1045,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   </div>
                 </div>
               )}
-              <div ref={viaListScrollRef} className={S.VIA_LIST_SCROLL}>
+              <div ref={viaListScrollRef} className={cn(S.VIA_LIST_SCROLL, !vias.length && "!flex !flex-col")}>
                 {vias.map((via) => {
                   const isSelected = via.id === selectedViaId;
                   const isChecked = checkedSet.has(via.id);

@@ -19,15 +19,15 @@ export const BUTTON_SIZE_CLASS_NAME: Record<ButtonSize, string> = {
 };
 
 export const BUTTON_VARIANT_CLASS_NAME: Record<ButtonVariant, string> = {
-  primary: "bg-gradient-to-r from-violet-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white border border-purple-400/30",
-  secondary: "bg-slate-900 hover:bg-slate-850 text-slate-100 border border-slate-800",
-  success: "bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white border border-emerald-400/30",
-  info: "bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white border border-blue-400/30",
-  purple: "bg-gradient-to-r from-violet-600 via-purple-600 to-pink-600 hover:from-violet-500 hover:via-purple-500 hover:to-pink-500 text-white border border-purple-400/30",
-  amber: "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white border border-amber-400/30",
-  danger: "bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white border border-rose-500/40",
-  ghost: "bg-transparent hover:bg-slate-800/60 text-slate-200 hover:text-slate-100 border border-transparent shadow-none",
-  outline: "bg-slate-900/90 hover:bg-slate-850 text-slate-100 border border-slate-800",
+  primary: "bg-gradient-to-r from-violet-600 to-pink-600 text-white border border-purple-400/30",
+  secondary: "bg-slate-900 text-slate-100 border border-slate-800",
+  success: "bg-gradient-to-r from-emerald-600 to-teal-600 text-white border border-emerald-400/30",
+  info: "bg-gradient-to-r from-blue-600 to-indigo-600 text-white border border-blue-400/30",
+  purple: "bg-gradient-to-r from-violet-600 via-purple-600 to-pink-600 text-white border border-purple-400/30",
+  amber: "bg-gradient-to-r from-amber-500 to-orange-500 text-white border border-amber-400/30",
+  danger: "bg-gradient-to-r from-rose-600 to-red-600 text-white border border-rose-500/40",
+  ghost: "bg-transparent text-slate-200 border border-transparent shadow-none",
+  outline: "bg-slate-900/90 text-slate-100 border border-slate-800",
   unstyled: "",
 };
 

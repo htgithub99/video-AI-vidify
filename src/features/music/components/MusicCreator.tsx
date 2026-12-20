@@ -2123,7 +2123,7 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
                       <div className={cn(SRT.SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2)}>
                         <span className={cn(MCS.TEXT_11PX_FONT_SEMIBOLD_TEXT_SLATE_300)}>{texts.VIDEO_BACKGROUND_NOTE_LABEL}</span>
                       </div>
-                      <StudioTextarea rows={3} value={videoBackgroundDescription} onChange={(event) => setVideoBackgroundDescription(event.target.value)} disabled={isBusy} placeholder={texts.VIDEO_BACKGROUND_DESCRIPTION_PLACEHOLDER} className={cn(MCS.W_FULL_MIN_H_78PX_BG_SLATE_955_90_TEXT_SLATE_100_P_3_ROUNDED_XL_TEXT_XS_LEA)} />
+                      <StudioTextarea rows={4} value={videoBackgroundDescription} onChange={(event) => setVideoBackgroundDescription(event.target.value)} disabled={isBusy} placeholder={texts.VIDEO_BACKGROUND_DESCRIPTION_PLACEHOLDER} className={cn(MCS.W_FULL_MIN_H_78PX_BG_SLATE_955_90_TEXT_SLATE_100_P_3_ROUNDED_XL_TEXT_XS_LEA)} />
                     </div>
                     <div className={cn(MCS.GRID_GRID_COLS_2_GAP_2)}>
                       <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={handleGenerateVideoBackground} disabled={isBusy || _.isEmpty(videoBackgroundReference)} className={cn(MCS.H_9_PX_3_ROUNDED_XL_BORDER_BORDER_CYAN_500_40_BG_CYAN_500_10_HOVER_BG_CYAN, { [MCS.COL_SPAN_2]: !isGeneratingVideoBackground })}>
@@ -2143,7 +2143,7 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
             </StudioCard>
           </div>
         </div>
-        <StudioCard className={cn(MCS.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_4_SM_P_6_SHADOW_XL_BORDER_BORDER_SL)}>
+        <StudioCard className={cn(MCS.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_4_SM_P_6_SHADOW_XL_BORDER_BORDER_SL, _.isEmpty(songs) && "flex-1 flex flex-col")}>
           <div className={cn(MCS.FLEX_FLEX_COL_SM_FLEX_ROW_SM_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_3_BORDER_B_BO)}>
             <div className={cn(SRT.SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_5_MIN)}>
               <div className={cn(MCS.W_8_H_8_ROUNDED_XL_BG_PURPLE_500_15_BORDER_BORDER_PURPLE_500_30_TEXT_PURPLE)}>

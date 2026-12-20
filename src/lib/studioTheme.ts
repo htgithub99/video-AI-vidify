@@ -9,15 +9,20 @@ export const studioButtonVariant = (variant: ButtonVariant, className: string): 
   if (P.ACCENT.test(className)) return STUDIO_UI.ACCENT;
   return P.SECONDARY.test(className) ? STUDIO_UI.SECONDARY : variant;
 };
+export const studioButtonClassName = (className: string): string =>
+  className
+    .split(/\s+/)
+    .filter((token) => !C.HOVER_APPEARANCE.test(token))
+    .join(RT_SHARED.SYMBOL_36A9E7);
 export const studioControlClassName = (className: string): string =>
   className
     .split(/\s+/)
-    .filter((token) => !C.INTERACTION_APPEARANCE.test(token))
+    .filter((token) => !C.INTERACTION_APPEARANCE.test(token) && !C.HOVER_APPEARANCE.test(token))
     .join(RT_SHARED.SYMBOL_36A9E7);
 export const studioIconButtonClassName = (className: string): string =>
   className
     .split(/\s+/)
-    .filter((token) => !C.ICON_APPEARANCE.test(token))
+    .filter((token) => !C.ICON_APPEARANCE.test(token) && !C.HOVER_APPEARANCE.test(token))
     .join(RT_SHARED.SYMBOL_36A9E7);
 export const isStudioControlRole = (role: string | undefined): boolean => !!role && (C.ROLES as readonly string[]).includes(role);
 export const isIconOnlyButton = (children: ReactNode): boolean => {

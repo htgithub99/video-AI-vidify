@@ -95,7 +95,7 @@ export function strategyBrief(input: Input) {
       "For unclear status require a check for an existing link before acting. Feedback is anonymized intent, never quote it. Give a Vietnamese decision and US English comment. Prefer recent material for new stories.",
       "TASK: Decide whether and when to add a link to this exact post. Do not rewrite the live caption.",
       JSON.stringify({ ...evidence(target, now, true), existingComment: target.comment }),
-      "Evaluate age, growth between scans, comment intent, shares, previous link placement and actual click/session evidence. Choose ONE: WAIT (when to rescan and what would change your mind), SKIP" + (allowWeb ? ", EXISTING or NEW." : " only.") + " Do not force a link, duplicate a link, or invent a threshold. For WAIT/SKIP stop after giving a useful non-promotional reply.",
+      "Evaluate age, growth between scans, comment intent, shares, previous link placement and actual click/session evidence. Choose one of WAIT or SKIP" + (allowWeb ? ", EXISTING or NEW." : ".") + " For WAIT, state when to rescan and what would change your mind. Do not force a link, duplicate a link, or invent a threshold. For WAIT/SKIP stop after giving a useful non-promotional reply.",
       ...(allowWeb ? ["EXISTING: verify the live article answers the exact question, person, date and event. Give its listed URL and a natural ready-to-use comment. NEW: only if the audience needs it and no good match exists, write the complete article and comment with [LINK_BLOG] until published. Give timing in VN and a measurement plan."] : []),
     );
   } else {
@@ -119,7 +119,9 @@ export function strategyBrief(input: Input) {
     const isNight = audienceNight(date, audience.trialZone);
     const choices = [];
     if (booked.count >= 2) choices.push({ dailyTotal: booked.count, additional: 0, maxNewLinks: 0, suggestedEngagement: 0, suggestedTimesVN: [] });
-    for (let total = Math.max(2, booked.count + 1); total <= max; total++) {
+    const totals = activeMode === "link_push" ? [Math.min(4, max)] : Array.from({ length: Math.max(0, max - Math.max(2, booked.count + 1) + 1) }, (_, i) => Math.max(2, booked.count + 1) + i);
+    for (const total of totals) {
+      if (total < 2) continue;
       const mix = dailyMixForVolume(schedule, base, total - booked.count, booked.count, budget.used);
       const suggestedTimesVN = pageTimes(mix.total, date, now, posts, booked.busy, audience.trialZone, preferredGap);
       // Do not increase volume solely by adding posts in the audience's night.
@@ -134,11 +136,13 @@ export function strategyBrief(input: Input) {
       "Aim for " + preferredGap + " minutes between posts when audience hours and existing bookings permit. Prefer fewer posts over crowding or posting while readers sleep. This is a trial preference, not a measured optimum.",
       "Suggested times are trials unless comparable Page data supports them. Use the chosen date in every slot. Preserve spacing when changing a suggestion. If time has passed, do not backdate.",
       JSON.stringify({ budget, trialZone: audience.trialZone, startDate, booked: booked.booked, busyMinutesFromMidnight: booked.busy, choices, scheduled: posts.filter((p) => p.status === "scheduled" && vnPlanDate(Date.parse(p.scheduledAt || "") || 0) === date).map((p) => p.caption.slice(0, 200)) }),
-      "Choose one daily total including existing posts. Prefer 2 with little evidence. Increase only for distinct strong stories. If already sufficient, say so. Never exceed maxNewLinks. Schedule 07:00–23:30 VN, at least " +
+      (activeMode === "link_push" ? "Link push mode: choose four slots when capacity allows, with exactly two link posts and two engagement posts. Never place the two link posts consecutively. " : "Choose one daily total including existing posts. Prefer 2 with little evidence. Increase only for distinct strong stories. If already sufficient, say so. Never exceed maxNewLinks. ") +
+        "Schedule 07:00–23:30 VN, at least " +
         preparation +
         " minutes from now and " +
         spacing +
         " minutes apart including existing slots across midnight. Never backdate or cram. Explain timing using observed data or label it a test.",
+      activeMode === "link_push" ? "Link push mode: create exactly two link posts and use engagement posts as buffers. Put at least one engagement post between link posts. If fewer than two link placements or suitable link candidates are feasible, state the shortfall and create only the feasible number." : "",
       "Use one quick search for relevant news from the last 6 hours, considering available results up to " +
         (audience.hours <= 24 ? 24 : 72) +
         " hours old. Reuse results across posts. Use search results to select the source, not as proof of a claim. If browsing is unavailable or results are insufficient, continue immediately with evergreen material. Avoid repeating recent hooks or scheduled topics.",
@@ -172,8 +176,8 @@ export function strategyBrief(input: Input) {
             " " +
             (onDate.some((p) => p.imageSourceMode === "AI_GENERATED") ? "No more AI illustrations on the selected date." : onDate.some((p) => !p.imageSourceMode && p.isAiImage) ? "Previous AI use is unclassified. Verify before suggesting an illustration. Limit one illustration per day." : "At most one AI illustration on the selected date.") +
             " Light restoration is distinct from illustration.",
-      "Choose the image mode first, then a compatible layout. Give ID, reason, source count, output count and safe crop. The menu describes real-photo layouts. " +
-        (documentary ? "" : "For original illustrations use a single composition, zero source photos and one output. For native text use no layout and zero files. ") +
+      "Choose the image mode first, then a compatible layout. Give ID, reason, source count, output count and safe crop. Use L16 for FB_NATIVE_COLOR. The menu describes real-photo layouts. " +
+        (documentary ? "" : "For original illustrations use a single composition and zero source photos. For FB_NATIVE_COLOR use L16, zero image files and the native Facebook background. ") +
         "For image files use full bleed 4:5 1080×1350, no stretching, borders or cut faces. Avoid repeated layouts. Only L10 is an album of 3–5 separate files. " + (onDate.some((p) => actualLayout(p) === "L10") ? "No further album on the selected date." : "Max one album per day."),
       layoutIds.map(layoutMenuEntry).join("\n"),
       "Measured layout history at 24h: " + JSON.stringify(layoutHistory(posts, now).filter((x) => x.n)),

@@ -272,6 +272,13 @@ function MetricsTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--studio-border)]">
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={tx.tableHeaders.length} className="px-4 py-14 text-center text-xs text-[var(--studio-text-muted)]">
+                  {tx.noPostToReconcile}
+                </td>
+              </tr>
+            )}
             {rows.map((row) => (
               <tr key={row.name} className="text-[var(--studio-text)]">
                 <td className="px-3 py-2.5 text-left font-bold">{row.name}</td>
@@ -712,7 +719,7 @@ export function MarketingDashboard({
         )}
       </div>
 
-      <div ref={contentScrollRef} className="custom-scrollbar flex-1 min-h-[280px] lg:min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1 pb-3">
+      <div ref={contentScrollRef} className="custom-scrollbar flex-1 min-h-[280px] lg:min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-3 pr-1 pb-3">
         {tab === 0 && openScan && <ScanQuality posts={posts} en={lang==="en"} open={openScan}/>}
         {tab === 0 && (
           <div className="space-y-3">
@@ -858,7 +865,7 @@ export function MarketingDashboard({
         )}
 
         {tab >= 3 && (
-          <div className="space-y-3">
+          <div className={cn("space-y-3", (!activePost || tab === 4) && "flex-1 flex flex-col")}>
             {activePost ? (
               <>
                 {tab === 3 ? (
@@ -867,13 +874,15 @@ export function MarketingDashboard({
                     <PostWebOutcomeEditor key={activePost.id} post={activePost} onUpdate={onUpdate} lang={uiLang} />
                   </>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    <section className={CARD_SURFACE}>
+                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 flex-1">
+                    <section className={cn(CARD_SURFACE, "flex flex-col h-full")}>
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
                         {tx.scanHistoryTitle(formatPostCode(activePost))}
                       </h3>
                       {!activePostHistory.length ? (
-                        <p className="text-xs text-[var(--studio-text-muted)]">{tx.scanHistoryEmpty}</p>
+                        <div className="flex-1 h-full min-h-[200px] rounded-xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-6 flex items-center justify-center text-center">
+                          <p className="text-xs text-[var(--studio-text-muted)]">{tx.scanHistoryEmpty}</p>
+                        </div>
                       ) : (
                         <div className="space-y-1.5">
                           {activePostHistory
@@ -900,12 +909,14 @@ export function MarketingDashboard({
                       )}
                     </section>
 
-                    <section className={CARD_SURFACE}>
+                    <section className={cn(CARD_SURFACE, "flex flex-col h-full")}>
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
                         {tx.clickGoalTitle}
                       </h3>
                       {!list.some((p) => p.metrics.web?.goal != null) ? (
-                        <p className="text-xs text-[var(--studio-text-muted)]">{tx.clickGoalEmpty}</p>
+                        <div className="flex-1 h-full min-h-[200px] rounded-xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-6 flex items-center justify-center text-center">
+                          <p className="text-xs text-[var(--studio-text-muted)]">{tx.clickGoalEmpty}</p>
+                        </div>
                       ) : (
                         <div className="space-y-1.5">
                           {list
@@ -945,7 +956,7 @@ export function MarketingDashboard({
                 )}
               </>
             ) : (
-              <div className={CARD_SURFACE}>
+              <div className={cn(CARD_SURFACE, "flex-1 h-full min-h-[260px] border-dashed flex flex-col items-center justify-center text-center")}>
                 <p className="text-xs text-[var(--studio-text-muted)]">{tx.noPostToReconcile}</p>
               </div>
             )}

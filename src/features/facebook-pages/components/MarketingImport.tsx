@@ -162,7 +162,7 @@ export function MarketingImport({
             {tx.title}
           </span>
         </div>
-        <Button variant="outline" type="button" onClick={() => setExpanded((prev) => !prev)}>
+        <Button variant="outline" type="button" className="min-w-[114px]" onClick={() => setExpanded((prev) => !prev)}>
           <span>{expanded ? tx.collapse : tx.expand}</span>
           {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </Button>
@@ -198,7 +198,7 @@ export function MarketingImport({
 
           <StudioTextarea
             aria-label={tx.textareaAria}
-            rows={4}
+            rows={5}
             disabled={busy}
             value={text}
             placeholder={`${CSV_HEADER_TEMPLATE}\nfb_12,180,4200,155,290,1.85`}
@@ -224,7 +224,7 @@ export function MarketingImport({
 
           {parsedRows.length > 0 && (
             <div className="space-y-2">
-              <div className="max-h-36 overflow-y-auto rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-2.5 space-y-1">
+              <div className="max-h-48 overflow-y-auto rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-2.5 space-y-1">
                 {parsedRows.map(({ post, changes }) => (
                   <p key={post.id} className="font-mono text-xs text-[var(--studio-text-secondary)]">
                     <span className="font-bold text-[var(--studio-text)]">{`#${String(post.order).padStart(3, "0")}`}</span>

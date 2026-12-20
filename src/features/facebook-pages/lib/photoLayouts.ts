@@ -18,6 +18,7 @@ export const layouts = {
   L13: ["Quá khứ và hiện tại", "AB", "Ảnh cũ bên trái, ảnh mới bên phải, đối chiếu đúng nhân vật và thời điểm."],
   L14: ["Ảnh nhỏ lồng góc", "AAB", "Ảnh chính tràn khung, lồng ảnh phụ ở góc dưới, tránh che mặt."],
   L15: ["Tư liệu báo chí", "A", "Giữ bối cảnh gốc, ghi nguồn và thời điểm đã kiểm chứng trong chú thích."],
+  L16: ["Nền màu Facebook", "COLOR", "Bài chữ ngắn trên nền màu có sẵn của Facebook, không tải tệp ảnh."],
 } as const;
 export type LayoutId = keyof typeof layouts;
 export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
@@ -36,19 +37,20 @@ export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
   L13: ["Then and now", "AB", "Archival photo on the left, recent photo on the right, matching subject and era."],
   L14: ["Corner picture-in-picture", "AAB", "Full-frame main photo with a secondary inset at the bottom corner without covering faces."],
   L15: ["Press archive photo", "A", "Preserve original framing and credit verified source and date in the caption."],
+  L16: ["Facebook native color background", "COLOR", "Short text-only post using Facebook's native color background. No image file."],
 };
 export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
 export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
   const dict = lang === "en" ? layoutsEn : layouts;
   const [name, grid, instruction] = dict[id];
-  const album = id === "L10";
-  const sources = album ? ([3, 4, 5].includes(count) ? count : 3) : new Set(grid.replaceAll("/", "")).size;
+  const album = id === "L10", nativeColor = id === "L16";
+  const sources = nativeColor ? 0 : album ? ([3, 4, 5].includes(count) ? count : 3) : new Set(grid.replaceAll("/", "")).size;
   const text =
     lang === "en"
-      ? `${id} · ${name} · ${sources} source photo${sources > 1 ? "s" : ""} · ${album ? `${sources} separate files` : "1 post file"} · 4:5 (1080×1350). ${instruction}`
-      : id + " · " + name + " · " + sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350). " + instruction;
-  return { name, sources, files: album ? sources : 1, instruction, text };
+      ? `${id} · ${name} · ${nativeColor ? "0 image files · native Facebook background" : `${sources} source photo${sources > 1 ? "s" : ""} · ${album ? `${sources} separate files` : "1 post file"} · 4:5 (1080×1350)`}. ${instruction}`
+      : id + " · " + name + " · " + (nativeColor ? "0 tệp ảnh · nền màu Facebook có sẵn" : sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350)" ) + ". " + instruction;
+  return { name, sources, files: nativeColor ? 0 : album ? sources : 1, instruction, text };
 }
 // A planning menu leaves the album size open. Concrete production slots keep exact counts.
 export function layoutMenuEntry(id:LayoutId) {

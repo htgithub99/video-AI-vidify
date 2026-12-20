@@ -33,7 +33,7 @@ export const ReupTextField: FC<{ label: string; value: string; onChange: (value:
 export const ReupTextArea: FC<{ label: string; value: string; onChange: (value: string) => void; placeholder?: string; maxLength?: number; disabled?: boolean }> = ({ label, value, onChange, placeholder, maxLength, disabled }) => (
   <label className={cn(S.FIELD, S.FIELD_WIDE)}>
     <span className={S.FIELD_LABEL}>{label}</span>
-    <StudioTextarea deferred rows={3} className={cn(S.INPUT, S.TEXTAREA)} value={value} placeholder={placeholder} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+    <StudioTextarea deferred rows={4} className={cn(S.INPUT, S.TEXTAREA)} value={value} placeholder={placeholder} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
   </label>
 );
 export const reupClock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;

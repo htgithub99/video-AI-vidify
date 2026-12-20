@@ -301,7 +301,7 @@ function buildAiMarketingDirectorPrompt(
     "Ngày đăng theo giờ Việt Nam (UTC+7) " + preferences.targetDate + ". Lập nội dung cho đúng ngày này. Đối chiếu từng giờ đăng với thời gian sự kiện, tránh từ tương đối dễ sai ngày. Không bịa kết quả của sự kiện chưa diễn ra.",
     "Lịch VN gợi ý. Trả slotNumber gốc, position là thứ tự đăng từ 1, không trùng. Lấy giờ của vị trí mới cộng offsetMinutes nguyên từ -45 đến 45, giữ khoảng cách tối thiểu 90 phút. Chọn captionForm trong forms của slot (mã, loại, khoảng từ, cách viết). suggested chỉ tham khảo. " + JSON.stringify(schedule),
     "Bố cục khả dụng " + JSON.stringify(Object.fromEntries(allowedLayouts.map(id => [id, layouts[id]]))),
-    "Chọn layoutId từ layoutChoices của từng bài, chọn theo nội dung và số liệu, tránh lặp. Chỉ L10 là album 3–5 ảnh, tối đa một album/ngày. visualDirection mô tả cảnh, nhân vật và chi tiết cần tìm. Chỉ bỏ layoutId với FB_NATIVE_COLOR hoặc AI_GENERATED. Phục dựng và mở rộng giữ bố cục. Tối đa một minh họa AI/ngày.",
+    "Chọn layoutId từ layoutChoices của từng bài, chọn theo nội dung và số liệu, tránh lặp. L10 là album 3–5 ảnh, tối đa một album/ngày. FB_NATIVE_COLOR phải dùng L16 (Nền màu Facebook) với 0 tệp ảnh. Chỉ bỏ layoutId với AI_GENERATED. visualDirection mô tả cảnh, nhân vật và chi tiết cần tìm. Phục dựng và mở rộng giữ bố cục. Tối đa một minh họa AI/ngày.",
     audience.visual + (["politics","news"].includes(audience.topic) ? " Chỉ chọn REAL_HD cho tin và chính sách." : ""),
     captionSourceRule,
     hashtagRule,
@@ -351,7 +351,7 @@ export function normalizeAiMarketingSlots(
     const choices = spec.layoutChoices ?? [];
     const available = choices.filter(id=>!usedLayouts.has(id) && (id===choices[0] || !reserved.has(id)));
     const generated = ai && requestedAiMode === "AI_GENERATED";
-    const chosen = !generated && !color ? (isLayout(row.layoutId) && available.includes(row.layoutId) ? row.layoutId : available[0] ?? choices[0]) : undefined;
+    const chosen = color ? "L16" : !generated ? (isLayout(row.layoutId) && available.includes(row.layoutId) ? row.layoutId : available[0] ?? choices[0]) : undefined;
     if (chosen) usedLayouts.add(chosen);
     const brief = chosen ? layoutBrief(chosen, Number(row.photoCountSuggestion)) : undefined;
     const imageSourceMode = ai ? requestedAiMode : color ? "FB_NATIVE_COLOR" : "REAL_HD";

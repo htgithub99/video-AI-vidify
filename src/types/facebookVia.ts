@@ -69,6 +69,7 @@ export interface FacebookViaProfile {
 }
 export interface FacebookViaDetail extends FacebookViaProfile, FacebookViaAccountFields {
   proxy: string;
+  warning?: string;
 }
 export interface FacebookViaOpenOptions {
   injectCookie?: boolean;
@@ -262,7 +263,7 @@ export type FacebookAiImageSourceMode =
   | "AI_GENERATED"
   | "FB_NATIVE_COLOR";
 export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
-export type PageGrowthMode = "auto" | "launch" | "recovery" | "growth" | "traffic" | "steady";
+export type PageGrowthMode = "auto" | "launch" | "recovery" | "growth" | "traffic" | "steady" | "link_push";
 export interface PageDevelopment {
   mode: PageGrowthMode;
   startDate?: string;

@@ -1,3 +1,4 @@
+import { projectPaginatedFacebookPosts } from "../../lib/paginatedPostsQuery.js";
 import {uniqueTargets,scanKey} from "../../lib/smartScan.js";
 import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -39,7 +40,6 @@ import type {
   FacebookPostMetricsInsights,
   FacebookPostPatch,
   FacebookPostsQueryOptions,
-  FacebookPostSummaryOption,
   FacebookReorderPostInput,
   FacebookReorderPostResult,
   FacebookSyncOverdueResult,
@@ -68,7 +68,7 @@ import {
 } from "./facebookAiMarketingService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
 import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
-import { defaultPageScheduleConfig, hasBlogArticleContent, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
+import { defaultPageScheduleConfig, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
 import {
   createFacebookViaId,
   decryptFacebookAccount,
@@ -127,16 +127,6 @@ const paginateItems = <T>(allItems: readonly T[], rawPage?: number, rawPageSize?
     totalCount: allItems.length,
     totalPages: pageCount,
   };
-};
-const toOffsetDateKey = (iso: string | null, tzOffsetMinutes?: number): string => {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  if (typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes)) {
-    const shifted = new Date(date.getTime() - tzOffsetMinutes * 60000);
-    return FB_VIA_UI.dateKey(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
-  }
-  return FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 };
 const pagePostId = (pageFolder: string, postFolder: string): string => [pageFolder, postFolder].join(FB_VIA_STORE.KEY_SEPARATOR);
 const parsePagePostId = (postId: string): { pageFolder: string; postFolder: string } | null => {
@@ -250,9 +240,24 @@ export async function getFacebookViaDetail(id: string): Promise<FacebookViaDetai
   const stored = vias.find((via) => via.id === id);
   if (!stored) throw new Error(FB_VIA_ERRORS.VIA_NOT_FOUND);
   const profile = await toPublicProfile(stored);
-  const account = stored.account ? await decryptFacebookAccount(stored.account) : emptyAccount();
-  const decryptedProxy = stored.proxy ? await decryptProxyConfig(stored.proxy) : null;
-  return { ...profile, uid: account.uid || "", password: account.password || "", twoFactor: account.twoFactor || "", email: account.email || "", emailPassword: account.emailPassword || "", secondaryMail: account.secondaryMail || "", cookie: account.cookie || "", userAgent: account.userAgent || "", proxy: formatStoredProxyString(decryptedProxy) };
+  let account = emptyAccount();
+  let proxy: StoredProxyConfig | null = null;
+  const warnings: string[] = [];
+  try {
+    account = stored.account ? await decryptFacebookAccount(stored.account) : emptyAccount();
+    const failedFields = stored.account
+      ? FB_VIA_STORE.SECRET_FIELDS.filter((field) => Boolean(stored.account?.[field]) && !account[field])
+      : [];
+    if (failedFields.length) warnings.push("Một số trường đăng nhập không giải mã được (" + failedFields.join(", ") + "). Hãy nhập lại các trường đang trống và lưu Via.");
+  } catch {
+    warnings.push("Không đọc được thông tin đăng nhập đã mã hóa. Dữ liệu Via chưa bị xóa, nhưng cần lưu lại cookie hoặc thông tin đăng nhập.");
+  }
+  try {
+    proxy = stored.proxy ? await decryptProxyConfig(stored.proxy) : null;
+  } catch {
+    warnings.push("Không đọc được proxy đã mã hóa. Hãy lưu lại proxy nếu Via cần dùng proxy.");
+  }
+  return { ...profile, uid: account.uid || "", password: account.password || "", twoFactor: account.twoFactor || "", email: account.email || "", emailPassword: account.emailPassword || "", secondaryMail: account.secondaryMail || "", cookie: account.cookie || "", userAgent: account.userAgent || "", proxy: formatStoredProxyString(proxy), ...(warnings.length ? { warning: warnings.join(" ") } : {}) };
 }
 export async function saveFacebookVia(input: FacebookViaInput, id?: string): Promise<FacebookViaProfile> {
   const label = (input.label || "").trim();
@@ -268,7 +273,14 @@ export async function saveFacebookVia(input: FacebookViaInput, id?: string): Pro
       : structured
         ? await (async () => {
             const parsedRaw = input.via && input.via.trim() ? parseFacebookAccountVia(input.via.trim()) : null;
-            const existingDecrypted = existing?.account ? await decryptFacebookAccount(existing.account) : null;
+            let existingDecrypted: StoredFacebookAccount | null = null;
+            try {
+              existingDecrypted = existing?.account ? await decryptFacebookAccount(existing.account) : null;
+            } catch {
+              // The user is explicitly supplying account fields again. Keep the
+              // encrypted record untouched until the new values are re-encrypted.
+              existingDecrypted = null;
+            }
             return encryptFacebookAccount({
               uid: (input.uid ?? parsedRaw?.uid ?? "").trim(),
               password: (input.password ?? parsedRaw?.password ?? "").trim(),
@@ -389,9 +401,30 @@ export async function openFacebookViaSession(id: string, options: FacebookViaOpe
   if (alreadyOpen && !options.injectCookie && !options.cookieOverride) return { alreadyOpen: true };
   busy.set(id, FB_VIA_UI.SESSION_OPENING);
   try {
-    const account = via.account ? await decryptFacebookAccount(via.account) : emptyAccount();
-    const proxy = via.proxy ? await decryptProxyConfig(via.proxy) : null;
+    let account = emptyAccount();
+    let proxy: StoredProxyConfig | null = null;
+    const warnings: string[] = [];
+    try {
+      account = via.account ? await decryptFacebookAccount(via.account) : emptyAccount();
+      const failedFields = via.account
+        ? FB_VIA_STORE.SECRET_FIELDS.filter((field) => Boolean(via.account?.[field]) && !account[field])
+        : [];
+      if (failedFields.length) warnings.push("Một số trường đăng nhập không giải mã được (" + failedFields.join(", ") + "). Hãy lưu lại cookie nếu Chrome cần đăng nhập.");
+    } catch {
+      // A DPAPI/master-key mismatch must not prevent opening the existing
+      // isolated Chrome profile. The stored secrets remain untouched and the
+      // user can re-save the Via credentials after Chrome opens.
+      warnings.push("Không đọc được dữ liệu đăng nhập đã mã hóa. Chrome sẽ mở bằng phiên đã lưu; hãy lưu lại cookie nếu cần.");
+    }
+    if (via.proxy) {
+      try {
+        proxy = await decryptProxyConfig(via.proxy);
+      } catch {
+        warnings.push("Không đọc được proxy đã mã hóa. Chrome sẽ mở không dùng proxy, hãy lưu lại proxy nếu cần.");
+      }
+    }
     const result = await openFacebookViaBrowser(id, account, proxy, via.label, options);
+    if (warnings.length) result.warning = [warnings.join(" "), result.warning].filter(Boolean).join(" ");
     if (!alreadyOpen) {
       const openedAt = new Date().toISOString();
       await withFacebookViasLock(async () => {
@@ -679,95 +712,10 @@ export async function listFacebookPagePosts(viaId: string, pageFolder: string, s
     return resolved;
   });
 }
-const resolveBlogSortTimestamp = (post: Pick<FacebookPost, "postedAt" | "scheduledAt" | "createdAt">): number => {
-  const raw = post.postedAt || post.scheduledAt || post.createdAt || "";
-  const parsed = raw ? Date.parse(raw) : NaN;
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-const compareBlogPostsNewestFirst = (a: FacebookPost, b: FacebookPost): number =>
-  b.order - a.order ||
-  resolveBlogSortTimestamp(b) - resolveBlogSortTimestamp(a) ||
-  b.folderName.localeCompare(a.folderName, undefined, { numeric: true });
 export async function queryFacebookPagePosts(viaId: string, pageFolder: string, options: FacebookPostsQueryOptions = {}): Promise<FacebookPaginatedPostsResult> {
   const activeScope: FacebookAssetScope = options.scope === FB_VIA_SCAN.SCOPE_BLOG ? FB_VIA_SCAN.SCOPE_BLOG : FB_VIA_SCAN.SCOPE_POST;
   const allPosts = await listFacebookPagePosts(viaId, pageFolder, activeScope);
-  const isBlogScope = activeScope === FB_VIA_SCAN.SCOPE_BLOG;
-  const sorted = [...allPosts].sort((a, b) =>
-    isBlogScope
-      ? compareBlogPostsNewestFirst(a, b)
-      : a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true }),
-  );
-  const countsByDate: Record<string, number> = {};
-  const nowMs = Date.now();
-  let overdueCount = 0;
-  let blogUploadedTotalCount = 0;
-  sorted.forEach((post) => {
-    const dateKey = toOffsetDateKey(post.scheduledAt || post.postedAt, options.tzOffsetMinutes);
-    if (dateKey) countsByDate[dateKey] = (countsByDate[dateKey] ?? 0) + 1;
-    if (post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED) blogUploadedTotalCount++;
-    if (post.scheduledAt) {
-      const scheduledMs = new Date(post.scheduledAt).getTime();
-      if (Number.isFinite(scheduledMs) && scheduledMs <= nowMs && (post.status !== FB_VIA_UI.STATUS_POSTED || post.postedAt !== post.scheduledAt)) {
-        overdueCount++;
-      }
-    }
-  });
-  const blogNotUploadedTotalCount = sorted.length - blogUploadedTotalCount;
-  const activeDateFilter = (options.dateFilter || FB_VIA_UI.FILTER_ALL).trim();
-  const isAllDates = !activeDateFilter || activeDateFilter === FB_VIA_UI.FILTER_ALL;
-  const dateScoped = isAllDates ? sorted : sorted.filter((post) => toOffsetDateKey(post.scheduledAt || post.postedAt, options.tzOffsetMinutes) === activeDateFilter);
-  const postedInDateCount = dateScoped.filter((post) => post.status === FB_VIA_UI.STATUS_POSTED).length;
-  const unpostedInDateCount = dateScoped.length - postedInDateCount;
-  const activeStatus = (options.statusFilter || FB_VIA_UI.STATUS_FILTER_ALL).trim();
-  const activeBlog = (options.blogFilter || FB_VIA_UI.BLOG_FILTER_ALL).trim();
-  const needle = normalizeSearchText((options.query || "").trim());
-  const postCodeMatch = /^(?:bai\s*viet|post)\s*#?0*(\d+)$/i.exec(needle);
-  const exactOrderNeedle = postCodeMatch ? Number(postCodeMatch[1]) : null;
-  const filtered = dateScoped.filter((post) => {
-    if (activeStatus === FB_VIA_UI.STATUS_FILTER_POSTED && post.status !== FB_VIA_UI.STATUS_POSTED) return false;
-    if (activeStatus === FB_VIA_UI.STATUS_FILTER_UNPOSTED && post.status === FB_VIA_UI.STATUS_POSTED) return false;
-    if (activeBlog === FB_VIA_UI.BLOG_FILTER_UPLOADED && post.blogStatus !== FB_VIA_SCAN.BLOG_UPLOADED) return false;
-    if (activeBlog === FB_VIA_UI.BLOG_FILTER_NOT_UPLOADED && post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED) return false;
-    if (!needle) return true;
-    if (exactOrderNeedle !== null && Number.isFinite(exactOrderNeedle) && exactOrderNeedle > 0) {
-      return post.order === exactOrderNeedle;
-    }
-    return [post.blogTitle, post.blogSlug, post.blogMeta, post.blogBody, post.caption, post.folderName].some((field) => normalizeSearchText(field).includes(needle));
-  });
-  const allItemsSummary: FacebookPostSummaryOption[] = sorted.map((post) => {
-    const hasBlog = hasBlogArticleContent({
-      blogBody: post.blogBody,
-      blogAssetsCount: post.blogAssets.length,
-      blogTitle: post.blogTitle,
-      blogSlug: post.blogSlug,
-      blogUrl: post.blogUrl,
-    });
-    const fbSnippet = (post.caption.split(/\r?\n/)[0] || "").trim().slice(0, 100);
-    return {
-      folderName: post.folderName,
-      order: post.order,
-      title: activeScope === FB_VIA_SCAN.SCOPE_BLOG ? post.blogTitle || fbSnippet || post.folderName : fbSnippet || post.blogTitle || post.folderName,
-      status: post.status,
-      blogStatus: post.blogStatus,
-      scheduledAt: post.scheduledAt,
-      hasBlog,
-      blogTitle: post.blogTitle || "",
-    };
-  });
-  const paginated = paginateItems(filtered, options.page, options.pageSize);
-  return {
-    ...paginated,
-    allTotalCount: sorted.length,
-    dateTotalCount: dateScoped.length,
-    postedInDateCount,
-    unpostedInDateCount,
-    blogUploadedTotalCount,
-    blogNotUploadedTotalCount,
-    overdueCount,
-    countsByDate,
-    allFilteredFolderNames: filtered.map((post) => post.folderName),
-    allItemsSummary,
-  };
+  return projectPaginatedFacebookPosts(allPosts, activeScope, options);
 }
 const delayMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const isWindowsTransientLock = (error: unknown): boolean => {

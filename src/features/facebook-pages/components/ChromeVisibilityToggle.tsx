@@ -17,7 +17,7 @@ export function ChromeVisibilityToggle({ en, checked, disabled, onChange }: Prop
       className={cn(SS.HIJACK_TOGGLE_PILL, checked ? SS.HIJACK_TOGGLE_ON : SS.HIJACK_TOGGLE_OFF)}>
       <span>{en ? "Show Chrome" : "Hiển thị Chrome"}</span>
       <span aria-hidden="true" className={checked ? SS.HIJACK_SWITCH_TRACK_ON : SS.HIJACK_SWITCH_TRACK_OFF}>
-        <span className={SS.HIJACK_SWITCH_THUMB} />
+        <span className={cn(SS.HIJACK_SWITCH_THUMB, checked ? SS.HIJACK_SWITCH_THUMB_ON : SS.HIJACK_SWITCH_THUMB_OFF)} />
       </span>
     </Button>
   );

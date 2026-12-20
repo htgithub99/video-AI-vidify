@@ -3,7 +3,7 @@ import type { PageAnalysisOptions, PageGrowthMode, PageNewsSource } from "../../
 export const growthModes: Record<PageGrowthMode, [string,string]> = {
   auto: ["Tự động", "Automatic"], launch: ["Xây Page mới 14 ngày", "14-day launch"],
   recovery: ["Phục hồi Page", "Recovery"], growth: ["Tăng trưởng Page", "Growth"],
-  traffic: ["Tối ưu Traffic", "Traffic"], steady: ["Duy trì ổn định", "Maintenance"],
+  traffic: ["Tối ưu Traffic", "Traffic"], steady: ["Duy trì ổn định", "Maintenance"], link_push: ["Đẩy link", "Link push"],
 };
 
 export function vnPlanDate(now: number, offset = 0) {

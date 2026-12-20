@@ -17,7 +17,14 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookDeletePostsResult, FacebookFetchPostMetricsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostMetrics, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
-import { buildInitialPostsRoute, invalidatePagePosts, getCachedPaginatedPosts, setCachedPaginatedPosts } from "../services/facebookPagePrefetch.js";
+import {
+  buildInitialPostsRoute,
+  getCachedPaginatedPosts,
+  invalidatePagePosts,
+  resolveInstantPaginatedPosts,
+  setCachedPaginatedPosts,
+  updateCachedPagePostItem,
+} from "../services/facebookPagePrefetch.js";
 import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookDatePopover } from "./FacebookDatePopover";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
@@ -197,14 +204,15 @@ const PostCard = ({
   const [postUrl, setPostUrl] = useState(post.postUrl);
   const [notes, setNotes] = useState(post.notes);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [fetchingMetrics, setFetchingMetrics] = useState(false);
-  const [copyingImage, setCopyingImage] = useState(false);
   const [imageCopied, setImageCopied] = useState(false);
   const [manage, setManage] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [selectedFile, setSelectedFile] = useState<string>(() => resolvePrimaryAsset(post)?.fileName || "");
   const captionRef = useRef<HTMLParagraphElement | null>(null);
+  const copyingImageRef = useRef(false);
   const { copiedKey, copyText } = useClipboardFeedback({ duration: CLIPBOARD_FEEDBACK.SHORT_DURATION_MS });
   const imageTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -254,11 +262,13 @@ const PostCard = ({
   const scheduledDisplay = hasDualDates ? formatShortDate(scheduledIso) : scheduledText;
   const postedDisplay = hasDualDates ? formatShortDate(postedIso) : postedText;
   const canExpand = expanded || isOverflowing;
-  const persistPatch = async (patch: FacebookPostPatch) => {
-    if (saving) return;
-    setSaving(true);
+  const persistPatch = async (patch: FacebookPostPatch, showSavingState = true) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    if (showSavingState) setSaving(true);
     try {
       const updated = await requestFacebookViaApi<FacebookPost>(FB_VIA_ROUTES.postItem(post.viaId, post.id), FB_VIA_ROUTES.METHOD_PUT, patch);
+      updateCachedPagePostItem(updated);
       setStatus(updated.status);
       setScheduledAt(toInputDateTime(updated.scheduledAt));
       setPostedAt(toInputDateTime(updated.postedAt));
@@ -274,11 +284,12 @@ const PostCard = ({
       setNotes(post.notes);
       toast.error(getErrorMessage(error, t.loadError));
     } finally {
-      setSaving(false);
+      savingRef.current = false;
+      if (showSavingState) setSaving(false);
     }
   };
   const handleToggleStatus = (targetStatus: "draft" | "posted") => {
-    if (saving || status === targetStatus) return;
+    if (savingRef.current || saving || status === targetStatus) return;
     const enteredPostedIso = postedAt.trim() ? parseDateSafe(postedAt)?.toISOString() ?? null : null;
     const currentScheduledIso = scheduledAt ? parseDateSafe(scheduledAt)?.toISOString() ?? post.scheduledAt : null;
     const resolvedPostedIso = targetStatus === FB_VIA_UI.STATUS_POSTED ? enteredPostedIso || currentScheduledIso || new Date().toISOString() : null;
@@ -292,7 +303,7 @@ const PostCard = ({
     }
     setStatus(targetStatus);
     setPostedAt(toInputDateTime(resolvedPostedIso));
-    void persistPatch(patchPayload);
+    void persistPatch(patchPayload, false);
   };
   const handleSaveDetails = () => {
     if (isPosted) {
@@ -335,10 +346,10 @@ const PostCard = ({
     }
   };
   const handleCopyImage = async () => {
-    if (!copyableImage || copyingImage) return;
-    setCopyingImage(true);
+    if (!copyableImage || copyingImageRef.current) return;
+    copyingImageRef.current = true;
     try {
-      const url = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, copyableImage.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
+      const url = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, copyableImage.fileName, FB_VIA_SCAN.SCOPE_POST, String(copyableImage.sizeBytes));
       const response = await fetch(url);
       if (!response.ok) throw new Error(t.imageCopyError);
       const blob = await response.blob();
@@ -351,7 +362,7 @@ const PostCard = ({
     } catch (error) {
       toast.error(getErrorMessage(error, t.imageCopyError));
     } finally {
-      setCopyingImage(false);
+      copyingImageRef.current = false;
     }
   };
   const layout = actualLayout(post) ?? post.aiLayoutSuggestion;
@@ -365,11 +376,11 @@ const PostCard = ({
   const commentKey = FB_VIA_UI.commentCopyKey(post.id);
   const seedCommentOnlyKey = `${commentKey}-seed`;
   const linkCopyKey = FB_VIA_UI.linkCopyKey(post.id);
-  const activeAssetUrl = activeAsset ? facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, activeAsset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt) : "";
+  const activeAssetUrl = activeAsset ? facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, activeAsset.fileName, FB_VIA_SCAN.SCOPE_POST, String(activeAsset.sizeBytes)) : "";
   const isActiveImage = Boolean(activeAsset && activeAsset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO);
   const postImageUrls = useMemo(
-    () => post.assets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt)),
-    [post.assets, post.viaId, post.pageFolder, post.folderName, post.updatedAt],
+    () => post.assets.filter((asset) => asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO).map((asset) => facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, String(asset.sizeBytes))),
+    [post.assets, post.viaId, post.pageFolder, post.folderName],
   );
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   const openableLivePostUrl = useMemo(() => resolveFirstHttpUrl(postUrl || post.postUrl), [postUrl, post.postUrl]);
@@ -424,12 +435,12 @@ const PostCard = ({
           </div>
         </div>
         <div className={cn(PS.TOGGLE_GROUP, isPosted ? PS.TOGGLE_GROUP_POSTED : PS.TOGGLE_GROUP_UNPOSTED)} role={FB_VIA_UI.ROLE_STATUS} aria-label={t.status}>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.statusUnposted} disabled={saving} aria-pressed={!isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_DRAFT)} className={cn(PS.TOGGLE_OPTION_BASE, !isPosted ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
-            {saving && !isPosted ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Clock className={PS.ICON_3_5} />}
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.statusUnposted} aria-pressed={!isPosted} onMouseDown={(event) => event.preventDefault()} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_DRAFT)} className={cn(PS.TOGGLE_OPTION_BASE, !isPosted ? PS.TOGGLE_DRAFT_ACTIVE : PS.TOGGLE_DRAFT_IDLE)}>
+            <Clock className={PS.ICON_3_5} />
             <span>{t.statusUnposted}</span>
           </Button>
-          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.statusPosted} disabled={saving} aria-pressed={isPosted} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_POSTED)} className={cn(PS.TOGGLE_OPTION_BASE, isPosted ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
-            {saving && isPosted ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <CheckCircle2 className={PS.ICON_3_5} />}
+          <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.statusPosted} aria-pressed={isPosted} onMouseDown={(event) => event.preventDefault()} onClick={() => handleToggleStatus(FB_VIA_UI.STATUS_POSTED)} className={cn(PS.TOGGLE_OPTION_BASE, isPosted ? PS.TOGGLE_POSTED_ACTIVE : PS.TOGGLE_POSTED_IDLE)}>
+            <CheckCircle2 className={PS.ICON_3_5} />
             <span>{t.statusPosted}</span>
           </Button>
         </div>
@@ -642,7 +653,7 @@ const PostCard = ({
                 type={FB_VIA_UI.TYPE_BUTTON}
                 title={!copyableImage ? t.noImageToCopy : t.copyImage}
                 aria-label={t.copyImage}
-                disabled={!copyableImage || copyingImage}
+                disabled={!copyableImage}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -653,14 +664,14 @@ const PostCard = ({
                   !copyableImage ? PS.POSTED_MUTED : isPosted && PS.POSTED_INTERACTIVE,
                   imageCopied && Boolean(copyableImage) && S.BTN_ACTIVE,
                 )}>
-                {copyingImage ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : imageCopied && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
+                {imageCopied && Boolean(copyableImage) ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
               </Button>
             )}
             {activeAsset && post.assets.length > 1 && (
               <div className={activeAsset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO ? PS.MEDIA_FLOAT_THUMBS_TOP : PS.MEDIA_FLOAT_THUMBS} onClick={(event) => event.stopPropagation()}>
                 {post.assets.map((asset) => {
                   const selected = activeAsset.fileName === asset.fileName;
-                  const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, post.updatedAt);
+                  const thumbUrl = facebookPostAssetUrl(post.viaId, post.pageFolder, post.folderName, asset.fileName, FB_VIA_SCAN.SCOPE_POST, String(asset.sizeBytes));
                   const isThumbImage = asset.mediaType !== FB_VIA_SCAN.MEDIA_VIDEO;
                   return (
                     <Button
@@ -814,7 +825,7 @@ const PostCard = ({
           </label>
           <label className={PS.MANAGE_FIELD}>
             <span>{t.postNotes}</span>
-            <StudioTextarea rows={2} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
+            <StudioTextarea rows={3} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
           </label>
           <div className={PS.MANAGE_FOOTER_BETWEEN}>
             {isPosted ? <span className={PS.MANAGE_READONLY_HINT}>{t.scheduleReadOnlyBadge}</span> : <span />}
@@ -896,34 +907,69 @@ export function FacebookPostPanel({
     },
     [onPreviewImage],
   );
+  const applyPaginatedPostsData = useCallback((data: FacebookPaginatedPostsResult, requestKey: string) => {
+    setItems(data.items);
+    setFilteredTotal(data.totalCount);
+    setAllTotalCount(data.allTotalCount);
+    setDateTotalCount(data.dateTotalCount);
+    setPostedInDateCount(data.postedInDateCount);
+    setUnpostedInDateCount(data.unpostedInDateCount);
+    setOverdueCount(data.overdueCount);
+    setCountsByDateRecord(data.countsByDate);
+    setAllFilteredFolders(data.allFilteredFolderNames);
+    setAllItemsSummary(data.allItemsSummary);
+    setLoadedKey(requestKey);
+    setLoading(false);
+  }, []);
+  const tryApplyInstantQuery = useCallback(
+    (nextPage: number, nextPageSize: number, nextDateFilter: string, nextStatusFilter: "all" | "draft" | "posted") => {
+      const tzOffsetMinutes = new Date().getTimezoneOffset();
+      const routeUrl = FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+        page: nextPage,
+        pageSize: nextPageSize,
+        dateFilter: nextDateFilter,
+        tzOffsetMinutes,
+        statusFilter: nextStatusFilter,
+      });
+      const instant = resolveInstantPaginatedPosts(viaId, pageFolder, routeUrl, {
+        scope: FB_VIA_SCAN.SCOPE_POST,
+        page: nextPage,
+        pageSize: nextPageSize,
+        dateFilter: nextDateFilter,
+        tzOffsetMinutes,
+        statusFilter: nextStatusFilter,
+      });
+      if (instant) {
+        applyPaginatedPostsData(instant, FB_VIA_UI.viaChipCopyKey(viaId, pageFolder));
+      }
+    },
+    [viaId, pageFolder, applyPaginatedPostsData],
+  );
   const load = useCallback(
-    async (silent = false) => {
+    async (silent = false, manualRefresh = false) => {
       const requestKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
+      const tzOffsetMinutes = new Date().getTimezoneOffset();
       const routeUrl = FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
         page,
         pageSize,
         dateFilter,
-        tzOffsetMinutes: new Date().getTimezoneOffset(),
+        tzOffsetMinutes,
         statusFilter,
       });
-      const cached = getCachedPaginatedPosts(routeUrl);
+      const cached = resolveInstantPaginatedPosts(viaId, pageFolder, routeUrl, {
+        scope: FB_VIA_SCAN.SCOPE_POST,
+        page,
+        pageSize,
+        dateFilter,
+        tzOffsetMinutes,
+        statusFilter,
+      });
       const seq = ++seqRef.current;
-      if (cached && loadedKey !== requestKey) {
-        setItems(cached.items);
-        setFilteredTotal(cached.totalCount);
-        setAllTotalCount(cached.allTotalCount);
-        setDateTotalCount(cached.dateTotalCount);
-        setPostedInDateCount(cached.postedInDateCount);
-        setUnpostedInDateCount(cached.unpostedInDateCount);
-        setOverdueCount(cached.overdueCount);
-        setCountsByDateRecord(cached.countsByDate);
-        setAllFilteredFolders(cached.allFilteredFolderNames);
-        setAllItemsSummary(cached.allItemsSummary);
-        setLoadedKey(requestKey);
-        setLoading(false);
+      if (cached && !manualRefresh) {
+        applyPaginatedPostsData(cached, requestKey);
       } else if (!silent && loadedKey !== requestKey) {
         setLoading(true);
-      } else if (!silent && !cached) {
+      } else if (manualRefresh) {
         setRefreshingList(true);
       }
       setLoadError("");
@@ -931,18 +977,8 @@ export function FacebookPostPanel({
         const data = await requestFacebookViaApi<FacebookPaginatedPostsResult>(routeUrl);
         if (!mounted.current || seq !== seqRef.current) return;
         setCachedPaginatedPosts(routeUrl, data);
-        setItems(data.items);
-        setFilteredTotal(data.totalCount);
-        setAllTotalCount(data.allTotalCount);
-        setDateTotalCount(data.dateTotalCount);
-        setPostedInDateCount(data.postedInDateCount);
-        setUnpostedInDateCount(data.unpostedInDateCount);
-        setOverdueCount(data.overdueCount);
-        setCountsByDateRecord(data.countsByDate);
-        setAllFilteredFolders(data.allFilteredFolderNames);
-        setAllItemsSummary(data.allItemsSummary);
+        applyPaginatedPostsData(data, requestKey);
         if (data.page !== page) setPage(data.page);
-        setLoadedKey(requestKey);
       } catch (error) {
         if (!mounted.current || seq !== seqRef.current) return;
         setLoadError(getErrorMessage(error, t.loadError));
@@ -954,7 +990,7 @@ export function FacebookPostPanel({
         }
       }
     },
-    [viaId, pageFolder, page, pageSize, dateFilter, statusFilter, loadedKey, t.loadError],
+    [viaId, pageFolder, page, pageSize, dateFilter, statusFilter, loadedKey, applyPaginatedPostsData, t.loadError],
   );
   useEffect(() => {
     mounted.current = true;
@@ -980,20 +1016,41 @@ export function FacebookPostPanel({
   useEffect(() => {
     void load();
   }, [load]);
-  const changeDateFilter = useCallback((nextDate: string) => {
-    setDateFilter(nextDate);
-    setPage(FB_VIA_PAGINATION.FIRST_PAGE);
-    scrollAreaRef.current?.scrollTo({ top: 0 });
-  }, []);
-  const changeStatusFilter = useCallback((nextStatus: "all" | "draft" | "posted") => {
-    setStatusFilter(nextStatus);
-    setPage(FB_VIA_PAGINATION.FIRST_PAGE);
-    scrollAreaRef.current?.scrollTo({ top: 0 });
-  }, []);
-  const handlePageChange = useCallback((nextPage: number) => {
-    setPage(nextPage);
-    scrollAreaRef.current?.scrollTo({ top: 0 });
-  }, []);
+  const changeDateFilter = useCallback(
+    (nextDate: string) => {
+      setDateFilter(nextDate);
+      setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+      tryApplyInstantQuery(FB_VIA_PAGINATION.FIRST_PAGE, pageSize, nextDate, statusFilter);
+      scrollAreaRef.current?.scrollTo({ top: 0 });
+    },
+    [pageSize, statusFilter, tryApplyInstantQuery],
+  );
+  const changeStatusFilter = useCallback(
+    (nextStatus: "all" | "draft" | "posted") => {
+      setStatusFilter(nextStatus);
+      setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+      tryApplyInstantQuery(FB_VIA_PAGINATION.FIRST_PAGE, pageSize, dateFilter, nextStatus);
+      scrollAreaRef.current?.scrollTo({ top: 0 });
+    },
+    [pageSize, dateFilter, tryApplyInstantQuery],
+  );
+  const handlePageChange = useCallback(
+    (nextPage: number) => {
+      setPage(nextPage);
+      tryApplyInstantQuery(nextPage, pageSize, dateFilter, statusFilter);
+      scrollAreaRef.current?.scrollTo({ top: 0 });
+    },
+    [pageSize, dateFilter, statusFilter, tryApplyInstantQuery],
+  );
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      setPageSize(nextPageSize);
+      setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+      tryApplyInstantQuery(FB_VIA_PAGINATION.FIRST_PAGE, nextPageSize, dateFilter, statusFilter);
+      scrollAreaRef.current?.scrollTo({ top: 0 });
+    },
+    [dateFilter, statusFilter, tryApplyInstantQuery],
+  );
   const todayKey = getLocalDateKey();
   const isAllDates = dateFilter === FB_VIA_UI.FILTER_ALL;
   const activeDateInput = isAllDates ? todayKey : dateFilter;
@@ -1002,6 +1059,7 @@ export function FacebookPostPanel({
   const todayCount = postCountsByDate.get(todayKey) ?? 0;
   const handlePostUpdated = useCallback(
     (updated: FacebookPost) => {
+      updateCachedPagePostItem(updated);
       setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       void load(true);
     },
@@ -1274,7 +1332,7 @@ export function FacebookPostPanel({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_SELECT_ALL,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, PS.TOOLBAR_BTN, allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
+                <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} aria-pressed={allFilteredChecked} title={allFilteredChecked ? t.clearSelection : t.selectAll} className={cn(PS.BTN, PS.TOOLBAR_BTN, "!min-w-[106px]", allFilteredChecked && S.BTN_ACTIVE)} disabled={!allFilteredFolders.length || deletingPosts} onMouseDown={(event) => event.preventDefault()} onClick={toggleSelectAllFiltered}>
                   <span className={S.TRUNCATE}>{allFilteredChecked ? t.clearSelection : t.selectAll}</span>
                 </Button>
               ),
@@ -1298,7 +1356,7 @@ export function FacebookPostPanel({
             {
               key: FB_VIA_UI.TOOLBAR_KEY_REFRESH,
               node: (
-                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={cn(PS.BTN, PS.TOOLBAR_BTN)} disabled={refreshingList || deletingPosts} onClick={() => void load()}>
+                <Button variant={FB_VIA_UI.UNSTYLED} title={t.refresh} className={cn(PS.BTN, PS.TOOLBAR_BTN)} disabled={refreshingList || deletingPosts} onClick={() => void load(false, true)}>
                   {refreshingList ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
                   <span className={S.TRUNCATE}>{t.refresh}</span>
                 </Button>
@@ -1320,11 +1378,12 @@ export function FacebookPostPanel({
               variant={FB_VIA_UI.UNSTYLED}
               title={t.showAllPosts}
               className={cn(PS.BTN, PS.BTN_PRIMARY)}
-              onClick={() => {
-                setDateFilter(FB_VIA_UI.FILTER_ALL);
-                setStatusFilter(FB_VIA_UI.STATUS_FILTER_ALL);
-                setPage(FB_VIA_PAGINATION.FIRST_PAGE);
-              }}>
+                onClick={() => {
+                  setDateFilter(FB_VIA_UI.FILTER_ALL);
+                  setStatusFilter(FB_VIA_UI.STATUS_FILTER_ALL);
+                  setPage(FB_VIA_PAGINATION.FIRST_PAGE);
+                  tryApplyInstantQuery(FB_VIA_PAGINATION.FIRST_PAGE, pageSize, FB_VIA_UI.FILTER_ALL, FB_VIA_UI.STATUS_FILTER_ALL);
+                }}>
               <span className={S.TRUNCATE}>{t.showAllPosts}</span>
             </Button>
           </div>
@@ -1352,7 +1411,7 @@ export function FacebookPostPanel({
           </div>
         )}
       </div>
-      <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={setPageSize} />
+      <FacebookPaginationBar page={page} pageSize={pageSize} totalCount={filteredTotal} t={t} onPageChange={handlePageChange} onPageSizeChange={handlePageSizeChange} />
       <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_POST} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_POST} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookPostReorderModal target={reorderTarget} allSlots={allItemsSummary} schedule={schedule} reordering={reordering} t={t} onClose={() => !reordering && setReorderTarget(null)} onConfirm={(sourceFolder, targetOrder) => void executeReorderPost(sourceFolder, targetOrder)} />

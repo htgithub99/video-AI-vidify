@@ -151,6 +151,7 @@ export const modeAdvice: Record<PageGrowthMode, string> = {
   recovery: "Đối chiếu bài chững với bài còn tăng cùng tuổi, thử lại một góc.",
   traffic: "Đối chiếu click, phiên web và giờ thả link. Thiếu click thì chưa kết luận hiệu quả.",
   steady: "So trung vị 24h theo từng tuần và kiểm tra lại ở 7 ngày.",
+  link_push: "Chỉ dùng 2 bài link phù hợp nhất, đo click và phiên web của từng bài.",
 };
 export function evidence(posts: readonly Post[], now = Date.now()) {
   const list = period(posts, 30, now);

@@ -69,7 +69,7 @@ export const VideoExportResultList: FC<VideoExportResultListProps> = ({ exporter
   const { text, results, isExporting, job, downloadingId } = exporter;
   const hasResults = !_.isEmpty(results);
   return (
-    <StudioCard className={cn(RT_SHARED.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_5_SPACE)}>
+    <StudioCard className={cn(RT_SHARED.GLASS_CARD_ROUNDED_2XL_SM_ROUNDED_3XL_P_5_SPACE, !hasResults && "flex-1 flex flex-col")}>
       <div className={cn(RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_3_BORDER_B_BORDER)}>
         <VideoExportSectionHeading step={text.STEP_03} title={text.RESULTS_TITLE} icon={Flame} titleClassName={cn(RT_SHARED.TEXT_SM_FONT_BOLD_UPPERCASE_TRACKING_WIDER_TEXT_SLATE_100)} iconClassName={cn(RT_SHARED.W_4_H_4_TEXT_AMBER_400, { "animate-bounce": isExporting })}>
           <span className={cn(RT_SHARED.PX_2_PY_0_5_ROUNDED_FULL_TEXT_9PX_BG)}>

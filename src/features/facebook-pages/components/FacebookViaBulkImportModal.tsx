@@ -84,7 +84,7 @@ export function FacebookViaBulkImportModal({
                 <span className={S.TRUNCATE}>{t.viaSample}</span>
               </Button>
             </div>
-            <StudioTextarea id={FB_VIA_UI.FIELD_ID_BULK_TEXT} autoFocus rows={6} spellCheck={false} autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF} value={importText} placeholder={t.importPlaceholder} onChange={(event) => onChangeText(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
+            <StudioTextarea id={FB_VIA_UI.FIELD_ID_BULK_TEXT} autoFocus rows={7} spellCheck={false} autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF} value={importText} placeholder={t.importPlaceholder} onChange={(event) => onChangeText(event.target.value)} className={cn(S.CONTROL, S.CONTROL_MONO)} />
             <span className={S.FIELD_HINT}>{t.importHint}</span>
           </div>
           <div className={S.FIELD}>

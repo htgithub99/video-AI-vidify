@@ -13,7 +13,7 @@ export const ReupResultsPanel: FC<{ studio: ReupStudio; ui: "vi" | "en"; onOpen:
   const { text, results } = studio;
   if (!results.length)
     return (
-      <StudioCard className={cn(S.CARD, S.RESULTS_EMPTY)}>
+      <StudioCard className={cn(S.CARD, S.RESULTS_EMPTY, "flex-1 h-full min-h-[260px] w-full border-dashed justify-center")}>
         <FolderKanban className={S.EMPTY_ICON} />
         <span>{text.RESULTS_EMPTY}</span>
       </StudioCard>

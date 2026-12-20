@@ -131,7 +131,7 @@ export function FacebookPageCatalogChecklist({
   }
 
   return (
-    <div className={TS.ASSIGN_SECTION}>
+    <div className={cn(TS.ASSIGN_SECTION, inModalList && !items.length && "flex-1 h-full flex flex-col")}>
       <div className={TS.ASSIGN_HEAD}>
         <div className={TS.ASSIGN_HEAD_LEFT}>
           <Globe2 className={S.ICON_3_5_PINK} />

@@ -27,7 +27,7 @@ try {
   await mount("a");
   await page.evaluate(()=>localStorage.setItem("/a:options", JSON.stringify({offset:1,mode:"auto",mix:{total:1,engagement:0,links:1},newsHours:6})));
   await mount("a");
-  assert.equal(await group.getByRole("button").count(),6);
+  assert.equal(await group.getByRole("button").count(),7);
   assert.doesNotMatch(await page.locator("body").innerText(),/Ưu tiên số bài tự chọn|Chỉ Page|1 lượt Chat/);
   await button("Xây Page mới 14 ngày").click();
   assert((await page.locator("body").innerText()).includes("Ngày 6/14"));

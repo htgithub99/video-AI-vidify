@@ -62,6 +62,7 @@ const STRATEGY_MODE_ICONS: Record<PageGrowthMode, LucideIcon> = {
   growth: TrendingUp,
   traffic: ExternalLink,
   steady: ShieldCheck,
+  link_push: Link2,
 };
 
 const formatShortDayMonth = (iso: string | null): string => {
@@ -503,6 +504,7 @@ function FacebookPostLinkHijackModal({
   freshnessLabels,
   nowMs,
   currentLang,
+  copiedKey,
   t,
   onCopyText,
   onPostUpdated,
@@ -515,6 +517,7 @@ function FacebookPostLinkHijackModal({
   freshnessLabels: AiPlanFreshnessLabels;
   nowMs: number;
   currentLang: Lang;
+  copiedKey: string | null;
   t: FbViaTextSet;
   onCopyText: (value: string, key: string, toastMsg?: string) => Promise<boolean> | void;
   onPostUpdated: (updated: FacebookPost) => void;
@@ -523,9 +526,10 @@ function FacebookPostLinkHijackModal({
   const isEn = currentLang === FB_VIA_UI.LANG_EN;
   const [fbUrlDraft, setFbUrlDraft] = useState(post?.postUrl ?? "");
   const postScope = post ? strategyScope(post.viaId, post.pageFolder) + ":link:" + post.id : "closed";
-  const [rescanBeforeCopy,setRescanBeforeCopy] = useState(false);
+  const [rescanBeforeCopy, setRescanBeforeCopy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [preparingLink, setPreparingLink] = useState(false);
+  const [rescanning, setRescanning] = useState(false);
+  const copyLockRef = useRef(false);
   if (!post) return null;
 
   const codeStr = String(post.order).padStart(FB_VIA_SCAN.REORDER_PAD_DIGITS, "0");
@@ -535,7 +539,8 @@ function FacebookPostLinkHijackModal({
   const hasFbUrl = Boolean(fbUrlDraft.trim());
   const openableFbUrl = resolveHttpUrl(fbUrlDraft);
   const effectiveRescan = rescanBeforeCopy && hasFbUrl;
-  const isBusy = preparingLink;
+  const isBusy = rescanning;
+  const isCopied = copiedKey === postScope;
 
   const publishedBadgeText = pubInfo.hasTimestamp
     ? pubInfo.isPosted
@@ -546,39 +551,66 @@ function FacebookPostLinkHijackModal({
     : FB_VIA_UI.DASH;
 
   const copyLinkPrompt = async () => {
-    if (isBusy) return;
+    if (copyLockRef.current || isBusy) return;
+    copyLockRef.current = true;
     setNotice("");
-    setPreparingLink(true);
+    const shouldShowScanLoading = effectiveRescan;
+    if (shouldShowScanLoading) {
+      setRescanning(true);
+    }
     try {
-      if (fbUrlDraft.trim() !== post.postUrl.trim() && !effectiveRescan) throw new Error(isEn?"Rescan to use the changed URL.":"Bật quét mới để dùng URL vừa sửa.");
+      if (fbUrlDraft.trim() !== post.postUrl.trim() && !effectiveRescan) {
+        throw new Error(isEn ? "Rescan to use the changed URL." : "Bật quét mới để dùng URL vừa sửa.");
+      }
       if (effectiveRescan) {
-        if (!scanKey(fbUrlDraft)) throw new Error(isEn?"Invalid Facebook URL":"URL Facebook không hợp lệ");
+        if (!scanKey(fbUrlDraft)) throw new Error(isEn ? "Invalid Facebook URL" : "URL Facebook không hợp lệ");
         const result = await requestFacebookViaApi<FacebookFetchPostMetricsResult>(
-          FB_VIA_ROUTES.postFetchMetrics(post.viaId,post.id), FB_VIA_ROUTES.METHOD_POST, {postUrl:fbUrlDraft.trim()});
+          FB_VIA_ROUTES.postFetchMetrics(post.viaId, post.id),
+          FB_VIA_ROUTES.METHOD_POST,
+          { postUrl: fbUrlDraft.trim() },
+        );
         onPostUpdated(result.post);
         setRescanBeforeCopy(false);
       }
-      const data = await loadBriefData(page,post.viaId);
-      const target = data.posts.find(p=>p.id===post.id);
+      const data = await loadBriefData(page, post.viaId);
+      const target = data.posts.find((p) => p.id === post.id);
       if (!target) throw new Error(t.loadError);
-      if(isLink(target)) throw new Error(isEn?"Already linked":"Bài đã có link");
-      const brief = await completeBrief({...data,target,previous},post.viaId);
-      await onCopyText(brief.text,postScope,isEn?"Link prompt copied. Paste into your AI.":"Đã chép lệnh gắn link. Hãy dán vào AI.");
+      if (isLink(target)) throw new Error(isEn ? "Already linked" : "Bài đã có link");
+      const brief = await completeBrief({ ...data, target, previous }, post.viaId);
+      await onCopyText(
+        brief.text,
+        postScope,
+        isEn ? "Link prompt copied. Paste into your AI." : "Đã chép lệnh gắn link. Hãy dán vào AI.",
+      );
     } catch (error) {
-      const message = getErrorMessage(error,t.loadError);
+      const message = getErrorMessage(error, t.loadError);
       setNotice(message);
       toast.error(message);
-    } finally { setPreparingLink(false); }
+    } finally {
+      copyLockRef.current = false;
+      if (shouldShowScanLoading) {
+        setRescanning(false);
+      }
+    }
   };
 
-  const primaryActionLabel = preparingLink ? (isEn?"Preparing…":"Đang chuẩn bị…")
-    : effectiveRescan ? (isEn?"Rescan & copy":"Quét và chép lệnh") : (isEn?"Copy link prompt":"Chép lệnh gắn link");
+  const primaryActionLabel = rescanning
+    ? isEn
+      ? "Scanning…"
+      : "Đang quét…"
+    : effectiveRescan
+      ? isEn
+        ? "Rescan & copy"
+        : "Quét và chép lệnh"
+      : isEn
+        ? "Copy link prompt"
+        : "Chép lệnh gắn link";
 
   return (
     <Modal
       isOpen={Boolean(post)}
       onClose={() => !isBusy && onClose()}
-      maxWidth={FB_VIA_UI.MODAL_2XL}
+      maxWidth={FB_VIA_UI.MODAL_3XL}
       bodyClassName="!p-4 sm:!p-5"
       title={
         <div className="flex min-w-0 items-center gap-2.5">
@@ -595,7 +627,9 @@ function FacebookPostLinkHijackModal({
           <div className="mr-auto flex flex-wrap items-center gap-2 min-w-0 text-[11px] text-[var(--studio-text-muted)]">
             <span className="inline-flex min-w-0 items-center gap-1">
               <ShieldCheck className={PS.ICON_3_5_EMERALD_SHRINK} />
-              <span className="truncate">{effectiveRescan ? t.scanEngineIsolatedNote : isEn ? "Copy only · No automatic posting" : "Chỉ sao chép · Không tự đăng"}</span>
+              <span className="truncate">
+                {isEn ? "Copy only · Isolated scan · No automatic posting" : "Chỉ sao chép · Quét cô lập · Không tự đăng"}
+              </span>
             </span>
           </div>
           <Button
@@ -616,9 +650,9 @@ function FacebookPostLinkHijackModal({
             <div className={SS.HIJACK_HERO_BADGES}>
               <span className={SS.SYNC_POST_CODE}>{`#${codeStr}`}</span>
               <span className={SS.SYNC_WEAPON_TAG}>{weaponTag}</span>
-              <span className={SS.SYNC_TIME_TAG}>
+              <span className={cn(SS.SYNC_TIME_TAG, "min-w-0 !shrink")} title={publishedBadgeText}>
                 <Clock className={PS.ICON_3_5_CYAN} />
-                <span>{publishedBadgeText}</span>
+                <span className="truncate">{publishedBadgeText}</span>
               </span>
               {scanInfo.hasScanned ? (
                 <span className={SS.SOURCE_TAG_CDP} title={scanInfo.fullDateTime}>
@@ -657,7 +691,7 @@ function FacebookPostLinkHijackModal({
           </div>
 
           {post.caption.trim() && (
-            <div className="custom-scrollbar max-h-[64px] overflow-y-auto overscroll-contain rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--studio-text-secondary)]">
+            <div className="custom-scrollbar min-h-[104px] max-h-[182px] overflow-y-auto overscroll-contain rounded-xl border border-[var(--studio-border)] bg-[var(--studio-page)] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--studio-text-secondary)]">
               {post.caption.trim()}
             </div>
           )}
@@ -702,7 +736,7 @@ function FacebookPostLinkHijackModal({
               <RefreshCw className={PS.ICON_3_5} aria-hidden="true" />
               <span>{t.hijackRescanToggleLabel}</span>
               <span className={effectiveRescan ? SS.HIJACK_SWITCH_TRACK_ON : SS.HIJACK_SWITCH_TRACK_OFF}>
-                <span className={SS.HIJACK_SWITCH_THUMB} />
+                <span className={cn(SS.HIJACK_SWITCH_THUMB, effectiveRescan ? SS.HIJACK_SWITCH_THUMB_ON : SS.HIJACK_SWITCH_THUMB_OFF)} />
               </span>
             </Button>
 
@@ -712,11 +746,13 @@ function FacebookPostLinkHijackModal({
               disabled={isBusy}
               title={primaryActionLabel}
               onClick={() => void copyLinkPrompt()}
-              className={cn(SS.HIJACK_PRIMARY_BTN, preparingLink && S.BTN_ACTIVE)}>
-              {preparingLink ? (
+              className={cn(SS.HIJACK_PRIMARY_BTN, (rescanning || isCopied) && S.BTN_ACTIVE)}>
+              {rescanning ? (
                 <LoadingIcon className={PS.ICON_3_5_SPIN} />
               ) : effectiveRescan ? (
                 <RefreshCw className={PS.ICON_3_5} />
+              ) : isCopied ? (
+                <CheckCircle2 className={PS.ICON_3_5_COPIED} />
               ) : (
                 <Copy className={PS.ICON_3_5} />
               )}
@@ -733,10 +769,10 @@ function FacebookPostLinkHijackModal({
           )}
         </div>
 
-        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-xs text-[var(--studio-text-muted)]">
+        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3.5 py-2 text-xs text-[var(--studio-text-muted)]">
           {isEn
-            ? "Paste into an AI with web and Page folder access. It can wait, skip, reuse an article or create a new web draft with images."
-            : "Dán vào AI có quyền truy cập web và thư mục Page để chọn chờ, bỏ qua, dùng bài có sẵn hoặc tạo ngay bài web mới kèm ảnh."}
+            ? "Paste into your AI to wait, skip, reuse an existing web article, or draft a new article with images."
+            : "Dán lệnh vào AI để chọn chờ, bỏ qua, dùng bài Web có sẵn hoặc tạo bài Web mới kèm ảnh."}
         </div>
       </div>
     </Modal>
@@ -1552,7 +1588,12 @@ export function FacebookStrategyTab({
         <>
           <div ref={scrollRef} className={SS.SCROLL}>
             {visibleSyncRows.length === 0 ? (
-              <p className={PS.OLD_CLEANUP_EMPTY}>{t.noPostsOnDate}</p>
+              <div className={PS.EMPTY_BOX}>
+                <div className={PS.EMPTY_ICON_WRAP}>
+                  <FileText className={PS.EMPTY_ICON} />
+                </div>
+                <p className={PS.EMPTY_TEXT}>{t.noPostsOnDate}</p>
+              </div>
             ) : (
               <div className={SS.SYNC_LIST}>
                 {visibleSyncRows.map((post) => {
@@ -1637,8 +1678,12 @@ export function FacebookStrategyTab({
                 </div>
               </div>
             </div>
-            <div className={SS.FORMAT_LIST}>
-              {!visibleFormatRows.length && <p className={SS.FORMAT_HINT}>{isEn ? "No published posts yet" : "Chưa có bài đã đăng"}</p>}
+            <div className={cn(SS.FORMAT_LIST, !visibleFormatRows.length && "flex flex-col")}>
+              {!visibleFormatRows.length && (
+                <div className="flex-1 h-full min-h-[200px] w-full rounded-xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-6 flex flex-col items-center justify-center text-center">
+                  <p className={SS.FORMAT_HINT}>{isEn ? "No published posts yet" : "Chưa có bài đã đăng"}</p>
+                </div>
+              )}
               {visibleFormatRows.map((row, idx) => {
                 const isTopPerformer = idx === 0 && row.reactionCount >= 5 && row.avgReactions > 0 &&
                   visibleFormatRows.some(other=>other.reactionCount>=5 && other.avgReactions<row.avgReactions) &&
@@ -1682,7 +1727,12 @@ export function FacebookStrategyTab({
                 <p className={SS.SECTION_SUB}>{t.strategyAuditSub}</p>
               </div>
             </div>
-            <div className={SS.AUDIT_LIST}>
+            <div className={cn(SS.AUDIT_LIST, !report.auditFindings.length && "flex flex-col")}>
+              {!report.auditFindings.length && (
+                <div className="flex-1 h-full min-h-[200px] w-full rounded-xl border border-dashed border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-6 flex flex-col items-center justify-center text-center">
+                  <p className={SS.FORMAT_HINT}>{t.noPostsOnDate}</p>
+                </div>
+              )}
               {report.auditFindings.map((finding) => {
                 const itemCls = finding.severity === "critical" ? SS.AUDIT_ITEM_CRITICAL : finding.severity === "warn" ? SS.AUDIT_ITEM_WARN : SS.AUDIT_ITEM_OK;
                 const findingCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `audit-${finding.id}`);
@@ -1990,6 +2040,7 @@ export function FacebookStrategyTab({
         freshnessLabels={freshnessLabels}
         nowMs={nowTick}
         currentLang={currentLang}
+        copiedKey={copiedKey}
         t={t}
         onCopyText={copyText}
         onPostUpdated={handlePostUpdated}
