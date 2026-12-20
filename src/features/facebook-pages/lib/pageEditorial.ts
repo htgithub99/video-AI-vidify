@@ -3,7 +3,7 @@ import { checkpoint, features } from "./smartScan.js";
 import { isLink, linkType, median, period, published } from "./marketingAnalytics.js";
 import { captionTags } from "./pageHashtags.js";
 import { pageCaption } from "./pageCaption.js";
-import { planTimes } from "./pageAnalysisOptions.js";
+import { planTimes, minuteOf } from "./postingWindows.js";
 
 export const editorialGoals: Record<PageGrowthMode, string> = {
   auto: "Chọn góc theo phản hồi cùng tuổi của chính Page. Thiếu mẫu thì thử một giả thuyết.",
@@ -28,22 +28,20 @@ export function captionRange(strategy: string, launch: boolean, context: boolean
 }
 
 // Only adjust established windows when both candidate hours have comparable measurements.
-export function pageTimes(total: number, date: string, now: number, posts: readonly FacebookPost[]) {
-  const defaults = planTimes(total, date, now);
+export function pageTimes(total: number, date: string, now: number, posts: readonly FacebookPost[],busy:readonly number[]=[],zone?:string) {
+  const defaults = planTimes(total, date, now,busy,undefined,zone);
   const start = Date.parse(date + "T00:00:00+07:00");
-  if (now >= start) return defaults;
   const bins = new Map<number, number[]>();
   for (const p of period(posts, 30, now)) {
-    const a = checkpoint(p, 24, now),
-      b = checkpoint(p, 72, now);
-    if (!a || !b || isLink(p)) continue;
+    const a = checkpoint(p, 24, now);
+    if (!a || linkType(p)!=="0-Link") continue;
     const h = new Date(published(p) + 25200000).getUTCHours();
     const scores = bins.get(h) ?? [];
-    scores.push((a.comments + a.shares + a.reactions + b.comments + b.shares + b.reactions) / 2);
+    scores.push(a.comments + a.shares + a.reactions);
     bins.set(h, scores);
   }
   const score = (h: number) => ((bins.get(h)?.length ?? 0) >= 5 ? median(bins.get(h)!) : null);
-  return defaults.map((t) => {
+  const preferred=defaults.map((t) => {
     const h = Number(t.slice(0, 2));
     const baseline = score(h);
     if (baseline == null) return t;
@@ -54,6 +52,7 @@ export function pageTimes(total: number, date: string, now: number, posts: reado
     }
     return String(best).padStart(2, "0") + t.slice(2);
   });
+  return planTimes(total,date,now,busy,preferred.map(minuteOf));
 }
 
 const words = (v: string) => v.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? [];
@@ -88,12 +87,18 @@ const opening = (s: string) => words(s.toLowerCase()).slice(0, 5).join(" ");
 const specificClaim = /\b(?:19|20)\d{2}\b|\b(?:yesterday|today|breaking|record-breaking|won|awards?)\b|\b\d+[-–:]\d+\b/i;
 const command = /^(?:tell us|let us know|share your|drop your|comment below)\b/i;
 
+// A source-less link slot may be an evergreen story. Historical details and
+// event wording are accepted there only after Chrome Chat returns an empty
+// factCheck. The explicit factCheck field remains the blocking safety gate.
+const unsourcedClaim = (value: string, spec: CopyRules, sourced: boolean) =>
+  !sourced && !spec.isLinkSlot && specificClaim.test(value);
+
 function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = false) {
   const engagement = spec.strategy === "Engagement";
   const [min, max] = spec.wordRange ?? [1, 320];
   const color = row.imageSourceMode === "FB_NATIVE_COLOR" && engagement && max <= 30;
   const raw = body(text(row.sampleEnglishCaption));
-  if (text(row.factCheck) || (!sourced && specificClaim.test(raw))) return [];
+  if (text(row.factCheck) || unsourcedClaim(raw, spec, sourced)) return [];
   const candidates = new Set([raw]);
   if (engagement && !fallback) {
     const lines = sentences(raw);
@@ -108,7 +113,7 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = fal
   for (const caption of candidates) {
     const n = words(caption).length;
     if (n < min || n > max || (color && caption.length > 115)) continue;
-    if (!sourced && specificClaim.test(caption)) continue;
+    if (unsourcedClaim(caption, spec, sourced)) continue;
     if (/\[LINK_BLOG\]|@followers/i.test(caption)) continue;
     if (engagement && ((caption.match(/\?/g)?.length ?? 0) !== 1 || caption.indexOf("?") >= 150)) continue;
     const captionKey = key(caption);
@@ -118,7 +123,7 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = fal
         if (!k || captionKey.includes(k) || k.includes(captionKey)) return false;
         if (engagement && (s.includes("?") || command.test(s))) return false;
         if (/\[LINK_BLOG\]|@followers/i.test(s)) return false;
-        return sourced || !specificClaim.test(s);
+        return sourced || !unsourcedClaim(s, spec, sourced);
       })
       .join(" ");
     if (engagement && !comment) continue;
@@ -129,7 +134,7 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = fal
 }
 
 // Try combinations in memory. A later post may need the first post to use its alternate.
-export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sourceCount: number, prepare?: (row: Row, spec: T, fallback: boolean) => { row: Row; spec: T } | undefined): Row[] {
+export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sourceCount: number, prepare?: (row: Row, spec: T, fallback: boolean) => { row: Row; spec: T } | undefined, recentCaptions:readonly string[]=[]): Row[] {
   const choices = specs.map((spec) => {
     const row = rows.find((x) => Number(x?.slotNumber) === spec.slotNumber) ?? {};
     const options = [false, true].flatMap((fallback) => {
@@ -162,7 +167,7 @@ export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sou
     return options;
   });
   const result: Row[] = [];
-  const used = new Set<string>();
+  const used = new Set(recentCaptions.map(c=>opening(body(c))).filter(Boolean));
   const sources = new Set<number>();
   function pick(i: number): boolean {
     if (i === choices.length) return true;
@@ -202,6 +207,7 @@ export function editorialEvidence(posts: readonly FacebookPost[], now: number) {
       hints.linkTiming && "linkTiming="+hints.linkTiming.group,
       n && "words=" + (n <= 30 ? "1-30" : n <= 50 ? "31-50" : n <= 100 ? "51-100" : n <= 180 ? "101-180" : "181+"),
       question && "question=" + question,
+      "weekendVN=" + [0,6].includes(new Date(published(p)+7*3600000).getUTCDay()),
       "hourVN=" + new Date(published(p) + 7 * 3600000).getUTCHours(),
       p.layoutId && "layout=" + p.layoutId,
       p.isAiImage != null && "AI=" + p.isAiImage,

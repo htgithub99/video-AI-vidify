@@ -11,6 +11,7 @@ import type { FacebookPage,FacebookPost } from "../src/types/facebookVia.js";
 
 const page={name:"Country Radio Keepsakes",niche:"Classic country",folderName:"demo",bio:"",followersCount:1} as FacebookPage;
 const now=Date.now(), date=vnPlanDate(now,1);
+const measuredPosts=Array.from({length:5},(_,i)=>({order:i+1,folderName:String(i+1),blogBody:"",notes:"",status:"posted",caption:"Previous post "+i,comment:"",postUrl:"",assets:[],blogAssets:[],blogTitle:"",blogSlug:"",blogUrl:"",postedAt:new Date(now-86400000).toISOString(),metrics:{reactions:i<2?550:50,comments:10,shares:2,reach:0,linkClicks:0}} as FacebookPost));
 const analysisOptions={mode:"launch" as const,targetDate:date,mix:{total:2,engagement:1,links:1},newsHours:24};
 const report=analyzeFacebookPageStrategy(page,[],now,"vi",analysisOptions);
 assert.deepEqual(editorialSchedule(report).map(s=>s.forms.map(f=>f[0])),[["quick","context"],["hybrid","golden"]]);
@@ -24,11 +25,11 @@ alternateForm:"hybrid",alternateTopicAndHookAngle:"Bản thay thế",alternateBl
 alternateCaption:"Listen for the fiddle behind the opening guitar and the way the harmony changes as the song moves into its last chorus."};
 const dir=await mkdtemp(join(tmpdir(),"editorial-plan-"));
 let calls=0;
-const run=(rows:unknown[])=>generateAndSaveFacebookAiMarketingPlan({pageFolderPath:dir,page,posts:[],analysisOptions,aiDeps:{runChromeChat:async req=>{
+const run=(rows:unknown[])=>generateAndSaveFacebookAiMarketingPlan({pageFolderPath:dir,page,posts:measuredPosts,analysisOptions:{mode:"auto",targetDate:date},aiDeps:{runChromeChat:async req=>{
   calls++;assert.equal(req.allowFallback,false);
   const research=req.workerId.endsWith("-news");
   if(!research) assert(req.prompt.includes("alternateVisualDirection")&&req.prompt.includes("offsetMinutes"));
-  return {provider:req.provider,text:JSON.stringify(research?{sources:[source]}:{slots:rows})};
+  return {provider:req.provider,text:JSON.stringify(research?{dailyTotal:2,sources:[source]}:{slots:rows})};
 },closeChromeRoom:async()=>{}}});
 const plan=await run([primary,link]);
 assert.equal(calls,2);

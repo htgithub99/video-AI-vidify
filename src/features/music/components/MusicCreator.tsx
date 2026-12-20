@@ -63,7 +63,6 @@ import {
   SOURCE_TEXT_GRID_COLS_1_LG_GRID_COLS,
   SOURCE_TEXT_GRID_COLS_1_MD_GRID_COLS,
   SOURCE_TEXT_HASHTAGS,
-  SOURCE_TEXT_KHOP,
   SOURCE_TEXT_LYRICS,
   SOURCE_TEXT_MAXMODE,
   SOURCE_TEXT_MESSAGE,
@@ -2286,7 +2285,7 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
                     <span className={cn(MCS.PX_2_PY_0_5_ROUNDED_FULL_TEXT_10PX_FONT_MONO_FONT_BOLD_BG_EMERALD_500_15_TE)}>
                       {styleAnalysis.market.confidence}
                       {SOURCE_TEXT_SYMBOL_17}
-                      {texts.RECOMMENDED_BADGE || SOURCE_TEXT_KHOP}
+                      {texts.RECOMMENDED_BADGE}
                     </span>
                   </div>
                 </div>

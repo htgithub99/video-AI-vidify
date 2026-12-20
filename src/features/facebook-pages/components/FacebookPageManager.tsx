@@ -971,7 +971,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     page={selectedPage}
                     currentLang={currentLang}
                     t={t}
-                    onOpenInWebTab={handleOpenPostInWebTab}
                     onPageUpdated={(updatedPage) => {
                       setPages((prev) => prev.map((item) => (item.folderName === updatedPage.folderName ? updatedPage : item)));
                       setActiveSelectedPage((prev) => (prev?.folderName === updatedPage.folderName ? updatedPage : prev));

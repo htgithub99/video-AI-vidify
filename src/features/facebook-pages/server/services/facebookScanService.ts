@@ -61,6 +61,8 @@ export interface ScannedAsset {
 }
 export type DiskPostBlogStatus = FacebookPostBlogStatus | "ready" | "none";
 export interface DiskPostBlogMeta {
+  publishedAt?: string;
+  markedAt?: string;
   status?: DiskPostBlogStatus;
   title?: string;
   slug?: string;
@@ -74,6 +76,7 @@ export interface DiskPostJson {
   order: number;
   contentKind: FacebookPostContentKind;
   isAiImage?: boolean;
+  imageSourceMode?: import("../../../../types/facebookVia.js").FacebookAiImageSourceMode;
   mediaFile: string;
   status: FacebookPostStatus;
   scheduledAt: string | null;

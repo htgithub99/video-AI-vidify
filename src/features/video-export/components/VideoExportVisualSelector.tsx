@@ -2,14 +2,8 @@ import { RUNTIME_TEXT as RT_VIDEO_EXPORT } from "../constants/runtimeText.js";
 import { RUNTIME_TEXT as RT_SHARED } from "../../../constants/runtime/shared.js";
 import { StudioInput } from "../../../components/ui/Studio.js";
 import {
-  VIDEO_EXPORT_TEMPLATE_KET_QUA_TIM_KIEM_CHO,
   VIDEO_EXPORT_TEXT_5XL,
-  VIDEO_EXPORT_TEXT_AM_THANH,
-  VIDEO_EXPORT_TEXT_BO_LOC,
   VIDEO_EXPORT_TEXT_BUTTON,
-  VIDEO_EXPORT_TEXT_CHUYEN_TIEP,
-  VIDEO_EXPORT_TEXT_DANG_THINH_HANH_TAT_CA,
-  VIDEO_EXPORT_TEXT_DA_CHON,
   VIDEO_EXPORT_TEXT_FROM_AMBER_200_VIA_ROSE_300,
   VIDEO_EXPORT_TEXT_FROM_AMBER_500_VIA_ROSE_600,
   VIDEO_EXPORT_TEXT_FROM_AMBER_600_VIA_ORANGE_600,
@@ -56,18 +50,11 @@ import {
   VIDEO_EXPORT_TEXT_FROM_ZINC_700_VIA_SLATE_800,
   VIDEO_EXPORT_TEXT_FROM_ZINC_900_VIA_NEUTRAL_700,
   VIDEO_EXPORT_TEXT_FROM_ZINC_950_VIA_NEUTRAL_900,
-  VIDEO_EXPORT_TEXT_HIEU_UNG,
-  VIDEO_EXPORT_TEXT_KHONG_TIM_THAY_HIEU_UNG_PHU,
-  VIDEO_EXPORT_TEXT_MOI_NGUOI_DANG_TIM_KIEM_RETRO,
-  VIDEO_EXPORT_TEXT_NHAN_DAN,
   VIDEO_EXPORT_TEXT_SYMBOL_10,
   VIDEO_EXPORT_TEXT_SYMBOL_5,
   VIDEO_EXPORT_TEXT_SYMBOL_9,
-  VIDEO_EXPORT_TEXT_TEP_PHUONG_TIEN,
   VIDEO_EXPORT_TEXT_TEXT,
   VIDEO_EXPORT_TEXT_UNSTYLED,
-  VIDEO_EXPORT_TEXT_VAN_BAN,
-  VIDEO_EXPORT_TEXT_YEU_THICH_TAT_CA,
 } from "../../../constants/videoExportText";
 import { FC, useMemo, useState } from "react";
 import _ from "lodash";
@@ -155,10 +142,10 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
   }, [allItems, activeCategory, sections, searchQuery]);
   const isPurple = accentColor === VIDEO_EXPORT_CONSTANTS.COLOR_PURPLE;
   const currentCategoryLabel = useMemo(() => {
-    if (activeCategory === VIDEO_EXPORT_CONSTANTS.CATEGORY_ALL) return VIDEO_EXPORT_TEXT_DANG_THINH_HANH_TAT_CA;
+    if (activeCategory === VIDEO_EXPORT_CONSTANTS.CATEGORY_ALL) return text.VISUAL_TRENDING_ALL;
     const found = _.find(categories, (c) => c.key === activeCategory);
-    return found?.label || VIDEO_EXPORT_TEXT_HIEU_UNG;
-  }, [categories, activeCategory]);
+    return found?.label || text.VISUAL_FALLBACK_EFFECT;
+  }, [categories, activeCategory, text.VISUAL_TRENDING_ALL, text.VISUAL_FALLBACK_EFFECT]);
   return (
     <div className={cn(RT_VIDEO_EXPORT.SPACE_Y_1_5_PT_0_5_TEXT_LEFT)}>
       <div className={cn(RT_SHARED.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2)}>
@@ -198,7 +185,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
               </span>
               <Button variant="primary" size="sm" type={VIDEO_EXPORT_TEXT_BUTTON} onClick={() => setIsModalOpen(false)}>
                 <Check className="h-4 w-4 shrink-0" />
-                <span>{VIDEO_EXPORT_TEXT_DA_CHON}</span>
+                <span>{text.VISUAL_DONE_BTN}</span>
               </Button>
             </div>
           }
@@ -208,19 +195,19 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
               <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_SM_GAP_2_OVERFLOW_X}>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1}>
                   <FolderOpen className={RT_SHARED.W_3_5_H_3_5} />
-                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{VIDEO_EXPORT_TEXT_TEP_PHUONG_TIEN}</span>
+                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{text.VISUAL_TAB_MEDIA}</span>
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1}>
                   <Music className={RT_SHARED.W_3_5_H_3_5} />
-                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{VIDEO_EXPORT_TEXT_AM_THANH}</span>
+                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{text.VISUAL_TAB_AUDIO}</span>
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1}>
                   <Type className={RT_SHARED.W_3_5_H_3_5} />
-                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{VIDEO_EXPORT_TEXT_VAN_BAN}</span>
+                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{text.VISUAL_TAB_TEXT}</span>
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1}>
                   <Sticker className={RT_SHARED.W_3_5_H_3_5} />
-                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{VIDEO_EXPORT_TEXT_NHAN_DAN}</span>
+                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{text.VISUAL_TAB_STICKERS}</span>
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1_961042}>
                   <Sparkles className={RT_VIDEO_EXPORT.W_3_5_H_3_5_FILL_ACCENT} />
@@ -228,11 +215,11 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1}>
                   <Film className={RT_SHARED.W_3_5_H_3_5} />
-                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{VIDEO_EXPORT_TEXT_CHUYEN_TIEP}</span>
+                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{text.VISUAL_TAB_TRANSITIONS}</span>
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_GAP_1_5_PX_3_PY_1}>
                   <Sliders className={RT_SHARED.W_3_5_H_3_5} />
-                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{VIDEO_EXPORT_TEXT_BO_LOC}</span>
+                  <span className={RT_SHARED.HIDDEN_SM_INLINE}>{text.VISUAL_TAB_FILTERS}</span>
                 </div>
               </div>
             </div>
@@ -246,7 +233,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
                     setSearchQuery("");
                   }}
                   className={cn(RT_VIDEO_EXPORT.W_FULL_PX_3_PY_2_ROUNDED_XL_TEXT_XS, activeCategory === VIDEO_EXPORT_CONSTANTS.CATEGORY_ALL && !searchQuery ? RT_VIDEO_EXPORT.ACCENT_CHIP : RT_VIDEO_EXPORT.TEXT_ZINC_400_BORDER_TRANSPARENT_HOVER_BG_ZINC_800_60)}>
-                  <span>{VIDEO_EXPORT_TEXT_YEU_THICH_TAT_CA}</span>
+                  <span>{text.VISUAL_FAVORITES_ALL}</span>
                   <span className={RT_VIDEO_EXPORT.ML_AUTO_TEXT_10PX_FONT_MONO_PX_1_5_PY}>{allItems.length}</span>
                 </Button>
                 <div className={RT_VIDEO_EXPORT.MT_1}>
@@ -281,7 +268,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
               <div className={RT_VIDEO_EXPORT.FLEX_1_FLEX_FLEX_COL_MIN_W_0_BG_SLATE_950}>
                 <div className={RT_VIDEO_EXPORT.RELATIVE_W_FULL_MAX_W_XL_SHRINK_0}>
                   <Search className={RT_VIDEO_EXPORT.ABSOLUTE_LEFT_3_5_TOP_1_2_TRANSLATE_Y_1} />
-                  <StudioInput type={VIDEO_EXPORT_TEXT_TEXT} autoFocus value={searchQuery} placeholder={VIDEO_EXPORT_TEXT_MOI_NGUOI_DANG_TIM_KIEM_RETRO} onChange={(e) => setSearchQuery(e.target.value)} className={RT_VIDEO_EXPORT.W_FULL_H_9_PL_10_PR_9_ROUNDED_FULL} />
+                  <StudioInput type={VIDEO_EXPORT_TEXT_TEXT} autoFocus value={searchQuery} placeholder={text.VISUAL_SEARCH_TRENDING_PLACEHOLDER} onChange={(e) => setSearchQuery(e.target.value)} className={RT_VIDEO_EXPORT.W_FULL_H_9_PL_10_PR_9_ROUNDED_FULL} />
                   {searchQuery && (
                     <Button variant={VIDEO_EXPORT_TEXT_UNSTYLED} type={VIDEO_EXPORT_TEXT_BUTTON} onClick={() => setSearchQuery("")} className={RT_VIDEO_EXPORT.ABSOLUTE_RIGHT_2_5_TOP_1_2_TRANSLATE_Y_1}>
                       <X className={RT_SHARED.W_3_H_3} />
@@ -290,7 +277,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
                 </div>
                 <div className={RT_VIDEO_EXPORT.FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_SHRINK_0_PX_0_5}>
                   <div className={RT_VIDEO_EXPORT.TEXT_SM_FONT_BOLD_TEXT_ZINC_100_FLEX_ITEMS_CENTER}>
-                    <span>{searchQuery ? VIDEO_EXPORT_TEMPLATE_KET_QUA_TIM_KIEM_CHO(`${searchQuery}`) : currentCategoryLabel}</span>
+                    <span>{searchQuery ? text.VISUAL_SEARCH_RESULTS_FOR(`${searchQuery}`) : currentCategoryLabel}</span>
                     <span className={RT_VIDEO_EXPORT.TEXT_XS_FONT_MONO_FONT_NORMAL_TEXT_ZINC_400}>
                       {VIDEO_EXPORT_TEXT_SYMBOL_10}
                       {filteredItems.length}
@@ -302,7 +289,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
                   {_.isEmpty(filteredItems) ? (
                     <div className={RT_VIDEO_EXPORT.PY_16_TEXT_CENTER_TEXT_ZINC_500_TEXT_XS_FONT}>
                       <Search className={RT_VIDEO_EXPORT.W_8_H_8_TEXT_ZINC_600_STROKE_1_5} />
-                      <span>{VIDEO_EXPORT_TEXT_KHONG_TIM_THAY_HIEU_UNG_PHU}</span>
+                      <span>{text.VISUAL_NO_RESULTS}</span>
                     </div>
                   ) : (
                     <div className={RT_VIDEO_EXPORT.GRID_GRID_COLS_2_SM_GRID_COLS_3_MD_GRID}>
@@ -327,7 +314,7 @@ export const VideoExportVisualSelector = <T extends string | number>({ text, lab
                                 <ItemIcon className={RT_SHARED.W_5_H_5} />
                               </div>
                               <div className={cn(RT_VIDEO_EXPORT.ABSOLUTE_BOTTOM_2_RIGHT_2_W_6_H_6_ROUNDED, isSelected ? RT_VIDEO_EXPORT.ACCENT_SOLID_RING : RT_VIDEO_EXPORT.BG_BLACK_70_TEXT_WHITE_90_GROUP_HOVER_BG_WHITE)}>{isSelected ? <Check className={RT_VIDEO_EXPORT.W_3_5_H_3_5_STROKE_3} /> : <Download className={RT_VIDEO_EXPORT.W_3_H_3_STROKE_2_5} />}</div>
-                              {isSelected && <div className={RT_VIDEO_EXPORT.ABSOLUTE_TOP_2_RIGHT_2_PX_2_PY_0_5}>{VIDEO_EXPORT_TEXT_DA_CHON}</div>}
+                              {isSelected && <div className={RT_VIDEO_EXPORT.ABSOLUTE_TOP_2_RIGHT_2_PX_2_PY_0_5}>{text.VISUAL_SELECTED_BADGE}</div>}
                             </div>
                             <div className={RT_VIDEO_EXPORT.W_FULL_TEXT_CENTER_PX_1}>
                               <span className={cn(RT_VIDEO_EXPORT.TEXT_XS_TRUNCATE_BLOCK_TRANSITION_COLORS_LEADING_TIGHT, isSelected ? RT_VIDEO_EXPORT.ACCENT_TEXT_BLACK : RT_VIDEO_EXPORT.TEXT_ZINC_300_GROUP_HOVER_TEXT_WHITE_FONT_MEDIUM)}>{item.label}</span>

@@ -232,7 +232,12 @@ router.get(
 );
 router.get(
   FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,
-  handle((req) => getFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder)),
+  handle(async (req) => {
+    const plan=await getFacebookPageAiMarketingPlan(req.params.id, req.params.pageFolder);
+    if(req.query.fields!=="development") return plan;
+    const state=plan?.development;
+    return state?{mode:state.mode,startDate:state.startDate}:null;
+  }),
 );
 router.post(
   FB_VIA_ROUTES.PAGE_AI_MARKETING_PLAN,

@@ -1,4 +1,5 @@
 import type { FacebookPost } from "../../../types/facebookVia";
+import { checkpoint } from "./smartScan.js";
 import { clicks, day, linkType, median, published, stats } from "./marketingAnalytics.js";
 
 export const layouts = {
@@ -74,10 +75,15 @@ export function actualLayout(p: FacebookPost) {
   if (p.layoutId !== null && p.metrics.insights?.fbAttachmentType === "multi_photo" && [3, 4, 5].includes(p.assets.filter((a) => a.mediaType === "image").length)) return "L10";
 }
 export function layoutHistory(posts: readonly FacebookPost[], now = Date.now()) {
-  const eligible = posts.filter((p) => {
-    const at = published(p),
-      scan = Date.parse(p.metrics.fetchedAt || "");
-    return p.status === "posted" && at >= now - 90 * day && scan <= now && scan - at >= day && scan - at <= 7 * day;
+  const eligible = posts.flatMap(p=>{
+    if(p.status!=="posted" || published(p)<now-90*day) return [];
+    const sample=checkpoint(p,24,now);
+    if(!sample) return [];
+    const current=sample.at===p.metrics.fetchedAt;
+    const metrics={...p.metrics,...sample,fetchedAt:sample.at,missing:[],reach:sample.reach??0,reachKnown:sample.reach!=null,
+      linkClicks:sample.linkClicks??0,clicksKnown:sample.linkClicks!=null,
+      web:current?p.metrics.web:undefined,insights:current?p.metrics.insights:undefined};
+    return [{...p,metrics}];
   });
   return layoutIds.map((id) => {
     const group = eligible.filter((p) => actualLayout(p) === id);

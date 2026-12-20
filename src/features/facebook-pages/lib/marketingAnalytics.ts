@@ -30,6 +30,8 @@ export function samples(m: Partial<Metrics>): MetricSample[] {
   if (m.fetchedAt && Number.isFinite(Date.parse(m.fetchedAt)) && list.at(-1)?.at !== m.fetchedAt) {
     list.push({
       at: m.fetchedAt,
+      source:m.source,
+      ...(m.clicksKnown || m.linkClicks ? {linkClicks:m.linkClicks}:{}),
       ...(m.missing?.length?{missing:m.missing}:{}),
       reactions: m.reactions ?? 0,
       comments: m.comments ?? 0,
@@ -45,22 +47,21 @@ export const measured = (m: Metrics) =>
 export const published = (p: Post) => Date.parse(p.metrics.insights?.fbPublishedAt || p.postedAt || p.scheduledAt || "");
 export const clicks = (p: Post) => p.metrics.web?.clicks ?? (p.metrics.linkClicks > 0 || p.metrics.clicksKnown ? p.metrics.linkClicks : undefined);
 export const impressions = (p: Post) => p.metrics.web?.impressions ?? p.metrics.insights?.impressions;
+export function isArticleCandidate(value:string) {
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password &&
+      !/(^|\.)(facebook\.com|fb\.watch|fb\.com|fbcdn\.net|giphy\.com|tenor\.com|gph\.is)$/i.test(url.hostname) &&
+      !/\.(gif|png|jpe?g|webp|mp4|webm)$/i.test(url.pathname);
+  } catch { return false; }
+}
 export function linkType(p: Post, lang: "vi" | "en" = "vi") {
   const raw = (() => {
     if (p.metrics.web?.linkedAt || p.metrics.web?.delay != null) return "Có link";
     if (p.metrics.web?.placement) return p.metrics.web.placement;
     const urls = (p.caption + " " + p.comment).match(/https?:\/\/[^\s]+/gi) || [];
-    if (
-      urls.some((u) => {
-        try {
-          return !/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i.test(new URL(u).hostname);
-        } catch {
-          return false;
-        }
-      })
-    )
-      return "Có link";
-    return p.blogUrl || p.blogBody || p.blogTitle || p.blogAssets.length || /\[LINK_BLOG/i.test(p.comment) ? "Chưa rõ" : "0-Link";
+    if (urls.some(isArticleCandidate)) return "Có link";
+    return p.blogUrl || p.blogBody || p.blogTitle || p.blogAssets?.length || /\[LINK_BLOG/i.test(p.comment) ? "Chưa rõ" : "0-Link";
   })();
   if (lang !== "en") return raw;
   const mapEn: Record<string, string> = {
@@ -140,6 +141,7 @@ export const style = (p: Post, lang: "vi" | "en" = "vi") => {
   if (isLink(p)) return lang === "en" ? "Short / medium link" : "Link ngắn / vừa";
   return lang === "en" ? "Unassigned" : "Chưa gán";
 };
+export const stageLimit = (stage:number) => Math.max(0,Math.min(3,stage-1));
 export function decision(posts: readonly Post[], now = Date.now(), lang: "vi" | "en" = "vi") {
   const recent = period(posts, 30, now),
     all = stats(recent),
@@ -147,7 +149,7 @@ export function decision(posts: readonly Post[], now = Date.now(), lang: "vi" | 
     base = recent.filter((p) => linkType(p) === "0-Link");
   const link = stats(links),
     zero = stats(base);
-  const strong = period(posts, 7, now).filter((p) => p.metrics.reactions >= 500).length;
+  const strong = period(posts, 7, now).filter(p => !p.metrics.missing?.includes("reactions") && p.metrics.reactions >= Math.max(500, (all.median ?? 0) * 1.25)).length;
   const mature = links.filter((p) => p.metrics.reach > 0 && clicks(p) != null && Date.parse(p.metrics.fetchedAt || "") - published(p) >= day);
   const current = stats(period(mature, 7, now)),
     prior = stats(period(mature, 7, now - 7 * day));
@@ -157,13 +159,13 @@ export function decision(posts: readonly Post[], now = Date.now(), lang: "vi" | 
     ((current.reach ?? 0) < 0.75 * (prior.reach ?? 0) || current.clicks! / current.n < (0.75 * prior.clicks!) / prior.n);
   const proof = mature.filter((p) => (clicks(p) ?? 0) > 0).length;
   const covered = all.n > 0 && all.measured / all.n >= 0.75;
-  let stage = strong >= 2 || proof >= 3 ? 2 : 1;
+  let stage = covered && ((all.measured >= 5 && strong >= 2) || proof >= 3) ? 2 : 1;
   if (covered && proof >= 5 && current.n >= 3) stage = 3;
   if (stage === 3 && proof >= 10 && prior.n >= 3 && current.sessions && current.sessions > 0) stage = 4;
   if (stage === 4 && proof >= 16 && (current.revenue ?? 0) > 0 && (prior.revenue ?? 0) > 0) stage = 5;
   if (fall) stage = Math.max(1, stage - 1);
   const count = stage <= 2 ? 3 : 4;
-  const quota = stage - 1;
+  const quota = stageLimit(stage);
   const past = segment(recent, style);
   const reason =
     lang === "en"
@@ -171,14 +173,14 @@ export function decision(posts: readonly Post[], now = Date.now(), lang: "vi" | 
         ? "Median Reach or clicks/post dropped over 25% vs last week. Stepping down 1 testing stage."
         : !covered
           ? "Tracking coverage is under 75%. Scan more post metrics before scaling links."
-          : stage < 3
+          : stage === 1 ? "Measure 5 posts with 2 standouts or document 3 proven link posts before the first trial." : stage < 3
             ? "Need at least 5 link posts with 24h+ clicks & Reach (including 3 from this week)."
             : "Monitor Reach, clicks/post, GA4 sessions, and revenue across the last 2 weeks."
       : fall
         ? "Reach trung vị hoặc click/bài giảm trên 25% so với tuần trước. Giảm một mức thử nghiệm."
         : !covered
           ? "Độ phủ dưới 75%. Bổ sung dữ liệu trước khi mở rộng."
-          : stage < 3
+          : stage === 1 ? "Đo ít nhất 5 bài có 2 bài nổi bật hoặc ghi nhận 3 bài link hiệu quả để thử link." : stage < 3
             ? "Cần ít nhất 5 bài link có click và Reach sau 24h, trong đó 3 bài đủ dữ liệu tuần này."
             : "Theo dõi Reach, click/bài, phiên và doanh thu ở hai tuần gần nhất.";
   return { stage, count, quota, reason, all, link, zero, strong, proof, current, prior, past };

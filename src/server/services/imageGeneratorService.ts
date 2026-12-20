@@ -5035,10 +5035,39 @@ const launchBackupChrome = async (headless = true, id = activeChromeId()): Promi
 const routedSharedSessions = new Map<string, BrowserSession>();
 export const getOrLaunchProviderBrowser = async (provider: string, chromeHeadless?: boolean): Promise<BrowserSession> => {
   const id = providerChromeId(provider);
+  // The main provider always uses the project's shared Chrome profile.  The
+  // visible toggle only changes that same profile between headless and visible
+  // modes.  Never fall through to a per-account profile here, otherwise users
+  // are forced to sign in again in a different Chrome session.
   if (id === activeChromeId()) return getOrLaunchGlobalBrowser(chromeHeadless, true, false);
-  if (id !== AI_AVAILABILITY.MAIN) return launchBackupChrome(chromeHeadless !== false, id);
+  if (id !== AI_AVAILABILITY.MAIN) {
+    const requestedHeadless = chromeHeadless !== false;
+    if ((await backupRunning(id)) && backupHeadless.get(id) !== undefined && backupHeadless.get(id) !== requestedHeadless) {
+      await stopBackupChrome(id);
+    }
+    return launchBackupChrome(requestedHeadless, id);
+  }
   const current = routedSharedSessions.get(id);
-  if (current?.context.browser()?.isConnected()) return current;
+  if (current?.context.browser()?.isConnected()) {
+    const requestedHeadless = chromeHeadless !== false;
+    let currentHeadless = true;
+    try {
+      const probe = await current.context.newPage();
+      currentHeadless = /HeadlessChrome/i.test(String(await probe.evaluate(() => navigator.userAgent)));
+      await probe.close();
+    } catch { /* Reuse the session if the browser cannot be inspected. */ }
+    if (currentHeadless === requestedHeadless) return current;
+    routedSharedSessions.delete(id);
+    await current.context.browser()?.close().catch(() => undefined);
+  }
+  const requestedHeadless = chromeHeadless !== false;
+  if (!requestedHeadless && (await getSharedChromeHeadlessMode()) === true) {
+    try {
+      const browser = await chromium.connectOverCDP(EXTERNAL_URLS.PLAYWRIGHT_CDP);
+      await (browser as Browser).newBrowserCDPSession().then(cdp => cdp.send(SOURCE_TEXT_BROWSER_CLOSE as any)).catch(() => undefined);
+      await waitForSharedChromeExit();
+    } catch { /* launchSharedChromeBrowser will report a useful error if close failed */ }
+  }
   const session = (await connectToSharedChromeBrowser(false)) || (await launchSharedChromeBrowser(chromeHeadless));
   if (!session) throw backupChromeFailure(BACKUP.START_FAILED);
   routedSharedSessions.set(id, session);

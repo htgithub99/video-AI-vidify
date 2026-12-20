@@ -1,23 +1,23 @@
-import { pageTimes } from "../lib/pageEditorial.js";
-import { useState } from "react";
+import { capacity, commitments } from "../lib/postingWindows.js";
+import { linkBudget, budgetLabel } from "../lib/linkAccounting.js";
+import { useState, useEffect } from "react";
 import {
+  AlertTriangle,
   Calendar,
   Check,
-  Clock,
+  Copy,
   ExternalLink,
-  FileText,
-  Flame,
-  Globe,
-  Layers,
   Link2,
   RefreshCw,
   Rocket,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   TrendingUp,
+  X,
   type LucideIcon,
 } from "lucide-react";
+import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
 import {
@@ -28,7 +28,6 @@ import {
 import { cn } from "../../../lib/utils.js";
 import type { FacebookPost, PageAnalysisOptions, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
 import { useStrategyPreference } from "../hooks/useStrategyPreference.js";
-import type { FacebookNextDaySlotPlan } from "../lib/facebookPageStrategyEngine.js";
 import { displayPlanDate, growthModes, parseAnalysisOptions, vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { developmentLabel, developmentSchedule } from "../lib/pageDevelopment.js";
 
@@ -38,20 +37,15 @@ type Props = {
   previous?: PageDevelopment;
   posts: readonly FacebookPost[];
   pageName: string;
-  slots: FacebookNextDaySlotPlan[];
   en: boolean;
   onClose: () => void;
-  onStart: (options: PageAnalysisOptions) => void;
+  onStart: (options: PageAnalysisOptions) => Promise<void>;
 };
-
-const NEWS_WINDOW_VALUES = [undefined, 6, 24, 72, 168] as const;
-const TOTAL_CHOICES = [1, 2, 3, 4] as const;
-const COUNT_CHOICES = [0, 1, 2, 3, 4] as const;
 
 const GROWTH_MODE_KEYS = Object.keys(growthModes) as PageGrowthMode[];
 
 const GROWTH_MODE_ICONS: Record<PageGrowthMode, LucideIcon> = {
-  auto: Sparkles,
+  auto: SlidersHorizontal,
   launch: Rocket,
   recovery: RefreshCw,
   growth: TrendingUp,
@@ -64,7 +58,6 @@ const SECTION_CARD =
 const SECTION_HEAD = "flex flex-wrap items-center justify-between gap-2";
 const SECTION_TITLE =
   "inline-flex items-center gap-1.5 text-[13px] font-extrabold text-[var(--studio-text)] leading-none";
-const INLINE_META = "inline-flex items-center gap-1.5 text-xs font-bold leading-none text-[var(--studio-text-secondary)]";
 const HINT_ROW = "text-xs leading-snug text-[var(--studio-text-muted)]";
 const MODE_TILE_BTN =
   "box-border !h-10 !min-h-[40px] !max-h-[40px] w-full px-3 justify-center !gap-1.5 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none";
@@ -82,13 +75,16 @@ export function FacebookAnalysisOptionsModal({
   previous,
   posts,
   pageName,
-  slots,
   en,
   onClose,
   onStart,
 }: Props) {
-  const [restart, setRestart] = useState(false);
-  const [openedAt] = useState(Date.now);
+  const [copying,setCopying] = useState(false);
+  const [openedAt,refreshClock] = useState(Date.now);
+  useEffect(()=>{
+    const timer=window.setInterval(()=>refreshClock(Date.now()),15000);
+    return ()=>window.clearInterval(timer);
+  },[]);
   const tomorrow = vnPlanDate(openedAt, 1);
 
   const [saved, save] = useStrategyPreference(
@@ -96,93 +92,62 @@ export function FacebookAnalysisOptionsModal({
     "options",
     {
       offset: 1,
+      targetDate: lastOptions?.targetDate ?? tomorrow,
       mode: lastOptions?.mode,
-      mix: lastOptions?.mix,
-      newsHours: lastOptions?.newsHours,
     },
     (value) => {
       if (!value || typeof value !== "object" || !("offset" in value) || ![0, 1, 2].includes(value.offset as number)) {
         return false;
       }
-      parseAnalysisOptions(value, openedAt);
+      parseAnalysisOptions({mode:"mode" in value ? value.mode : undefined}, openedAt);
       return true;
     },
   );
 
+  const [restart, setRestart] = useState(false);
+  const [initialTarget]=useState(()=>[0,1,2].some(i=>vnPlanDate(openedAt,i)===saved.targetDate)?saved.targetDate:vnPlanDate(openedAt,saved.offset));
+  const [chosenDate,chooseDate]=useState(initialTarget);
+  const expired=chosenDate<vnPlanDate(openedAt);
   const options: PageAnalysisOptions = {
-    targetDate: vnPlanDate(openedAt, saved.offset),
+    targetDate: chosenDate,
     mode: saved.mode ?? "auto",
     ...(saved.mode === "launch" && restart ? { restartLaunch: true } : {}),
-    mix: saved.mix,
-    newsHours: saved.newsHours,
   };
 
-  const setOptions = (next: PageAnalysisOptions) =>
+  const setOptions = (next: PageAnalysisOptions) => {
+    chooseDate(next.targetDate ?? tomorrow);
     save({
       offset: [0, 1, 2].find((i) => vnPlanDate(openedAt, i) === next.targetDate) ?? 1,
+      targetDate: next.targetDate,
       mode: next.mode ?? "auto",
-      mix: next.mix,
-      newsHours: next.newsHours,
     });
+  };
 
   const choose = (vi: string, english: string) => (en ? english : vi);
 
-  const autoMix = {
-    total: Math.max(1, Math.min(4, slots.length || 3)),
-    engagement: slots.filter((s) => s.postCategory === "ENGAGEMENT").length,
-    links: slots.filter((s) => s.isLinkSlot).length,
-  };
-
   const schedule = developmentSchedule(posts, options, previous, openedAt, en);
   const beforeStart = schedule.day != null && schedule.day < 1;
-  const { total, engagement, links } = schedule.mix ?? autoMix;
-  const regular = Math.max(0, total - engagement - links);
   const activeDay = options.targetDate ?? tomorrow;
-  const isCustomMix = Boolean(options.mix);
-  const isDefaultState =
-    options.mode === "auto" && activeDay === tomorrow && !options.mix && options.newsHours === undefined && !restart;
-
-  let previewTimes: string[] = [];
-  try {
-    previewTimes = pageTimes(total, activeDay, openedAt, posts);
-  } catch {
-    previewTimes = [];
-  }
-
-  const handleChangeTotal = (nextTotal: number) => {
-    const nextLinks = Math.min(links, nextTotal);
-    const nextEngagement = Math.min(engagement, nextTotal - nextLinks);
-    setOptions({ ...options, mix: { total: nextTotal, engagement: nextEngagement, links: nextLinks } });
-  };
-
-  const handleChangeLinks = (nextLinks: number) => {
-    const clampedLinks = Math.min(total, Math.max(0, nextLinks));
-    const nextEngagement = Math.min(engagement, total - clampedLinks);
-    setOptions({ ...options, mix: { total, engagement: nextEngagement, links: clampedLinks } });
-  };
-
-  const handleChangeEngagement = (nextEngagement: number) => {
-    const clampedEngagement = Math.min(total, Math.max(0, nextEngagement));
-    const nextLinks = Math.min(links, total - clampedEngagement);
-    setOptions({ ...options, mix: { total, engagement: clampedEngagement, links: nextLinks } });
-  };
+  const isDefaultState = options.mode === "auto" && activeDay === tomorrow && !restart;
+  const booked = commitments(posts,activeDay);
+  const budget=linkBudget(posts,activeDay,openedAt,options.mode??"auto",previous,undefined,restart);
+  const enoughTime = booked.count<4 && capacity(activeDay,openedAt,booked.busy)>=Math.max(1,2-booked.count);
 
   const dateLabels = en ? ["Today", "Tomorrow", "In 2 days"] : ["Hôm nay", "Ngày mai", "Ngày kia"];
-  const newsLabels = en ? ["Page only", "6h", "24h", "72h", "7 days"] : ["Chỉ Page", "6 giờ", "24 giờ", "72 giờ", "7 ngày"];
 
   return (
     <Modal
       isOpen
-      onClose={onClose}
+      onClose={() => !copying && onClose()}
       maxWidth={UI.MODAL_2XL}
       bodyClassName="!p-4 sm:!p-5"
       title={
         <div className={S.MODAL_TITLE_WRAP}>
           <div className={S.MODAL_TITLE_ICON}>
-            <Sparkles className={S.ICON_4} />
+            <Copy className={S.ICON_4} />
           </div>
           <div className={S.MIN_W_0_LEFT}>
-            <span className={S.MODAL_TITLE_TEXT}>{choose("Tùy chọn phân tích AI", "AI Analysis Options")}</span>
+            <span className={S.MODAL_TITLE_TEXT}>{choose("Chép kế hoạch AI", "Copy AI planning prompt")}</span>
             <p className={S.MODAL_TITLE_SUB}>{pageName}</p>
           </div>
         </div>
@@ -192,12 +157,12 @@ export function FacebookAnalysisOptionsModal({
           <Button
             type="button"
             variant={UI.UNSTYLED}
-            disabled={isDefaultState}
+            disabled={isDefaultState || copying}
             title={choose("Khôi phục thiết lập mặc định", "Restore default settings")}
             className={cn(S.BTN, "mr-auto !h-10 !min-h-[40px] !max-h-[40px]")}
             onClick={() => {
               setRestart(false);
-              setOptions({ targetDate: tomorrow });
+              setOptions({ targetDate: tomorrow, mode: "auto" });
             }}>
             <RotateCcw className={S.ICON_3_5} aria-hidden="true" />
             <span>{choose("Mặc định", "Default")}</span>
@@ -206,26 +171,35 @@ export function FacebookAnalysisOptionsModal({
             type="button"
             variant={UI.UNSTYLED}
             className={cn(S.BTN, "!h-10 !min-h-[40px] !max-h-[40px]")}
+            disabled={copying}
             onClick={onClose}>
+            <X className={S.ICON_3_5} aria-hidden="true" />
             <span>{choose("Hủy", "Cancel")}</span>
           </Button>
           <Button
             type="button"
             variant={UI.UNSTYLED}
             className={cn(S.BTN, S.BTN_PRIMARY, "!h-10 !min-h-[40px] !max-h-[40px]")}
-            disabled={!previewTimes.length || beforeStart}
-            onClick={() => onStart(options)}>
-            <Sparkles className={S.ICON_3_5} aria-hidden="true" />
-            <span>{choose("Bắt đầu phân tích", "Start analysis")}</span>
+            disabled={copying || expired || !enoughTime || beforeStart}
+            onClick={async () => {
+              setCopying(true);
+              try {
+                await onStart(options);
+              } finally {
+                setCopying(false);
+              }
+            }}>
+            {copying ? <LoadingIcon className={S.ICON_3_5_SPIN} /> : <Copy className={S.ICON_3_5} aria-hidden="true" />}
+            <span>{copying ? choose("Đang chép…", "Copying…") : choose("Chép kế hoạch", "Copy planning prompt")}</span>
           </Button>
         </>
       }>
-      <div className="space-y-2.5 text-sm text-[var(--studio-text)]">
+      <fieldset disabled={copying} className="m-0 min-w-0 border-0 p-0 space-y-2.5 text-sm text-[var(--studio-text)]">
         {/* 1. Page growth mode */}
         <section className={SECTION_CARD}>
           <div className={SECTION_HEAD}>
             <span className={SECTION_TITLE}>
-              <Sparkles className={PS.ICON_3_5_AMBER} aria-hidden="true" />
+              <SlidersHorizontal className={PS.ICON_3_5_AMBER} aria-hidden="true" />
               <span>{choose("Chế độ phát triển Page", "Page development")}</span>
             </span>
           </div>
@@ -270,7 +244,7 @@ export function FacebookAnalysisOptionsModal({
                 />
                 <span className={S.TRUNCATE}>
                   {beforeStart
-                    ? choose("Trước ngày bắt đầu chu kỳ", "Before cycle start date")
+                    ? choose("Trước ngày bắt đầu chu kỳ", "Before cycle start")
                     : developmentLabel(schedule, en)}
                   {schedule.startDate ? ` · ${choose("Từ", "From")} ${displayPlanDate(schedule.startDate)}` : ""}
                 </span>
@@ -296,17 +270,17 @@ export function FacebookAnalysisOptionsModal({
                     )}>
                     {restart && <Check className="w-3 h-3 stroke-[3]" />}
                   </span>
-                  <span>{choose("Đặt lại Ngày 1/14", "Reset to Day 1/14")}</span>
+                  <span>{choose("Đặt lại Ngày 1/14", "Reset Day 1/14")}</span>
                 </Button>
               )}
             </div>
           )}
 
-          <div aria-live="polite" className={cn(HINT_ROW, beforeStart && "text-amber-400 font-semibold")}>
+          <div aria-live="polite" className={cn(HINT_ROW, beforeStart && "text-amber-500 font-semibold")}>
             {beforeStart
               ? choose(
-                  "Ngày đăng đang trước ngày bắt đầu chu kỳ. Hãy chọn ngày sau hoặc bật Đặt lại Ngày 1/14.",
-                  "Posting date is before cycle start. Choose a later date or enable Reset to Day 1/14.",
+                  "Ngày đăng trước ngày bắt đầu chu kỳ. Chọn ngày sau hoặc bật Đặt lại Ngày 1/14.",
+                  "Posting date precedes cycle start. Pick a later date or enable Reset Day 1/14.",
                 )
               : schedule.summary}
           </div>
@@ -317,15 +291,20 @@ export function FacebookAnalysisOptionsModal({
           <div className={SECTION_HEAD}>
             <span className={SECTION_TITLE}>
               <Calendar className={PS.ICON_3_5_CYAN} aria-hidden="true" />
-              <span>{choose("Ngày đăng bài (giờ Việt Nam)", "Posting date (Vietnam time)")}</span>
+              <span>{choose("Ngày đăng (giờ VN)", "Posting date (VN)")}</span>
             </span>
-            <span aria-live="polite" className={cn(INLINE_META, !previewTimes.length && "text-amber-400")}>
-              <Clock className={S.ICON_3_5_SHRINK} aria-hidden="true" />
-              <span>
-                {previewTimes.length
-                  ? previewTimes.join(" · ")
-                  : choose("Hết khung giờ hôm nay", "No slots left today")}
-              </span>
+            <span
+              className={cn(
+                "rounded-lg border px-2.5 py-0.5 text-[11px] font-bold",
+                !enoughTime
+                  ? "border-amber-500/40 bg-amber-500/12 text-amber-500"
+                  : "border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-text-secondary)]",
+              )}>
+              {!enoughTime
+                ? booked.count >= 4
+                  ? choose("Đã kín 4/4 bài", "Full (4/4 posts)")
+                  : choose("Sát giờ · Chọn ngày khác", "Too late · Pick next day")
+                : choose(`Đã lên lịch ${booked.count}/4 bài`, `Booked ${booked.count}/4 posts`)}
             </span>
           </div>
 
@@ -335,7 +314,7 @@ export function FacebookAnalysisOptionsModal({
             className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-3")}>
             {dateLabels.map((label, idx) => {
               const date = vnPlanDate(openedAt, idx);
-              const selected = date === activeDay;
+              const selected = !expired && date === activeDay;
               return (
                 <Button
                   key={date}
@@ -354,225 +333,59 @@ export function FacebookAnalysisOptionsModal({
               );
             })}
           </div>
-        </section>
 
-        {/* 3. Daily schedule mix */}
-        <section className={SECTION_CARD}>
-          <div className={SECTION_HEAD}>
-            <span className={SECTION_TITLE}>
-              <Layers className={PS.ICON_3_5_AMBER} aria-hidden="true" />
-              <span>{choose("Lịch đăng trong ngày", "Daily post mix")}</span>
-            </span>
-            <span className={HINT_ROW}>
-              {isCustomMix
-                ? choose("Chạm chọn số bài bên dưới", "Tap counts below")
-                : choose("Theo chế độ phát triển đã chọn", "Follows selected growth mode")}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div aria-live="polite" className={cn(CONTROL_BOX_40, "flex-1 min-w-[220px] gap-2.5 overflow-hidden")}>
-              <span className="font-extrabold text-[var(--studio-accent)] shrink-0">
-                {en ? `${total} posts` : `${total} bài`}
-              </span>
-              <span className="h-3.5 w-px bg-[var(--studio-border)] shrink-0" aria-hidden="true" />
-              <span className="inline-flex items-center gap-1 text-[var(--studio-text)] shrink-0">
-                <Flame className={PS.ICON_3_5_AMBER} aria-hidden="true" />
-                <span>{en ? `${engagement} engage` : `${engagement} tương tác`}</span>
-              </span>
-              <span className="h-3.5 w-px bg-[var(--studio-border)] shrink-0" aria-hidden="true" />
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 shrink-0",
-                  links > 0 ? "text-[var(--studio-text)]" : "text-[var(--studio-text-muted)]",
-                )}>
-                <Link2 className={PS.ICON_3_5_CYAN} aria-hidden="true" />
-                <span>{en ? `${links} link` : `${links} gắn link`}</span>
-              </span>
-              {regular > 0 && (
-                <>
-                  <span className="h-3.5 w-px bg-[var(--studio-border)] shrink-0" aria-hidden="true" />
-                  <span className="inline-flex items-center gap-1 text-[var(--studio-text-secondary)] truncate">
-                    <FileText className={S.ICON_3_5_SHRINK} aria-hidden="true" />
-                    <span>{en ? `${regular} 0-link` : `${regular} bài 0-link`}</span>
-                  </span>
-                </>
-              )}
+          {expired ? (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3 py-2 text-xs font-bold text-amber-500">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{choose("Đã qua ngày. Chọn lại ngày đăng.", "Date expired. Select a posting date.")}</span>
             </div>
-
+          ) : (
             <div
-              role="group"
-              aria-label={choose("Chế độ chia lịch", "Schedule mode")}
-              className={cn(PS.FILTER_GROUP, "shrink-0")}>
-              <Button
-                type="button"
-                variant={UI.UNSTYLED}
-                aria-pressed={!isCustomMix}
-                onClick={() => setOptions({ ...options, mix: undefined })}
-                className={cn(
-                  PS.FILTER_SEG_BASE,
-                  "px-3.5",
-                  !isCustomMix ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-                )}>
-                <span>{choose("Theo chế độ", "By mode")}</span>
-              </Button>
-              <Button
-                type="button"
-                variant={UI.UNSTYLED}
-                aria-pressed={isCustomMix}
-                onClick={() => setOptions({ ...options, mix: { total, engagement, links } })}
-                className={cn(
-                  PS.FILTER_SEG_BASE,
-                  "px-3.5",
-                  isCustomMix ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-                )}>
-                <span>{choose("Tự chọn", "Custom")}</span>
-              </Button>
-            </div>
-          </div>
-
-          {isCustomMix && (
-            <div className="space-y-2 border-t border-[var(--studio-border)] pt-2.5">
-              <div
-                role="group"
-                aria-label={choose("Tổng số bài", "Total posts")}
-                className="grid grid-cols-[minmax(0,1fr)_210px] items-center gap-2 min-h-[40px]">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--studio-text-secondary)] truncate">
-                  <Layers className={PS.ICON_3_5_AMBER} aria-hidden="true" />
-                  <span>{choose("Tổng số bài trong ngày", "Total posts / day")}</span>
+              title={budgetLabel(budget, en)}
+              className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              <div className="flex h-9 items-center justify-between rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2.5 text-xs">
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--studio-text-muted)]">
+                  <Link2 className="h-3 w-3 shrink-0 text-[var(--studio-accent)]" aria-hidden="true" />
+                  <span>{choose("Hạn mức", "Limit")}</span>
                 </span>
-                <div className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-4")}>
-                  {TOTAL_CHOICES.map((num) => {
-                    const selected = total === num;
-                    return (
-                      <Button
-                        key={num}
-                        type="button"
-                        variant={UI.UNSTYLED}
-                        aria-pressed={selected}
-                        onClick={() => handleChangeTotal(num)}
-                        className={cn(
-                          PS.FILTER_SEG_BASE,
-                          "w-full px-0",
-                          selected ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-                        )}>
-                        <span>{num}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
+                <b className="font-mono font-extrabold text-[var(--studio-text)]">{`${budget.limit} link`}</b>
               </div>
-
-              <div
-                role="group"
-                aria-label={choose("Bài tương tác", "Engagement posts")}
-                className="grid grid-cols-[minmax(0,1fr)_210px] items-center gap-2 min-h-[40px]">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--studio-text-secondary)] truncate">
-                  <Flame className={PS.ICON_3_5_AMBER} aria-hidden="true" />
-                  <span>{choose("Số bài kéo tương tác", "Engagement posts")}</span>
-                </span>
-                <div className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-5")}>
-                  {COUNT_CHOICES.map((num) => {
-                    const selected = engagement === num;
-                    const outOfRange = num > total;
-                    return (
-                      <Button
-                        key={num}
-                        type="button"
-                        variant={UI.UNSTYLED}
-                        disabled={outOfRange}
-                        aria-pressed={selected}
-                        onClick={() => handleChangeEngagement(num)}
-                        className={cn(
-                          PS.FILTER_SEG_BASE,
-                          "w-full px-0 disabled:opacity-25 disabled:cursor-not-allowed",
-                          selected ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-                        )}>
-                        <span>{num}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
+              <div className="flex h-9 items-center justify-between rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2.5 text-xs">
+                <span className="font-semibold text-[var(--studio-text-muted)]">{choose("Đã gắn", "Linked")}</span>
+                <b className="font-mono font-extrabold text-[var(--studio-text)]">{budget.placed}</b>
               </div>
-
+              <div className="flex h-9 items-center justify-between rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2.5 text-xs">
+                <span className="font-semibold text-[var(--studio-text-muted)]">{choose("Đã hẹn", "Booked")}</span>
+                <b className="font-mono font-extrabold text-[var(--studio-text)]">{budget.reserved}</b>
+              </div>
               <div
-                role="group"
-                aria-label={choose("Bài gắn link", "Link posts")}
-                className="grid grid-cols-[minmax(0,1fr)_210px] items-center gap-2 min-h-[40px]">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--studio-text-secondary)] truncate">
-                  <Link2 className={PS.ICON_3_5_CYAN} aria-hidden="true" />
-                  <span>{choose("Số bài gắn link Web", "Web link posts")}</span>
-                </span>
-                <div className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-5")}>
-                  {COUNT_CHOICES.map((num) => {
-                    const selected = links === num;
-                    const outOfRange = num > total;
-                    return (
-                      <Button
-                        key={num}
-                        type="button"
-                        variant={UI.UNSTYLED}
-                        disabled={outOfRange}
-                        aria-pressed={selected}
-                        onClick={() => handleChangeLinks(num)}
-                        className={cn(
-                          PS.FILTER_SEG_BASE,
-                          "w-full px-0 disabled:opacity-25 disabled:cursor-not-allowed",
-                          selected ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-                        )}>
-                        <span>{num}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
+                className={cn(
+                  "flex h-9 items-center justify-between rounded-xl border px-2.5 text-xs",
+                  budget.remaining > 0
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
+                    : "border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-text-muted)]",
+                )}>
+                <span className="font-semibold">{choose("Còn trống", "Available")}</span>
+                <b className="font-mono font-extrabold">{budget.remaining}</b>
               </div>
             </div>
           )}
-        </section>
 
-        {/* 4. Live news via Chrome Chat */}
-        <section className={SECTION_CARD}>
-          <div className={SECTION_HEAD}>
-            <span className={SECTION_TITLE}>
-              <Globe className={PS.ICON_3_5_EMERALD} aria-hidden="true" />
-              <span>{choose("Tìm tin mới qua Chrome Chat", "Live news via Chrome Chat")}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--studio-text-muted)]">
+            <span>
+              {choose(
+                "Chép lệnh dán vào AI có tìm kiếm web (mục tiêu 2–4 bài/ngày).",
+                "Copy and paste into a web-enabled AI (2–4 posts/day target).",
+              )}
             </span>
-            <span
-              aria-live="polite"
-              className={cn(INLINE_META, options.newsHours ? "text-emerald-500" : "text-[var(--studio-text-muted)]")}>
-              <span>
-                {options.newsHours
-                  ? choose("2 lượt Chat · Quét tin & đối chiếu nguồn", "2 turns · Live search & source check")
-                  : choose("1 lượt Chat · Chỉ dùng dữ liệu Page", "1 turn · Existing Page data only")}
+            {budget.unknown > 0 && !expired && (
+              <span className="rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-500">
+                {choose(`Tạm tính theo ngày đăng: ${budget.unknown}`, `Provisional: ${budget.unknown}`)}
               </span>
-            </span>
-          </div>
-
-          <div
-            role="group"
-            aria-label={choose("Khung giờ tìm tin", "News window")}
-            className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-5")}>
-            {NEWS_WINDOW_VALUES.map((newsHours, idx) => {
-              const selected = options.newsHours === newsHours;
-              return (
-                <Button
-                  key={String(newsHours ?? "off")}
-                  type="button"
-                  variant={UI.UNSTYLED}
-                  aria-pressed={selected}
-                  onClick={() => setOptions({ ...options, newsHours })}
-                  className={cn(
-                    PS.FILTER_SEG_BASE,
-                    "w-full px-2",
-                    selected ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
-                  )}>
-                  <span className={S.TRUNCATE}>{newsLabels[idx]}</span>
-                </Button>
-              );
-            })}
+            )}
           </div>
         </section>
-      </div>
+      </fieldset>
     </Modal>
   );
 }

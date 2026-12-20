@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
+import { growthModes } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
+import type { FacebookPage, FacebookPost, PageGrowthMode } from "../src/types/facebookVia.js";
+const now = Date.parse("2026-12-20T09:00:00+07:00");
+const page = { name: "Country Radio Keepsakes", viaId: "v", folderName: "country", niche: "country music", privateToken: "SECRET" } as unknown as FacebookPage;
+const target = {
+  order: 1,
+  viaId: "v",
+  pageFolder: "country",
+  folderName: "001",
+  status: "posted",
+  postedAt: "2026-12-20T08:00:00+07:00",
+  caption: "Favorite country song?",
+  comment: "",
+  metrics: { reactions: 12, comments: 0, missing: ["comments"], shares: 2, reach: 0, fetchedAt: new Date(now).toISOString(), insights: { sampleComments: ["I remember my first record, private@example.com"] } },
+} as unknown as FacebookPost;
+const blog = { ...target, blogStatus: "uploaded", blogTitle: "Country song", blogUrl: "https://example.org/story", blogBody: "Music" } as FacebookPost;
+const input = { page, posts: [target, { ...target, pageFolder: "other", caption: "SECRET" }], blogs: [blog, { ...blog, viaId: "x", blogTitle: "SECRET" }, { ...blog, blogUrl: "https://www.facebook.com/SECRET" }], rules: "CUSTOM_RULE", now };
+for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
+  const result = strategyBrief({ ...input, options: { mode, targetDate: "2026-12-20" } });
+  assert.ok(result.text.includes('"additional":1'));
+  assert.ok(result.text.includes("08:00"));
+  assert.ok(result.text.includes("CUSTOM_RULE"));
+  assert.ok(!result.text.includes("SECRET"));
+  if (mode === "launch") {
+    assert.equal(result.startDate, "2026-12-20");
+    assert.ok(!result.text.includes('"maxNewLinks":1'));
+  }
+}
+const link = strategyBrief({ ...input, target }).text;
+for (const s of ['"comments":null', "Chia sẻ kỷ niệm", "WAIT", "SKIP", "https://example.org/story", "CUSTOM_RULE"]) assert.ok(link.includes(s), s);
+assert.ok(!link.includes("SECRET") && !link.includes("private@example.com"));
+assert.throws(() => strategyBrief({ ...input, target: { ...target, pageFolder: "other" } }));
+assert.throws(() => strategyBrief({ ...input, now: Date.parse("2026-12-20T23:00:00+07:00"), options: { targetDate: "2026-12-20" } }));
+assert.ok(strategyBrief({ ...input, posts: [], options: { targetDate: "2026-12-22" } }).text.includes("2026-12-22 VN"));
+console.log("Strategy prompts passed: 6 modes, scheduling, new Page, link decisions, missing metrics and Page isolation");
+import { linkBudget, webTime } from "../src/features/facebook-pages/lib/linkAccounting.js";
+import { decision, day } from "../src/features/facebook-pages/lib/marketingAnalytics.js";
+import { commitments, minuteOf } from "../src/features/facebook-pages/lib/postingWindows.js";
+import { vnPlanDate } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
+import type { PageDevelopment } from "../src/types/facebookVia.js";
+const date = vnPlanDate(now);
+const old = { ...target, folderName: "old", order: 2, postedAt: new Date(now - day).toISOString(), metrics: { ...target.metrics, web: { linkedAt: new Date(now - 60000).toISOString() } } };
+const planned = { ...target, folderName: "plan", order: 3, status: "scheduled" as const, scheduledAt: date + "T16:00:00+07:00", comment: "https://example.org/story" };
+const draft = { ...target, blogTitle: "Draft only" };
+const records = [old, old, planned, planned, draft];
+const stage5 = { ...decision(records, now), stage: 5, quota: 3 };
+const budget = linkBudget(records, date, now, "auto", undefined, stage5);
+assert.deepEqual([budget.used, budget.placed, budget.reserved, budget.remaining, budget.unknown], [2, 1, 1, 1, 1]);
+assert.equal(linkBudget(records, vnPlanDate(now, -1), now, "auto", undefined, stage5).used, 0);
+assert.equal(commitments([draft], date).links, 0);
+assert.equal(webTime({ ...blog, blogPublishedAt: new Date(now - day).toISOString() }, now)?.usable, false);
+const cohort = Array.from({ length: 6 }, (_, i) => ({ ...target, order: i + 10, folderName: "post" + i, postedAt: new Date(now - (i + 2) * day).toISOString(), metrics: { ...target.metrics, missing: [], fetchedAt: new Date(now - (i + 1) * day).toISOString() } }));
+for (const n of [1, 3, 4, 7, 8, 10, 11, 12, 14, 15]) {
+  const prev = { mode: "launch", startDate: vnPlanDate(now, 1 - n) } as PageDevelopment;
+  const b = linkBudget(cohort, date, now, "launch", prev);
+  assert.equal(b.day, n);
+  assert.equal(b.limit, [10, 12].includes(n) ? 1 : 0);
+  assert.equal(linkBudget(cohort.slice(0, 4), date, now, "launch", prev).limit, 0);
+  assert.equal(linkBudget(cohort, date, now, "launch", prev, undefined, true).day, 1);
+}
+assert.equal(linkBudget(cohort, date, now, "traffic").limit, 1);
+const readChoices = (text: string) => JSON.parse(text.split("\n\n").find((s) => s.includes('"busyMinutesFromMidnight"'))!).choices as { additional: number; maxNewLinks: number; suggestedTimesVN: string[] }[];
+const request = { ...input, posts: [target, planned], options: { targetDate: date } };
+for (const imageSourceMode of ["REAL_HD", "AI_RESTORED_REAL", "AI_EXTENDED_REAL", "AI_GENERATED", undefined] as const) {
+  const text = strategyBrief({ ...request, posts: [{ ...target, imageSourceMode, isAiImage: true }] }).text;
+  assert.ok(text.includes(imageSourceMode === "AI_GENERATED" ? "No more AI illustrations" : imageSourceMode ? "At most one AI illustration" : "Previous AI use is unclassified"));
+}
+const protectedText = strategyBrief({ ...request, rules: "access_token=SECRET private@example.org", blogs: [blog,blog] }).text;
+assert.ok(!protectedText.includes("SECRET") && !protectedText.includes("private@example.org"));
+assert.equal(protectedText.split('"url":"https://example.org/story"').length,2);
+assert.throws(()=>strategyBrief({...request,now: Date.parse("2026-12-21T00:00:01+07:00")}));
+assert.throws(()=>strategyBrief({...request,posts:[target,...[12,16,20].map(h=>({...planned,folderName:String(h),scheduledAt:date+"T"+h+":00:00+07:00"}))]}));
+const times = readChoices(strategyBrief(request).text);
+assert.ok(times.some((c) => c.additional === 0));
+for (const row of times) {
+  const mins = row.suggestedTimesVN.map(minuteOf);
+  assert.equal(mins.length, row.additional);
+  assert.ok(mins.every((m, i) => m >= 585 && m <= 1410 && Math.abs(m - 960) >= 90 && (!i || m - mins[i - 1] >= 90)));
+}
+for (const [name, niche] of [
+  ["Arrowhead Sideline Daily", "NFL"],
+  ["Country Radio Keepsakes", "country music"],
+  ["Cinema", "film"],
+  ["US Politics", "politics"],
+  ["Daily News", "news"],
+]) {
+  for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
+    const text = strategyBrief({ ...input, page: { ...page, name, niche }, posts: cohort, options: { targetDate: date, mode } }).text;
+    assert.ok(text.includes("4:5") && text.includes("1080×1350") && text.includes("L15") && text.includes("suggestedTimesVN"));
+    if (niche === "NFL") assert.ok(text.includes("America/Chicago"));
+    if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("180–320"));
+    if (niche === "politics" || niche === "news") assert.ok(!text.includes("AI_GENERATED"));
+  }
+}
+console.log("PASS: link deduplication, reserved slots, old posts, launch checkpoints, 09:00 schedule, 6 modes x 5 niches");

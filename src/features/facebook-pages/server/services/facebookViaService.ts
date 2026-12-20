@@ -2,6 +2,8 @@ import {uniqueTargets,scanKey} from "../../lib/smartScan.js";
 import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
 import { createHash, randomUUID } from "node:crypto";
 import { analysisFailure, isAnalysisFailure } from "../../lib/analysisFailure.js";
+import { blogLink } from "../../lib/linkDraft.js";
+import { publicationStamp } from "../../lib/linkAccounting.js";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import { execFile } from "child_process";
 import fs from "fs";
@@ -20,6 +22,7 @@ import type {
   FacebookDeletePostsResult,
   FacebookFetchPageFollowersResult,
   FacebookFetchPostMetricsResult,
+  FacebookAnalysisProgress,
   FacebookGeneratePostLinkHijackInput,
   FacebookGeneratePostLinkHijackResult,
   FacebookPage,
@@ -583,6 +586,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     ...(resolvedIsAiImage !== undefined ? { isAiImage: resolvedIsAiImage } : {}),
     mediaFile: primaryMedia,
     layoutId: existing?.layoutId,
+    imageSourceMode: existing?.imageSourceMode,
     status,
     scheduledAt,
     postedAt,
@@ -590,7 +594,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     notes: existing?.notes || "",
     metrics: normalizePostMetrics(existing?.metrics),
     ...(existing?.linkHijackPlan ? { linkHijackPlan: existing.linkHijackPlan } : {}),
-    blog: { status: preservedDiskBlogStatus, title: entry.blogTitle, slug: entry.blogSlug, metaDescription: entry.blogMeta, url: entry.blogUrl, note: entry.blogNote },
+    blog: { publishedAt: existing?.blog?.publishedAt, markedAt: existing?.blog?.markedAt, status: preservedDiskBlogStatus, title: entry.blogTitle, slug: entry.blogSlug, metaDescription: entry.blogMeta, url: entry.blogUrl, note: entry.blogNote },
     ...(existing?.postDeleted ? { postDeleted: true } : {}),
     ...(existing?.blogDeleted ? { blogDeleted: true } : {}),
     createdAt: existing?.createdAt || nowIso,
@@ -613,12 +617,15 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     blogTitle: blogRemoved ? "" : entry.blogTitle || meta.blog.title || "",
     blogSlug: blogRemoved ? "" : entry.blogSlug || meta.blog.slug || "",
     blogMeta: blogRemoved ? "" : entry.blogMeta || meta.blog.metaDescription || "",
+    blogPublishedAt: blogRemoved ? undefined : meta.blog.publishedAt,
+    blogMarkedAt: blogRemoved ? undefined : meta.blog.markedAt,
     blogBody: blogRemoved ? "" : entry.blogBody,
     blogStatus: blogRemoved ? FB_VIA_SCAN.BLOG_NOT_UPLOADED : normalizeBlogStatus(meta.blog.status, entry.hasBlogContent),
     blogUrl: blogRemoved ? "" : (meta.blog.url ?? entry.blogUrl),
     blogNote: blogRemoved ? "" : (meta.blog.note ?? entry.blogNote),
     blogAssets: blogRemoved ? [] : entry.blogAssets,
     contentKind: entry.contentKind,
+    imageSourceMode: meta.imageSourceMode && ["REAL_HD","AI_RESTORED_REAL","AI_EXTENDED_REAL","AI_GENERATED","FB_NATIVE_COLOR"].includes(meta.imageSourceMode) ? meta.imageSourceMode : undefined,
     ...(typeof meta.isAiImage === "boolean" ? { isAiImage: meta.isAiImage } : {}),
     assets: entry.assets,
     status: meta.status,
@@ -666,7 +673,7 @@ export async function listFacebookPagePosts(viaId: string, pageFolder: string, s
     );
     if (scope === FB_VIA_SCAN.SCOPE_POST && resolved.length) {
       const plan = await readSavedFacebookAiMarketingPlan(pageFolderPath);
-      if (plan) attachLayoutSuggestions(resolved, plan.slots);
+      if (plan) attachLayoutSuggestions(resolved, [plan,...Object.values(plan.recentDays??{})].flatMap(day=>day.slots));
     }
     return resolved;
   });
@@ -1119,7 +1126,14 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
   if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
   const pagesRoot = await resolveViaPagesRoot(viaId);
   const pageFolderPath = containedPath(pagesRoot, parsedId.pageFolder);
-  const updated = await withPagePostsLock(pageFolderPath, async () => {
+  const updated=await updatePostInFolder(pageFolderPath,viaId,parsedId,patch);
+  if (patch.web !== undefined || patch.metrics !== undefined || patch.postUrl !== undefined) {
+    await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
+  }
+  return updated;
+}
+export async function updatePostInFolder(pageFolderPath:string,viaId:string,parsedId:{pageFolder:string;postFolder:string},patch:FacebookPostPatch) {
+  return withPagePostsLock(pageFolderPath, async () => {
     const postsRoot = await resolvePagePostsRoot(pageFolderPath);
     const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
     const stat = await fs.promises.stat(postFolderPath).catch(() => null);
@@ -1158,9 +1172,12 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
       throw new Error(FB_VIA_ERRORS.BLOG_LOCKED_WHEN_UPLOADED);
     }
     const nextBlogUrl = patch.blogUrl !== undefined ? patch.blogUrl.trim() : (current.blog.url ?? entry.blogUrl);
+    if (patch.blogUrl !== undefined && nextBlogUrl && !blogLink(nextBlogUrl)) throw new Error("URL bài web không hợp lệ");
+    const stamp = publicationStamp(current.blog, currentBlogStatus, nextBlogStatus, patch.blogPublishedAt, now);
     const nextBlogNote = patch.blogNote !== undefined ? patch.blogNote.trim() : (current.blog.note ?? entry.blogNote);
     const currentMetrics = normalizePostMetrics(current.metrics);
     const nextWeb = patch.web === undefined ? currentMetrics.web : cleanWeb({...patch.web,linkedAt:patch.web.linkedAt ?? currentMetrics.web?.linkedAt});
+    if (patch.web?.linkedAt && !nextWeb?.linkedAt) throw new Error("Giờ gắn link không hợp lệ");
     if (patch.web && nextWeb?.linkedAt) {
       const at = Date.parse(nextWeb.linkedAt), start = Date.parse(currentMetrics.insights?.fbPublishedAt || resolvedPostedAt || resolvedScheduledAt || "");
       if (!(at >= start && at <= Date.now())) throw new Error("Giờ gắn link không hợp lệ");
@@ -1184,16 +1201,12 @@ export async function updateFacebookPagePost(viaId: string, postId: string, patc
       postUrl: patch.postUrl === undefined ? current.postUrl : patch.postUrl.trim(),
       notes: patch.notes === undefined ? current.notes : patch.notes,
       metrics: { ...nextMetrics, history: samples({...nextMetrics,history:currentMetrics.history}), web: nextWeb },
-      blog: { ...current.blog, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
+      blog: { ...current.blog, ...stamp, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
       updatedAt: now,
     };
     await writePostJsonFile(entry.folderPath, nextMeta);
     return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
   });
-  if (patch.web !== undefined || patch.metrics !== undefined || patch.postUrl !== undefined) {
-    await syncPageStrategySnapshotFile(viaId, parsedId.pageFolder).catch(() => undefined);
-  }
-  return updated;
 }
 async function syncPageStrategySnapshotFile(viaId: string, pageFolder: string): Promise<void> {
   const pagesRoot = await resolveViaPagesRoot(viaId);
@@ -1306,7 +1319,7 @@ const mergePostMetricsInsights = (
   };
   return Object.keys(merged).length > 0 ? merged : undefined;
 };
-const inFlightPageMarketingPlans = new Map<string, { promise: Promise<FacebookAiMarketingPlan>; controller: AbortController; runId: string; clients: Set<string>; saving: boolean; startedAt: string }>();
+const inFlightPageMarketingPlans = new Map<string, { promise: Promise<FacebookAiMarketingPlan>; controller: AbortController; runId: string; clients: Set<string>; progress: FacebookAnalysisProgress; startedAt: string }>();
 const inFlightPostHijackPlans = new Map<string, Promise<FacebookGeneratePostLinkHijackResult>>();
 const normalizePlanFlightKey = (folderPath: string): string => path.resolve(folderPath).toLowerCase();
 const failureFile = (folder: string, viaId: string) =>
@@ -1326,6 +1339,7 @@ export async function getFacebookPageAiMarketingPlanStatus(
     analyzing: Boolean(existing),
     runId: existing?.runId,
     startedAt: existing?.startedAt ?? null,
+    progress: existing?.progress,
   };
 }
 
@@ -1339,7 +1353,7 @@ export async function getFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
 export async function cancelFacebookPageAiMarketingPlan(viaId: string, pageFolder: string, runId: string) {
   const root = await resolveViaPagesRoot(viaId);
   const flight = inFlightPageMarketingPlans.get(normalizePlanFlightKey(containedPath(root, pageFolder)));
-  if (!flight || !flight.clients.has(runId) || flight.saving) return { cancelled: false };
+  if (!flight || !flight.clients.has(runId) || flight.progress.stage === "saving") return { cancelled: false };
   flight.controller.abort(new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN));
   return { cancelled: true };
 }
@@ -1359,6 +1373,7 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
   if (attachOnly) throw new Error(FB_STRATEGY_CONSTANTS.CANCELLED_PLAN);
   const runId = typeof requestedId === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(requestedId) ? requestedId : randomUUID();
   const controller = new AbortController();
+  const progress: FacebookAnalysisProgress = {stage:"preparing", total:2};
   const taskPromise = (async () => {
     const [pages, posts, webWritingRules] = await Promise.all([
       listFacebookViaPages(viaId),
@@ -1372,14 +1387,15 @@ export async function runFacebookPageAiMarketingPlan(viaId: string, pageFolder: 
       analysisOptions,
       signal: controller.signal,
       runId,
-      onSaving: () => { const flight = inFlightPageMarketingPlans.get(flightKey); if (flight?.controller === controller) flight.saving = true; },
+      refreshPosts:()=>listFacebookPagePosts(viaId,pageFolder),
+      onProgress: next => Object.assign(progress, next),
       pageFolderPath,
       page,
       posts,
       webWritingRules,
     });
   })();
-  inFlightPageMarketingPlans.set(flightKey, { promise: taskPromise, controller, runId, clients: new Set([runId]), saving: false, startedAt: new Date().toISOString() });
+  inFlightPageMarketingPlans.set(flightKey, { promise: taskPromise, controller, runId, clients: new Set([runId]), progress, startedAt: new Date().toISOString() });
   try {
     const plan = await taskPromise;
     await fs.promises.unlink(failureFile(pageFolderPath, viaId)).catch(() => undefined);
@@ -1409,10 +1425,8 @@ export async function saveScannedMetrics(pageFolderPath:string, entry:ScannedPos
       (latest.diskMeta?.postUrl!==entry.diskMeta?.postUrl && scanKey(meta.postUrl)!==scanKey(fetched.normalizedUrl)) ||
       (old.fetchedAt && Date.parse(old.fetchedAt)>Date.parse(fresh.fetchedAt!))) throw new Error("Bài đã thay đổi, hãy quét lại");
     const metrics:FacebookPostMetrics={
-      ...fresh,source:fetched.source,web:old.web,history:samples({...fresh,history:old.history}),
-      reachKnown:fresh.reachKnown || old.reachKnown,clicksKnown:fresh.clicksKnown || old.clicksKnown,
-      reach:fresh.reachKnown || fresh.reach>0 ? fresh.reach : old.reach,
-      linkClicks:fresh.clicksKnown || fresh.linkClicks>0 ? fresh.linkClicks : old.linkClicks,
+      ...fresh,source:fetched.source,web:old.web,history:samples({...fresh,source:fetched.source,history:samples(old)}),
+      // The previous observation remains in history, not in the new sample.
       insights:mergePostMetricsInsights(old.insights,fresh.insights),
     };
     for(const key of fresh.missing??[]) metrics[key]=old[key];
@@ -1485,7 +1499,7 @@ export async function runFacebookPostLinkHijackPlan(
           rescanned = true;
           rescanSource = scanRes.source;
         } catch (error) {
-          warnings.push("Không quét được Facebook, đã dùng số liệu lưu trước đó. " + (error instanceof Error ? error.message : ""));
+          throw new Error("Quét lại thất bại. Chưa phân tích link.", {cause:error});
         }
       }
     } else if (hasExplicitUrl) {
@@ -1517,6 +1531,7 @@ export async function runFacebookPostLinkHijackPlan(
       allPagePosts,
       webWritingRules,
       rescannedBeforeAi: rescanned,
+      showChrome: rawInput?.showChrome === true,
     });
 
     if (warning) warnings.push(warning);

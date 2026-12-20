@@ -57,6 +57,7 @@ export function webRules(saved?: string) {
     "Quy cách web bắt buộc, ưu tiên hơn mẫu tham khảo và gợi ý dàn ý.",
     FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT,
     saved?.trim() && saved.trim() !== FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT.trim() ? "Quy cách đã lưu trên Page\n" + saved.trim() : "",
+    "Chọn cấu trúc theo câu hỏi trong caption. Trả lời ngay ở phần mở, bổ sung chi tiết có nguồn thay vì lặp caption. Thể thao tách diễn biến khỏi nhận định. Chân dung trở lại chi tiết mở đầu. Chính sách ghi rõ giai đoạn và ngày hiệu lực. Chỉ dùng video biểu diễn đúng bản gốc đã đối chiếu.",
     "Viết tiếng Anh Mỹ. Mỗi đoạn một câu, cách một dòng trống. Không tự chèn mã quảng cáo. Ảnh bìa và ít nhất 3 ảnh trong bài đều là ảnh thật có nguồn, quyền sử dụng và chú thích. Không dùng ảnh AI.",
     "Dẫn nguồn gốc và ngày cho dữ kiện. Phân biệt tin, bình luận và giả định từ tiêu đề, caption và câu đầu. Nếu thiếu bằng chứng, liệt kê điều cần kiểm chứng và dừng trước khi xuất bản. Không bịa lời thoại, URL hoặc thêm chi tiết để đủ từ.",
   ].filter(Boolean).join("\n");

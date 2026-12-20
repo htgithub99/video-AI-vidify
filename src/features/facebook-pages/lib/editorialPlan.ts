@@ -1,7 +1,7 @@
 import type { FacebookNextDaySlotPlan as Slot, FacebookPageStrategyReport as Report } from "./facebookPageStrategyEngine.js";
 import type { PageNewsSource } from "../../../types/facebookVia.js";
 import { captionRange, captionWordCount, editorialGoals, selectPlanCopy } from "./pageEditorial.js";
-import { planTimes } from "./pageAnalysisOptions.js";
+import { fitsWindow, planTimes, spacing } from "./postingWindows.js";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -21,20 +21,20 @@ export function editorialSchedule(report: Report) {
 }
 
 // A permutation changes only the order. Each item keeps its role and allowed layouts.
-function arrange(rows: Row[], slots: Slot[], date: string, now: number) {
+function arrange(rows: Row[], slots: Slot[], date: string, now: number,busy:readonly number[]) {
   const items = slots.map((slot) => ({ slot, row: rows.find((r) => Number(r.slotNumber) === slot.slotNumber) ?? {} }));
   const positions = items.map((x) => Number(x.row.position));
   if (new Set(positions).size === slots.length && positions.every((n) => Number.isInteger(n) && n >= 1 && n <= slots.length)) items.sort((a, b) => Number(a.row.position) - Number(b.row.position));
   const start = Date.parse(date + "T00:00:00+07:00");
   const minute = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
   const base = slots.map((s) => minute(s.timeVn));
-  const expired = start + base[0] * 60000 <= now;
-  const defaults = expired ? planTimes(slots.length, date, now).map(minute) : base;
+  const expired = base.some((m,i)=>!fitsWindow(m,date,now,busy)||(i>0&&m-base[i-1]<spacing));
+  const defaults = expired ? planTimes(slots.length, date, now,busy,base).map(minute) : base;
   const proposed = items.map(({ row }, i) => {
     const offset = Number(row.offsetMinutes);
     return defaults[i] + (!expired && Number.isInteger(offset) && Math.abs(offset) <= 45 ? offset : 0);
   });
-  const valid = proposed.every((m, i) => m >= 0 && m < 1440 && start + m * 60000 > now && (!i || m - proposed[i - 1] >= Math.min(90, defaults[i] - defaults[i - 1])));
+  const valid = proposed.every((m, i) => fitsWindow(m,date,now,busy) && (!i || m - proposed[i - 1] >= spacing));
   return items.map(({ slot, row }, i) => {
     const m = (valid ? proposed : defaults)[i];
     const timeVn = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
@@ -44,8 +44,8 @@ function arrange(rows: Row[], slots: Slot[], date: string, now: number) {
   });
 }
 
-export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageNewsSource[], date: string, now: number) {
-  const items = arrange(rows, report.nextDaySlots, date, now);
+export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageNewsSource[], date: string, now: number,busy:readonly number[]=[],recentCaptions:readonly string[]=[]) {
+  const items = arrange(rows, report.nextDaySlots, date, now,busy);
   const d = report.development;
   const goal = editorialGoals[d.mode === "launch" && d.phase >= 5 ? "auto" : d.mode];
   const selected = selectPlanCopy(
@@ -73,15 +73,18 @@ export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageN
         if (event > now && (event <= at || /\b(won|lost|final score|defeated|scored)\b/i.test(copy))) return;
         if (at - event > report.audience.hours * 3600000 && /\b(today|yesterday|just in|breaking|tonight|just announced)\b/i.test(copy)) return;
       }
-      if (!source && /\b(tonight|tomorrow|just announced|just in|last night)\b/i.test(copy)) return;
+      // A source-less link is allowed to describe an evergreen story's own
+      // timeline. Unsourced time-relative wording remains blocked for normal
+      // posts, while factCheck still blocks any explicitly unverified row.
+      if (!source && !slot.isLinkSlot && /\b(tonight|tomorrow|just announced|just in|last night)\b/i.test(copy)) return;
       if (form==="quick" && !str(row.sampleEnglishCaption).split(/\r?\n/)[0].includes("?") && str(row.sampleEnglishCaption).includes("?")) return;
       const question = report.audience.questions[Number(row.questionType) - 1];
       const engagementFormat = strategy === "Engagement" ? report.audience.focus + " · " + (question || (form === "quick" ? "Câu hỏi nhanh" : "Câu hỏi có bối cảnh")) : undefined;
-      const spec = { ...slot, strategy, wordRange, engagementFormat, weaponTitle: strategy, postSequenceRole: strategy, captionSpec: wordRange.join("–") + " từ. " + instruction + " " + goal + " " + report.audience.angle, comment1Spec: slot.isLinkSlot ? (form === "golden" ? "Thử URL trực tiếp ở bình luận khi đăng." : "Thử URL rút gọn sau 15 phút.") : slot.comment1Spec };
+      const spec = { ...slot, strategy, wordRange, engagementFormat, weaponTitle: strategy, postSequenceRole: strategy, captionSpec: wordRange.join("–") + " từ. " + instruction + " " + goal + " " + report.audience.angle };
       const angle = str(row.topicAndHookAngle);
       if (!angle || (fallback && !str(row.visualDirection)) || (slot.isLinkSlot && !str(row.blogTopicAndAngle))) return;
       return { spec, row: { ...row, chosenSpec: spec, ...(fallback ? { whyOrderAndTiming: goal } : {}) } };
-    },
+    },recentCaptions,
   );
   return { selected, specs: selected.map((row) => row.chosenSpec as Slot) };
 }

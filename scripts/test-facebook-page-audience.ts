@@ -39,8 +39,9 @@ for (const [name, niche, topic] of cases) {
   assert.equal(slots.some(s=>s.webStyle?.includes("Golden Hits Rewind")), ["country","music"].includes(topic));
   if (topic === "news" || topic === "politics") assert(slots.every(s=>s.imageSourceMode === "REAL_HD"));
 }
-assert.equal(angles.size, 13);
-assert.equal(audiences.size, 13);
+assert.equal(angles.size, 14);
+assert.equal(audiences.size, 14);
+assert.equal(pageAudience(make("Bay Area Riff Daily","Metallica"),[],now).label,"Rock / Metal");
 const post = (caption:string, order:number, viaId="one") => ({
   viaId, order, pageFolder:"demo", status:"posted", caption, postedAt:new Date(now-86400000).toISOString(),
   metrics:{reactions:10,comments:order,shares:2},

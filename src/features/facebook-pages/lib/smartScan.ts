@@ -116,7 +116,7 @@ export function scanGroups(all: Post[], now = Date.now()) {
     growing,
     linked: valid.filter(isLink),
     unscanned,
-    missingUrl: all.filter((p) => !scanKey(p.postUrl)),
+    missingUrl: all.filter((p) => p.status==="posted" && !scanKey(p.postUrl)),
     all,
   };
 }

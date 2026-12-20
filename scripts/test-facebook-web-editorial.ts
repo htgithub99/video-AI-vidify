@@ -27,11 +27,12 @@ for(const [id,label] of formats) {
 verify(buildLinkDraft(post,[article],"CUSTOM_RULE").proposedNewBlog.productionPromptMarkdown);
 let calls=0;
 const plan=await generatePostLinkHijackAiPlan({
-  targetPost: post, page: {name:"Golden Hits Rewind",folderName:"test"} as FacebookPage, allPagePosts:[article], rescannedBeforeAi:false,
+  targetPost: post, page: {name:"Golden Hits Rewind",folderName:"test"} as FacebookPage, allPagePosts:[article], rescannedBeforeAi:false,showChrome:true,
   webWritingRules:{title:"Web",intro:"",rulesText:"CUSTOM_RULE",updatedAt:""},
   aiDeps:{runChromeChat: async req=>{
     calls++;
     assert.equal(req.allowFallback,false);
+    assert.equal(req.chromeHeadless,false);
     verify(req.prompt);
     return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify({webFormat:"golden",matchedOrder:2,matchScorePct:93,proposedTitleEn:"Live performance",matchedCommentTemplateEn:"Watch https://wrong.example/test"})};
   }},

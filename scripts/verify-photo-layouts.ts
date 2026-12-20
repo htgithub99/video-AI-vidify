@@ -20,7 +20,7 @@ const data = Array.from(
       contentKind: "photo",
       folderName: String(i),
       order: i + 1,
-      postedAt: new Date(now - 2 * day).toISOString(),
+      postedAt: new Date(now - day).toISOString(),
       caption: "Test " + i,
       comment: i < 10 ? "https://example.org" : "",
       blogAssets: [],

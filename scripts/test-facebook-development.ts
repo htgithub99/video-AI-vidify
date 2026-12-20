@@ -11,7 +11,7 @@ import type { FacebookPage, FacebookPost, PageDevelopment, PageGrowthMode } from
 const page = {name:"Chiefs",folderName:"kc",viaId:"one",niche:"Sports",followersCount:200} as FacebookPage;
 const now = Date.parse("2026-12-29T01:00:00Z");
 const previous = {startDate:vnPlanDate(now,0)} as PageDevelopment;
-const post = {pageFolder:"kc",status:"posted",caption:"NFL",comment:"",assets:[],blogAssets:[],postedAt:new Date(now-96*3600000).toISOString(),
+const post = {pageFolder:"kc",order:1,folderName:"001",postUrl:"",blogTitle:"",blogBody:"",blogUrl:"",notes:"",status:"posted",caption:"NFL",comment:"",assets:[],blogAssets:[],postedAt:new Date(now-96*3600000).toISOString(),
   metrics:{reactions:50,comments:10,shares:5,history:[19,23,25,32,73].map(h=>({at:new Date(now-(96-h)*3600000).toISOString(),reactions:h,comments:1,shares:2}))}} as FacebookPost;
 const posts = Array.from({length:5},()=>post);
 assert.deepEqual(developmentCheckpoints(posts,now).map(s=>[s.count,s.reactions]),[[5,23],[5,73]]);
@@ -27,6 +27,15 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
       if(i<=14) assert.equal(schedule.mix?.links,[10,12].includes(i)?1:0);
     }
     const slots=analyzeFacebookPageStrategy(page,[],now,"vi",options,previous).nextDaySlots;
+    for(const count of [2,3,4]) {
+      const result=analyzeFacebookPageStrategy(page,posts,now,"vi",options,previous,count);
+      assert.equal(result.nextDaySlots.length,count);
+      const links=result.nextDaySlots.filter(s=>s.isLinkSlot).length;
+      if(mode==="recovery") assert.equal(links,0);
+      if(mode==="launch" && i<=14) assert.equal(links,[10,12].includes(i)?1:0);
+      assert(result.nextDaySlots.some(s=>s.strategy==="Engagement"));
+      assert(!result.auditFindings.some(f=>f.id==="batching-ahead-warn"));
+    }
     const empty=developmentSchedule([],options,previous,now);
     assert.equal(slots.length,empty.mix?.total??3);
     assert.equal(slots.filter(s=>s.isLinkSlot).length,0);
@@ -48,10 +57,12 @@ async function run(mode:PageGrowthMode,offset:number,restartLaunch=false,abort=f
     aiDeps:{runChromeChat:async req=>{
       calls++;
       assert.equal(req.allowFallback,false);
+      if(req.workerId.endsWith("-news")) return {provider:req.provider,text:JSON.stringify({dailyTotal:2,sources:[]})};
       assert(req.prompt.includes("Chế độ và mục tiêu ngày đăng"));
+      const firstEngagement=req.prompt.indexOf('"forms":[["quick"') < req.prompt.indexOf('"forms":[["story"');
       assert(!req.prompt.includes("Golden Hits Rewind"));
       if(abort) signal.abort();
-      return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify({slots:[1,2].map(slotNumber=>({slotNumber,sampleEnglishCaption:invalid?"Too short?":slotNumber===1?"Which part of the Chiefs offense would you change before their next game?":"The best protection sometimes starts before the snap. Watch how the center points out a possible rush and how the running back shifts to meet it. A small adjustment can give a receiver time to finish a route and turn a hurried throw into a comfortable one. Next time you watch Kansas City, follow the blockers for a few plays instead of following the ball. Which player makes the biggest difference when the defense brings pressure from an unexpected angle?",sampleFirstComment:"The offensive line would be my first priority.",topicAndHookAngle:"Góc nhìn chiến thuật mới"}))})};
+      return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify({slots:[1,2].map(slotNumber=>({slotNumber,sampleEnglishCaption:invalid?"Too short?":slotNumber===(firstEngagement?1:2)?"Which part of the Chiefs offense would you change before their next game?":"The best protection sometimes starts before the snap. Watch how the center points out a possible rush and how the running back shifts to meet it. A small adjustment can give a receiver time to finish a route and turn a hurried throw into a comfortable one. Next time you watch Kansas City, follow the blockers for a few plays instead of following the ball. Which player makes the biggest difference when the defense brings pressure from an unexpected angle?",sampleFirstComment:"The offensive line would be my first priority.",topicAndHookAngle:"Góc nhìn chiến thuật mới"}))})};
     },closeChromeRoom:async()=>undefined}});
 }
 const first=await run("launch",1);
@@ -68,9 +79,9 @@ await assert.rejects(run("launch",2,true,true));
 assert.equal(await readFile(file,"utf8"),saved);
 await assert.rejects(run("launch",2,false,false,true),/Bài 1/);
 assert.equal(await readFile(file,"utf8"),saved);
-assert.equal(calls,6);
+assert.equal(calls,12);
 const reset=await run("launch",2,true);
 assert.equal(reset.development?.day,1);
 assert.equal(reset.analysisOptions?.restartLaunch,undefined);
-assert.equal(calls,7);
+assert.equal(calls,14);
 console.log("PASS: six modes, date boundaries, overrides, measurement windows, scoped history, restart and cancellation");

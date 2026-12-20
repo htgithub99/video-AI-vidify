@@ -44,6 +44,11 @@ for (const sampleEnglishCaption of ["A song can bring back a memory from your fi
   assert.equal(select({ ...alt, sampleEnglishCaption }).sampleEnglishCaption, alternateCaption);
 }
 assert.throws(() => select({ factCheck: "Chưa xác minh", alternateCaption: question, alternateComment }), /Bài/);
+const linkSpec = { ...spec, slotNumber: spec.slotNumber + 10, isLinkSlot: true, strategy: "Golden Storytelling", wordRange: [180, 320] as [number, number] };
+const evergreenLink = "In 1990, Derrick Thomas left a lasting mark on Kansas City football. " + "The story still matters because it connects a remarkable Sunday with the people and place that remember it. ".repeat(10);
+assert.equal(selectPlanCopy([{ slotNumber: linkSpec.slotNumber, sampleEnglishCaption: evergreenLink, sampleFirstComment: "Read the full story below.", blogTopicAndAngle: "A verified evergreen history of the player and his community legacy." }], [linkSpec], 0)[0].sampleEnglishCaption, evergreenLink.trim());
+assert.equal(selectPlanCopy([{ slotNumber: linkSpec.slotNumber, sampleEnglishCaption: evergreenLink.replace("In 1990", "Breaking today"), sampleFirstComment: "Read the full story below.", blogTopicAndAngle: "A story" }], [linkSpec], 0)[0].sampleEnglishCaption, evergreenLink.replace("In 1990", "Breaking today").trim());
+assert.throws(() => selectPlanCopy([{ slotNumber: linkSpec.slotNumber, sampleEnglishCaption: evergreenLink, factCheck: "Chưa xác minh", sampleFirstComment: "Read the full story below.", blogTopicAndAngle: "A story" }], [linkSpec], 0), /Bài/);
 const second = { ...spec, slotNumber: spec.slotNumber + 1 };
 const duplicate = { ...main, slotNumber: second.slotNumber };
 assert.throws(() => selectPlanCopy([main, duplicate], [spec, second], 0), /Trùng/);

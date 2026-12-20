@@ -89,9 +89,9 @@ export const CHROME_MANAGER_UI = {
   TEXT: {
     RULES: { vi: "Cách xử lý", en: "Behaviour" },
     CHROMES: { vi: "Chrome", en: "Chrome profiles" },
-    CHROMES_HINT: { vi: "Mỗi Chrome có profile và cổng riêng. Bấm Mở đăng nhập, đăng nhập các AI rồi bấm Kiểm tra. Thứ tự thẻ là thứ tự chuyển.", en: "Each backup runs like the primary Chrome (real chrome.exe with its own profile and port). Open login opens Gemini, ChatGPT, Claude, DeepSeek, Meta AI and Grok – sign in the spare accounts, then press Check. Tile order is the switch order." },
+    CHROMES_HINT: { vi: "Mỗi Chrome có profile riêng. Mở đăng nhập, đăng nhập các AI rồi nhấn Kiểm tra (thứ tự thẻ là thứ tự chuyển).", en: "Each Chrome runs an isolated profile. Open login, sign in to your AIs, then press Check (tile order is switch order)." },
     CHAIN: { vi: "Thứ tự AI dự phòng", en: "Fallback AI order" },
-    CHAIN_HINT: { vi: "Khi bật AI dự phòng: dùng AI đã chọn trước, rồi lần lượt các AI dưới đây. Kéo để đổi thứ tự.", en: "Used when “Fallback AI” is on in a screen: the screen's chosen AI runs first, then the enabled AIs in this order (skipping exhausted ones). Drag to reorder." },
+    CHAIN_HINT: { vi: "Chạy AI đã chọn trước, sau đó tự chuyển lần lượt theo danh sách dưới đây. Kéo để đổi thứ tự.", en: "Runs the selected AI first, then tries enabled fallbacks in order. Drag to reorder." },
     STATUS: { vi: "Trạng thái AI", en: "AI status" },
     ON: { vi: "Bật", en: "On" },
     OFF: { vi: "Tắt", en: "Off" },

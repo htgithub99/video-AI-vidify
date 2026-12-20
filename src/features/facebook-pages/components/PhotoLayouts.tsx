@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Camera, FileText, Images, Layers, Newspaper, Quote, UserSquare2 } from "lucide-react";
+import { Camera, Check, FileText, Images, LayoutGrid, Newspaper, Quote, UserSquare2 } from "lucide-react";
+import { FB_VIA_STYLES as S } from "../../../constants/facebookVia.js";
 import type { FacebookPost } from "../../../types/facebookVia";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
@@ -7,35 +8,29 @@ import { layoutBrief, layoutHistory, layouts, layoutsEn, linkLayouts, type Layou
 
 const PHOTO_LAYOUT_TEXTS = {
   vi: {
-    btn: "15 bố cục ảnh",
-    modalTitle: "Bố cục ảnh và hiệu quả trên Page",
-    note1:
-      "AI đề xuất bố cục trong kế hoạch. Tab Bài viết hiển thị nhãn khi nội dung khớp duy nhất với một đề xuất. Thống kê chỉ dùng bố cục đã ghi nhận hoặc album được nhận diện từ Facebook và 3–5 ảnh trên máy.",
-    note2:
-      "Bài đăng trong 90 ngày, có lần đo gần nhất từ 24 giờ đến 7 ngày sau đăng. Xếp hạng khi có ít nhất 5 bài cùng mục tiêu. Dấu — là thiếu dữ liệu.",
+    btn: "15 bố cục",
+    modalTitle: "15 bố cục ảnh & Hiệu quả Page",
+    note: "Thống kê bài trong 90 ngày có mốc đo 24h (±4h). Xếp hạng khi đủ ≥ 5 bài cùng mục tiêu; dấu — là thiếu dữ liệu.",
     linkPriority: "Ưu tiên link",
-    albumSpec: "3–5 ảnh nguồn · Đăng rời từng ảnh",
+    albumSpec: "3–5 ảnh nguồn · Đăng rời",
     singleFileSpec: (sources: number) => `${sources} ảnh nguồn · 1 tệp · 4:5 (1080×1350)`,
-    reachPrefix: (n: number) => `${n} bài · Tiếp cận trung vị `,
+    reachPrefix: (n: number) => `${n} bài · Reach trung vị `,
     linkStats: (clicksStr: string, clickN: number, ctrStr: string, ctrN: number) =>
-      `Có link · ${clicksStr} lượt nhấp (${clickN} bài) · CTR ${ctrStr} (${ctrN} bài)`,
-    noLinkStats: (rateStr: string, rateN: number) => `Không link · Tương tác trung vị ${rateStr} (${rateN} bài)`,
+      `Có link · ${clicksStr} click (${clickN} bài) · CTR ${ctrStr} (${ctrN} bài)`,
+    noLinkStats: (rateStr: string, rateN: number) => `0-Link · Tương tác trung vị ${rateStr} (${rateN} bài)`,
     locale: "vi-VN",
   },
   en: {
-    btn: "15 photo layouts",
-    modalTitle: "Photo Layouts & Page Performance",
-    note1:
-      "AI proposes photo layouts in the daily plan. The Posts tab shows a layout badge when a post caption uniquely matches a proposal. Statistics only include confirmed layouts or 3–5 photo albums detected on Facebook and disk.",
-    note2:
-      "Includes posts from the last 90 days measured between 24h and 7d after publishing. Ranked once a layout reaches ≥ 5 measured posts. Dash (—) indicates insufficient data.",
+    btn: "15 layouts",
+    modalTitle: "15 Photo Layouts & Page Performance",
+    note: "90-day posts measured at 24h (±4h). Ranked once ≥ 5 posts match; dash (—) means insufficient data.",
     linkPriority: "Link priority",
     albumSpec: "3–5 source photos · Separate files",
     singleFileSpec: (sources: number) => `${sources} source photo${sources > 1 ? "s" : ""} · 1 file · 4:5 (1080×1350)`,
     reachPrefix: (n: number) => `${n} post${n === 1 ? "" : "s"} · Median reach `,
     linkStats: (clicksStr: string, clickN: number, ctrStr: string, ctrN: number) =>
-      `With link · ${clicksStr} clicks (${clickN} posts) · CTR ${ctrStr} (${ctrN} posts)`,
-    noLinkStats: (rateStr: string, rateN: number) => `No link · Median engagement ${rateStr} (${rateN} posts)`,
+      `Link · ${clicksStr} clicks (${clickN}) · CTR ${ctrStr} (${ctrN})`,
+    noLinkStats: (rateStr: string, rateN: number) => `0-Link · Median engagement ${rateStr} (${rateN})`,
     locale: "en-US",
   },
 } as const;
@@ -196,20 +191,38 @@ export function LayoutLibrary({
   return (
     <>
       <Button variant="unstyled" type="button" className={buttonClass} onClick={() => setOpen(true)}>
-        <Layers className="h-3.5 w-3.5 shrink-0" />
+        <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
         <span>{tx.btn}</span>
       </Button>
-      <Modal isOpen={open} onClose={() => setOpen(false)} title={tx.modalTitle} maxWidth="max-w-5xl">
-        <div className="space-y-3.5 text-sm">
-          <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3 text-xs leading-relaxed text-[var(--studio-text-secondary)] space-y-1">
-            <p>{tx.note1}</p>
-            <p className="text-[var(--studio-text-muted)]">{tx.note2}</p>
+      <Modal
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        maxWidth="max-w-5xl"
+        title={
+          <div className={S.MODAL_TITLE_WRAP}>
+            <div className={S.MODAL_TITLE_ICON}>
+              <LayoutGrid className={S.ICON_4} />
+            </div>
+            <div className={S.MIN_W_0_LEFT}>
+              <div className={S.MODAL_TITLE_TEXT}>{tx.modalTitle}</div>
+            </div>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        }
+        footer={
+          <Button variant="primary" type="button" onClick={() => setOpen(false)}>
+            <Check className={S.ICON_3_5} />
+            <span>{uiLang === "en" ? "Close" : "Đóng"}</span>
+          </Button>
+        }>
+        <div className="space-y-3 text-sm">
+          <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-2 text-xs text-[var(--studio-text-muted)]">
+            {tx.note}
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {data.map(({ id, n, reach, clicks, clickN, ctr, ctrN, rate, rateN }) => {
               const brief = layoutBrief(id, 3, uiLang);
               return (
-                <div key={id} className="flex items-stretch gap-4 rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5">
+                <div key={id} className="flex items-stretch gap-3.5 rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3">
                   <LayoutPreview id={id} size="lg" lang={uiLang} />
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 py-0.5">
                     <div className="space-y-1">
@@ -224,18 +237,18 @@ export function LayoutLibrary({
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] font-semibold text-[var(--studio-text-muted)]">
+                      <div className="text-[11px] font-semibold text-[var(--studio-text-muted)]">
                         {id === "L10" ? tx.albumSpec : tx.singleFileSpec(brief.sources)}
-                      </p>
-                      <p className="text-xs leading-snug text-[var(--studio-text-secondary)]">{dict[id][2]}</p>
+                      </div>
+                      <div className="text-xs leading-snug text-[var(--studio-text-secondary)]">{dict[id][2]}</div>
                     </div>
                     <div className="space-y-0.5 border-t border-[var(--studio-border)]/60 pt-1.5 text-[11px] text-[var(--studio-text-muted)]">
-                      <p>
+                      <div>
                         {tx.reachPrefix(n)}
                         <span className="font-bold text-[var(--studio-text)]">{fmt(reach)}</span>
-                      </p>
-                      <p>{tx.linkStats(fmt(clicks), clickN, ctr === null ? "—" : fmt(ctr) + "%", ctrN)}</p>
-                      <p>{tx.noLinkStats(rate === null ? "—" : fmt(rate) + "%", rateN)}</p>
+                      </div>
+                      <div>{tx.linkStats(fmt(clicks), clickN, ctr === null ? "—" : fmt(ctr) + "%", ctrN)}</div>
+                      <div>{tx.noLinkStats(rate === null ? "—" : fmt(rate) + "%", rateN)}</div>
                     </div>
                   </div>
                 </div>

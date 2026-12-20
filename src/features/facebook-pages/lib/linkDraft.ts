@@ -1,10 +1,11 @@
+import { isArticleCandidate } from "./marketingAnalytics.js";
 import { pageAudience } from "./pageAudience.js";
 import { pageCaption } from "./pageCaption.js";
 import { eligibleBlog, webRules, webStyle } from "./webEditorial.js";
 import type { FacebookPage, FacebookPost, FacebookPostLinkHijackPlan } from "../../../types/facebookVia";
 
 export function blogLink(raw: string) {
-  if (!raw || /[<>\s]|%3[ce]|\[LINK/i.test(raw.trim())) return "";
+  if (!raw || !isArticleCandidate(raw) || /[<>\s]|%3[ce]|\[LINK/i.test(raw.trim())) return "";
   try {
     const url = new URL(raw.trim());
     if (!/^https?:$/.test(url.protocol) || url.username || url.password || /(^|\.)(facebook\.com|fb\.watch|fb\.com)$/i.test(url.hostname)) return "";

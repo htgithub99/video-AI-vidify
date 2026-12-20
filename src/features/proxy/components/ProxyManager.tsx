@@ -23,8 +23,6 @@ import {
   SOURCE_TEXT_MIN_W_0_TEXT_LEFT,
   SOURCE_TEXT_TEXT_SM_FONT_BLACK_TRACKING_WIDER_TEXT,
   SOURCE_TEXT_TEXT_10PX_FONT_MEDIUM_TEXT_SLATE_400_2,
-  SOURCE_TEXT_CAP_NHAT_CAU_HINH_KET_NOI_PROXY,
-  SOURCE_TEXT_THEM_CAU_HINH_PROXY_MOI_VAO_HE,
   SOURCE_TEXT_BLOCK_SPACE_Y_1_5_TEXT_XS,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN,
   SOURCE_TEXT_FONT_BOLD_TEXT_SLATE_200_FLEX_ITEMS,
@@ -32,7 +30,6 @@ import {
   SOURCE_TEXT_TEXT_PINK_400_FONT_BLACK,
   SOURCE_BROWSER_TEXT_SYMBOL,
   SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2,
-  SOURCE_TEXT_TEN_GOI_NHO,
   SOURCE_TEXT_GRID_GRID_COLS_1_SM_GRID_COLS_3,
   SOURCE_TEXT_BLOCK_SPACE_Y_1_5_TEXT_XS_2,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_11,
@@ -41,11 +38,9 @@ import {
   SOURCE_TEXT_GRID_GRID_COLS_1_SM_GRID_COLS_4,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_12,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_13,
-  SOURCE_TEXT_TUY_CHON,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_14,
   SOURCE_TEXT_TEXT_10PX_TEXT_EMERALD_400_FONT_SEMIBOLD,
   SOURCE_TEXT_W_3_H_3,
-  SOURCE_TEXT_DA_LUU_BAO_MAT,
   SOURCE_TEXT_OPACITY_40_CURSOR_NOT_ALLOWED,
   SOURCE_TEXT_ABSOLUTE_RIGHT_2_5_TOP_1_2,
   SOURCE_TEXT_BUTTON,
@@ -62,8 +57,6 @@ import {
   SOURCE_TEXT_TEXT_PINK_200,
   SOURCE_TEXT_TEXT_SLATE_200,
   SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_400,
-  SOURCE_TEXT_MAT_KHAU_HIEN_TAI_SE_BI_XOA,
-  SOURCE_TEXT_DE_TRONG_O_MAT_KHAU_O_TREN,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_SHRINK_0,
   SOURCE_TEXT_CHECKBOX,
   SOURCE_TEXT_SR_ONLY,
@@ -177,7 +170,6 @@ import {
   SOURCE_TEXT_FLEX_1_FLEX_FLEX_COL_ITEMS_CENTER,
   SOURCE_TEXT_W_9_H_9_TEXT_SLATE_600,
   SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_500_MT_1,
-  SOURCE_TEXT_THU_TIM_KIEM_VOI_TU_KHOA_KHAC,
   SOURCE_TEXT_MT_4_FLEX_ITEMS_CENTER_JUSTIFY_CENTER,
   SOURCE_TEXT_MT_3,
   SOURCE_TEXT_LG_COL_SPAN_7_P_5_SM,
@@ -764,7 +756,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   <div className={SOURCE_TEXT_FLEX_1_FLEX_FLEX_COL_ITEMS_CENTER}>
                     <Globe className={SOURCE_TEXT_W_9_H_9_TEXT_SLATE_600} />
                     <p className={SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_300}>{profiles.length ? t.noMatch : t.empty}</p>
-                    <p className={SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_500_MT_1}>{profiles.length ? SOURCE_TEXT_THU_TIM_KIEM_VOI_TU_KHOA_KHAC : t.emptyHint}</p>
+                    <p className={SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_500_MT_1}>{profiles.length ? t.noMatchHint : t.emptyHint}</p>
                     {!profiles.length ? (
                       <div className={SOURCE_TEXT_MT_4_FLEX_ITEMS_CENTER_JUSTIFY_CENTER}>
                         <Button variant={SOURCE_TEXT_UNSTYLED} className={cn(actionBtnClass, primaryBtnClass)} onClick={() => openEditor()}>
@@ -1024,7 +1016,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
             <div className={SOURCE_TEXT_W_8_H_8_ROUNDED_XL_BG}>{editor?.id ? <Pencil className={SOURCE_TEXT_W_4_H_4} /> : <Plus className={SOURCE_TEXT_W_4_H_4} />}</div>
             <div className={cn(SOURCE_TEXT_MIN_W_0_TEXT_LEFT, "flex-1 overflow-hidden")}>
               <span className={cn(SOURCE_TEXT_TEXT_SM_FONT_BLACK_TRACKING_WIDER_TEXT, "block truncate")}>{editor?.id ? t.editTitle : t.add}</span>
-              <p className={cn(SOURCE_TEXT_TEXT_10PX_FONT_MEDIUM_TEXT_SLATE_400_2, "block truncate")}>{editor?.id ? SOURCE_TEXT_CAP_NHAT_CAU_HINH_KET_NOI_PROXY : SOURCE_TEXT_THEM_CAU_HINH_PROXY_MOI_VAO_HE}</p>
+              <p className={cn(SOURCE_TEXT_TEXT_10PX_FONT_MEDIUM_TEXT_SLATE_400_2, "block truncate")}>{editor?.id ? t.editSubtitle : t.addSubtitle}</p>
             </div>
           </div>
         }
@@ -1039,7 +1031,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                 <span className={SOURCE_TEXT_TEXT_PINK_400_FONT_BLACK}>{SOURCE_BROWSER_TEXT_SYMBOL}</span>
               </span>
               <span className={SOURCE_TEXT_PROXY_NAME_TOOLS}>
-                <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{SOURCE_TEXT_TEN_GOI_NHO}</span>
+                <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{t.nicknameTag}</span>
                 <Button
                   variant={SOURCE_TEXT_UNSTYLED}
                   type={SOURCE_TEXT_BUTTON}
@@ -1093,7 +1085,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   <KeyRound className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_13} />
                   <span>{t.username}</span>
                 </span>
-                <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{SOURCE_TEXT_TUY_CHON}</span>
+                <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{t.optional}</span>
               </div>
               <StudioInput autoComplete={SOURCE_TEXT_OFF} maxLength={512} className={controlClass} value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} placeholder={t.optional} />
             </label>
@@ -1107,7 +1099,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
               {editor?.hasPassword && !form.clearPassword && (
                 <span className={SOURCE_TEXT_TEXT_10PX_TEXT_EMERALD_400_FONT_SEMIBOLD}>
                   <ShieldCheck className={SOURCE_TEXT_W_3_H_3} />
-                  <span>{SOURCE_TEXT_DA_LUU_BAO_MAT}</span>
+                  <span>{t.savedSecureBadge}</span>
                 </span>
               )}
             </div>
@@ -1144,8 +1136,8 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   <KeyRound className={SOURCE_TEXT_W_4_H_4} />
                 </div>
                 <div className={SOURCE_TEXT_MIN_W_0_TEXT_LEFT}>
-                  <p className={cn(SOURCE_TEXT_TEXT_XS_FONT_BOLD_TRANSITION_COLORS, form.clearPassword ? SOURCE_TEXT_TEXT_PINK_200 : SOURCE_TEXT_TEXT_SLATE_200)}>{t.clearPassword}</p>
-                  <p className={SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_400}>{form.clearPassword ? SOURCE_TEXT_MAT_KHAU_HIEN_TAI_SE_BI_XOA : SOURCE_TEXT_DE_TRONG_O_MAT_KHAU_O_TREN}</p>
+                  <div className={cn(SOURCE_TEXT_TEXT_XS_FONT_BOLD_TRANSITION_COLORS, form.clearPassword ? SOURCE_TEXT_TEXT_PINK_200 : SOURCE_TEXT_TEXT_SLATE_200)}>{t.clearPassword}</div>
+                  <div className={SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_400}>{form.clearPassword ? t.clearPasswordOnDesc : t.clearPasswordOffDesc}</div>
                 </div>
               </div>
               <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_SHRINK_0}>
@@ -1172,7 +1164,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                 <FileText className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_15} />
                 <span>{t.notes}</span>
               </span>
-              <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{SOURCE_TEXT_TUY_CHON}</span>
+              <span className={SOURCE_TEXT_TEXT_10PX_TEXT_SLATE_500_FONT_MONO_2}>{t.optional}</span>
             </div>
             <StudioTextarea maxLength={2000} rows={3} className={controlClass} value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} placeholder={t.notesPlaceholder} />
           </label>

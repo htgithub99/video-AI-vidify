@@ -12,24 +12,14 @@ export function vnPlanDate(now: number, offset = 0) {
 
 export const displayPlanDate = (date: string) => date.split("-").reverse().join("/");
 
-export function planTimes(total: number, date: string, now: number) {
-  const defaults = [["18:00"],["08:30","18:00"],["07:30","18:00","22:30"],["08:30","12:30","18:00","22:15"]][total-1];
-  const minutes = Math.floor((now-Date.parse(date+"T00:00:00+07:00"))/60000);
-  const remaining = 1439-minutes;
-  if (remaining < total) throw new Error("Không còn đủ thời gian trong ngày đã chọn. Vui lòng chọn ngày khác.");
-  if (Date.parse(date+"T"+defaults[0]+":00+07:00") > now) return defaults;
-  // Spread the requested number of posts over the remaining Vietnam calendar day.
-  return defaults.map((_,i)=>{
-    const minute = minutes + Math.ceil(remaining*(i+1)/(total+1));
-    return String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
-  });
-}
+export { planTimes } from "./postingWindows.js";
 
 export function parseAnalysisOptions(raw: unknown, now = Date.now()): PageAnalysisOptions {
   if (raw == null) return {};
   const invalid = () => { throw new Error("Tùy chọn phân tích không hợp lệ. Hãy kiểm tra số bài và thời gian tìm tin."); };
   if (typeof raw !== "object" || Array.isArray(raw)) return invalid();
-  const {mix, newsHours, targetDate, mode, restartLaunch} = raw as PageAnalysisOptions;
+  const {mix, newsHours, targetDate, mode, restartLaunch, showChrome} = raw as PageAnalysisOptions;
+  if (showChrome !== undefined && typeof showChrome !== "boolean") return invalid();
   if (mode !== undefined && (typeof mode !== "string" || !Object.hasOwn(growthModes, mode))) return invalid();
   if (restartLaunch !== undefined && (typeof restartLaunch !== "boolean" || mode !== "launch")) return invalid();
   if (targetDate !== undefined && ![0,1,2].some(n=>vnPlanDate(now,n)===targetDate))
@@ -38,7 +28,7 @@ export function parseAnalysisOptions(raw: unknown, now = Date.now()): PageAnalys
       || mix.total < 1 || mix.links + mix.engagement > mix.total)) return invalid();
   if (newsHours !== undefined && ![6,24,72,168].includes(newsHours)) return invalid();
   return {targetDate,mix:mix && {total:mix.total, engagement:mix.engagement, links:mix.links},newsHours,
-    ...(mode ? {mode} : {}), ...(restartLaunch ? {restartLaunch} : {})};
+    ...(mode ? {mode} : {}), ...(restartLaunch ? {restartLaunch} : {}), ...(showChrome ? {showChrome} : {})};
 }
 
 // Validate metadata only. The source content still requires editorial review.

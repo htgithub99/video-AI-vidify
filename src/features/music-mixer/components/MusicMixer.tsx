@@ -162,7 +162,6 @@ import {
   SOURCE_TEXT_ALERT,
   SOURCE_TEXT_APPLICATION_JSON,
   SOURCE_TEXT_BUTTON,
-  SOURCE_TEXT_DUNG,
   SOURCE_TEXT_EN,
   SOURCE_TEXT_END,
   SOURCE_TEXT_FEATURED,
@@ -496,7 +495,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
             if (!rescan.added && !rescan.removed) return;
             setTracks(rescan.tracks);
             persistTracks(rescan.tracks);
-            toast.info(MUSIC_MIXER_SERVER.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
+            toast.info(text.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
           })
           .catch(() => undefined);
       };
@@ -692,7 +691,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
         currentTracks = rescan.tracks;
         setTracks(rescan.tracks);
         persistTracks(rescan.tracks);
-        toast.info(MUSIC_MIXER_SERVER.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
+        toast.info(text.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
       }
     } catch (rescanError: any) {
       setError(rescanError?.message || text.DROP_ERROR);
@@ -1157,7 +1156,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
                   {busy && (
                     <Button variant={SOURCE_TEXT_UNSTYLED} type={SOURCE_TEXT_BUTTON} onClick={stopGenerate} className={cn(SOURCE_TEXT_H_11_MIN_H_44PX_PX_4)}>
                       <Square className={cn(SOURCE_TEXT_W_3_5_H_3_5_FILL)} />
-                      <span>{text.STOP_BTN || SOURCE_TEXT_DUNG}</span>
+                      <span>{text.STOP_BTN}</span>
                     </Button>
                   )}
                 </div>

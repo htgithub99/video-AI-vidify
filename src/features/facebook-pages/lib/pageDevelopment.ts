@@ -1,6 +1,6 @@
 import { checkpoint } from "./smartScan.js";
 import type { FacebookPost, PageAnalysisOptions, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
-import { day, decision, median, period } from "./marketingAnalytics.js";
+import { day, decision, median, period, published } from "./marketingAnalytics.js";
 import { growthModes, vnPlanDate } from "./pageAnalysisOptions.js";
 
 const phases = [
@@ -21,7 +21,7 @@ const goals: Record<Exclude<PageGrowthMode,"launch">,[string,string]> = {
 
 export function developmentLabel(state: Pick<PageDevelopment,"mode"|"day"|"phase">, en = false) {
   const title = growthModes[state.mode]?.[en ? 1 : 0] ?? "";
-  return state.mode !== "launch" ? title : state.phase === 5 ? (en ? "Launch complete" : "Đã hết 14 ngày")
+  return state.mode !== "launch" ? title : (state.day ?? 1) < 1 ? (en ? "Launch pending" : "Chưa bắt đầu chu kỳ") : state.phase === 5 ? (en ? "Launch complete" : "Đã hết 14 ngày")
     : (en ? "Launch · Day " : "Xây Page · Ngày ") + state.day + "/14";
 }
 
@@ -38,18 +38,31 @@ export function developmentSchedule(posts: readonly FacebookPost[], options: Pag
   const launch = mode === "launch" && phase < 5;
   const tracked = baseline.all.measured;
   const enough = tracked >= 5 && baseline.all.n > 0 && tracked / baseline.all.n >= 0.75;
-  const linkTest = launch && enough && (elapsed === 10 || elapsed === 12);
+  const postedDays=new Set(posts.filter(p=>p.status==="posted" && Number.isFinite(published(p))).map(p=>vnPlanDate(published(p))).filter(date=>startDate && date>=startDate && date<=target));
+  const mature=period(posts,30,now).filter(p=>checkpoint(p,24,now)).length;
+  const linkTest = launch && enough && mature>=5 && (elapsed === 10 || elapsed === 12);
   const suggested = launch ? {total:2, engagement:1, links:linkTest ? 1 : 0}
     : mode === "recovery" ? {total:2, engagement:1, links:0}
     : mode === "growth" ? {total:3, engagement:2, links:Math.min(1,baseline.quota)}
-    : mode === "traffic" ? {total:baseline.count, engagement:1, links:Math.min(baseline.count-1,Math.max(enough ? 1 : 0,baseline.quota))}
+    : mode === "traffic" ? {total:baseline.count, engagement:1, links:Math.min(baseline.count-1,Math.max(enough && mature>=5 ? 1 : 0,baseline.quota))}
     : mode === "steady" ? {total:3, engagement:1, links:Math.min(1,baseline.quota)}
     : undefined;
   const mix = options.mix ?? suggested;
   const note = options.mix ? (en ? "Custom counts take priority." : "Ưu tiên số bài tự chọn.")
-    : launch && phase >= 3 ? (en ? "Test a link on days 10 and 12 with 5+ measured posts and 75% coverage over 30 days." : "Ngày 10 và 12 chỉ thử link nếu 30 ngày qua đã đo ít nhất 5 bài và đạt 75% độ phủ số liệu.") : "";
-  const summary = [goal[en ? 1 : 0],note].filter(Boolean).join(". ");
+    : launch && phase >= 3 ? (en ? "Test a link on days 10 and 12 with 5+ posts measured at 24h and 75% coverage over 30 days." : "Ngày 10 và 12 chỉ thử link nếu 30 ngày qua có ít nhất 5 bài đo ở mốc 24h và đạt 75% độ phủ số liệu.") : "";
+  const progress=mode==="launch"?(en?"Active posting days: ":"Số ngày thực đăng · ")+postedDays.size+(en?" · 24h samples (30 days): ":" · Mẫu 24h trong 30 ngày · ")+mature:"";
+  const summary = [goal[en ? 1 : 0],progress,note].filter(Boolean).join(". ");
   return {...state, summary, mix};
+}
+
+// Allocate the AI's daily volume without increasing the mode's link budget.
+export function dailyMixForVolume(schedule: ReturnType<typeof developmentSchedule>, baseline: ReturnType<typeof decision>, total: number, existing=0, existingLinks=0) {
+  const suggested = schedule.mix;
+  const links = Math.min(total, Math.max(0, Math.min(total+existing-1, suggested?.links ?? baseline.quota)-existingLinks));
+  const free = total - links;
+  const engagement = !suggested ? Math.max(0,free - (links === 0 && free>1 ? 1 : 0))
+    : Math.min(free, Math.max(1, Math.round(free * suggested.engagement / Math.max(1,suggested.total-suggested.links))));
+  return {total, engagement, links};
 }
 
 export function developmentCheckpoints(posts: readonly FacebookPost[], now: number): PageDevelopment["checkpoints"] {

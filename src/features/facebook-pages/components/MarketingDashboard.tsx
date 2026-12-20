@@ -1,55 +1,21 @@
 import { LinkTime, ScanQuality } from "./ScanEvidence.js";
+import { captionWordCount } from "../lib/pageEditorial.js";
 import { hashtagKeys } from "../lib/marketingAnalytics.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
-import {
-  Activity,
-  BarChart3,
-  Calendar,
-  Check,
-  Clock,
-  DollarSign,
-  Eye,
-  Flame,
-  Globe2,
-  Layers,
-  MousePointerClick,
-  Target,
-  TrendingUp,
-  Users,
-} from "lucide-react";
+import { Activity, BarChart3, Check, Clock, DollarSign, Eye, GitCompareArrows, Globe2, Heart, Layers, MousePointerClick, TrendingUp, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, StudioInput, StudioSelect } from "../../../shared/ui/index.js";
 import { FB_POST_STYLES as PS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_UI } from "../../../constants/facebookVia.js";
 import { cn } from "../../../lib/utils.js";
-import type {
-  FacebookAiMarketingPlan,
-  FacebookPage,
-  FacebookPost as Post,
-  WebOutcome,
-} from "../../../types/facebookVia.js";
+import type { FacebookPage, FacebookPost as Post, WebOutcome } from "../../../types/facebookVia.js";
 import { classifyFacebookPostWeapon, resolveWeaponDisplayMeta } from "../lib/facebookPageStrategyEngine.js";
-import {
-  clicks,
-  day,
-  decision,
-  impressions,
-  isLink,
-  linkType,
-  median,
-  period,
-  published,
-  samples,
-  segment,
-  stats,
-  strategies,
-  style,
-} from "../lib/marketingAnalytics.js";
+import { clicks, day, decision, impressions, isLink, linkType, median, period, published, samples, segment, stats, strategies, style } from "../lib/marketingAnalytics.js";
 import { requestFacebookViaApi } from "../services/facebookViaApi.js";
 import { MarketingImport } from "./MarketingImport.js";
 
-const CARD_SURFACE = "rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 space-y-3";
-const SUB_SURFACE = "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-1.5 space-y-0.5";
+const CARD_SURFACE = "rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3 space-y-2.5";
+const SUB_SURFACE = "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-2.5 py-1.5 space-y-0.5 min-w-0";
 const PERIOD_OPTIONS = [7, 14, 30, 90] as const;
 const AGE_BUCKETS_HOURS = [0.25, 1, 3, 6, 12, 24, 48, 72] as const;
 const PLACEMENT_VALUES = ["0-Link", "Trực tiếp", "Rút gọn", "Tên miền thương hiệu", "Chưa rõ"] as const;
@@ -86,87 +52,83 @@ const DASHBOARD_TEXTS = {
     tableHeaders: ["Nhóm", "Đã đo", "TB ♥", "Trung vị ♥", "BL¹", "Share¹", "Reach¹", "Click", "CTR", "Phiên", "USD"] as const,
     lowSample: "Ít mẫu",
     tableFootnote:
-      "¹ Trung vị trên các bài đã đo. Dấu — biểu thị chưa có số liệu; CTR tính trên các bài có đủ cả Click và Lượt hiển thị.",
-    savedPostToast: (code: string) => `Đã lưu số liệu đối soát cho ${code}`,
-    savePostError: "Chưa lưu được số liệu. Kiểm tra kết nối và thử lại.",
+      "¹ Trung vị trên các bài đã đo. Dấu — là thiếu dữ liệu; CTR cần đủ cả Click & Lượt hiển thị.",
+    savedPostToast: (code: string) => `Đã lưu số liệu cho ${code}`,
+    savePostError: "Chưa lưu được số liệu. Hãy thử lại.",
     fbPostFallback: "Bài đăng Facebook",
-    editorHint: "Nhập số tích lũy thực tế từ GA4 / AdSense cho riêng bài này (ưu tiên hơn số quét tự động).",
-    saveResultBtn: "Lưu kết quả",
+    editorHint: "Số tích lũy từ GA4 / AdSense cho bài này (ưu tiên hơn số quét tự động).",
+    saveResultBtn: "Lưu số liệu",
     strategyField: "Chiến lược",
     autoDetect: "Tự nhận diện",
-    placementField: "Loại Link đã đăng",
+    placementField: "Loại Link",
     subjectField: "Chủ đề / Nhân vật",
     subjectPlaceholder: "VD: Dolly Parton",
     utmField: "Mã UTM Content",
     dimStrategy: "Theo Chiến lược",
     dimSubject: "Theo Chủ đề / Nhân vật",
     unassigned: "Chưa gán",
-    dimFormat: "Theo Định dạng bài",
-    dimHourVn: "Theo Khung giờ VN",
+    dimFormat: "Theo Định dạng",
+    dimHourVn: "Theo Giờ đăng (VN)",
     dimLinkType: "Theo Loại Link",
     dimCaptionLen: "Theo Độ dài Caption",
     wordsShort: "≤ 50 từ",
-    wordsMedium: "51–199 từ",
-    wordsLong: "≥ 200 từ",
+    wordsMedium: "51–180 từ",
+    wordsLong: "> 180 từ",
     dimImageOrigin: "Theo Nguồn ảnh",
     originAi: "Ảnh AI",
     originAlbum: "Album nhiều ảnh",
     originSingle: "1 ảnh / Khác",
-    dimLinkDelay: "Theo Độ trễ thả Link",
+    dimLinkDelay: "Theo Độ trễ Link",
     notMeasured: "Chưa đo",
-    minutesSuffix: (m: number) => `${m} phút`,
-    kpiCoverage: "Độ phủ đo lường",
+    minutesSuffix: (m: number) => `${m}p`,
+    kpiCoverage: "Độ phủ đo",
     kpiCoverageSub: (pctStr: string) => `${pctStr} bài đã đo`,
     kpiMedianReact: "Trung vị cảm xúc",
-    kpiMedianReactSub: (meanStr: string) => `Trung bình ${meanStr} / bài`,
+    kpiMedianReactSub: (meanStr: string) => `TB ${meanStr} / bài`,
     kpiTop2: "Tỷ trọng Top 2",
-    kpiTop2Sub: (strong: number) => `${strong} bài ≥ 500 ♥ (7 ngày)`,
+    kpiTop2Sub: (strong: number) => `${strong} bài ≥500 (7n)`,
     kpiClicks: "Click Link",
-    kpiClicksSub: (ctrStr: string, n: number) => `CTR ${ctrStr} (${n} bài)`,
+    kpiClicksSub: (ctrStr: string, n: number) => `CTR ${ctrStr} (${n})`,
     kpiSessions: "Phiên GA4",
-    kpiSessionsSub: (viewsStr: string) => `${viewsStr} lượt xem trang`,
+    kpiSessionsSub: (viewsStr: string) => `${viewsStr} lượt xem`,
     kpiRevenue: "Doanh thu USD",
-    compareError: "Không tải đủ dữ liệu các Page cùng Via. Vui lòng thử lại.",
+    compareError: "Không tải đủ dữ liệu các Page cùng Via.",
     chartMetricAria: "Chỉ số biểu đồ",
     segmentGroupAria: "Nhóm phân tích",
     periodGroupAria: "Khoảng thời gian",
     periodDays: (d: number) => `${d} ngày`,
     postSelectAria: "Chọn bài đăng",
-    noPostsInPeriod: (d: number) => `Chưa có bài đã đăng nào trong ${d} ngày gần nhất`,
-    undatedPostsBadge: (n: number) => `${n} bài đã đăng thiếu mốc thời gian (chưa tính vào kỳ)`,
+    noPostsInPeriod: (d: number) => `Chưa có bài đăng trong ${d} ngày qua`,
+    undatedPostsBadge: (n: number) => `${n} bài thiếu giờ đăng`,
     linkGroupTitle: (d: number) => `Hiệu quả theo nhóm Link · ${d} ngày`,
-    linkGroupSub: "Đối chiếu trực tiếp sức mạnh tương tác & chuyển đổi giữa nhóm bài 0-Link và bài gắn Link.",
-    compareViaBtn: "So sánh Page cùng Via",
+    linkGroupSub: "So sánh tương tác & chuyển đổi giữa bài 0-Link và Có link.",
+    compareViaBtn: "So sánh cùng Via",
     withLinkLabel: "Có link",
-    compareViaTitle: (d: number) => `Đối chiếu các Page cùng Via (${d} ngày)`,
-    weeklyTitle: "Trọng tâm 7 ngày tới",
-    weeklyFallback: "Thử nghiệm 2 góc tiếp cận trên cùng chủ đề thắng, giữ cố định khung giờ vàng và đo lại sau 24h & 72h.",
-    monthlyTitle: "Mục tiêu 30 ngày",
-    monthlyFallback: "Chuẩn hóa đo lường Click/bài, phiên GA4 và RPM giữa các nhóm nội dung trước khi nâng tỷ lệ bài gắn Link.",
-    dailyTrendTitle: (d: number) => `Diễn biến theo ngày đăng (${d} ngày · cũ → mới)`,
-    dailyTrendHint: "Mỗi cột tương ứng 24h; rê chuột vào cột để xem chi tiết ngày.",
+    compareViaTitle: (d: number) => `Đối chiếu Page cùng Via (${d} ngày)`,
+    dailyTrendTitle: (d: number) => `Diễn biến theo ngày (${d} ngày · cũ → mới)`,
+    dailyTrendHint: "Mỗi cột 24h; trỏ chuột để xem số liệu.",
     barTooltip: (dateStr: string, valStr: string, m: number) => `${dateStr} · ${valStr} · ${m} bài đã đo`,
-    currentPeriodRow: (d: number) => `Kỳ này (${d} ngày)`,
-    prevPeriodRow: (d: number) => `Kỳ trước (${d} ngày)`,
-    followerGrowthTitle: "Tăng trưởng Người theo dõi",
+    currentPeriodRow: (d: number) => `Kỳ này (${d}n)`,
+    prevPeriodRow: (d: number) => `Kỳ trước (${d}n)`,
+    followerGrowthTitle: "Tăng trưởng Follow",
     followersUnit: (v: string) => `${v} follow`,
     followerDeltaSummary: (lastDelta: string, periodDelta: string) =>
-      `Chênh lệch lần quét gần nhất: ${lastDelta} · Trong kỳ: ${periodDelta}`,
-    needTwoScans: "Cần ≥ 2 lần quét trong kỳ",
-    ageMedianTitle: "Trung vị cảm xúc theo tuổi bài (±20%)",
+      `Quét gần nhất: ${lastDelta} · Trong kỳ: ${periodDelta}`,
+    needTwoScans: "Cần ≥ 2 lần quét",
+    ageMedianTitle: "Trung vị ♥ theo tuổi bài (±20%)",
     min15Label: "15p",
     contentAnalysisTitle: (dim: string) => `Phân tích nội dung · ${dim}`,
-    contentAnalysisHint: "Nhóm dưới 5 bài đã đo mang tính thăm dò; có thể gán Chủ đề & Chiến lược ở tab Traffic & Doanh thu.",
-    scanHistoryTitle: (code: string) => `Lịch sử các lần quét · ${code}`,
-    scanHistoryEmpty: "Chưa có bản ghi lịch sử. Hệ thống tự lưu mốc mỗi khi bấm quét số liệu bài viết.",
+    contentAnalysisHint: "Dưới 5 bài là mẫu nhỏ; gán Chủ đề & Chiến lược tại tab Traffic & Doanh thu.",
+    scanHistoryTitle: (code: string) => `Lịch sử quét · ${code}`,
+    scanHistoryEmpty: "Chưa có lịch sử. Hệ thống tự lưu mỗi khi quét số liệu.",
     scanHistoryMetrics: (r: number, c: number, s: number, reachStr: string, velStr: string) =>
       `${r} ♥ · ${c} BL · ${s} Share · Reach ${reachStr} · ${velStr} ♥/h`,
-    clickGoalTitle: "Tiến độ theo mục tiêu Click đã gán",
-    clickGoalEmpty: "Gán cột Mục tiêu click ở tab Traffic & Doanh thu để theo dõi kết quả từng bài thử nghiệm.",
+    clickGoalTitle: "Tiến độ mục tiêu Click",
+    clickGoalEmpty: "Nhập Mục tiêu click tại tab Traffic & Doanh thu để theo dõi.",
     goalPending: "Chờ đo",
     goalPassed: "Đạt",
     goalMissed: "Chưa đạt",
-    noPostToReconcile: "Chưa có bài đã đăng nào trong khoảng thời gian đang chọn để nhập số liệu đối soát.",
+    noPostToReconcile: "Chưa có bài đăng trong kỳ đã chọn.",
   },
   en: {
     locale: "en-US",
@@ -197,87 +159,83 @@ const DASHBOARD_TEXTS = {
     tableHeaders: ["Segment", "Measured", "Avg ♥", "Median ♥", "Cmt¹", "Share¹", "Reach¹", "Clicks", "CTR", "Sessions", "USD"] as const,
     lowSample: "Low sample",
     tableFootnote:
-      "¹ Median across measured posts. Dash (—) indicates missing data; CTR is computed across posts with both Clicks and Impressions.",
-    savedPostToast: (code: string) => `Saved web reconciliation metrics for ${code}`,
-    savePostError: "Could not save metrics. Check your connection and retry.",
+      "¹ Median across measured posts. Dash (—) means missing data; CTR requires both Clicks & Impressions.",
+    savedPostToast: (code: string) => `Saved metrics for ${code}`,
+    savePostError: "Could not save metrics. Please retry.",
     fbPostFallback: "Facebook Post",
-    editorHint: "Enter cumulative GA4 / AdSense metrics for this post (overrides automated scan counts).",
+    editorHint: "Cumulative GA4 / AdSense metrics for this post (overrides auto-scan).",
     saveResultBtn: "Save metrics",
     strategyField: "Strategy",
     autoDetect: "Auto-detect",
-    placementField: "Link placement",
+    placementField: "Link type",
     subjectField: "Topic / Subject",
     subjectPlaceholder: "E.g.: Dolly Parton",
     utmField: "UTM Content ID",
     dimStrategy: "By Strategy",
     dimSubject: "By Topic / Subject",
     unassigned: "Unassigned",
-    dimFormat: "By Post Format",
-    dimHourVn: "By Publish Hour (VN)",
+    dimFormat: "By Format",
+    dimHourVn: "By Hour (VN)",
     dimLinkType: "By Link Type",
     dimCaptionLen: "By Caption Length",
     wordsShort: "≤ 50 words",
-    wordsMedium: "51–199 words",
-    wordsLong: "≥ 200 words",
+    wordsMedium: "51–180 words",
+    wordsLong: "> 180 words",
     dimImageOrigin: "By Image Source",
     originAi: "AI Image",
     originAlbum: "Multi-photo album",
     originSingle: "Single image / Other",
-    dimLinkDelay: "By Link Drop Delay",
+    dimLinkDelay: "By Link Delay",
     notMeasured: "Unmeasured",
-    minutesSuffix: (m: number) => `${m} min`,
-    kpiCoverage: "Tracking coverage",
-    kpiCoverageSub: (pctStr: string) => `${pctStr} posts measured`,
+    minutesSuffix: (m: number) => `${m}m`,
+    kpiCoverage: "Coverage",
+    kpiCoverageSub: (pctStr: string) => `${pctStr} measured`,
     kpiMedianReact: "Median reactions",
-    kpiMedianReactSub: (meanStr: string) => `Average ${meanStr} / post`,
+    kpiMedianReactSub: (meanStr: string) => `Avg ${meanStr} / post`,
     kpiTop2: "Top 2 share",
-    kpiTop2Sub: (strong: number) => `${strong} posts ≥ 500 ♥ (7d)`,
+    kpiTop2Sub: (strong: number) => `${strong} ≥500 (7d)`,
     kpiClicks: "Link Clicks",
-    kpiClicksSub: (ctrStr: string, n: number) => `CTR ${ctrStr} (${n} posts)`,
+    kpiClicksSub: (ctrStr: string, n: number) => `CTR ${ctrStr} (${n})`,
     kpiSessions: "GA4 Sessions",
-    kpiSessionsSub: (viewsStr: string) => `${viewsStr} page views`,
+    kpiSessionsSub: (viewsStr: string) => `${viewsStr} views`,
     kpiRevenue: "Revenue (USD)",
-    compareError: "Could not load all Pages in this Via. Please try again.",
+    compareError: "Could not load Pages in this Via.",
     chartMetricAria: "Chart metric",
     segmentGroupAria: "Segment dimension",
     periodGroupAria: "Time period",
     periodDays: (d: number) => `${d}d`,
     postSelectAria: "Select post",
-    noPostsInPeriod: (d: number) => `No published posts in the last ${d} days`,
-    undatedPostsBadge: (n: number) => `${n} published post${n === 1 ? "" : "s"} missing timestamp (excluded from window)`,
-    linkGroupTitle: (d: number) => `Performance by Link Group · ${d} days`,
-    linkGroupSub: "Direct engagement & conversion comparison between 0-Link posts and Link posts.",
+    noPostsInPeriod: (d: number) => `No published posts in last ${d}d`,
+    undatedPostsBadge: (n: number) => `${n} post${n === 1 ? "" : "s"} missing time`,
+    linkGroupTitle: (d: number) => `Performance by Link Group · ${d}d`,
+    linkGroupSub: "Engagement & conversion comparison between 0-Link and Link posts.",
     compareViaBtn: "Compare Via Pages",
     withLinkLabel: "With link",
-    compareViaTitle: (d: number) => `Cross-Page Comparison in Via (${d} days)`,
-    weeklyTitle: "Next 7-Day Focus",
-    weeklyFallback: "Test 2 angles around winning subjects, lock peak publish hours, and re-measure at 24h & 72h.",
-    monthlyTitle: "30-Day Objective",
-    monthlyFallback: "Standardize Clicks/post, GA4 sessions, and RPM tracking across formats before raising Link ratio.",
-    dailyTrendTitle: (d: number) => `Daily Performance Trend (${d} days · oldest → newest)`,
-    dailyTrendHint: "Each bar represents 24h; hover a bar to inspect daily details.",
-    barTooltip: (dateStr: string, valStr: string, m: number) => `${dateStr} · ${valStr} · ${m} measured posts`,
+    compareViaTitle: (d: number) => `Cross-Page Comparison (${d}d)`,
+    dailyTrendTitle: (d: number) => `Daily Trend (${d}d · oldest → newest)`,
+    dailyTrendHint: "24h per bar; hover for details.",
+    barTooltip: (dateStr: string, valStr: string, m: number) => `${dateStr} · ${valStr} · ${m} measured`,
     currentPeriodRow: (d: number) => `Current (${d}d)`,
     prevPeriodRow: (d: number) => `Previous (${d}d)`,
     followerGrowthTitle: "Follower Growth",
     followersUnit: (v: string) => `${v} followers`,
     followerDeltaSummary: (lastDelta: string, periodDelta: string) =>
-      `Last scan delta: ${lastDelta} · Window delta: ${periodDelta}`,
-    needTwoScans: "Requires ≥ 2 scans in window",
-    ageMedianTitle: "Median Reactions by Post Age (±20%)",
+      `Last scan: ${lastDelta} · Window: ${periodDelta}`,
+    needTwoScans: "Need ≥ 2 scans",
+    ageMedianTitle: "Median ♥ by Post Age (±20%)",
     min15Label: "15m",
     contentAnalysisTitle: (dim: string) => `Content Breakdown · ${dim}`,
-    contentAnalysisHint: "Segments under 5 measured posts are exploratory; assign Topic & Strategy under Traffic & Revenue.",
-    scanHistoryTitle: (code: string) => `Metric Scan History · ${code}`,
-    scanHistoryEmpty: "No scan history yet. Snapshots are recorded automatically each time post metrics are scanned.",
+    contentAnalysisHint: "< 5 posts is exploratory; assign Topic & Strategy under Traffic & Revenue.",
+    scanHistoryTitle: (code: string) => `Scan History · ${code}`,
+    scanHistoryEmpty: "No scan history yet. Saved automatically on each metric scan.",
     scanHistoryMetrics: (r: number, c: number, s: number, reachStr: string, velStr: string) =>
       `${r} ♥ · ${c} Cmt · ${s} Share · Reach ${reachStr} · ${velStr} ♥/h`,
-    clickGoalTitle: "Assigned Click Goal Progress",
-    clickGoalEmpty: "Assign a Click goal under Traffic & Revenue to track individual post experiments.",
+    clickGoalTitle: "Click Goal Progress",
+    clickGoalEmpty: "Set a Click goal under Traffic & Revenue to track.",
     goalPending: "Pending",
     goalPassed: "Met",
-    goalMissed: "Below goal",
-    noPostToReconcile: "No published posts in the selected window to enter reconciliation metrics.",
+    goalMissed: "Below",
+    noPostToReconcile: "No published posts in selected window.",
   },
 } as const;
 
@@ -491,7 +449,6 @@ function PostWebOutcomeEditor({
 export function MarketingDashboard({
   page,
   posts,
-  plan,
   openScan,
   onUpdate,
   lang = "vi",
@@ -499,7 +456,6 @@ export function MarketingDashboard({
   page: FacebookPage;
   posts: Post[];
   openScan?:(filter:"smart"|"missingUrl")=>void;
-  plan: FacebookAiMarketingPlan | null;
   onUpdate: (post: Post) => void;
   lang?: "vi" | "en";
 }) {
@@ -545,8 +501,8 @@ export function MarketingDashboard({
     [
       tx.dimCaptionLen,
       (p) => {
-        const wordCount = p.caption.trim().split(/\s+/).filter(Boolean).length;
-        return wordCount <= 50 ? tx.wordsShort : wordCount < 200 ? tx.wordsMedium : tx.wordsLong;
+        const wordCount = captionWordCount(p.caption);
+        return wordCount <= 50 ? tx.wordsShort : wordCount <= 180 ? tx.wordsMedium : tx.wordsLong;
       },
     ],
     [tx.dimImageOrigin, (p) => (p.isAiImage ? tx.originAi : p.assets.length > 1 ? tx.originAlbum : tx.originSingle)],
@@ -571,7 +527,7 @@ export function MarketingDashboard({
       label: tx.kpiMedianReact,
       value: fmt(summary.median),
       sub: tx.kpiMedianReactSub(fmt(summary.mean)),
-      icon: Flame,
+      icon: Heart,
     },
     {
       label: tx.kpiTop2,
@@ -693,17 +649,23 @@ export function MarketingDashboard({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
           {kpiCards.map((item) => {
             const Icon = item.icon;
             return (
               <div key={item.label} className={SUB_SURFACE}>
-                <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold text-[var(--studio-text-muted)]">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[var(--studio-text-muted)] leading-none">
                   <span className="truncate">{item.label}</span>
-                  <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" />
+                  <Icon className="h-3 w-3 shrink-0 text-[var(--studio-accent)]" />
                 </div>
-                <p className="truncate font-mono text-lg font-black text-[var(--studio-text)] leading-tight">{item.value}</p>
-                <p className="truncate text-[11px] font-medium text-[var(--studio-text-secondary)]">{item.sub}</p>
+                <div className="flex items-baseline justify-between gap-1.5 pt-0.5">
+                  <span className="truncate font-mono text-sm sm:text-base font-black text-[var(--studio-text)] leading-none">
+                    {item.value}
+                  </span>
+                  <span className="truncate text-[10.5px] font-medium text-[var(--studio-text-secondary)] leading-none">
+                    {item.sub}
+                  </span>
+                </div>
               </div>
             );
           })}
@@ -761,7 +723,7 @@ export function MarketingDashboard({
                   <p className="text-[11px] text-[var(--studio-text-muted)]">{tx.linkGroupSub}</p>
                 </div>
                 <Button variant="outline" type="button" isLoading={comparing} disabled={comparing} onClick={() => void handleCompareViaPages()}>
-                  <Layers className="h-3.5 w-3.5 text-[var(--studio-accent)]" />
+                  <GitCompareArrows className="h-3.5 w-3.5 text-[var(--studio-accent)]" />
                   <span>{tx.compareViaBtn}</span>
                 </Button>
               </div>
@@ -776,27 +738,7 @@ export function MarketingDashboard({
               )}
             </section>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <section className={CARD_SURFACE}>
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--studio-accent)]">
-                  <Calendar className="h-4 w-4 shrink-0" />
-                  <span>{tx.weeklyTitle}</span>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
-                  {(uiLang === "vi" && plan?.weekly) || tx.weeklyFallback}
-                </p>
-              </section>
 
-              <section className={CARD_SURFACE}>
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[var(--studio-accent)]">
-                  <Target className="h-4 w-4 shrink-0" />
-                  <span>{tx.monthlyTitle}</span>
-                </div>
-                <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
-                  {(uiLang === "vi" && plan?.monthly) || tx.monthlyFallback}
-                </p>
-              </section>
-            </div>
           </div>
         )}
 
@@ -907,7 +849,7 @@ export function MarketingDashboard({
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--studio-text)]">
                 {tx.contentAnalysisTitle(segmentDimensions[groupIdx][0])}
               </h3>
-              <span className="text-[11px] text-[var(--studio-text-muted)]">{groupIdx === 8 ? (uiLang === "vi" ? "Một bài có thể thuộc nhiều nhóm. Dưới 5 bài đã đo chỉ để tham khảo. Chênh lệch không chứng minh tác động của hashtag." : "Posts may appear in multiple groups. Fewer than 5 measured posts is a small sample. Differences do not prove a hashtag effect.") : tx.contentAnalysisHint}</span>
+              <span className="text-[11px] text-[var(--studio-text-muted)]">{groupIdx === 8 ? (uiLang === "vi" ? "Một bài có thể thuộc nhiều hashtag; dưới 5 bài chỉ mang tính tham khảo." : "Posts may span multiple hashtags; < 5 posts is exploratory.") : tx.contentAnalysisHint}</span>
             </div>
             <MetricsTable rows={segment(list, segmentDimensions[groupIdx][1])} lang={uiLang} />
           </section>

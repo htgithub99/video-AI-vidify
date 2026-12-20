@@ -64,7 +64,7 @@ async function run() {
   assert.equal(samples({ ...m, fetchedAt: new Date(now + 1000).toISOString() }).length, 2);
   for (const [n, stage] of [
     [0, 1],
-    [2, 2],
+    [2, 1],
     [5, 3],
     [11, 4],
     [16, 5],
@@ -92,6 +92,7 @@ async function run() {
     posts: all,
     aiDeps: {
       runChromeChat: async (req) => {
+        if(req.workerId.endsWith("-news")) return {provider:req.provider,text:JSON.stringify({dailyTotal:6,sources:[]})};
         assert.match(req.prompt, /Golden Storytelling/);
         return {
           provider: req.provider,
@@ -101,7 +102,8 @@ async function run() {
             slots: [1, 2, 3, 4].map((slotNumber) => ({
               slotNumber,
               topicAndHookAngle: "Câu chuyện âm nhạc " + slotNumber,
-              sampleEnglishCaption: "Story number " + slotNumber + " begins here. " + "This is a story. ".repeat(60) + "Further context follows below.",
+              sampleFirstComment:"I would listen for the harmony behind the lead vocal.",
+              sampleEnglishCaption: slotNumber===2?"Which country song takes you back to your very first concert?":"Story number " + slotNumber + " begins here. " + "This is a story. ".repeat(60) + "Further context follows below.",
               alternateTopicAndHookAngle:"Câu chuyện âm nhạc khác", alternateVisualDirection:"Ảnh phòng thu", alternateBlogTopicAndAngle:"Bối cảnh bản thu", alternateForm:"hybrid",
               alternateCaption: "Track number " + slotNumber + " sounds different when you listen closely to the guitar and the harmony behind the lead singer. Further context follows below.",
               blogTopicAndAngle: "Article",
@@ -128,9 +130,10 @@ async function run() {
         runChromeChat: async req => {
           chrome++;
           assert.equal(req.allowFallback, false);
+          assert.equal(req.chromeHeadless,true);
           assert.equal(req.waitOnExhausted, false);
           assert.equal(req.chromeOnlyFailFast, true);
-          assert.match(req.workerId!, action === "plan" ? /^fb-ai-marketing-plan$/ : /^fb-post-link-hijack-/);
+          assert.match(req.workerId!, action === "plan" ? /^fb-ai-marketing-plan-news$/ : /^fb-post-link-hijack-/);
           if (phase === "cancel") {
             assert.equal(req.signal, controller.signal);
             queueMicrotask(()=>controller.abort(reason));
@@ -158,25 +161,20 @@ async function run() {
   for (const rescannedBeforeAi of [false,true]) {
     for (const failure of ["offline","bad JSON","{}"]) {
       let calls=0;
-      const draft = await getLinkAnalysis({page,targetPost,allPagePosts:[web],rescannedBeforeAi,aiDeps:{
+      await assert.rejects(getLinkAnalysis({page,targetPost,allPagePosts:[web],rescannedBeforeAi,aiDeps:{
         runChromeChat:async req=>{calls++; if(failure==="offline")throw new Error("offline");return {provider:req.provider,text:failure}},
         closeChromeRoom:async()=>{}
-      }});
+      }}),/Chrome Chat/);
       assert.equal(calls,1);
-      assert.ok(draft.draftOnly && draft.warning && draft.plan.proposedNewBlog.productionPromptMarkdown);
-      assert.equal(draft.plan.matchedBlog?.blogUrl,web.blogUrl);
-      assert.equal(draft.plan.rescannedBeforeAi,rescannedBeforeAi);
     }
   }
-  const noWeb = await getLinkAnalysis({page,targetPost,allPagePosts:[{...web,blogUrl:"https://example.org/<slug>"}],rescannedBeforeAi:false,
-    aiDeps:{runChromeChat:async()=>{throw new Error("quota")},closeChromeRoom:async()=>{}}});
-  assert.equal(noWeb.plan.recommendedMode,"propose_new");
-  assert.ok(noWeb.plan.proposedCommentTemplateEn.includes("<URL>"));
+  await assert.rejects(getLinkAnalysis({page,targetPost,allPagePosts:[{...web,blogUrl:"https://example.org/<slug>"}],rescannedBeforeAi:false,
+    aiDeps:{runChromeChat:async()=>{throw new Error("quota")},closeChromeRoom:async()=>{}}}),/quota/);
   const nested = await getLinkAnalysis({page,targetPost,allPagePosts:[],rescannedBeforeAi:false,
     aiDeps:{runChromeChat:async req=>({provider:req.provider,text:JSON.stringify({proposedNewBlog:{proposedTitleEn:"Dolly Parton on stage"}})})}});
   assert.equal(nested.draftOnly,false);
   assert.equal(nested.plan.proposedNewBlog.proposedTitleEn,"Dolly Parton on stage");
-  console.log("PASS · link analysis drafts, catalog match and nested Chrome response");
+  console.log("PASS · link analysis failures, catalog match and nested Chrome response");
   const linkPlan = await generatePostLinkHijackAiPlan({
     page, targetPost:all[0], allPagePosts:all, rescannedBeforeAi:false,
     aiDeps:{runChromeChat: async req=>({provider:req.provider,text:JSON.stringify({recommendedMode:"propose_new",proposedTitleEn:"Test story"})})}

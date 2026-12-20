@@ -156,7 +156,10 @@ export const waitForGeminiModelUi = async (page: Page, signal?: AbortSignal, tim
         }
       }
       const label = modelVisible ? await pickerLabel(button) : C.EMPTY;
-      const usable = !!label && modelEnabled && inputEditable;
+      // Gemini occasionally renders the composer before the model picker.
+      // The composer is still safe to use in that state. The caller can then
+      // keep Gemini's current default model instead of reloading the room.
+      const usable = inputEditable && (modelEnabled || !modelVisible);
       stable = usable && label === previous ? stable + 1 : usable ? 1 : 0;
       previous = label;
       readiness = { inputVisible: await visible(input), inputEditable, modelVisible, modelEnabled, modelLabel: label, stablePolls: stable, focusAttempts, elapsedMs: Date.now() - started, pageClosed: page.isClosed() };

@@ -1,24 +1,10 @@
-import {
-  FB_VIA_PAGINATION,
-  FB_VIA_ROUTES,
-  FB_VIA_SCAN,
-  FB_VIA_UI,
-} from "../../../constants/facebookVia.js";
-import type {
-  FacebookAiMarketingPlan,
-  FacebookAiMarketingPlanStatusResult,
-  FacebookPageAdsOverview,
-  FacebookPageDetailTab,
-  FacebookPaginatedPostsResult,
-  FacebookPost,
-  FacebookWebWritingRules,
-} from "../../../types/facebookVia.js";
+import { FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB_VIA_UI } from "../../../constants/facebookVia.js";
+import type { PageDevelopment, FacebookPageAdsOverview, FacebookPageDetailTab, FacebookPaginatedPostsResult, FacebookPost, FacebookWebWritingRules } from "../../../types/facebookVia.js";
 import { requestFacebookViaApi } from "./facebookViaApi.js";
 
 export interface CachedStrategyBundle {
   posts: FacebookPost[];
-  aiPlan: FacebookAiMarketingPlan | null;
-  statusRes: FacebookAiMarketingPlanStatusResult | null;
+  development: Pick<PageDevelopment,"mode"|"startDate"> | null;
 }
 
 const paginatedPostsCache = new Map<string, FacebookPaginatedPostsResult>();
@@ -77,19 +63,21 @@ export const setCachedStrategyBundle = (viaId: string, pageFolder: string, bundl
   strategyBundleCache.set(key, bundle);
 };
 
+export function loadDevelopment(viaId:string,pageFolder:string) {
+  const cached=getCachedStrategyBundle(viaId,pageFolder);
+  if(cached?.development) return Promise.resolve(cached.development);
+  return requestFacebookViaApi<CachedStrategyBundle["development"]>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId,pageFolder)+"?fields=development").catch(()=>null);
+}
 export const fetchStrategyBundleWithCache = (viaId: string, pageFolder: string): Promise<CachedStrategyBundle> => {
   const key = pagePairKey(viaId, pageFolder);
   const existing = strategyBundleInflight.get(key);
   if (existing) return existing;
   const promise = Promise.all([
     requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, pageFolder, FB_VIA_SCAN.SCOPE_POST)),
-    requestFacebookViaApi<FacebookAiMarketingPlan | null>(FB_VIA_ROUTES.pageAiMarketingPlan(viaId, pageFolder)).catch(() => null),
-    requestFacebookViaApi<FacebookAiMarketingPlanStatusResult>(FB_VIA_ROUTES.pageAiMarketingPlanStatus(viaId, pageFolder)).catch(
-      () => null,
-    ),
+    loadDevelopment(viaId,pageFolder),
   ])
-    .then(([posts, aiPlan, statusRes]) => {
-      const bundle: CachedStrategyBundle = { posts, aiPlan, statusRes };
+    .then(([posts, development]) => {
+      const bundle: CachedStrategyBundle = { posts, development };
       if (strategyBundleInflight.get(key) === promise) strategyBundleCache.set(key, bundle);
       return strategyBundleCache.get(key) ?? bundle;
     })

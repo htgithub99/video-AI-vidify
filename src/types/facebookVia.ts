@@ -172,7 +172,7 @@ export interface WebOutcome {
   delay?: number; campaign?: string; strategy?: string; subject?: string; placement?: string; goal?: number;
 }
 export type MissingEngagement = ('comments'|'shares'|'reactions')[];
-export interface MetricSample { missing?: MissingEngagement; at: string; reactions: number; comments: number; shares: number; reach?: number }
+export interface MetricSample { source?: FacebookPostMetricsSource | null; linkClicks?: number; missing?: MissingEngagement; at: string; reactions: number; comments: number; shares: number; reach?: number }
 export interface FacebookPostMetrics {
   missing?: MissingEngagement;
   reachKnown?: boolean;
@@ -203,12 +203,15 @@ export interface FacebookPost {
   blogSlug: string;
   blogMeta: string;
   blogBody: string;
+  blogPublishedAt?: string;
+  blogMarkedAt?: string;
   blogStatus: FacebookPostBlogStatus;
   blogUrl: string;
   blogNote: string;
   blogAssets: FacebookPostAsset[];
   contentKind: FacebookPostContentKind;
   isAiImage?: boolean;
+  imageSourceMode?: FacebookAiImageSourceMode;
   assets: FacebookPostAsset[];
   status: FacebookPostStatus;
   scheduledAt: string | null;
@@ -233,6 +236,7 @@ export interface FacebookPostPatch {
   notes?: string;
   metrics?: Partial<FacebookPostMetrics>;
   blogStatus?: FacebookPostBlogStatus;
+  blogPublishedAt?: string;
   blogUrl?: string;
   blogNote?: string;
 }
@@ -269,6 +273,7 @@ export interface PageDevelopment {
   checkpoints: {hours: number; count: number; reactions: number | null; comments: number | null; shares: number | null}[];
 }
 export interface PageAnalysisOptions {
+  showChrome?: boolean;
   mode?: PageGrowthMode;
   restartLaunch?: boolean;
   targetDate?: string;
@@ -315,6 +320,8 @@ export interface FacebookAiMarketingSlotPlan {
   blogReadNextSuggestion?: string;
 }
 export interface FacebookAiMarketingPlan {
+  recentDays?: Record<string,Omit<FacebookAiMarketingPlan,"recentDays">>;
+  dayContext?: {goal:number; existing:number; reference:string; zone?:string};
   development?: PageDevelopment;
   analysisOptions?: PageAnalysisOptions;
   researchSummary?: string;
@@ -340,7 +347,12 @@ export interface FacebookAiMarketingPlan {
   recentProposedTopics?: string[];
   productionBriefMarkdown: string;
 }
+export interface FacebookAnalysisProgress {
+  stage: "preparing" | "news" | "plan" | "saving";
+  total: 1 | 2;
+}
 export interface FacebookAiMarketingPlanStatusResult {
+  progress?: FacebookAnalysisProgress;
   lastFailure?: import("../features/facebook-pages/lib/analysisFailure.js").AnalysisFailure | null;
   runId?: string;
   analyzing: boolean;
@@ -385,6 +397,7 @@ export interface FacebookPostLinkHijackPlan {
   proposedCommentTemplateEn: string;
 }
 export interface FacebookGeneratePostLinkHijackInput {
+  showChrome?: boolean;
   postUrl?: string;
   rescanFirst?: boolean;
 }

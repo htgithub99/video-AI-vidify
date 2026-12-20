@@ -1,3 +1,4 @@
+import { referenceFor } from "./pageReferences.js";
 import type { FacebookPage, FacebookPost } from "../../../types/facebookVia.js";
 import { captionTags } from "./pageHashtags.js";
 import { measured, period, segment } from "./marketingAnalytics.js";
@@ -101,7 +102,7 @@ const patterns: [Topic, RegExp][] = [
   ["basketball", /\b(nba|wnba|basketball|lakers|celtics|lebron|miami heat|chicago bulls|los angeles clippers|stephen curry|golden state warriors)\b|bóng rổ/i],
   ["baseball", /\b(mlb|baseball|yankees|dodgers|pitcher|ohtani)\b|bóng chày/i],
   ["country", /\b(country music|country radio|country songs?|country legends?|country singers?|nashville country|classic country|country hits|dolly parton|george strait|johnny cash)\b|nhạc (country|đồng quê)/i],
-  ["music", /\b(music|singer|songwriter|concert|album|hits rewind|rock and roll|rock radio|classic rock|rock music|taylor swift|elvis presley)\b|âm nhạc|ca sĩ|nhạc sĩ/i],
+  ["music", /\b(metallica|heavy metal|thrash metal|hard rock|music|singer|songwriter|concert|album|hits rewind|rock and roll|rock radio|classic rock|rock music|taylor swift|elvis presley)\b|âm nhạc|ca sĩ|nhạc sĩ/i],
   ["film", /\b(cinema|movies?|films?|hollywood|tv series|netflix|sitcom)\b|phim ảnh|điện ảnh|truyền hình/i],
   ["politics", /\b(politics?|political|policy|us government|elections?|congress|white house|senator|legislation|trump|biden)\b|chính trị|chính sách|quốc hội/i],
   ["celebrity", /\b(celebrit(?:y|ies)|actors?|actress|public figure)\b|người nổi tiếng|diễn viên/i],
@@ -133,10 +134,14 @@ export function pageAudience(page: FacebookPage, posts: readonly FacebookPost[],
   const bio = detect(page.bio || "");
   const category = detect(page.category || "");
   let topic = declared ?? named ?? bio ?? fromHistory ?? category ?? "general";
-  for (const hint of [named, bio, fromHistory, category]) {
+  // A run of unrelated stories must not silently remove news verification rules.
+  const historyHint = topic==="news" && fromHistory!=="politics" ? undefined : fromHistory;
+  for (const hint of [named, bio, historyHint, category]) {
     if (hint && children[topic]?.includes(hint)) topic = hint;
   }
   const guide: Guide = guides[topic];
+  const identity = [page.name,page.niche].join(" ");
+  const reference = referenceFor(topic,identity);
   const focus = [...new Set([page.name || page.folderName, page.niche].filter(Boolean))].join(" · ");
   const tracked = recent.filter(p => measured(p.metrics));
   const themes = segment(tracked, p => {
@@ -144,14 +149,14 @@ export function pageAudience(page: FacebookPage, posts: readonly FacebookPost[],
     return subject ? [subject] : captionTags(p.caption).map(t=>t.toLowerCase()).slice(0,5);
   }).slice(0,8).map(({name,measured,median,comments,shares})=>({name,measured,reactions:median,comments,shares}));
   const golden = topic === "music" || topic === "country";
-  return { ...guide, topic, focus, themes, measuredCount:tracked.length,
+  return { ...guide, ...reference.overrides, reference:reference.note, trialZone:reference.zone, topic, focus, themes, measuredCount:tracked.length,
     golden, formats: golden ? ["golden", ...guide.formats] : guide.formats };
 }
 export type PageAudience = ReturnType<typeof pageAudience>;
 export function audienceBrief(a: PageAudience) {
   const evidence = a.themes.map(t => t.name + " (" + t.measured + " bài) · " + [t.reactions, t.comments, t.shares].join(" / "));
   return [
-    a.focus + " · " + a.label,
+    a.focus + " · " + a.label, a.reference,
     "Độc giả dự kiến · " + a.audience,
     a.angle, "Hình ảnh · " + a.visual, "Đối chiếu · " + a.sources,
     "Dữ liệu 30 ngày · " + a.measuredCount + " bài đã đo.",
