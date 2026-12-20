@@ -1,5 +1,6 @@
 import { formatHashtags, type TagContext } from "./pageHashtags.js";
-export const captionSourceRule = "Caption Facebook chỉ ghi tên tổ chức hoặc tờ báo, không chứa URL, tên miền, email hay liên kết Markdown. Nếu có nguồn, để riêng. Link blog chỉ đặt trong bình luận.";
+export const captionPlainRule = "Caption Facebook chỉ ghi tên tổ chức hoặc tờ báo, không chứa URL, tên miền, email hay liên kết Markdown. Nếu có nguồn, để riêng.";
+export const captionSourceRule = captionPlainRule + " Link blog chỉ đặt trong bình luận.";
 
 const publishers = new Map([
   ["nfl.com", "the NFL"], ["nba.com", "the NBA"], ["mlb.com", "MLB"], ["nhl.com", "the NHL"],

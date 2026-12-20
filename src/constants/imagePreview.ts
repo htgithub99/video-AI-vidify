@@ -1,5 +1,5 @@
 export const IMAGE_PREVIEW = {
-  OVERLAY: "fixed inset-0 z-[99999] bg-black/88 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 gap-3.5 cursor-pointer animate-in fade-in duration-150 select-none",
+  OVERLAY: "fixed inset-0 z-[100020] bg-black/88 backdrop-blur-md flex flex-col items-center justify-center p-4 sm:p-6 gap-3.5 cursor-pointer select-none",
   STAGE_ROW: "relative flex items-center justify-center gap-2 sm:gap-4 max-w-[96vw] min-h-0",
   CONTENT: "relative max-w-4xl max-h-[90vh] rounded-3xl overflow-hidden border border-white/20 shadow-2xl bg-slate-955 flex items-center justify-center cursor-default",
   CONTENT_GALLERY: "relative max-w-4xl max-h-[76vh] rounded-3xl overflow-hidden border border-white/20 shadow-2xl bg-slate-955 flex items-center justify-center cursor-default",

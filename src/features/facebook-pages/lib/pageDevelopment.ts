@@ -3,6 +3,33 @@ import type { FacebookPost, PageAnalysisOptions, PageDevelopment, PageGrowthMode
 import { day, decision, median, period, published } from "./marketingAnalytics.js";
 import { growthModes, vnPlanDate } from "./pageAnalysisOptions.js";
 
+// Volume is guidance for the receiving AI. The available choices and quota still win.
+const volumeAdvice: Record<PageGrowthMode, string> = {
+  auto: "2–4. Start with two on sparse evidence; scale only proven angles.",
+  launch: "2–3. Test two audience motivations; add a story only with a distinct hook.",
+  recovery: "2. Revisit a proven discussion and test a different opening. Avoid flooding.",
+  growth: "3–4 when justified. Extend a shared series and try one accessible angle for new readers.",
+  traffic: "2–3. Compare a useful standalone post with one eligible article trial. Measure clicks, reach and sessions at 24h/72h.",
+  steady: "2–3. Keep the established cadence and vary only one element.",
+  link_push: "4 when feasible. Keep engagement between placements.",
+};
+const launchExperiments = [
+  "",
+  "Days 1–3: test subject and question preferences with distinct easy prompts. Record early comments and reactions.",
+  "Days 4–7: repeat the best-supported theme with a fresh subject, varying one element. With sparse data keep exploring.",
+  "Days 8–10: turn a promising theme into a series. Compare shares and comments at 24h.",
+  "Days 11–14: reinforce a recognizable series. Review matched 24h/72h results and select a repeatable week-three format.",
+];
+export function planningAdvice(mode: PageGrowthMode, phase: number, remaining: number) {
+  const trial = mode === "traffic" || mode === "link_push";
+  return [
+    "Preferred daily volume including bookings: " + (trial && !remaining ? "2–3 if needed." : volumeAdvice[mode]),
+    mode === "launch" && launchExperiments[phase],
+    trial && !remaining && "No new placement available. Review prior click evidence and test a standalone topic for future traffic.",
+    mode === "traffic" && remaining > 0 && "One controlled trial even with sparse data. Use a standalone alternative if the article adds no value. Missing clicks are unknown.",
+  ].filter(Boolean).join(" ");
+}
+
 const phases = [
   ["", ""],
   ["Thử các góc nội dung cho từng nhóm độc giả", "Test angles for different readers"],
@@ -45,7 +72,7 @@ export function developmentSchedule(posts: readonly FacebookPost[], options: Pag
   const suggested = launch ? {total:2, engagement:1, links:linkTest ? 1 : 0}
     : mode === "recovery" ? {total:2, engagement:1, links:0}
     : mode === "growth" ? {total:3, engagement:2, links:Math.min(1,baseline.quota)}
-    : mode === "traffic" ? {total:baseline.count, engagement:1, links:Math.min(baseline.count-1,Math.max(enough && mature>=5 ? 1 : 0,baseline.quota))}
+    : mode === "traffic" ? {total:3, engagement:1, links:1}
     : mode === "steady" ? {total:3, engagement:1, links:Math.min(1,baseline.quota)}
     : mode === "link_push" ? {total:4, engagement:2, links:2}
     : undefined;

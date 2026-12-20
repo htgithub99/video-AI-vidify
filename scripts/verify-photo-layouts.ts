@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LayoutPreview } from "../src/features/facebook-pages/components/PhotoLayouts.js";
-import { attachLayoutSuggestions, actualLayout, layoutBrief, layoutHistory, layoutIds, linkLayouts, recommendLayouts } from "../src/features/facebook-pages/lib/photoLayouts.js";
+import { attachLayoutSuggestions, actualLayout, layoutBrief, layoutHistory, layoutIds, layoutPreviewPath, treatments, variants, variantFor, linkLayouts, recommendLayouts } from "../src/features/facebook-pages/lib/photoLayouts.js";
 import { normalizeAiMarketingSlots } from "../src/features/facebook-pages/server/services/facebookAiMarketingService.js";
 import { analyzeFacebookPageStrategy } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
 import { emptyFacebookPostMetrics } from "../src/constants/facebookVia.js";
@@ -33,7 +34,18 @@ const data = Array.from(
       metrics: { ...emptyFacebookPostMetrics(), fetchedAt: new Date(now).toISOString(), reach: 100, reactions: 10, web: i < 10 ? { clicks: i < 5 ? 12 : 0, impressions: 100 } : undefined },
     }) as FacebookPost,
 );
-assert.equal(layoutIds.length, 15);
+assert.equal(layoutIds.length, 16);
+assert.equal(Object.keys(treatments).length, 8);
+const assets = new Set([...layoutIds, ...Object.values(variants), ...Object.values(treatments).map(t => t[2])]);
+assert.equal(assets.size, 22);
+for (const asset of assets) {
+  const png = readFileSync(new URL("../public" + layoutPreviewPath(asset), import.meta.url));
+  assert.equal(png.toString("ascii", 1, 4), "PNG");
+  assert.equal(png.readUInt32BE(16) * 5, png.readUInt32BE(20) * 4);
+}
+assert.equal(variantFor("L05", "RIGHT"), "RIGHT");
+assert.equal(variantFor("L06", "BOTTOM"), "BOTTOM");
+assert.equal(variantFor("L01", "RIGHT"), undefined);
 const history = layoutHistory(data, now);
 assert.equal(history.find((h) => h.id === "L05")?.ctr, 0);
 assert.equal(recommendLayouts(history, true, 0, new Set()).choices[0], "L14");
@@ -59,8 +71,8 @@ assert.ok(report.nextDaySlots.some((s) => s.isLinkSlot && s.layoutChoices?.[0] =
 assert.ok(report.nextDaySlots.some((s) => !s.isLinkSlot && s.layoutChoices?.[0] === "L02"));
 for (const [i, id] of layoutIds.entries()) {
   const brief = layoutBrief(id, 5);
-  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1][i]);
-  assert.equal(brief.files, id === "L10" ? 5 : 1);
+  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 0][i]);
+  assert.equal(brief.files, id === "L10" ? 5 : id === "L16" ? 0 : 1);
   assert.ok(renderToStaticMarkup(createElement(LayoutPreview, { id })).includes(brief.name));
   const [slot] = normalizeAiMarketingSlots([{ slotNumber: 1, layoutId: "bad", photoCountSuggestion: 5 }], [{ ...spec, slotNumber: 1, isLinkSlot: false, layoutChoices: [id] }]);
   assert.equal(slot.layoutId, id);
@@ -93,7 +105,7 @@ assert.deepEqual(
 );
 assert.equal(modes[0].layoutId, undefined);
 assert.equal(modes[3].layoutId, "L03");
-console.log("15 layouts, previews, attribution, ranking, rotation and AI constraints passed");
+console.log("16 layouts, previews, attribution, ranking, rotation and AI constraints passed");
 
 const photo = { ...data[0], layoutId: undefined, caption: "Test  caption" } as FacebookPost;
 const proposal = { sampleEnglishCaption: "Test caption", layoutId: "L06" } as const;

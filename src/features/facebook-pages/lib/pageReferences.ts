@@ -23,5 +23,12 @@ export function referenceFor(topic:string,identity:string) {
   } else if(["film","entertainment","celebrity"].includes(topic)){
     note="6 Page giải trí · 212 bài. Thử ký ức về vai diễn hoặc cảnh công khai, không suy diễn đời tư hay ép gõ YES.";
   }
+  // US-English production: use a trial market, never claim measured audience location.
+  if (!zone) {
+    if (/Los Angeles|San Francisco|Seattle|Las Vegas|Portland|Pacific Time/i.test(identity)) zone = "America/Los_Angeles";
+    else if (/Denver|Salt Lake City|Mountain Time/i.test(identity)) zone = "America/Denver";
+    else if (topic === "country" || /Chicago|Dallas|Nashville|Houston|Central Time/i.test(identity)) zone = "America/Chicago";
+    else zone = "America/New_York";
+  }
   return {note,zone,overrides};
 }

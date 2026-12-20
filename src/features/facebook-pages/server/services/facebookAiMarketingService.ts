@@ -289,7 +289,7 @@ function buildAiMarketingDirectorPrompt(
     "Lịch đã đề xuất gần đây, không coi là đã đăng. Tránh lặp góc cũ, ưu tiên kết quả bài thực tế. " + JSON.stringify(previousPlan?.development?.history?.slice(-7).map(({date,mode,total,links,engagement})=>({date,mode,total,links,engagement})) ?? []),
     "Trung vị mẫu gần 24h (±4h) và 72h (±12h) trong 30 ngày. Không suy diễn khi thiếu số đo. " + JSON.stringify(checkpoints),
     "Trong dailyMixRationale giải thích ngắn gọn vì sao số bài này phù hợp với dữ liệu, tin mới và chế độ phát triển. Giữ số bài và vai trò từng slotNumber, tự xếp thứ tự theo ngày VN. Chỉ viết cho ngày đã chọn. Dựa trên mở bài, độ dài, khung giờ, bố cục, nhân vật và phản hồi đã đo để nêu điều giữ lại và một điều cần thử trong dailyMixRationale. Không tự nhận đã thử nghiệm bài mới chỉ có trong kế hoạch.",
-    "Trong executiveDiagnosis nêu chủ đề con, nhóm độc giả dự kiến, bằng chứng từ bài của chính Page và điều còn thiếu. Từng bài chỉ phục vụ một nhóm cụ thể. Trong whyOrderAndTiming nêu nhóm đó, nhu cầu, lý do chọn góc viết và thời điểm. Chọn hashtag cùng chủ đề. Đổi góc và ảnh, tránh trùng hàng đợi. Kiểm chứng trước khi xuất bản. Không ép @followers hoặc dùng clickbait.",
+    "Trong executiveDiagnosis nêu chủ đề con, nhóm độc giả dự kiến, bằng chứng từ bài của chính Page và điều còn thiếu. Từng bài chỉ phục vụ một nhóm cụ thể. Trong whyOrderAndTiming nêu nhóm đó, nhu cầu, lý do chọn góc viết và thời điểm. Đổi góc và ảnh, tránh trùng hàng đợi. Kiểm chứng trước khi xuất bản. Không ép @followers hoặc dùng clickbait.",
     ...(audience.golden ? ["Học cách kể chuyện bản thu, người đồng hành, ký ức và di sản từ Golden Hits Rewind. Country ưu tiên ký ức radio và giọng hát, rock ưu tiên đoạn riff, ban nhạc và bản live. Chỉ chọn golden khi đủ tư liệu, nếu thiếu chọn hybrid. Không sao chép bài hay coi kết quả tham khảo là của Page."] : []),
     "Dữ liệu tương tác theo từng chỉ số, tách riêng nhóm có link và không link " + JSON.stringify(leaders),
     "Nhận xét riêng bài kéo tương tác trong executiveDiagnosis. Xét tuổi bài và độ phủ. Giữ số bài từng loại. Mỗi bài tương tác tự chọn dạng phù hợp, viết caption hoàn chỉnh, bình luận mở thảo luận, KPI phù hợp. Chỉ dự đoán khi có lịch được xác nhận, tách ý kiến và sự kiện.",
@@ -305,7 +305,7 @@ function buildAiMarketingDirectorPrompt(
     audience.visual + (["politics","news"].includes(audience.topic) ? " Chỉ chọn REAL_HD cho tin và chính sách." : ""),
     captionSourceRule,
     hashtagRule,
-    "Mỗi slot trả mảng chuỗi hashtags riêng, ưu tiên thẻ sát nội dung nhất trước. sampleEnglishCaption chỉ chứa phần văn bản. Ảnh chữ AI_GENERATED dùng tối đa 1 thẻ. REAL_HD là ảnh thật làm nguồn rồi AI phục dựng nhẹ để làm nét, giữ nguyên khuôn mặt, trang phục, thời kỳ và chi tiết gốc, không thêm người hay sự kiện mới. Khi cần phục dựng chủ động có nhãn riêng, dùng AI_RESTORED_REAL; khi cần mở rộng bối cảnh, dùng AI_EXTENDED_REAL. Các chế độ AI phải ghi nhãn AI. Dữ liệu 30 ngày của Page dưới đây là trung vị trên bài đã đo theo từng thẻ, một bài có thể thuộc nhiều nhóm. Dưới 5 bài chỉ tham khảo. Không kết luận quan hệ nhân quả. " + JSON.stringify(tagHistory),
+    "Mặc định hashtags và alternateHashtags là []. Chỉ điền khi thẻ thực sự bổ sung ngữ cảnh. sampleEnglishCaption chỉ chứa phần văn bản. Ảnh chữ AI_GENERATED dùng tối đa 1 thẻ. REAL_HD là ảnh thật làm nguồn rồi AI phục dựng nhẹ để làm nét, giữ nguyên khuôn mặt, trang phục, thời kỳ và chi tiết gốc, không thêm người hay sự kiện mới. Khi cần phục dựng chủ động có nhãn riêng, dùng AI_RESTORED_REAL; khi cần mở rộng bối cảnh, dùng AI_EXTENDED_REAL. Các chế độ AI phải ghi nhãn AI. Dữ liệu 30 ngày của Page dưới đây là trung vị trên bài đã đo theo từng thẻ, một bài có thể thuộc nhiều nhóm. Dưới 5 bài chỉ tham khảo. Không kết luận quan hệ nhân quả. " + JSON.stringify(tagHistory),
     "Trong cùng JSON, mỗi bài có phương án thay thế độc lập cùng chủ đề, mở đầu khác hẳn, không phụ thuộc ngày, nguồn, số liệu hoặc kết quả. Trả alternateForm trong forms (ưu tiên ngắn), alternateCaption đúng khoảng từ, alternateComment, alternateHashtags, alternateVisualDirection, alternateLayoutId, alternateTopicAndHookAngle. Bài tương tác có alternateQuestionType. Bài link có alternateBlogTopicAndAngle và alternateWebFormat. Ảnh thay thế dùng ảnh thật, không lặp chi tiết nghi vấn. Với Engagement, cả hai caption có đúng một câu hỏi trong 150 ký tự đầu và có thêm alternateComment nêu góc nhìn cụ thể khác, không hỏi lại. Chỉ dùng nền màu cho câu hỏi nhanh 10–30 từ.",
     "Tự kiểm tra cả lịch trước khi xuất. Viết lại nếu trùng 5 từ mở đầu, lặp cảm xúc, sai cấu trúc, thiếu căn cứ hoặc sai độ dài. Mỗi cặp caption và bình luận phải dùng được ngay. Không đưa dữ kiện chưa xác minh vào các trường khác. Chỉ trả kết quả cuối.",
     "Tự rà từng bài theo captionForm trước khi trả JSON. Đếm từ không tính hashtag. Engagement có đúng một câu hỏi cụ thể trong 150 ký tự đầu caption, trả thêm engagementQuestion là câu hỏi tự đủ nghĩa có chủ đề rõ ràng bằng tiếng Anh Mỹ. Bình luận đầu đưa một lựa chọn kèm lý do, không hỏi lại, không bịa kỷ niệm cá nhân. Nền màu tối đa 115 ký tự.",
@@ -338,7 +338,7 @@ export function normalizeAiMarketingSlots(
   const usedHashtagSets = new Set<string>();
   const reserved = new Set(fallbackSlots.map(s=>s.layoutChoices?.[0]));
   let usedAi = alreadyUsedAi;
-  return fallbackSlots.map((spec): FacebookAiMarketingSlotPlan => {
+  return fallbackSlots.map((spec, index): FacebookAiMarketingSlotPlan => {
     const row = rawSlots.find((x) => Number(x?.slotNumber) === spec.slotNumber) ?? {};
     const realOnly = audience?.topic === "news" || audience?.topic === "politics";
     const requestedImageMode = cleanStr(row.imageSourceMode);
@@ -362,7 +362,9 @@ export function normalizeAiMarketingSlots(
     const rejectedMode = requestedImageMode && requestedImageMode !== imageSourceMode;
     const subject = [!color && audience?.visual, !rejectedMode && cleanStr(row.visualDirection), visualRule].filter(Boolean).join(" ");
     const original = cleanStr(row.sampleEnglishCaption);
-    const caption = readyPageCaption(original, { ...spec, imageSourceMode, newsSource: Number(row.sourceId) > 0, usedHashtagSets }, row.hashtags);
+    // A batch must include a plain caption even if the AI tagged every suggestion.
+    const omitHashtags = index > 0 && index === fallbackSlots.length - 1 && usedHashtagSets.size === index;
+    const caption = readyPageCaption(original, { ...spec, omitHashtags, imageSourceMode, newsSource: Number(row.sourceId) > 0, usedHashtagSets }, row.hashtags);
     return {
       slotNumber: spec.slotNumber,
       strategy: spec.strategy,

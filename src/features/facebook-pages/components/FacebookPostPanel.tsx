@@ -1,5 +1,5 @@
 import { readyPageCaption } from "../lib/pageCaption.js";
-import { actualLayout, layouts, layoutsEn } from "../lib/photoLayouts.js";
+import { actualLayout, layouts, layoutsEn, isTreatment, treatments, variantFor } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
@@ -367,7 +367,10 @@ const PostCard = ({
   };
   const layout = actualLayout(post) ?? post.aiLayoutSuggestion;
   const layoutDict = currentLang === FB_VIA_UI.LANG_EN ? layoutsEn : layouts;
-  const layoutLabel = layout ? (post.aiLayoutSuggestion ? t.layoutAiSuggestedPrefix : "") + layout + " · " + layoutDict[layout][0] : t.layoutNoneLabel;
+  const variant = layout && variantFor(layout, post.layoutVariant);
+  const english = currentLang === FB_VIA_UI.LANG_EN;
+  const extra = [variant === "RIGHT" ? (english ? "Right" : "Phải") : variant === "BOTTOM" ? (english ? "Bottom" : "Dưới") : "", isTreatment(post.imageStyle) && !["L11","L12","L16"].includes(layout ?? "") ? treatments[post.imageStyle][english ? 1 : 0] : ""].filter(Boolean);
+  const layoutLabel = layout ? (post.aiLayoutSuggestion ? t.layoutAiSuggestedPrefix : "") + layout + " · " + [layoutDict[layout][0], ...extra].join(" · ") : t.layoutNoneLabel;
   const blogBadgeClass = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? PS.BLOG_BADGE_UPLOADED : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? PS.BLOG_BADGE_NOT_UPLOADED : PS.BLOG_BADGE_UNKNOWN;
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
   const captionForPage = readyPageCaption(post.caption);

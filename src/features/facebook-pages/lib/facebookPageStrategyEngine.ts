@@ -323,8 +323,8 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     priorityRank: 2,
     buildVisualSpec: (subject) =>
       `[ẢNH AI 4:5 · 1080×1350] Chân dung điện ảnh của ${subject} (xoay vòng trang phục & bối cảnh mới), nửa dưới chuyển tối sâu tự nhiên. Đặt chữ điểm danh bằng font mềm Candara Bold viết thường (Sentence Case) + bóng mờ Gaussian mịn + huy hiệu tròn đáy (CẤM dùng font Impact cứng hay khung hộp đen viền vàng).`,
-    buildCaptionSpec: (subject) =>
-      `Cực ngắn: tối đa 1 hashtag cộng đồng ${subject} hoặc 3–4 dòng khẩu hiệu siêu ngắn (3–6 từ/dòng) để mắt đọc tập trung vào chữ trên ảnh.`,
+    buildCaptionSpec: () =>
+      `Cực ngắn: 3–4 dòng khẩu hiệu siêu ngắn (3–6 từ/dòng) để mắt đọc tập trung vào chữ trên ảnh.`,
     buildCommentSpec: (subject) =>
       `@followers Checking in! Drop your city or state below if you're still riding with ${subject} for life! 👇❤️`,
   },
@@ -339,7 +339,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     slot3Bonus: 25,
     priorityRank: 3,
     buildVisualSpec: (subject) =>
-      `[100% ẢNH THẬT HD · SẠCH 0 CHỮ] Nếu trong ngày chưa có bài Album nhiều ảnh: có thể đăng Album 3–4 file ảnh thật rời (media_1.jpg..media_4.jpg) hậu trường/đời thường của ${subject}; nếu trong ngày đã có bài Album nhiều ảnh thì BẮT BUỘC dùng 1 ảnh ghép 3 khung (1 lớn trái 56% + 2 nhỏ phải 44%, viền trắng 6–8px) để giữ trần tối đa 1 Album/ngày.`,
+      `[100% ẢNH THẬT HD · SẠCH 0 CHỮ] Nếu trong ngày chưa có bài Album nhiều ảnh: có thể đăng Album 3–4 file ảnh thật rời (media_1.jpg..media_4.jpg) hậu trường/đời thường của ${subject}; nếu trong ngày đã có bài Album nhiều ảnh thì BẮT BUỘC dùng 1 ảnh ghép 3 khung (1 lớn một bên + 2 nhỏ bên kia, ghép sát hoặc nét trắng mảnh) để giữ trần tối đa 1 Album/ngày.`,
     buildCaptionSpec: (subject) =>
       `SIÊU NGẮN 1 DÒNG (4–18 TỪ, chuẩn Steelers "Back to work 🫡"): câu cảm thán đời thường tự nhiên hoặc hỏi nhanh khoảnh khắc yêu thích của ${subject} — tuyệt đối không viết nhiều đoạn, không dùng câu dụ thả tim/chia sẻ phạm luật Engagement Bait của Meta.`,
     buildCommentSpec: (subject) =>
@@ -375,7 +375,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: () =>
       "[PHÔNG NỀN MÀU GỐC FACEBOOK · 0% FILE ẢNH] CẤM tải ảnh .png toàn chữ lên Facebook. Chọn trực tiếp ô Nền Màu gốc của Facebook khi đăng bài.",
     buildCaptionSpec: (subject) =>
-      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện về ${subject}]?" Có thể thêm 1 hashtag cuối bài trong giới hạn ký tự.`,
+      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện về ${subject}]?" Không gắn hashtag.`,
     buildCommentSpec: (subject) =>
       `@followers Mine is locked in! Drop yours in the comments and let's see which ${subject} favorite wins! 👇`,
   },

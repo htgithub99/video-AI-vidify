@@ -38,7 +38,7 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
     }
     const empty=developmentSchedule([],options,previous,now);
     assert.equal(slots.length,empty.mix?.total??3);
-    assert.equal(slots.filter(s=>s.isLinkSlot).length,0);
+    assert.equal(slots.filter(s=>s.isLinkSlot).length,mode === "traffic" ? 1 : mode === "link_push" ? 2 : 0);
     const mix={total:4,engagement:1,links:2};
     const custom=analyzeFacebookPageStrategy(page,[],now,"vi",{...options,mix},previous).nextDaySlots;
     assert.equal(custom.filter(s=>s.isLinkSlot).length,2);
@@ -84,4 +84,4 @@ const reset=await run("launch",2,true);
 assert.equal(reset.development?.day,1);
 assert.equal(reset.analysisOptions?.restartLaunch,undefined);
 assert.equal(calls,14);
-console.log("PASS: six modes, date boundaries, overrides, measurement windows, scoped history, restart and cancellation");
+console.log("PASS: all growth modes, date boundaries, overrides, measurement windows, scoped history, restart and cancellation");

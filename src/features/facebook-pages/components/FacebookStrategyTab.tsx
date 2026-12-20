@@ -1734,21 +1734,22 @@ export function FacebookStrategyTab({
                 </div>
               )}
               {report.auditFindings.map((finding) => {
-                const itemCls = finding.severity === "critical" ? SS.AUDIT_ITEM_CRITICAL : finding.severity === "warn" ? SS.AUDIT_ITEM_WARN : SS.AUDIT_ITEM_OK;
+                const severityConfig = {
+                  critical: { itemCls: SS.AUDIT_ITEM_CRITICAL, iconBoxCls: SS.AUDIT_ICON_BOX_CRITICAL, Icon: ShieldAlert },
+                  warn: { itemCls: SS.AUDIT_ITEM_WARN, iconBoxCls: SS.AUDIT_ICON_BOX_WARN, Icon: AlertTriangle },
+                  ok: { itemCls: SS.AUDIT_ITEM_OK, iconBoxCls: SS.AUDIT_ICON_BOX_OK, Icon: CheckCircle2 },
+                }[finding.severity];
+                const FindingIcon = severityConfig.Icon;
                 const findingCopyKey = FB_VIA_UI.strategyCopyKey(page.folderName, `audit-${finding.id}`);
                 const findingOpenUrl = finding.actionPostUrl ? resolveHttpUrl(finding.actionPostUrl) : "";
                 const actionCode = finding.actionCodeLabel || "";
                 return (
-                  <div key={finding.id} className={itemCls}>
-                    {finding.severity === "critical" ? (
-                      <ShieldAlert className={cn(PS.ICON_3_5_ROSE_SHRINK, "mt-0.5")} />
-                    ) : finding.severity === "warn" ? (
-                      <AlertTriangle className={cn(PS.ICON_3_5_AMBER, "shrink-0 mt-0.5")} />
-                    ) : (
-                      <CheckCircle2 className={cn(PS.ICON_3_5_EMERALD_SHRINK, "mt-0.5")} />
-                    )}
+                  <div key={finding.id} className={severityConfig.itemCls}>
+                    <span className={severityConfig.iconBoxCls} aria-hidden="true">
+                      <FindingIcon className="h-4 w-4 shrink-0" />
+                    </span>
                     <div className={S.MIN_W_0_FLEX_1}>
-                      <p className={S.CLEAR_TITLE_BASE}>{finding.title}</p>
+                      <p className={cn(S.CLEAR_TITLE_BASE, "mb-0.5 leading-snug")}>{finding.title}</p>
                       <p className={S.HUB_STEP_DESC}>{finding.detail}</p>
                       {(finding.actionPostId || finding.actionCopyText || findingOpenUrl) && actionCode && (
                         <div className={SS.AUDIT_ACTION_ROW}>

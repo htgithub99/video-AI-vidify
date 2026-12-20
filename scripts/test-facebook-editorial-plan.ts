@@ -34,7 +34,11 @@ const run=(rows:unknown[])=>generateAndSaveFacebookAiMarketingPlan({pageFolderPa
 const plan=await run([primary,link]);
 assert.equal(calls,2);
 const [a,b]=plan.slots;
-assert.deepEqual(plan.slots.map(x=>[x.slotNumber,x.timeVn,x.strategy]),[[1,"08:00","Hybrid"],[2,"18:15","Engagement"]]);
+assert.deepEqual(plan.slots.map(x=>[x.slotNumber,x.strategy]),[[1,"Hybrid"],[2,"Engagement"]]);
+assert.equal(a.timeVn,"08:00");
+const chicago = new Intl.DateTimeFormat("en-GB",{timeZone:"America/Chicago",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+assert.equal(chicago.format(new Date(date+"T"+b.timeVn+":00+07:00")),"07:15");
+assert.equal(b.sampleEnglishCaption,primary.sampleEnglishCaption);
 assert.equal(a.timeUtc,"01:00Z");
 assert.equal(a.newsSource,undefined);
 assert.equal(b.newsSource?.url,source.url);

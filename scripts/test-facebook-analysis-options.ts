@@ -92,9 +92,9 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  assert.equal(plan.productionBriefMarkdown.includes(src.url),mode==="news");
  assert(plan.slots.every(slot=>slot.captionDirection.includes("bình luận, chia sẻ và cảm xúc")));
  assert.equal(plan.slots[0].postCategory,"ENGAGEMENT");
- assert.equal(plan.slots[0].sampleEnglishCaption,"Which part of the Chiefs offense would you change before their next game?\n\n#ChiefsKingdom #NFL"+(mode==="news"?" #Football":""));
+ assert.equal(plan.slots[0].sampleEnglishCaption,"Which part of the Chiefs offense would you change before their next game?");
  assert.equal(plan.slots[1].isLinkSlot,true);
- assert.equal(plan.slots[1].sampleEnglishCaption,"Kansas City fans have plenty to discuss about the offensive line and how better protection could give the quarterback more time to make decisions.\n\n#Chiefs #NFL #PatrickMahomes");
+ assert.equal(plan.slots[1].sampleEnglishCaption,"Kansas City fans have plenty to discuss about the offensive line and how better protection could give the quarterback more time to make decisions.\n\n#Chiefs #NFL");
  assert.equal(plan.slots[1].sampleFirstComment,"[LINK_BLOG]");
  assert(plan.productionBriefMarkdown.includes(plan.slots[1].sampleEnglishCaption));
 }

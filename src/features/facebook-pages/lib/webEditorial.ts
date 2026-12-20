@@ -58,7 +58,7 @@ export function webRules(saved?: string) {
     FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT,
     saved?.trim() && saved.trim() !== FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT.trim() ? "Quy cách đã lưu trên Page\n" + saved.trim() : "",
     "Chọn cấu trúc theo câu hỏi trong caption. Trả lời ngay ở phần mở, bổ sung chi tiết có nguồn thay vì lặp caption. Thể thao tách diễn biến khỏi nhận định. Chân dung trở lại chi tiết mở đầu. Chính sách ghi rõ giai đoạn và ngày hiệu lực. Chỉ dùng video biểu diễn đúng bản gốc đã đối chiếu.",
-    "Viết tiếng Anh Mỹ. Mỗi đoạn một câu, cách một dòng trống. Không tự chèn mã quảng cáo. Ảnh bìa và ít nhất 3 ảnh trong bài đều là ảnh thật có nguồn, quyền sử dụng và chú thích. Áp dụng REAL_HD cho từng ảnh bìa và ảnh trong bài. Dùng AI làm nét nhẹ từ ảnh thật, giữ nguyên khuôn mặt, biểu cảm và chi tiết gốc, xuất 1280×720. Không vẽ lại hay tạo ảnh thay thế.",
+    "Viết tiếng Anh Mỹ. Mỗi đoạn một câu, cách một dòng trống. Không tự chèn mã quảng cáo. Ảnh bìa và ít nhất 3 ảnh trong bài đều là ảnh thật có nguồn, quyền sử dụng và chú thích. Áp dụng REAL_HD cho từng ảnh bìa và ảnh trong bài. Phục dựng HD bằng AI một lượt trên từng ảnh đã dàn xong, giữ nguyên khuôn mặt, biểu cảm và chi tiết gốc, xuất 1280×720. Không vẽ lại hay tạo ảnh thay thế.",
     "Mỗi tin chỉ xác minh một lần bằng một nguồn đáng tin cậy, ưu tiên nguồn chính thức. Dùng lại nguồn đã đọc cho Facebook và blog, ghi URL trực tiếp và ngày, không tìm nguồn thứ hai. Bỏ chi tiết nguồn không đề cập. Nếu không có nguồn phù hợp, chọn nội dung không phụ thuộc tin mới. Phân biệt tin, bình luận và giả định. Không bịa lời thoại, URL hoặc thêm chi tiết để đủ từ.",
   ].filter(Boolean).join("\n");
 }

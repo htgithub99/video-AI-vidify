@@ -61,4 +61,4 @@ assert.equal(preferContext(history, now), true);
 assert.equal(preferContext(history.slice(1), now), undefined);
 assert.deepEqual(pageTimes(2, "2026-12-19", now, history), ["09:30", "18:00"]);
 assert.deepEqual(pageTimes(2, "2026-12-19", now, history.slice(1)), ["08:30", "18:00"]);
-console.log("PASS 6 modes x 13 topics, question recovery, comments, image rules, brief, timing and 24/72h evidence");
+console.log("PASS all growth modes x 13 topics, question recovery, comments, image rules, brief, timing and 24/72h evidence");

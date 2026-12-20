@@ -28,15 +28,18 @@ assert.equal(cleanPlanCaptions(brief, [{ sampleEnglishCaption: original }]), bri
 assert.equal(readyPageCaption(formatted), formatted);
 assert.equal(readyPageCaption("The #Chiefs won! #NFL #nfl #FYP"), "The Chiefs won!\n\n#Chiefs #NFL");
 assert.equal(readyPageCaption("Who is #1? #viral #trending"), "Who is #1?");
-assert.equal(readyPageCaption("According to NFL.com, they won.", {strategy:"Engagement"}, ["#NFL", "Kansas City", "#nfl", "FYP", "#KC"]), "According to the NFL, they won.\n\n#NFL #KansasCity");
+assert.equal(readyPageCaption("According to NFL.com, they won.", {strategy:"Engagement"}, ["#NFL", "Kansas City", "#nfl", "FYP", "#KC"]), "According to the NFL, they won.");
 const tags = ["NFL", "#Chiefs", "#Mahomes", "#KC", "#Football", "#SuperBowl"];
-for (const [context, max] of [[undefined,5], [{strategy:"Hybrid"},3], [{strategy:"Storytelling"},3], [{newsSource:{}},4], [{imageSourceMode:"AI_GENERATED"},1], [{imageSourceMode:"FB_NATIVE_COLOR"},1]] as const) {
+for (const [context, max] of [[undefined,5], [{strategy:"Hybrid"},2], [{strategy:"Storytelling"},2], [{newsSource:{}},2], [{imageSourceMode:"AI_GENERATED"},1], [{imageSourceMode:"FB_NATIVE_COLOR"},0], [{strategy:"Engagement",newsSource:{}},0]] as const) {
   assert.equal(captionTags(readyPageCaption("A win!", context, tags)).length, max);
 }
 assert.equal(readyPageCaption("a".repeat(114), {imageSourceMode:"FB_NATIVE_COLOR"}, tags), "a".repeat(114));
+assert.equal(readyPageCaption("Your favorite song?\n\n#Country", {strategy:"Engagement"}, tags), "Your favorite song?");
+assert.equal(readyPageCaption("A story.", {strategy:"Storytelling"}, []), "A story.");
+assert.equal(readyPageCaption("Final story. #Music", {strategy:"Storytelling",omitHashtags:true}, tags), "Final story.");
 const shared = {strategy:"Hybrid", usedHashtagSets:new Set<string>()};
-assert.equal(readyPageCaption("One!",shared,tags), "One!\n\n#NFL #Chiefs #Mahomes");
-assert.equal(readyPageCaption("Two!",shared,tags), "Two!\n\n#NFL #Chiefs #KC");
+assert.equal(readyPageCaption("One!",shared,tags), "One!\n\n#NFL #Chiefs");
+assert.equal(readyPageCaption("Two!",shared,tags), "Two!\n\n#NFL #Mahomes");
 assert.deepEqual(captionTags("#ThểThao #thểthao #U23 https://foo.com/#ignored"), ["#ThểThao", "#U23"]);
 const posts = ["#NFL #nfl #KC", "#NFL", "No tags"].map((caption,i) => ({caption, metrics:{reactions:i+1,comments:i,shares:0}} as FacebookPost));
 const rows = segment(posts, hashtagKeys);

@@ -1,4 +1,8 @@
-export const hashtagRule = "Chọn hashtag theo nhân vật, đội, cộng đồng, chủ đề hoặc sự kiện thực sự có trong bài. Không lặp máy móc bộ thẻ, không dùng #viral, #fyp, #trending. Bài tương tác 1–2, kể chuyện hoặc gắn link 2–3, tin mới có nguồn 2–4. Riêng ảnh chữ và nền màu 0–1. Tối đa 5, không thêm thẻ không liên quan để đủ số lượng. Đặt ở dòng cuối, cách nội dung một dòng trống.";
+export const hashtagGuidance = (allowWeb: boolean) =>
+  "Hashtags are optional. Default to zero. Use none for engagement questions, check-ins or native color posts. " +
+  "For stories, news" + (allowWeb ? " or link posts" : "") +
+  ", use at most two only when a specific event, series or community tag adds context. Keep at least one caption untagged in a multi-post batch. Never pad, repeat a tag set or use generic reach tags. Put any tags on a separate final line.";
+export const hashtagRule = hashtagGuidance(true);
 
 const tag = /(?<![\p{L}\p{M}\p{N}_#])#([\p{L}\p{M}\p{N}_]+)/gu;
 const generic = /^#(?:viral|fyp|trending|foryou|foryoupage|viralpost|explorepage)$/i;
@@ -24,14 +28,14 @@ export type TagContext = {
   newsSource?: unknown;
   weaponCode?: string;
   usedHashtagSets?: Set<string>;
+  omitHashtags?: boolean;
 };
 
 export function hashtagLimit(context?: TagContext) {
   if (!context) return 5;
-  if (context.imageSourceMode === "FB_NATIVE_COLOR" || context.imageSourceMode === "AI_GENERATED" || context.weaponCode === "W3_LOYALTY_CHECKIN") return 1;
-  if (context.newsSource) return 4;
-  if (context.strategy === "Engagement" || context.postCategory === "ENGAGEMENT") return 2;
-  return 3;
+  if (context.omitHashtags || context.imageSourceMode === "FB_NATIVE_COLOR" || context.weaponCode === "W3_LOYALTY_CHECKIN" ||
+      context.strategy === "Engagement" || context.postCategory === "ENGAGEMENT") return 0;
+  return context.imageSourceMode === "AI_GENERATED" ? 1 : 2;
 }
 
 export function formatHashtags(text: string, context?: TagContext, suggested?: unknown): string {
@@ -50,8 +54,7 @@ export function formatHashtags(text: string, context?: TagContext, suggested?: u
       if (!used.has(key())) break;
       tags[tags.length - 1] = alternative;
     }
-    const minimum = hashtagLimit(context) === 2 ? 1 : 2;
-    while (tags.length > minimum && used.has(key())) tags.pop();
+    while (tags.length && used.has(key())) tags.pop();
   }
   // Keep words that are part of a sentence. Only remove the trailing block of tags.
   let end = text.length;
@@ -62,8 +65,6 @@ export function formatHashtags(text: string, context?: TagContext, suggested?: u
   }
   const body = text.slice(0, end).replace(tag, (match, word: string) => valid.test(match) ? word : match).trim();
   if (!body && !tags.length) return "";
-  const formatted = [body, tags.join(" ")].filter(Boolean).join("\n\n");
-  if (context?.imageSourceMode === "FB_NATIVE_COLOR" && formatted.length > 115) return body;
   if (tags.length) used?.add(key());
-  return formatted;
+  return [body, tags.join(" ")].filter(Boolean).join("\n\n");
 }

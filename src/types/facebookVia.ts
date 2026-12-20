@@ -192,6 +192,8 @@ export interface FacebookPostMetrics {
 export interface FacebookPost {
   aiLayoutSuggestion?: LayoutId;
   layoutId?: LayoutId | null;
+  imageStyle?: import("../features/facebook-pages/lib/photoLayouts.js").Treatment;
+  layoutVariant?: "RIGHT" | "BOTTOM";
   id: string;
   order: number;
   viaId: string;

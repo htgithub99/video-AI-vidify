@@ -103,7 +103,7 @@ try {
   await btn("Chép kế hoạch").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   const brief = await clip();
-  for (const token of [vnPlanDate(Date.now(), 2), "1080×1350", "America/Chicago", dir.replaceAll("\\", "/"), "post.json", "content.txt", "MANDATORY PRODUCTION", "one reliable source only", "Ảnh thật + AI làm nét nhẹ", "Chưa làm nét bằng AI", "003 for the next folder", "suggestedTimesVN", "10–30", "AI_RESTORED_REAL", "Only when REAL_HD is selected", "3–5 source photos · 3–5 separate files", "extend only the surrounding background", "Ngày 1/14"]) assert.ok(brief.includes(token), token);
+  for (const token of [vnPlanDate(Date.now(), 2), "1080×1350", "America/Chicago", dir.replaceAll("\\", "/"), "post.json", "content.txt", "MANDATORY PRODUCTION", "one reliable source only", "Ảnh thật + AI phục dựng HD", "Chưa làm nét bằng AI", "003 for the next folder", "suggestedTimesVN", "10–30", "AI_RESTORED_REAL", "Only when REAL_HD is selected", "3–5 source photos · 3–5 separate files", "extend only the surrounding background", "Ngày 1/14"]) assert.ok(brief.includes(token), token);
   assert.ok(!brief.includes("TEST_RULES") && !brief.includes("blog/article.md"));
   await btn("Gắn link").click();
   assert.ok(!(await page.getByRole("dialog").innerText()).includes("Giờ gắn link"));

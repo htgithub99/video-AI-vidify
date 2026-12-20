@@ -96,6 +96,37 @@ const guides = {
   },
 } satisfies Record<string, Guide>;
 type Topic = keyof typeof guides;
+// Ordered like RIGHT.png: hero, upper portrait, lower context.
+export const triptychShots: Record<Topic, string> = {
+  nfl: "full-body game action / helmet-off portrait / sideline moment",
+  soccer: "on-ball play / player portrait / touchline or training moment",
+  basketball: "drive or jump shot / player portrait / bench or huddle",
+  baseball: "pitch or swing / player portrait / dugout moment",
+  sports: "athlete competing / portrait / training or competition detail",
+  country: "full-length stage performance / artist portrait / studio or songwriting session",
+  music: "live performance / musician portrait / rehearsal or recording session",
+  film: "film scene / cast portrait / verified behind-the-scenes moment; distinguish actor and role",
+  celebrity: "public appearance / portrait / candid public activity",
+  entertainment: "show highlight / performer portrait / backstage activity",
+  politics: "official address / speaker portrait / documented meeting; preserve chronology",
+  news: "wide view of the event / relevant person or subject / verified on-site detail",
+  general: "subject in context / close-up / relevant activity or detail",
+};
+export const articleAngles: Record<Topic,string> = {
+  nfl: "injury implications, matchup adjustments or playoff scenarios",
+  soccer: "lineup changes, tactical consequences or qualification paths",
+  basketball: "rotation changes, matchup data or late-game decisions",
+  baseball: "pitching matchups, lineup impact or standings scenarios",
+  sports: "competition format, tactical breakdown or qualification stakes",
+  country: "a documented recording story, songwriting credits or contrasting performances",
+  music: "recording history, version comparisons or a concert timeline",
+  film: "production decisions, character context or a spoiler-safe viewing guide",
+  celebrity: "a verified career timeline or the context of a public statement",
+  entertainment: "event highlights, viewing details or confirmed backstage context",
+  politics: "policy text, implementation timeline and affected groups",
+  news: "verified timeline, local impact and practical next steps",
+  general: "documented comparisons, timelines or a practical guide",
+};
 const patterns: [Topic, RegExp][] = [
   ["nfl", /\b(nfl|chiefs|mahomes|quarterback|touchdown|super bowl|american football|green bay packers|dallas cowboys|buffalo bills|steelers|49ers|new england patriots|bengals|kansas city football|philadelphia eagles|denver broncos|chicago bears|detroit lions|miami dolphins|ravens|seahawks|packers|chiefskingdom)\b|bóng bầu dục/i],
   ["soccer", /\b(soccer|premier league|manchester united|man utd|manchester city|tottenham|chelsea fc|bundesliga|champions league|arsenal|liverpool|real madrid|barcelona|uefa|fifa|la liga|messi|ronaldo)\b|bóng đá/i],

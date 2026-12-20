@@ -5,18 +5,18 @@ import { clicks, day, linkType, median, published, stats } from "./marketingAnal
 export const layouts = {
   L01: ["Chân dung cận mặt", "A", "Cắt cận khuôn mặt, giữ mắt và biểu cảm rõ nét."],
   L02: ["Toàn cảnh", "A", "Đặt nhân vật trong bối cảnh rộng, giữ chi tiết địa điểm."],
-  L03: ["Ghép đôi trên dưới", "A/B", "Đặt hai khoảnh khắc liên quan theo chiều dọc."],
-  L04: ["Ghép đôi trái phải", "AB", "Chia đôi chiều ngang, cân tầm mắt hai chủ thể."],
-  L05: ["Ảnh lớn bên trái", "AAB/AAC", "Ảnh chính bên trái 56%, hai ảnh nhỏ bên phải, viền trắng 6–8 px."],
-  L06: ["Ảnh lớn phía trên", "AA/AA/BC", "Ảnh chính phía trên, hai ảnh chi tiết ngang hàng phía dưới."],
+  L03: ["Ghép đôi trên dưới", "A/B", "Hai cảnh liên quan, ghép sát hoặc kẻ trắng mảnh hơi nghiêng."],
+  L04: ["Ghép đôi trái phải", "AB", "Hai nửa liền nhau, cân tầm mắt, ưu tiên hướng nhìn vào giữa."],
+  L05: ["Ghép 3 ảnh vát chéo", "AAB/AAC", "Ảnh chính toàn thân, bên kia là chân dung và ảnh hoạt động. Viền trắng mảnh, đường chia gấp khúc."],
+  L06: ["Ảnh lớn trên hoặc dưới", "AA/AA/BC", "Ảnh lớn trên hoặc dưới, hai ảnh còn lại đặt cạnh nhau."],
   L07: ["Lưới bốn ảnh", "AB/CD", "Bốn ô bằng nhau, đọc từ trái sang phải."],
   L08: ["Ghép năm ảnh", "BAAC/DAAE", "Ảnh chính ở giữa, bốn khoảnh khắc phụ ở hai bên."],
   L09: ["Lưới chín ảnh", "ABC/DEF/GHI", "Chín ô đều nhau, đánh dấu A–I để người xem đối chiếu."],
   L10: ["Album ảnh rời", "ABC", "Đăng từng tệp riêng, ảnh mở đầu rõ chủ thể, các ảnh sau bổ sung chi tiết."],
-  L11: ["Ảnh trích dẫn", "A", "Đặt trích dẫn đã xác minh và tên người nói trong vùng trống dễ đọc."],
-  L12: ["Ảnh tin tức", "A", "Ảnh tràn viền, chuyển tối ở đáy, tiêu đề ngắn, không hộp viền."],
+  L11: ["Ảnh trích dẫn", "A", "Chuyển tối mềm ở đáy. Chữ trắng đậm căn giữa, dấu ngoặc giữa hai nét mảnh màu Page."],
+  L12: ["Ảnh tin tức", "A", "Ảnh tràn viền, tối dần phía dưới. Nhãn đỏ vát chéo bên trái, hai sọc đỏ và gạch trắng. Tiêu đề trắng hai dòng căn giữa, chừa khoảng trống dưới đáy."],
   L13: ["Quá khứ và hiện tại", "AB", "Ảnh cũ bên trái, ảnh mới bên phải, đối chiếu đúng nhân vật và thời điểm."],
-  L14: ["Ảnh nhỏ lồng góc", "AAB", "Ảnh chính tràn khung, lồng ảnh phụ ở góc dưới, tránh che mặt."],
+  L14: ["Ảnh nhỏ lồng góc", "AAB", "Ảnh phụ hình tròn viền trắng mảnh ở góc trống, tránh mặt và vùng chữ."],
   L15: ["Tư liệu báo chí", "A", "Giữ bối cảnh gốc, ghi nguồn và thời điểm đã kiểm chứng trong chú thích."],
   L16: ["Nền màu Facebook", "COLOR", "Bài chữ ngắn trên nền màu có sẵn của Facebook, không tải tệp ảnh."],
 } as const;
@@ -24,23 +24,52 @@ export type LayoutId = keyof typeof layouts;
 export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
   L01: ["Close-up portrait", "A", "Crop close to the face while keeping eyes and expression sharp."],
   L02: ["Wide shot", "A", "Frame the subject in a wide setting while preserving location details."],
-  L03: ["Top-bottom split", "A/B", "Stack two related moments vertically."],
-  L04: ["Left-right split", "AB", "Split horizontally and align eye levels across both subjects."],
-  L05: ["Hero left + two right", "AAB/AAC", "Main image on the left (56%) with two detail shots on the right and a 6–8 px white gutter."],
-  L06: ["Hero top + two bottom", "AA/AA/BC", "Main image across the top with two side-by-side detail shots underneath."],
+  L03: ["Top-bottom split", "A/B", "Stack related scenes edge to edge or with a fine, slightly tilted white seam."],
+  L04: ["Left-right split", "AB", "Join two portraits edge to edge, eyes aligned and facing inward when possible."],
+  L05: ["Angled triptych", "AAB/AAC", "Three distinct moments of one subject. Full-height hero on the right, portrait upper left and activity lower left. Thin white seams: bend the vertical divider toward the stacked panels from x54% at top to x47% at y53%, then x52% at bottom. Slope the short seam from y55% at left up to that joint. Mirror for left."],
+  L06: ["Wide hero + two details", "AA/AA/BC", "Wide hero above or below two equal side-by-side details."],
   L07: ["Four-photo grid", "AB/CD", "Four equal tiles arranged in reading order from left to right."],
   L08: ["Five-photo centerpiece", "BAAC/DAAE", "Main image centered with four supporting moments flanking both sides."],
   L09: ["Nine-photo grid", "ABC/DEF/GHI", "Nine equal cells labeled A–I for viewer comparison."],
   L10: ["Multi-photo album", "ABC", "Upload each file separately: clear lead subject first, supporting details after."],
-  L11: ["Quote card", "A", "Place a verified quote and speaker attribution inside clean negative space."],
-  L12: ["News headline photo", "A", "Full-bleed photo with subtle bottom gradient and concise headline, no heavy border."],
+  L11: ["Quote card", "A", "Verified quote only. Fade to black, center bold white text below a quotation mark flanked by two fine lines in Page colors. Credit speaker in caption."],
+  L12: ["News headline photo", "A", "Full-bleed photo with a soft dark fade at the bottom. Keep faces above the NEWS treatment."],
   L13: ["Then and now", "AB", "Archival photo on the left, recent photo on the right, matching subject and era."],
-  L14: ["Corner picture-in-picture", "AAB", "Full-frame main photo with a secondary inset at the bottom corner without covering faces."],
+  L14: ["Corner picture-in-picture", "AAB", "Place a thin white circular inset in a free corner clear of faces and text."],
   L15: ["Press archive photo", "A", "Preserve original framing and credit verified source and date in the caption."],
   L16: ["Facebook native color background", "COLOR", "Short text-only post using Facebook's native color background. No image file."],
 };
 export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
+export const treatments = {
+  CLEAN: ["Không chữ", "Clean photo", "L05", "Let related photos tell the story. No labels or decorative bars."],
+  QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote, centered between safe margins. Use Page accents and a soft fade."],
+  NEWS: ["Tin tức", "News", "L12", "On a dark fade, place a slanted red ribbon at left at 70% height with two red slashes and a short white underline. Center a two-line white headline at 79–84% height, leaving the bottom clear. Use BREAKING NEWS only for genuine breaking news."],
+  QUESTION: ["Câu hỏi nền trắng", "White question panel", "QUESTION", "Keep the photo in the upper 62%, black question on white below, accent the key phrase."],
+  SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "Keep the face above a readable sign in the lower half. Never fabricate an endorsement."],
+  MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact VS centered over the lower fade."],
+  INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels. On L09 use A–I only, no statistics."],
+  NATIVE: ["Nền màu Facebook", "Facebook background", "L16", "L16 only. Native text without an image file."],
+} as const;
+export type Treatment = keyof typeof treatments;
+export const isTreatment = (value: unknown): value is Treatment => typeof value === "string" && Object.hasOwn(treatments, value);
+// Each row lists valid treatments in preference order for the copied plan.
+const styleOptions: Record<LayoutId, readonly Treatment[]> = {
+  L01: ["CLEAN", "QUESTION"], L02: ["CLEAN", "QUESTION", "SIGN", "INFO"],
+  L03: ["CLEAN"], L04: ["CLEAN", "MATCHUP"], L05: ["CLEAN"], L06: ["CLEAN"],
+  L07: ["CLEAN"], L08: ["CLEAN"], L09: ["INFO"], L10: ["CLEAN"],
+  L11: ["QUOTE"], L12: ["NEWS"], L13: ["CLEAN"], L14: ["CLEAN", "INFO"],
+  L15: ["CLEAN"], L16: ["NATIVE"],
+};
+export function layoutStyles(id: LayoutId, documentary: boolean) {
+  return styleOptions[id].filter(style => !documentary || !["NATIVE", "SIGN", "MATCHUP"].includes(style));
+}
+export const variants = { L05: "RIGHT", L06: "BOTTOM" } as const;
+export function variantFor(id: LayoutId, variant: unknown) {
+  return (id === "L05" || id === "L06") && variant === variants[id] ? variants[id] : undefined;
+}
+export const layoutPreviewPath = (id: LayoutId | Treatment | "RIGHT" | "BOTTOM") => `/facebook/layout-previews/${id}.png`;
+export const layoutGuidePath = "/facebook/layout-previews/layout-guide.png";
 export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
   const dict = lang === "en" ? layoutsEn : layouts;
   const [name, grid, instruction] = dict[id];
@@ -56,8 +85,8 @@ export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
 export function layoutMenuEntry(id:LayoutId) {
   const brief = layoutBrief(id, 3, "en");
   return id === "L10"
-    ? "L10 · " + brief.name + " · 3–5 source photos · 3–5 separate files (one per source) · 4:5 (1080×1350). " + brief.instruction
-    : brief.text;
+    ? "L10 · 3–5 source photos · 3–5 separate files. Lead with the subject, then details. Never export a stack graphic."
+    : id + " · " + brief.name + " (" + brief.sources + "). " + brief.instruction;
 }
 export function attachLayoutSuggestions(posts: FacebookPost[], slots: readonly {sampleEnglishCaption: string; layoutId?: LayoutId}[]) {
   const key = (text: string) => typeof text === "string" ? text.normalize("NFC").trim().replace(/\s+/g, " ") : "";

@@ -620,6 +620,8 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     ...(resolvedIsAiImage !== undefined ? { isAiImage: resolvedIsAiImage } : {}),
     mediaFile: primaryMedia,
     layoutId: existing?.layoutId,
+    imageStyle: existing?.imageStyle,
+    layoutVariant: existing?.layoutVariant,
     imageSourceMode: existing?.imageSourceMode,
     status,
     scheduledAt,
@@ -646,6 +648,8 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     folderName: entry.folderName,
     folderPath: entry.folderPath,
     layoutId: meta.layoutId,
+    imageStyle: meta.imageStyle,
+    layoutVariant: meta.layoutVariant,
     caption: entry.caption,
     comment: entry.comment,
     blogTitle: blogRemoved ? "" : entry.blogTitle || meta.blog.title || "",
@@ -1070,7 +1074,7 @@ export async function syncOverdueViaPosts(viaId: string): Promise<FacebookSyncOv
   return { updatedCount: totalUpdated };
 }
 export async function updateFacebookPagePost(viaId: string, postId: string, patch: FacebookPostPatch): Promise<FacebookPost> {
-  if (Object.hasOwn(patch, "layoutId") || Object.hasOwn(patch, "aiLayoutSuggestion")) throw new Error("Bố cục ảnh chỉ được xem, không thể sửa thủ công.");
+  if (Object.hasOwn(patch, "imageStyle") || Object.hasOwn(patch, "layoutVariant") || Object.hasOwn(patch, "layoutId") || Object.hasOwn(patch, "aiLayoutSuggestion")) throw new Error("Bố cục ảnh chỉ được xem, không thể sửa thủ công.");
   const parsedId = parsePagePostId(postId);
   if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
   const pagesRoot = await resolveViaPagesRoot(viaId);

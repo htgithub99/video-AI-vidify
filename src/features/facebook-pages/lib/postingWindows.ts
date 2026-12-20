@@ -24,6 +24,22 @@ export function commitments(posts: readonly FacebookPost[], date: string) {
   const day = entries.filter((x) => x.minute >= 0 && x.minute < 1440);
   return { busy: entries.map((x) => x.minute), count: day.length, hasAi: day.some((x) => x.imageSourceMode === "AI_GENERATED"), links: day.filter((x) => x.link).length, booked: day.map((x) => ({ ...x, time: clock(Math.floor(x.minute)) })) };
 }
+// Existing posts stay fixed. Pick the earliest free slot in each run, leaving
+// one non-link post between placements, including previously scheduled links.
+export function separatedLinkSlots(booked: ReturnType<typeof commitments>["booked"], times: string[], limit: number) {
+  const slots = [
+    ...booked.map(p => ({ minute: p.minute, link: p.link, candidate: false })),
+    ...times.map(time => ({ minute: minuteOf(time), link: false, candidate: true })),
+  ].sort((a,b) => a.minute - b.minute);
+  const selected: string[] = [];
+  for (const [i, slot] of slots.entries()) {
+    if (selected.length >= limit) break;
+    if (!slot.candidate || slots[i-1]?.link || slots[i+1]?.link) continue;
+    slot.link = true;
+    selected.push(clock(slot.minute));
+  }
+  return selected;
+}
 export function fitsWindow(m: number, date: string, now: number, busy: readonly number[]) {
   return m >= 420 && m <= 1410 && Date.parse(date + "T00:00:00+07:00") + m * minute >= now + preparation * minute && busy.every((t) => Math.abs(t - m) >= spacing);
 }
