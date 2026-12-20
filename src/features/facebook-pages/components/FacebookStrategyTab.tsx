@@ -481,12 +481,19 @@ export function FacebookBatchMetricsScanModal({
 }
 
 async function loadBriefData(page: FacebookPage, viaId: string) {
-  const [posts, blogs, rules] = await Promise.all([
-    requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId,page.folderName,FB_VIA_SCAN.SCOPE_POST)),
-    requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId,page.folderName,FB_VIA_SCAN.SCOPE_BLOG)),
+  const posts = await requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId,page.folderName,FB_VIA_SCAN.SCOPE_POST));
+  return {page,posts,blogs:[],rules:""};
+}
+
+// A no-link day must still work when the Web catalog or writing rules are unavailable.
+async function completeBrief(input: Parameters<typeof strategyBrief>[0], viaId: string) {
+  const preview = strategyBrief(input);
+  if (!preview.allowWeb) return preview;
+  const [blogs, rules] = await Promise.all([
+    requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId,input.page.folderName,FB_VIA_SCAN.SCOPE_BLOG)),
     requestFacebookViaApi<FacebookWebWritingRules>(FB_VIA_ROUTES.WEB_WRITING_RULES),
   ]);
-  return {page,posts,blogs,rules:rules.rulesText};
+  return strategyBrief({...input,blogs,rules:rules.rulesText});
 }
 
 function FacebookPostLinkHijackModal({
@@ -555,7 +562,7 @@ function FacebookPostLinkHijackModal({
       const target = data.posts.find(p=>p.id===post.id);
       if (!target) throw new Error(t.loadError);
       if(isLink(target)) throw new Error(isEn?"Already linked":"Bài đã có link");
-      const brief = strategyBrief({...data,target,previous});
+      const brief = await completeBrief({...data,target,previous},post.viaId);
       await onCopyText(brief.text,postScope,isEn?"Link prompt copied. Paste into your AI.":"Đã chép lệnh gắn link. Hãy dán vào AI.");
     } catch (error) {
       const message = getErrorMessage(error,t.loadError);
@@ -728,8 +735,8 @@ function FacebookPostLinkHijackModal({
 
         <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2 text-xs text-[var(--studio-text-muted)]">
           {isEn
-            ? "Copy prompt and paste into AI to decide link timing, match an existing Web article, draft a new one, or skip."
-            : "Chép lệnh dán vào AI để chọn thời điểm thả link, khớp bài Web có sẵn, viết bài mới hoặc bỏ qua."}
+            ? "Paste into an AI with web and Page folder access. It can wait, skip, reuse an article or create a new web draft with images."
+            : "Dán vào AI có quyền truy cập web và thư mục Page để chọn chờ, bỏ qua, dùng bài có sẵn hoặc tạo ngay bài web mới kèm ảnh."}
         </div>
       </div>
     </Modal>
@@ -1962,8 +1969,9 @@ export function FacebookStrategyTab({
             try {
               const data=await loadBriefData(page,viaId);
               if(activePageKeyRef.current!==currentKey) return;
-              const brief=strategyBrief({...data,options,previous:previousDevelopment});
-              if(await copyText(brief.text,scope+"-brief",isEn?"Planning prompt copied. Paste into your AI.":"Đã chép lệnh lập kế hoạch. Hãy dán vào AI.")){
+              const brief=await completeBrief({...data,options,previous:previousDevelopment},viaId);
+              if(activePageKeyRef.current!==currentKey) return;
+              if(await copyText(brief.text,scope+"-brief",isEn?"Production prompt copied. Paste into your AI.":"Đã chép lệnh phân tích và tạo bài nháp. Hãy dán vào AI.")){
                 saveBriefMode(options.mode??"auto");
                 if(options.mode==="launch" && brief.startDate) saveLaunchStart(brief.startDate);
                 setOptionsPage("");

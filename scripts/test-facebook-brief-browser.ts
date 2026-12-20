@@ -17,8 +17,8 @@ const update = (postFolder: string, patch: FacebookPostPatch) => updatePostInFol
 for (const id of ["001", "002"]) {
   const folder = join(dir, "posts", id);
   await mkdir(join(folder, "blog"), { recursive: true });
-  await writeFile(join(folder, "content.txt"), "Chiefs football");
-  await writeFile(join(folder, "blog", "article.md"), "# Chiefs football");
+  await writeFile(join(folder, "content.txt"), "[CAPTION]\nChiefs football\n\n[COMMENT]\nWhich play?");
+  await writeFile(join(folder, "blog", "article.md"), "# Chiefs football\n\n**Slug:** chiefs-football\n**Meta Description:** Game recap");
   await writeFile(join(folder, "post.json"), JSON.stringify({ order: Number(id), imageSourceMode: "REAL_HD", isAiImage: true, blog: { status: "not_uploaded" }, status: "posted", postedAt: iso(120), postUrl: "https://www.facebook.com/chiefs/posts/" + id, metrics: { reactions: 12, comments: 3, shares: 4, fetchedAt: iso(10) } }));
 }
 assert.deepEqual([1, 2, 3, 4, 5].map(stageLimit), [0, 1, 2, 3, 3]);
@@ -26,6 +26,10 @@ const auto = await update("001", { blogStatus: "uploaded" });
 assert.equal(webTime(auto)?.source, "marked");
 assert.ok(!isLink(auto));
 assert.equal(auto.imageSourceMode, "REAL_HD");
+assert.equal(auto.caption, "Chiefs football");
+assert.equal(auto.comment, "Which play?");
+assert.equal(auto.blogSlug, "chiefs-football");
+assert.equal(auto.blogMeta, "Game recap");
 assert.equal(webTime({ ...auto, blogPublishedAt: iso(180) })?.usable, false);
 await assert.rejects(update("002", { blogStatus: "uploaded", blogPublishedAt: iso(-60) }));
 await assert.rejects(update("002", { blogStatus: "uploaded", blogUrl: "https://www.facebook.com/chiefs/posts/002" }), /URL bài web/);
@@ -45,7 +49,7 @@ const bundle = await build({
 import {createRoot} from "react-dom/client";
 import {FacebookStrategyTab} from "./src/features/facebook-pages/components/FacebookStrategyTab";
 import {FB_VIA_TEXTS} from "./src/constants/facebookVia";
-const page={name:"Arrowhead Sideline Daily",folderName:"chiefs",viaId:"test",niche:"NFL",bio:"",followersCount:2178};
+const page={name:"Arrowhead Sideline Daily",folderName:"chiefs",folderPath:${JSON.stringify(dir)},viaId:"test",niche:"NFL",bio:"",followersCount:2178};
 createRoot(document.querySelector("main")).render(<FacebookStrategyTab viaId="test" page={page} currentLang="vi" t={FB_VIA_TEXTS.vi}/>);`,
   },
   bundle: true,
@@ -70,8 +74,10 @@ try {
     let data: unknown;
     if (url.pathname.endsWith("/posts")) data = [post];
     else if (url.searchParams.get("fields") === "development") data = null;
-    else if (url.pathname.endsWith("/web-writing-rules")) data = { rulesText: "TEST_RULES" };
-    else if (req.method() === "PUT") data = post = await update("002", req.postDataJSON());
+    else if (url.pathname.endsWith("/web-writing-rules")) {
+      errors.push("Unexpected Web request");
+      return route.abort();
+    } else if (req.method() === "PUT") data = post = await update("002", req.postDataJSON());
     else if (url.pathname.endsWith("/fetch-metrics")) return route.fulfill({ status: 400, json: { success: false, error: "Lỗi quét thử" } });
     else {
       errors.push(req.url());
@@ -86,7 +92,7 @@ try {
   };
   const btn = (name: string) => page.getByRole("button", { name, exact: true });
   const clip = () => page.evaluate(() => navigator.clipboard.readText());
-  await page.clock.install({time: new Date(now)});
+  await page.clock.install({ time: new Date(now) });
   await mount();
   await btn("Chép kế hoạch AI").click();
   await btn("Xây Page mới 14 ngày").click();
@@ -94,13 +100,14 @@ try {
   await btn("Chép kế hoạch").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   const brief = await clip();
-  for (const token of [vnPlanDate(Date.now(), 2), "1080×1350", "America/Chicago", "TEST_RULES", "suggestedTimesVN", "10–30", "AI_RESTORED_REAL", "Ngày 1/14"]) assert.ok(brief.includes(token), token);
+  for (const token of [vnPlanDate(Date.now(), 2), "1080×1350", "America/Chicago", dir.replaceAll("\\", "/"), "post.json", "content.txt", "MANDATORY PRODUCTION", "003 for the next folder", "suggestedTimesVN", "10–30", "AI_RESTORED_REAL", "Ngày 1/14"]) assert.ok(brief.includes(token), token);
+  assert.ok(!brief.includes("TEST_RULES") && !brief.includes("blog/article.md"));
   await btn("Gắn link").click();
   assert.ok(!(await page.getByRole("dialog").innerText()).includes("Giờ gắn link"));
   await btn("Chép lệnh gắn link").click();
   await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes("TASK: Decide"));
   const link = await clip();
-  assert.ok(link.includes("EXISTING") && link.includes("NEW") && link.includes("SKIP") && link.includes("webTimeOnly"));
+  assert.ok(link.includes("No remaining link quota") && !link.includes("blog/article.md") && link.includes("SKIP") && link.includes("webTimeOnly"));
   await page.getByRole("switch").click();
   await btn("Quét và chép lệnh").click();
   await page.getByText("Lỗi quét thử").waitFor();
@@ -126,11 +133,11 @@ try {
   assert.ok(await page.getByRole("dialog").isVisible());
   assert.equal(await clip(), link);
   await btn("Mặc định").click();
-  await page.getByRole("button", {name:/Hôm nay/}).click();
+  await page.getByRole("button", { name: /Hôm nay/ }).click();
   await page.clock.fastForward(86400000);
   await page.getByText("Đã qua ngày. Chọn lại ngày đăng.").waitFor();
   assert.ok(await btn("Chép kế hoạch").isDisabled());
-  await page.getByRole("button", {name:/Ngày mai/}).click();
+  await page.getByRole("button", { name: /Ngày mai/ }).click();
   assert.ok(await btn("Chép kế hoạch").isEnabled());
   assert.deepEqual(errors, []);
   console.log("PASS: isolated disk, real headless Chrome clipboard, both prompts, failed rescan, VN timestamp correction, reload and clipboard denial");

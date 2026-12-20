@@ -374,8 +374,8 @@ export function FacebookAnalysisOptionsModal({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--studio-text-muted)]">
             <span>
               {choose(
-                "Chép lệnh dán vào AI có tìm kiếm web (mục tiêu 2–4 bài/ngày).",
-                "Copy and paste into a web-enabled AI (2–4 posts/day target).",
+                "Dán vào AI có quyền truy cập thư mục Page, tìm web và xử lý ảnh để tạo bài nháp (2–4 bài/ngày).",
+                "Paste into an AI with Page folder, web and image access to create drafts (2–4 posts/day).",
               )}
             </span>
             {budget.unknown > 0 && !expired && (

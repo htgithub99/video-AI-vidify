@@ -3,7 +3,7 @@ import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.
 import { growthModes } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
 import type { FacebookPage, FacebookPost, PageGrowthMode } from "../src/types/facebookVia.js";
 const now = Date.parse("2026-12-20T09:00:00+07:00");
-const page = { name: "Country Radio Keepsakes", viaId: "v", folderName: "country", niche: "country music", privateToken: "SECRET" } as unknown as FacebookPage;
+const page = { name: "Country Radio Keepsakes", folderPath: "D:/SEO FACEBOOK/pages/country", viaId: "v", folderName: "country", niche: "country music", privateToken: "SECRET" } as unknown as FacebookPage;
 const target = {
   order: 1,
   viaId: "v",
@@ -21,7 +21,8 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   const result = strategyBrief({ ...input, options: { mode, targetDate: "2026-12-20" } });
   assert.ok(result.text.includes('"additional":1'));
   assert.ok(result.text.includes("08:00"));
-  assert.ok(result.text.includes("CUSTOM_RULE"));
+  assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
+  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "REAL_HD requires light AI", "status draft", "media.png", "direct URLs", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
   assert.ok(!result.text.includes("SECRET"));
   if (mode === "launch") {
     assert.equal(result.startDate, "2026-12-20");
@@ -29,7 +30,7 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   }
 }
 const link = strategyBrief({ ...input, target }).text;
-for (const s of ['"comments":null', "Chia sẻ kỷ niệm", "WAIT", "SKIP", "https://example.org/story", "CUSTOM_RULE"]) assert.ok(link.includes(s), s);
+for (const s of ['"comments":null', "Chia sẻ kỷ niệm", "WAIT", "SKIP", "Selected post folder", "No remaining link quota"]) assert.ok(link.includes(s), s);
 assert.ok(!link.includes("SECRET") && !link.includes("private@example.com"));
 assert.throws(() => strategyBrief({ ...input, target: { ...target, pageFolder: "other" } }));
 assert.throws(() => strategyBrief({ ...input, now: Date.parse("2026-12-20T23:00:00+07:00"), options: { targetDate: "2026-12-20" } }));
@@ -67,11 +68,17 @@ for (const imageSourceMode of ["REAL_HD", "AI_RESTORED_REAL", "AI_EXTENDED_REAL"
   const text = strategyBrief({ ...request, posts: [{ ...target, imageSourceMode, isAiImage: true }] }).text;
   assert.ok(text.includes(imageSourceMode === "AI_GENERATED" ? "No more AI illustrations" : imageSourceMode ? "At most one AI illustration" : "Previous AI use is unclassified"));
 }
-const protectedText = strategyBrief({ ...request, rules: "access_token=SECRET private@example.org", blogs: [blog,blog] }).text;
+const withQuota = { ...input, posts: cohort, options: { mode: "traffic" as const, targetDate: date } };
+const withBlog = strategyBrief(withQuota);
+assert.ok(withBlog.allowWeb && withBlog.text.includes("CUSTOM_RULE") && withBlog.text.includes("blog/article.md"));
+const linkWithBlog = strategyBrief({ ...input, posts: [...cohort, target], target, previous: { mode: "traffic" } as PageDevelopment });
+assert.ok(linkWithBlog.allowWeb && linkWithBlog.text.includes("https://example.org/story") && linkWithBlog.text.includes("blog/featured_cover.jpg") && !linkWithBlog.text.includes("In each new folder"));
+assert.ok(!link.includes("CUSTOM_RULE") && !link.includes("blog/article.md"));
+const protectedText = strategyBrief({ ...withQuota, rules: "access_token=SECRET private@example.org", blogs: [blog, blog] }).text;
 assert.ok(!protectedText.includes("SECRET") && !protectedText.includes("private@example.org"));
-assert.equal(protectedText.split('"url":"https://example.org/story"').length,2);
-assert.throws(()=>strategyBrief({...request,now: Date.parse("2026-12-21T00:00:01+07:00")}));
-assert.throws(()=>strategyBrief({...request,posts:[target,...[12,16,20].map(h=>({...planned,folderName:String(h),scheduledAt:date+"T"+h+":00:00+07:00"}))]}));
+assert.equal(protectedText.split('"url":"https://example.org/story"').length, 2);
+assert.throws(() => strategyBrief({ ...request, now: Date.parse("2026-12-21T00:00:01+07:00") }));
+assert.throws(() => strategyBrief({ ...request, posts: [target, ...[12, 16, 20].map((h) => ({ ...planned, folderName: String(h), scheduledAt: date + "T" + h + ":00:00+07:00" }))] }));
 const times = readChoices(strategyBrief(request).text);
 assert.ok(times.some((c) => c.additional === 0));
 for (const row of times) {
