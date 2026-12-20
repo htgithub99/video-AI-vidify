@@ -4,10 +4,10 @@ import { audienceBrief, belongsToPage, pageAudience } from "./pageAudience.js";
 import { clicks, decision, linkType, measured, period, published, samples, stats } from "./marketingAnalytics.js";
 import { dailyMixForVolume, developmentCheckpoints, developmentLabel, developmentSchedule } from "./pageDevelopment.js";
 import { parseAnalysisOptions, vnPlanDate } from "./pageAnalysisOptions.js";
-import { capacity, commitments, preparation, spacing } from "./postingWindows.js";
+import { audienceNight, capacity, commitments, minuteOf, preparation, spacing } from "./postingWindows.js";
 import { eligibleBlog, formatPromptFor, webRules } from "./webEditorial.js";
 import { blogLink } from "./linkDraft.js";
-import { actualLayout, layoutHistory, layoutBrief, layoutIds } from "./photoLayouts.js";
+import { actualLayout, layoutHistory, layoutMenuEntry, layoutIds } from "./photoLayouts.js";
 import { captionSourceRule } from "./pageCaption.js";
 import { hashtagRule } from "./pageHashtags.js";
 
@@ -74,6 +74,7 @@ export function strategyBrief(input: Input) {
     JSON.stringify({ last7d: stats(period(posts, 7, now)), last30d: base.all, links30d: base.link, noLinks30d: base.zero, stage: base.stage, reason: base.reason, checkpoints: developmentCheckpoints(posts, now) }),
     "Recent and contrasting discussion/share examples (30d): " + JSON.stringify([...new Set([...recent.slice(0, 10), ...comparable.slice(0, 3), ...comparable.slice(-2)])].map((p) => evidence(p, now))),
   ];
+  const documentary = ["news", "politics"].includes(audience.topic);
   let allowWeb = false;
   let startDate: string | undefined;
   if (target) {
@@ -110,21 +111,27 @@ export function strategyBrief(input: Input) {
     const budget = linkBudget(posts, date, now, modeKey, previous, base, options.restartLaunch);
     const activeMode = schedule.phase === 5 ? "auto" : modeKey;
     const launch = activeMode === "launch";
-    const documentary = ["news", "politics"].includes(audience.topic);
+
     const words = (kind: string, context = false) => captionRange(kind, launch, context).join("–");
     const max = Math.min(4, booked.count + capacity(date, now, booked.busy));
     if ((schedule.day ?? 1) < 1 || max < Math.max(2, booked.count + 1)) throw new Error("Hãy chọn ngày khác còn đủ thời gian đăng.");
+    const preferredGap = activeMode === "recovery" ? 180 : 150;
+    const isNight = audienceNight(date, audience.trialZone);
     const choices = [];
     if (booked.count >= 2) choices.push({ dailyTotal: booked.count, additional: 0, maxNewLinks: 0, suggestedEngagement: 0, suggestedTimesVN: [] });
     for (let total = Math.max(2, booked.count + 1); total <= max; total++) {
       const mix = dailyMixForVolume(schedule, base, total - booked.count, booked.count, budget.used);
-      choices.push({ dailyTotal: total, additional: mix.total, maxNewLinks: Math.min(budget.remaining, mix.links), suggestedEngagement: mix.engagement, suggestedTimesVN: pageTimes(mix.total, date, now, posts, booked.busy, audience.trialZone) });
+      const suggestedTimesVN = pageTimes(mix.total, date, now, posts, booked.busy, audience.trialZone, preferredGap);
+      // Do not increase volume solely by adding posts in the audience's night.
+      if (total > 2 && suggestedTimesVN.some((time) => isNight(minuteOf(time)))) break;
+      choices.push({ dailyTotal: total, additional: mix.total, maxNewLinks: Math.min(budget.remaining, mix.links), suggestedEngagement: mix.engagement, suggestedTimesVN });
     }
     allowWeb = choices.some((choice) => choice.maxNewLinks > 0);
     lines.push(
       "TASK: Research, plan and produce the additional posts for " + date + " VN only. " + developmentLabel(schedule) + " · " + schedule.summary,
       editorialGoals[activeMode],
       modeAdvice[activeMode],
+      "Aim for " + preferredGap + " minutes between posts when audience hours and existing bookings permit. Prefer fewer posts over crowding or posting while readers sleep. This is a trial preference, not a measured optimum.",
       "Suggested times are trials unless comparable Page data supports them. Use the chosen date in every slot. Preserve spacing when changing a suggestion. If time has passed, do not backdate.",
       JSON.stringify({ budget, trialZone: audience.trialZone, startDate, booked: booked.booked, busyMinutesFromMidnight: booked.busy, choices, scheduled: posts.filter((p) => p.status === "scheduled" && vnPlanDate(Date.parse(p.scheduledAt || "") || 0) === date).map((p) => p.caption.slice(0, 200)) }),
       "Choose one daily total including existing posts. Prefer 2 with little evidence. Increase only for distinct strong stories. If already sufficient, say so. Never exceed maxNewLinks. Schedule 07:00–23:30 VN, at least " +
@@ -132,7 +139,9 @@ export function strategyBrief(input: Input) {
         " minutes from now and " +
         spacing +
         " minutes apart including existing slots across midnight. Never backdate or cram. Explain timing using observed data or label it a test.",
-      "Use one quick search for relevant news from the last 6 hours, considering available results up to " + (audience.hours <= 24 ? 24 : 72) + " hours old. Reuse results across posts. Use search results to select the source, not as proof of a claim. If browsing is unavailable or results are insufficient, continue immediately with evergreen material. Avoid repeating recent hooks or scheduled topics.",
+      "Use one quick search for relevant news from the last 6 hours, considering available results up to " +
+        (audience.hours <= 24 ? 24 : 72) +
+        " hours old. Reuse results across posts. Use search results to select the source, not as proof of a claim. If browsing is unavailable or results are insufficient, continue immediately with evergreen material. Avoid repeating recent hooks or scheduled topics.",
       "Choose distinct subjects and audience motivations across the day. Check recent and scheduled posts. Pair timely developments with a different memory, opinion or community angle appropriate to this niche. Favor a short, easily answered question when context is unnecessary. Do not turn the same event into two similar questions.",
       "Give a short diagnosis, 7/30-day priorities, then for each new post: date, time, objective, angle, final concise caption, authentic discussion question, first comment, photo count, layout ID and production instructions. Optimize meaningful comments, shares and reactions without engagement bait. Vary openings. No URLs in captions.",
       "Caption body word targets excluding hashtags. " +
@@ -149,14 +158,24 @@ export function strategyBrief(input: Input) {
         " for engagement. Make link posts valuable even without clicking. Do not repeat an opening, question or event.",
       captionSourceRule,
       hashtagRule,
-      "Facebook REAL_HD = real source photo + mandatory light AI sharpening. This applies to every source photo, including sports, sidelines, news, politics and Facebook posts linking to a website. For links, news and politics choose REAL_HD using verified documentary sources. Cite provenance and rights. A ban on generated illustrations does not prohibit AI sharpening.",
+      "Choose one imageSourceMode per Facebook post based on its purpose, available assets and comparable Page results. Give a short reason. Do not rotate mechanically. For link posts, current news, politics or factual match reports use REAL_HD only. Cite source and usage rights for photos.",
+      "Only when REAL_HD is selected: use a genuine HD photo + mandatory light AI sharpening for each original. Prefer this for game action, sideline reporting and news. Do not apply this workflow to other Facebook modes.",
       documentary
-        ? "Use REAL_HD only. Apply light AI sharpening without inventing details."
-        : "For non-link posts choose REAL_HD, AI_RESTORED_REAL (archive restoration), AI_EXTENDED_REAL (extend background only), FB_NATIVE_COLOR (short native text), or AI_GENERATED (clearly labeled illustration only). " +
-            (onDate.some((p) => p.imageSourceMode === "AI_GENERATED") ? "No more AI illustrations today." : onDate.some((p) => !p.imageSourceMode && p.isAiImage) ? "Previous AI use is unclassified. Verify before suggesting an illustration. Limit one illustration per day." : "At most one AI illustration today.") +
+        ? "Use REAL_HD only. Preserve the documentary record."
+        : [
+            "For other non-link stories choose the best fit among all five modes. Do not default to REAL_HD just because a real photo exists.",
+            "AI_RESTORED_REAL: for degraded archives, legends and historical memories, repair scratches, fading and noise from the reference. Preserve identity, age, expression, uniform, grain and period details. Never invent missing features.",
+            "AI_EXTENDED_REAL: for a good photo that cannot fit 4:5 without cutting the subject, lock the original subject and extend only the surrounding background. Match light, perspective and texture. Add no people, text or events.",
+            "AI_GENERATED: for hypothetical or emotional concepts, create an original clearly labeled illustration with a defined mood, style, focal point and mobile-readable composition. Never present it as a real event or documentary photo.",
+            "FB_NATIVE_COLOR: for a very short, standalone community question that needs no visual evidence, use a legible native background and at most 115 characters including hashtags. No image or layout.",
+          ].join("\n") +
+            " " +
+            (onDate.some((p) => p.imageSourceMode === "AI_GENERATED") ? "No more AI illustrations on the selected date." : onDate.some((p) => !p.imageSourceMode && p.isAiImage) ? "Previous AI use is unclassified. Verify before suggesting an illustration. Limit one illustration per day." : "At most one AI illustration on the selected date.") +
             " Light restoration is distinct from illustration.",
-      "Select layout by story and evidence. Give ID, reason, source count, output count and safe crop. Full bleed 4:5 1080×1350, no stretching, borders or cut faces. Avoid repeated layouts. No layout for native text. Only L10 is an album of 3–5 separate files. " + (onDate.some((p) => actualLayout(p) === "L10") ? "No further album today." : "Max one album per day."),
-      layoutIds.map((id) => layoutBrief(id, 3, "en").text).join("\n"),
+      "Choose the image mode first, then a compatible layout. Give ID, reason, source count, output count and safe crop. The menu describes real-photo layouts. " +
+        (documentary ? "" : "For original illustrations use a single composition, zero source photos and one output. For native text use no layout and zero files. ") +
+        "For image files use full bleed 4:5 1080×1350, no stretching, borders or cut faces. Avoid repeated layouts. Only L10 is an album of 3–5 separate files. " + (onDate.some((p) => actualLayout(p) === "L10") ? "No further album on the selected date." : "Max one album per day."),
+      layoutIds.map(layoutMenuEntry).join("\n"),
       "Measured layout history at 24h: " + JSON.stringify(layoutHistory(posts, now).filter((x) => x.n)),
       ...(allowWeb ? ["Only for link slots: write a natural delayed comment and specify timing. Reuse a verified matching article or produce a complete new article with [LINK_BLOG] pending publication."] : []),
     );
@@ -175,7 +194,7 @@ export function strategyBrief(input: Input) {
     }
     lines.push("Published candidates (shortlist, verify before use): " + JSON.stringify([...unique.values()]), "For new articles include title, slug, meta, full Markdown, image notes, sources and related reading. Never invent facts, quotes or URLs.", formatPromptFor(audience.formats), webRules(rules));
   }
-  lines.push(productionBrief(page, [...posts, ...input.blogs.filter((p) => belongsToPage(page, p))], target, allowWeb));
+  lines.push(productionBrief(page, [...posts, ...input.blogs.filter((p) => belongsToPage(page, p))], target, allowWeb, documentary));
   const text = lines
     .join("\n\n")
     .replace(/\b(access_token|api_key|auth_token|refresh_token|client_secret|password|sessionid|xs|c_user)=([^&\s"#;]+)/gi, "$1=[redacted]")

@@ -3,7 +3,7 @@ import { checkpoint, features } from "./smartScan.js";
 import { isLink, linkType, median, period, published } from "./marketingAnalytics.js";
 import { captionTags } from "./pageHashtags.js";
 import { pageCaption } from "./pageCaption.js";
-import { planTimes, minuteOf } from "./postingWindows.js";
+import { planTimes, minuteOf, spacing } from "./postingWindows.js";
 
 export const editorialGoals: Record<PageGrowthMode, string> = {
   auto: "Chọn góc theo phản hồi cùng tuổi của chính Page. Thiếu mẫu thì thử một giả thuyết.",
@@ -28,8 +28,8 @@ export function captionRange(strategy: string, launch: boolean, context: boolean
 }
 
 // Only adjust established windows when both candidate hours have comparable measurements.
-export function pageTimes(total: number, date: string, now: number, posts: readonly FacebookPost[],busy:readonly number[]=[],zone?:string) {
-  const defaults = planTimes(total, date, now,busy,undefined,zone);
+export function pageTimes(total: number, date: string, now: number, posts: readonly FacebookPost[],busy:readonly number[]=[],zone?:string,preferredGap=spacing) {
+  const defaults = planTimes(total, date, now,busy,undefined,zone,preferredGap);
   const start = Date.parse(date + "T00:00:00+07:00");
   const bins = new Map<number, number[]>();
   for (const p of period(posts, 30, now)) {
@@ -52,7 +52,8 @@ export function pageTimes(total: number, date: string, now: number, posts: reado
     }
     return String(best).padStart(2, "0") + t.slice(2);
   });
-  return planTimes(total,date,now,busy,preferred.map(minuteOf));
+  if(preferred.every((time,i)=>time===defaults[i])) return defaults;
+  return planTimes(total,date,now,busy,preferred.map(minuteOf),zone,preferredGap);
 }
 
 const words = (v: string) => v.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? [];

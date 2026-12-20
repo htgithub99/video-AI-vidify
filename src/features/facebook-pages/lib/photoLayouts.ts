@@ -50,6 +50,13 @@ export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
       : id + " · " + name + " · " + sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350). " + instruction;
   return { name, sources, files: album ? sources : 1, instruction, text };
 }
+// A planning menu leaves the album size open. Concrete production slots keep exact counts.
+export function layoutMenuEntry(id:LayoutId) {
+  const brief = layoutBrief(id, 3, "en");
+  return id === "L10"
+    ? "L10 · " + brief.name + " · 3–5 source photos · 3–5 separate files (one per source) · 4:5 (1080×1350). " + brief.instruction
+    : brief.text;
+}
 export function attachLayoutSuggestions(posts: FacebookPost[], slots: readonly {sampleEnglishCaption: string; layoutId?: LayoutId}[]) {
   const key = (text: string) => typeof text === "string" ? text.normalize("NFC").trim().replace(/\s+/g, " ") : "";
   const proposals = new Map<string, LayoutId | undefined>();

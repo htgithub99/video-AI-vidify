@@ -67,15 +67,23 @@ const request = { ...input, posts: [target, planned], options: { targetDate: dat
 for (const imageSourceMode of ["REAL_HD", "AI_RESTORED_REAL", "AI_EXTENDED_REAL", "AI_GENERATED", undefined] as const) {
   const text = strategyBrief({ ...request, posts: [{ ...target, imageSourceMode, isAiImage: true }] }).text;
   assert.ok(text.includes(imageSourceMode === "AI_GENERATED" ? "No more AI illustrations" : imageSourceMode ? "At most one AI illustration" : "Previous AI use is unclassified"));
+  const slots = commitments([{ ...planned, imageSourceMode, isAiImage: true }], date);
+  assert.equal(slots.hasAi, imageSourceMode === "AI_GENERATED");
+  assert.equal(slots.booked[0].imageSourceMode, imageSourceMode ?? "AI use, type unknown");
 }
+const tomorrow = vnPlanDate(now, 1);
+const nextAlbum = { ...planned, scheduledAt: tomorrow + "T16:00:00+07:00", layoutId: "L10" as const, imageSourceMode: "REAL_HD" as const, isAiImage: true };
+const future = strategyBrief({ ...input, posts: [{ ...target, imageSourceMode: "AI_GENERATED" }, nextAlbum], options: { targetDate: tomorrow } }).text;
+assert.ok(future.includes("No further album on the selected date.") && future.includes("At most one AI illustration on the selected date."));
+assert.ok(future.includes('"imageSourceMode":"REAL_HD"') && !future.includes('"ai":true'));
 const withQuota = { ...input, posts: cohort, options: { mode: "traffic" as const, targetDate: date } };
 const withBlog = strategyBrief(withQuota);
 assert.ok(withBlog.allowWeb && withBlog.text.includes("CUSTOM_RULE") && withBlog.text.includes("blog/article.md"));
 const linkWithBlog = strategyBrief({ ...input, posts: [...cohort, target], target, previous: { mode: "traffic" } as PageDevelopment });
 assert.ok(linkWithBlog.allowWeb && linkWithBlog.text.includes("https://example.org/story") && linkWithBlog.text.includes("blog/featured_cover.jpg") && !linkWithBlog.text.includes("In each new folder"));
-for (const {text} of [withBlog, linkWithBlog]) {
-  for (const token of ["REAL_HD light AI sharpening to every blog cover and inline photo", "1280×720", "Dùng AI làm nét nhẹ", "Chưa làm nét bằng AI", "không tìm nguồn thứ hai", "Do not seek a second source", "Reuse that source for the Facebook post, comment and blog"]) assert.ok(text.includes(token),token);
-  assert.doesNotMatch(text,/free of AI processing|Không dùng ảnh AI|Check original sources|check original dated sources first|Open the exact dated article|liệt kê điều cần kiểm chứng/i);
+for (const { text } of [withBlog, linkWithBlog]) {
+  for (const token of ["REAL_HD light AI sharpening to every blog cover and inline photo", "1280×720", "Dùng AI làm nét nhẹ", "Chưa làm nét bằng AI", "không tìm nguồn thứ hai", "Do not seek a second source", "Reuse that source for the Facebook post, comment and blog"]) assert.ok(text.includes(token), token);
+  assert.doesNotMatch(text, /free of AI processing|Không dùng ảnh AI|Check original sources|check original dated sources first|Open the exact dated article|liệt kê điều cần kiểm chứng/i);
 }
 assert.ok(!link.includes("CUSTOM_RULE") && !link.includes("blog/article.md"));
 const protectedText = strategyBrief({ ...withQuota, rules: "access_token=SECRET private@example.org", blogs: [blog, blog] }).text;
@@ -83,6 +91,15 @@ assert.ok(!protectedText.includes("SECRET") && !protectedText.includes("private@
 assert.equal(protectedText.split('"url":"https://example.org/story"').length, 2);
 assert.throws(() => strategyBrief({ ...request, now: Date.parse("2026-12-21T00:00:01+07:00") }));
 assert.throws(() => strategyBrief({ ...request, posts: [target, ...[12, 16, 20].map((h) => ({ ...planned, folderName: String(h), scheduledAt: date + "T" + h + ":00:00+07:00" }))] }));
+const recoveryInput = { ...input, page: { ...page, name: "Arrowhead Sideline Daily", niche: "NFL" }, posts: [], now: Date.parse(date + "T13:23:16+07:00"), options: { targetDate: date, mode: "recovery" as const } };
+const recoveryText = strategyBrief(recoveryInput).text;
+const recoveryChoices = readChoices(recoveryText);
+assert.deepEqual(recoveryChoices[0].suggestedTimesVN, ["20:00", "23:00"]);
+assert.deepEqual(recoveryChoices.map(c=>c.additional), [2, 3]);
+assert.deepEqual(recoveryChoices[1].suggestedTimesVN, ["20:00", "21:45", "23:30"]);
+assert.ok(recoveryChoices.every((c) => c.suggestedTimesVN.every((time) => minuteOf(time) >= 1200)));
+const late = readChoices(strategyBrief({ ...recoveryInput, now: Date.parse(date + "T21:15:00+07:00") }).text);
+assert.deepEqual(late[0].suggestedTimesVN, ["22:00", "23:30"]);
 const times = readChoices(strategyBrief(request).text);
 assert.ok(times.some((c) => c.additional === 0));
 for (const row of times) {
@@ -101,9 +118,14 @@ for (const [name, niche] of [
     const text = strategyBrief({ ...input, page: { ...page, name, niche }, posts: cohort, options: { targetDate: date, mode } }).text;
     assert.ok(text.includes("4:5") && text.includes("1080×1350") && text.includes("L15") && text.includes("suggestedTimesVN"));
     for (const rule of ["mandatory light AI sharpening", "EACH original photo", "Chưa làm nét bằng AI", '"isAiImage": true', "Ảnh thật + AI làm nét nhẹ"]) assert.ok(text.includes(rule), rule);
+    assert.ok(text.includes("3–5 source photos · 3–5 separate files") && !text.includes("This applies to every source photo"));
+    assert.ok(text.includes("Only when REAL_HD is selected"));
+    if (!["politics", "news"].includes(niche)) {
+      for (const detail of ["Preserve identity, age", "extend only the surrounding background", "clearly labeled illustration", "115 characters", "Do not default to REAL_HD", "zero source photos and one output", "no layout and zero files"]) assert.ok(text.includes(detail), detail);
+    }
     if (niche === "NFL") assert.ok(text.includes("America/Chicago"));
     if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("180–320"));
-    if (niche === "politics" || niche === "news") assert.ok(!text.includes("AI_GENERATED"));
+    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /AI_GENERATED|FB_NATIVE_COLOR|create generated artwork|For original illustrations/);
   }
 }
 console.log("PASS: link deduplication, reserved slots, old posts, launch checkpoints, 09:00 schedule, 6 modes x 5 niches");
