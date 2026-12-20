@@ -876,9 +876,9 @@ function PostSyncCompactRow({
                   <span>{t.postOriginColorBadge}</span>
                 </span>
               ) : isAiTagged ? (
-                <span className={SS.SYNC_ORIGIN_BADGE_AI} title={t.postOriginAiHint}>
+                <span className={SS.SYNC_ORIGIN_BADGE_AI} title={post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiHint}>
                   <Sparkles className={PS.ICON_3_FUCHSIA} />
-                  <span>{t.postOriginAiBadge}</span>
+                  <span>{post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiBadge}</span>
                 </span>
               ) : (
                 <span className={SS.SYNC_ORIGIN_BADGE_REAL} title={t.postOriginRealHint}>

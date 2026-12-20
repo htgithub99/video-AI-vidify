@@ -14,18 +14,21 @@ const dir = await mkdtemp(join(tmpdir(), "fb-strategy-check-"));
 const now = Date.now(),
   iso = (minutes: number) => new Date(now - minutes * 60000).toISOString();
 const update = (postFolder: string, patch: FacebookPostPatch) => updatePostInFolder(dir, "test", { pageFolder: "chiefs", postFolder }, patch);
-for (const id of ["001", "002"]) {
+for (const id of ["001", "002", "003", "004"]) {
   const folder = join(dir, "posts", id);
   await mkdir(join(folder, "blog"), { recursive: true });
   await writeFile(join(folder, "content.txt"), "[CAPTION]\nChiefs football\n\n[COMMENT]\nWhich play?");
   await writeFile(join(folder, "blog", "article.md"), "# Chiefs football\n\n**Slug:** chiefs-football\n**Meta Description:** Game recap");
-  await writeFile(join(folder, "post.json"), JSON.stringify({ order: Number(id), imageSourceMode: "REAL_HD", isAiImage: true, blog: { status: "not_uploaded" }, status: "posted", postedAt: iso(120), postUrl: "https://www.facebook.com/chiefs/posts/" + id, metrics: { reactions: 12, comments: 3, shares: 4, fetchedAt: iso(10) } }));
+  await writeFile(join(folder, "post.json"), JSON.stringify({ order: Number(id), imageSourceMode: "REAL_HD", isAiImage: id === "003" ? undefined : id !== "004", blog: { status: "not_uploaded" }, status: "posted", postedAt: iso(120), postUrl: "https://www.facebook.com/chiefs/posts/" + id, metrics: { reactions: 12, comments: 3, shares: 4, fetchedAt: iso(10) } }));
 }
 assert.deepEqual([1, 2, 3, 4, 5].map(stageLimit), [0, 1, 2, 3, 3]);
 const auto = await update("001", { blogStatus: "uploaded" });
 assert.equal(webTime(auto)?.source, "marked");
 assert.ok(!isLink(auto));
 assert.equal(auto.imageSourceMode, "REAL_HD");
+assert.equal(auto.isAiImage, true);
+assert.equal((await update("003", {blogStatus:"uploaded"})).isAiImage, undefined);
+assert.equal((await update("004", {blogStatus:"uploaded"})).isAiImage, false);
 assert.equal(auto.caption, "Chiefs football");
 assert.equal(auto.comment, "Which play?");
 assert.equal(auto.blogSlug, "chiefs-football");
@@ -100,13 +103,14 @@ try {
   await btn("Chép kế hoạch").click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   const brief = await clip();
-  for (const token of [vnPlanDate(Date.now(), 2), "1080×1350", "America/Chicago", dir.replaceAll("\\", "/"), "post.json", "content.txt", "MANDATORY PRODUCTION", "003 for the next folder", "suggestedTimesVN", "10–30", "AI_RESTORED_REAL", "Ngày 1/14"]) assert.ok(brief.includes(token), token);
+  for (const token of [vnPlanDate(Date.now(), 2), "1080×1350", "America/Chicago", dir.replaceAll("\\", "/"), "post.json", "content.txt", "MANDATORY PRODUCTION", "one reliable source only", "Ảnh thật + AI làm nét nhẹ", "Chưa làm nét bằng AI", "003 for the next folder", "suggestedTimesVN", "10–30", "AI_RESTORED_REAL", "Ngày 1/14"]) assert.ok(brief.includes(token), token);
   assert.ok(!brief.includes("TEST_RULES") && !brief.includes("blog/article.md"));
   await btn("Gắn link").click();
   assert.ok(!(await page.getByRole("dialog").innerText()).includes("Giờ gắn link"));
   await btn("Chép lệnh gắn link").click();
   await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes("TASK: Decide"));
   const link = await clip();
+  assert.ok(link.includes("one reliable source only"));
   assert.ok(link.includes("No remaining link quota") && !link.includes("blog/article.md") && link.includes("SKIP") && link.includes("webTimeOnly"));
   await page.getByRole("switch").click();
   await btn("Quét và chép lệnh").click();

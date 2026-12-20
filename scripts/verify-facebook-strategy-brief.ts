@@ -22,7 +22,7 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   assert.ok(result.text.includes('"additional":1'));
   assert.ok(result.text.includes("08:00"));
   assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
-  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "REAL_HD requires light AI", "status draft", "media.png", "direct URLs", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
+  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "REAL_HD requires light AI", "status draft", "media.png", "Verify each news story using one reliable source only", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
   assert.ok(!result.text.includes("SECRET"));
   if (mode === "launch") {
     assert.equal(result.startDate, "2026-12-20");
@@ -73,6 +73,10 @@ const withBlog = strategyBrief(withQuota);
 assert.ok(withBlog.allowWeb && withBlog.text.includes("CUSTOM_RULE") && withBlog.text.includes("blog/article.md"));
 const linkWithBlog = strategyBrief({ ...input, posts: [...cohort, target], target, previous: { mode: "traffic" } as PageDevelopment });
 assert.ok(linkWithBlog.allowWeb && linkWithBlog.text.includes("https://example.org/story") && linkWithBlog.text.includes("blog/featured_cover.jpg") && !linkWithBlog.text.includes("In each new folder"));
+for (const {text} of [withBlog, linkWithBlog]) {
+  for (const token of ["REAL_HD light AI sharpening to every blog cover and inline photo", "1280×720", "Dùng AI làm nét nhẹ", "Chưa làm nét bằng AI", "không tìm nguồn thứ hai", "Do not seek a second source", "Reuse that source for the Facebook post, comment and blog"]) assert.ok(text.includes(token),token);
+  assert.doesNotMatch(text,/free of AI processing|Không dùng ảnh AI|Check original sources|check original dated sources first|Open the exact dated article|liệt kê điều cần kiểm chứng/i);
+}
 assert.ok(!link.includes("CUSTOM_RULE") && !link.includes("blog/article.md"));
 const protectedText = strategyBrief({ ...withQuota, rules: "access_token=SECRET private@example.org", blogs: [blog, blog] }).text;
 assert.ok(!protectedText.includes("SECRET") && !protectedText.includes("private@example.org"));
@@ -96,6 +100,7 @@ for (const [name, niche] of [
   for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
     const text = strategyBrief({ ...input, page: { ...page, name, niche }, posts: cohort, options: { targetDate: date, mode } }).text;
     assert.ok(text.includes("4:5") && text.includes("1080×1350") && text.includes("L15") && text.includes("suggestedTimesVN"));
+    for (const rule of ["mandatory light AI sharpening", "EACH original photo", "Chưa làm nét bằng AI", '"isAiImage": true', "Ảnh thật + AI làm nét nhẹ"]) assert.ok(text.includes(rule), rule);
     if (niche === "NFL") assert.ok(text.includes("America/Chicago"));
     if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("180–320"));
     if (niche === "politics" || niche === "news") assert.ok(!text.includes("AI_GENERATED"));

@@ -75,6 +75,7 @@ const DASHBOARD_TEXTS = {
     wordsMedium: "51–180 từ",
     wordsLong: "> 180 từ",
     dimImageOrigin: "Theo Nguồn ảnh",
+    originEnhanced: "Ảnh thật + AI làm nét",
     originAi: "Ảnh AI",
     originAlbum: "Album nhiều ảnh",
     originSingle: "1 ảnh / Khác",
@@ -182,6 +183,7 @@ const DASHBOARD_TEXTS = {
     wordsMedium: "51–180 words",
     wordsLong: "> 180 words",
     dimImageOrigin: "By Image Source",
+    originEnhanced: "AI-sharpened photo",
     originAi: "AI Image",
     originAlbum: "Multi-photo album",
     originSingle: "Single image / Other",
@@ -505,7 +507,7 @@ export function MarketingDashboard({
         return wordCount <= 50 ? tx.wordsShort : wordCount <= 180 ? tx.wordsMedium : tx.wordsLong;
       },
     ],
-    [tx.dimImageOrigin, (p) => (p.isAiImage ? tx.originAi : p.assets.length > 1 ? tx.originAlbum : tx.originSingle)],
+    [tx.dimImageOrigin, (p) => (p.isAiImage ? (p.imageSourceMode === "REAL_HD" ? tx.originEnhanced : tx.originAi) : p.assets.length > 1 ? tx.originAlbum : tx.originSingle)],
     [tx.dimLinkDelay, (p) => (p.metrics.web?.delay == null ? tx.notMeasured : tx.minutesSuffix(p.metrics.web.delay))],
     [uiLang === "vi" ? "Theo hashtag" : "By hashtag", (p) => hashtagKeys(p, uiLang)],
   ];

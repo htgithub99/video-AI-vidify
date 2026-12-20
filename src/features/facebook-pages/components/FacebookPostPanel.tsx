@@ -465,9 +465,9 @@ const PostCard = ({
                         key: FB_VIA_UI.CHIP_KEY_AI_IMAGE,
                         node:
                           post.isAiImage === true ? (
-                            <span className={PS.ORIGIN_BADGE_AI} title={t.postOriginAiHint}>
+                            <span className={PS.ORIGIN_BADGE_AI} title={post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiHint}>
                               <Sparkles className={PS.ICON_3_FUCHSIA} />
-                              <span>{t.postOriginAiBadge}</span>
+                              <span>{post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiBadge}</span>
                             </span>
                           ) : (
                             <span className={PS.ORIGIN_BADGE_REAL} title={t.postOriginRealHint}>

@@ -560,7 +560,8 @@ const resolveDiskIsAiImage = (rawDisk: DiskPostJson | null | undefined): boolean
   const legacyBag = rawDisk as unknown as Record<string, unknown>;
   const rawOrigin = String(legacyBag.imageSource ?? legacyBag.imageSourceMode ?? legacyBag.imageOrigin ?? "").trim();
   if (/^(?:ai|ai_generated)$/i.test(rawOrigin)) return true;
-  if (/^(?:real|real_hd|fb_native_color)$/i.test(rawOrigin)) return false;
+  // Legacy REAL_HD alone identifies a source, not proof that sharpening ran.
+  if (/^(?:real|fb_native_color)$/i.test(rawOrigin)) return false;
   return undefined;
 };
 const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig, index: number, nowIso: string): { meta: DiskPostJson; dirty: boolean } => {

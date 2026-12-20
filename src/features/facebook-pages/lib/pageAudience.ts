@@ -18,7 +18,7 @@ const music = ["memory", "portrait"];
 const guides = {
   nfl: {
     label:"Bóng bầu dục Mỹ", audience:"Fan đội bóng theo dõi từng lượt tấn công và cuộc đua play-off",
-    angle:"Mở bằng tình huống đổi cục diện, nêu down, khoảng cách hoặc hiệu quả red zone nếu đã xác minh.",
+    angle:"Mở bằng tình huống đổi cục diện, nêu down, khoảng cách hoặc hiệu quả red zone nếu có sẵn số liệu.",
     visual:"Pha bóng hoặc đội hình trước snap đúng trận.", sources:"NFL, báo cáo chấn thương của đội, biên bản trận đấu",
     questions:["Quyết định ở lượt thứ tư", "Điều chỉnh bảo vệ quarterback", "Cách phòng thủ ở red zone", "Cặp đấu đáng xem giữa hai tuyến"], formats:sports, hours:24,
   },
@@ -158,7 +158,7 @@ export function audienceBrief(a: PageAudience) {
   return [
     a.focus + " · " + a.label, a.reference,
     "Độc giả dự kiến · " + a.audience,
-    a.angle, "Hình ảnh · " + a.visual, "Đối chiếu · " + a.sources,
+    a.angle, "Hình ảnh · " + a.visual, "Nguồn gợi ý · " + a.sources,
     "Dữ liệu 30 ngày · " + a.measuredCount + " bài đã đo.",
     ...(evidence.length ? ["Trung vị cảm xúc / bình luận / chia sẻ theo chủ đề hoặc hashtag", ...evidence] : []),
     "Ưu tiên thảo luận theo nhóm có trung vị bình luận tốt, nội dung hữu ích theo lượt chia sẻ và góc cảm xúc theo phản ứng. So sánh với độ phủ và tuổi bài trước khi kết luận.",
