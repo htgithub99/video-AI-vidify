@@ -183,11 +183,13 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
   };
   const coverUrl = page.coverFile ? facebookBrandingUrl(viaId, page.folderName, page.coverFile) : "";
   const avatarUrl = page.avatarFile ? facebookBrandingUrl(viaId, page.folderName, page.avatarFile) : "";
+  const resolvedUsername = FB_VIA_UI.resolvePageUsername(page.username, page.name);
+  const resolvedHandle = FB_VIA_UI.resolvePageHandle(page.username, page.name);
   const scheduleSummary = useMemo(() => formatScheduleSummary(page, t), [page, t]);
   const fullInfoBlock = useMemo(() => {
     return [
       FB_VIA_UI.specChip(t.fieldPageName, page.name),
-      page.username ? FB_VIA_UI.specChip(t.fieldUsername, FB_VIA_UI.atUsername(page.username)) : "",
+      resolvedHandle ? FB_VIA_UI.specChip(t.fieldUsername, resolvedHandle) : "",
       page.category ? FB_VIA_UI.specChip(t.fieldCategory, page.category) : "",
       page.niche ? FB_VIA_UI.specChip(t.fieldNiche, page.niche) : "",
       page.bio ? FB_VIA_UI.specChip(t.fieldBio, page.bio) : "",
@@ -197,10 +199,10 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
     ]
       .filter(Boolean)
       .join("\n");
-  }, [page, t]);
+  }, [page, resolvedHandle, t]);
   const compactFields = [
     { key: "name", label: t.fieldPageName, value: page.name, copyRaw: page.name, mono: false },
-    { key: "username", label: t.fieldUsername, value: page.username ? FB_VIA_UI.atUsername(page.username) : "", copyRaw: page.username, mono: true },
+    { key: "username", label: t.fieldUsername, value: resolvedHandle, copyRaw: resolvedUsername, mono: true },
     { key: "category", label: t.fieldCategory, value: page.category, copyRaw: page.category, mono: false },
     { key: "niche", label: t.fieldNiche, value: page.niche, copyRaw: page.niche, mono: false },
     { key: "linkDisplay", label: t.fieldLinkDisplay, value: page.linkDisplayName, copyRaw: page.linkDisplayName, mono: false },
@@ -269,7 +271,7 @@ export function FacebookBrandingTab({ viaId, page, currentLang, t, onPreviewImag
               <h3 className={TS.BRAND_PAGE_TITLE} title={page.name}>
                 {page.name}
               </h3>
-              {page.username && <p className={TS.BRAND_HANDLE_TEXT}>{FB_VIA_UI.atUsername(page.username)}</p>}
+              {resolvedHandle && <p className={TS.BRAND_HANDLE_TEXT}>{resolvedHandle}</p>}
             </div>
             {(page.category || page.niche) && (
               <div className={TS.BRAND_TAGS_ROW}>

@@ -828,6 +828,7 @@ export function FacebookPostPanel({
   viaId,
   pageFolder,
   pageName,
+  pageUsername,
   avatarUrl,
   schedule,
   currentLang,
@@ -838,6 +839,7 @@ export function FacebookPostPanel({
   viaId: string;
   pageFolder: string;
   pageName: string;
+  pageUsername?: string;
   avatarUrl: string;
   schedule?: FacebookPageScheduleConfig;
   currentLang: Lang;
@@ -1423,7 +1425,11 @@ export function FacebookPostPanel({
               <p className={S.DELETE_NAME}>{pageName}</p>
               <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(overdueCount, t.postCount)}</span>
             </div>
-            <p className={S.DELETE_EMAIL}>{pageFolder}</p>
+            {(() => {
+              const handle = FB_VIA_UI.resolvePageHandle(pageUsername, pageName || pageFolder);
+              const subText = handle || (pageFolder !== pageName ? pageFolder : "");
+              return subText ? <p className={S.DELETE_EMAIL}>{subText}</p> : null;
+            })()}
           </div>
           <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverduePageHint, syncCutoffLabel)}</p>
         </div>

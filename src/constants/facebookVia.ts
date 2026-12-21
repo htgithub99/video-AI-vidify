@@ -550,6 +550,7 @@ export const FB_VIA_UI = {
   VISIBLE: "visible",
   BEFOREUNLOAD: "beforeunload",
   PAGEHIDE: "pagehide",
+  MODAL_4XL: "max-w-4xl",
   MODAL_3XL: "3xl",
   MODAL_2XL: "2xl",
   MODAL_XL: "xl",
@@ -708,6 +709,21 @@ export const FB_VIA_UI = {
   withReorderScheduleTokens: (template: string, code: string, schedule: string): string => template.split("{code}").join(code).split("{schedule}").join(schedule),
   displayDateTime: (hours: string, minutes: string, day: string, month: string, year: number): string => `${hours}:${minutes} · ${day}/${month}/${year}`,
   atUsername: (username: string): string => `@${username}`,
+  deriveUsernameFromName: (name: string): string =>
+    String(name || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[đĐ]/g, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ""),
+  resolvePageUsername: (username: string | undefined | null, fallbackName = ""): string => {
+    const clean = String(username || "").trim().replace(/^@+/, "");
+    return clean || FB_VIA_UI.deriveUsernameFromName(fallbackName);
+  },
+  resolvePageHandle: (username: string | undefined | null, fallbackName = ""): string => {
+    const resolved = FB_VIA_UI.resolvePageUsername(username, fallbackName);
+    return resolved ? `@${resolved}` : "";
+  },
   pageInfoCopyKey: (folderName: string): string => `${folderName}-info`,
   captionCopyKey: (postId: string): string => `${postId}-cap`,
   commentCopyKey: (postId: string): string => `${postId}-cmt`,
@@ -1597,18 +1613,34 @@ export const FB_STRATEGY_STYLES = {
     "btn-tag box-border w-full !justify-center rounded-xl border border-slate-800/90 bg-slate-950/65 px-1.5 flex items-center gap-1 text-[11px] font-semibold text-slate-400 cursor-pointer !min-h-[40px] !h-10 !max-h-[40px]",
   GUIDE_MODAL_BODY: "flex-1 min-h-0 overflow-y-auto scrollbar-none p-5 space-y-3",
   GUIDE_GRID_3: "grid grid-cols-1 md:grid-cols-3 gap-3 items-stretch",
-  GUIDE_CARD_IDLE: "h-full rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 flex flex-col justify-between gap-3",
-  GUIDE_CARD_CURRENT: "h-full rounded-2xl border border-amber-500/50 bg-[var(--studio-surface-raised)] p-3.5 flex flex-col justify-between gap-3",
-  GUIDE_CARD_DONE: "h-full rounded-2xl border border-emerald-500/50 bg-[var(--studio-surface-raised)] p-3.5 flex flex-col justify-between gap-3",
+  GUIDE_CARD_IDLE:
+    "h-full rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-3.5 flex flex-col justify-between gap-2.5",
+  GUIDE_CARD_CURRENT:
+    "h-full rounded-2xl border-2 border-amber-500/70 bg-amber-500/[0.14] p-3.5 flex flex-col justify-between gap-2.5",
+  GUIDE_CARD_DONE:
+    "h-full rounded-2xl border border-emerald-500/45 bg-emerald-500/[0.10] p-3.5 flex flex-col justify-between gap-2.5",
   GUIDE_CARD_TOP: "space-y-2",
-  GUIDE_CARD_HEAD: "flex items-center justify-between gap-1.5 flex-wrap",
+  GUIDE_CARD_HEAD: "flex items-center justify-between gap-1.5 flex-nowrap min-w-0",
   GUIDE_CARD_BADGES: "flex items-center gap-1.5",
-  GUIDE_STEP_BADGE: "px-2 py-0.5 rounded-lg bg-[var(--studio-surface)] border border-[var(--studio-border)] font-mono text-[11px] font-black text-[var(--studio-text)]",
+  GUIDE_STEP_BADGE:
+    "inline-flex h-6 items-center px-2 rounded-lg bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] font-mono text-[11px] font-black text-[var(--studio-text-secondary)] truncate min-w-0",
+  GUIDE_STEP_BADGE_CURRENT:
+    "inline-flex h-6 items-center px-2 rounded-lg bg-amber-500/20 border border-amber-500/45 font-mono text-[11px] font-black text-amber-500 truncate min-w-0",
+  GUIDE_STEP_BADGE_DONE:
+    "inline-flex h-6 items-center px-2 rounded-lg bg-emerald-500/15 border border-emerald-500/35 font-mono text-[11px] font-black text-emerald-500 truncate min-w-0",
   GUIDE_WINDOW_TAG: "px-2 py-0.5 rounded-lg bg-[var(--studio-accent-soft)] border border-[var(--studio-border)] text-[10px] font-bold text-[var(--studio-accent)]",
-  GUIDE_STAGE_STATUS_DONE: "px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-extrabold text-emerald-500 shrink-0",
-  GUIDE_STAGE_STATUS_NEXT: "px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-[10px] font-extrabold text-amber-500 shrink-0",
+  GUIDE_STAGE_STATUS_DONE:
+    "inline-flex h-6 items-center px-2 rounded-lg bg-emerald-500/20 border border-emerald-500/45 text-[10.5px] font-extrabold text-emerald-500 shrink-0",
+  GUIDE_STAGE_STATUS_NEXT:
+    "inline-flex h-6 items-center px-2 rounded-lg bg-[var(--studio-primary)] border border-amber-400/60 text-[10.5px] font-extrabold text-[var(--studio-on-primary)] shrink-0",
+  GUIDE_STAGE_STATUS_IDLE:
+    "inline-flex h-6 items-center px-2 rounded-lg bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] text-[10.5px] font-bold text-[var(--studio-text-muted)] shrink-0",
   GUIDE_METRIC_HERO: "text-base font-black text-[var(--studio-text)] leading-tight",
-  GUIDE_MEANING_TEXT: "text-xs text-[var(--studio-text-secondary)] leading-relaxed",
+  GUIDE_METRIC_HERO_CURRENT: "text-base font-black text-amber-500 leading-tight",
+  GUIDE_METRIC_HERO_DONE: "text-base font-black text-emerald-500 leading-tight",
+  GUIDE_MEANING_TEXT: "text-xs text-[var(--studio-text-muted)] leading-relaxed",
+  GUIDE_MEANING_TEXT_CURRENT: "text-xs text-[var(--studio-text)] leading-relaxed",
+  GUIDE_MEANING_TEXT_DONE: "text-xs text-[var(--studio-text-secondary)] leading-relaxed",
   GUIDE_ACTION_BOX_LOCKED: "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 space-y-2",
   GUIDE_ACTION_BOX_LINK: "rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5 space-y-2",
   GUIDE_ACTION_TITLE_LOCKED: "flex items-center gap-1.5 text-xs font-extrabold text-amber-500",
@@ -1617,9 +1649,9 @@ export const FB_STRATEGY_STYLES = {
   GUIDE_SLOT_CHIP_0LINK: "rounded-lg bg-[var(--studio-surface)] border border-[var(--studio-border)] px-1.5 py-1 text-center font-mono text-[10px] font-bold text-[var(--studio-text-secondary)] truncate",
   GUIDE_SLOT_CHIP_LINK: "rounded-lg bg-emerald-500/15 border border-emerald-500/45 px-1.5 py-1 text-center font-mono text-[10px] font-extrabold text-emerald-500 truncate",
   GUIDE_RULES_GRID: "grid grid-cols-1 md:grid-cols-3 gap-2.5 items-stretch",
-  GUIDE_RULE_TILE: "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3 space-y-1",
-  GUIDE_RULE_HEAD: "flex items-center gap-1.5 text-xs font-black text-[var(--studio-text)]",
-  GUIDE_RULE_DESC: "text-[11px] text-[var(--studio-text-secondary)] leading-relaxed",
+  GUIDE_RULE_TILE: "rounded-2xl border border-amber-500/35 bg-amber-500/[0.07] p-3.5 space-y-1",
+  GUIDE_RULE_HEAD: "flex items-center gap-1.5 text-xs font-black text-amber-500",
+  GUIDE_RULE_DESC: "text-xs text-[var(--studio-text-secondary)] leading-relaxed",
   STATS_CARD: "rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface)] p-2.5 grid grid-cols-2 gap-2 items-stretch",
   STAT_BOX: "rounded-xl bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] px-2.5 py-1.5 flex flex-col justify-between gap-0.5 min-w-0",
   STAT_BOX_HEAD: "flex items-center justify-between gap-1.5 text-[11px] font-bold text-[var(--studio-text-muted)]",

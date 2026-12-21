@@ -1,3 +1,5 @@
+export const DEV_OPTIMIZE_ENTRIES = ["index.html"];
+
 export const DEV_WATCH_IGNORED = [
   "**/storage/**",
   "**/scratch/**",

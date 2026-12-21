@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig } from "vite";
-import { DEV_WATCH_IGNORED } from "./src/constants/development";
+import { DEV_OPTIMIZE_ENTRIES, DEV_WATCH_IGNORED } from "./src/constants/development";
 import { STORAGE_CONFIG } from "./src/constants/storage";
 import { DOCUMENT_CONFIG } from "./src/constants/document";
 import { stringifyJson } from "./src/lib/jsonStringify";
@@ -24,6 +24,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
     ],
+    optimizeDeps: { entries: [...DEV_OPTIMIZE_ENTRIES] },
     resolve: { alias: { "@": path.resolve(__dirname, COMMON_RUNTIME.SOURCE_TEXT_SYMBOL_23) } },
     build: {
       rollupOptions: {

@@ -245,17 +245,16 @@ export function FacebookPageCatalogChecklist({
                       <p className={TS.ASSIGN_NAME} title={catalogPage.name}>
                         {catalogPage.name}
                       </p>
-                      <p
-                        className={TS.ASSIGN_SUB}
-                        title={
-                          catalogPage.username
-                            ? FB_VIA_UI.atUsername(catalogPage.username)
-                            : catalogPage.folderName
-                        }>
-                        {catalogPage.username
-                          ? FB_VIA_UI.atUsername(catalogPage.username)
-                          : catalogPage.folderName}
-                      </p>
+                      {(() => {
+                        const subText =
+                          FB_VIA_UI.resolvePageHandle(catalogPage.username, catalogPage.name || catalogPage.folderName) ||
+                          (catalogPage.folderName !== catalogPage.name ? catalogPage.folderName : "");
+                        return subText ? (
+                          <p className={TS.ASSIGN_SUB} title={subText}>
+                            {subText}
+                          </p>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                   <div className={TS.ASSIGN_RIGHT}>

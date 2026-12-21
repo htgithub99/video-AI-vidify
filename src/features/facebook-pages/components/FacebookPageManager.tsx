@@ -678,7 +678,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   };
   const copy = (text: string, key: string) => void copyText(text, key, t.copied);
   const copyPageInfo = (page: FacebookPage) => {
-    const lines = [page.name, page.username && FB_VIA_UI.atUsername(page.username), page.category, page.bio, page.websiteUrl, page.niche].filter(Boolean);
+    const pageHandle = FB_VIA_UI.resolvePageHandle(page.username, page.name);
+    const lines = [page.name, pageHandle, page.category, page.bio, page.websiteUrl, page.niche].filter(Boolean);
     copy(lines.join("\n"), FB_VIA_UI.pageInfoCopyKey(page.folderName));
   };
   const allFilteredChecked = allFilteredViaIds.length > 0 && allFilteredViaIds.every((id) => checkedSet.has(id));
@@ -1021,6 +1022,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     viaId={selectedVia.id}
                     pageFolder={selectedPageFolder}
                     pageName={selectedPage?.name || selectedPageFolder}
+                    pageUsername={selectedPage?.username}
                     avatarUrl={selectedAvatarUrl}
                     schedule={selectedPage?.schedule}
                     currentLang={currentLang}
@@ -1512,7 +1514,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                                     <p className={S.PAGE_NAME} title={page.name}>
                                       {page.name}
                                     </p>
-                                    {page.username && <p className={S.PAGE_USERNAME}>{FB_VIA_UI.atUsername(page.username)}</p>}
+                                    {(() => {
+                                      const pageHandle = FB_VIA_UI.resolvePageHandle(page.username, page.name);
+                                      return pageHandle ? <p className={S.PAGE_USERNAME}>{pageHandle}</p> : null;
+                                    })()}
                                   </div>
                                   <div className={S.PAGE_TITLE_ACTIONS}>
                                     <Button variant={FB_VIA_UI.UNSTYLED} className={cn(S.BTN, S.BTN_ICON_SM, copiedKey === infoKey && S.BTN_ACTIVE)} title={t.copyPageInfo} onClick={() => copyPageInfo(page)}>
@@ -1647,15 +1652,20 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       >
         <div className={S.SPACE_Y_4}>
           <div className={S.DELETE_LIST_SCROLL}>
-            {deletePageTargets.map((targetPage) => (
-              <div key={targetPage.folderName} className={S.DELETE_INFO_BOX}>
-                <div className={S.DELETE_ROW_TOP}>
-                  <p className={S.DELETE_NAME}>{targetPage.name}</p>
-                  <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(targetPage.postCount, t.postCount)}</span>
+            {deletePageTargets.map((targetPage) => {
+              const subText =
+                FB_VIA_UI.resolvePageHandle(targetPage.username, targetPage.name || targetPage.folderName) ||
+                (targetPage.folderName !== targetPage.name ? targetPage.folderName : "");
+              return (
+                <div key={targetPage.folderName} className={S.DELETE_INFO_BOX}>
+                  <div className={S.DELETE_ROW_TOP}>
+                    <p className={S.DELETE_NAME}>{targetPage.name}</p>
+                    <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(targetPage.postCount, t.postCount)}</span>
+                  </div>
+                  {subText && <p className={S.DELETE_EMAIL}>{subText}</p>}
                 </div>
-                <p className={S.DELETE_EMAIL}>{targetPage.username ? FB_VIA_UI.atUsername(targetPage.username) : targetPage.folderName}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <p className={S.DELETE_HINT}>{deletePageTargets.length > 1 ? t.deletePageBulkHint : t.deletePageHint}</p>
         </div>
@@ -1680,15 +1690,20 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         <div className={S.SPACE_Y_4}>
           {selectedVia && (
             <div className={S.DELETE_LIST_SCROLL}>
-              {allViaPages.map((page) => (
-                <div key={page.folderName} className={S.DELETE_INFO_BOX}>
-                  <div className={S.DELETE_ROW_TOP}>
-                    <p className={S.DELETE_NAME}>{page.name}</p>
-                    <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(page.postCount, t.postCount)}</span>
+              {allViaPages.map((page) => {
+                const subText =
+                  FB_VIA_UI.resolvePageHandle(page.username, page.name || page.folderName) ||
+                  (page.folderName !== page.name ? page.folderName : "");
+                return (
+                  <div key={page.folderName} className={S.DELETE_INFO_BOX}>
+                    <div className={S.DELETE_ROW_TOP}>
+                      <p className={S.DELETE_NAME}>{page.name}</p>
+                      <span className={S.COUNT_PILL}>{FB_VIA_UI.countLabel(page.postCount, t.postCount)}</span>
+                    </div>
+                    {subText && <p className={S.DELETE_EMAIL}>{subText}</p>}
                   </div>
-                  <p className={S.DELETE_EMAIL}>{page.username ? FB_VIA_UI.atUsername(page.username) : page.folderName}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           <p className={S.DELETE_HINT}>{FB_VIA_UI.withTimeToken(t.syncOverdueViaHint, syncViaCutoffLabel)}</p>

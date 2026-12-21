@@ -1931,7 +1931,7 @@ export function FacebookStrategyTab({
       <Modal
         isOpen={stageGuideModalOpen}
         onClose={() => setStageGuideModalOpen(false)}
-        maxWidth={FB_VIA_UI.MODAL_3XL}
+        maxWidth={FB_VIA_UI.MODAL_4XL}
         title={
           <div className={S.MODAL_TITLE_WRAP}>
             <div className={S.MODAL_TITLE_ICON}>
@@ -1970,15 +1970,45 @@ export function FacebookStrategyTab({
                 }>
                 <div className={SS.GUIDE_CARD_TOP}>
                   <div className={SS.GUIDE_CARD_HEAD}>
-                    <span className={SS.GUIDE_STEP_BADGE}>{isEn ? `Stage ${m.step} · ${m.ratio} link` : `Mức ${m.step} · ${m.ratio} link`}</span>
+                    <span
+                      className={
+                        m.done
+                          ? SS.GUIDE_STEP_BADGE_DONE
+                          : m.active
+                            ? SS.GUIDE_STEP_BADGE_CURRENT
+                            : SS.GUIDE_STEP_BADGE
+                      }
+                      title={isEn ? `Stage ${m.step} · ${m.ratio} link` : `Mức ${m.step} · ${m.ratio} link`}>
+                      {isEn ? `Stage ${m.step} · ${m.ratio} link` : `Mức ${m.step} · ${m.ratio} link`}
+                    </span>
                     {m.done ? (
                       <span className={SS.GUIDE_STAGE_STATUS_DONE}>{isEn ? "Done" : "Đã qua"}</span>
                     ) : m.active ? (
                       <span className={SS.GUIDE_STAGE_STATUS_NEXT}>{isEn ? "Current" : "Hiện tại"}</span>
-                    ) : null}
+                    ) : (
+                      <span className={SS.GUIDE_STAGE_STATUS_IDLE}>{isEn ? "Locked" : "Chưa mở"}</span>
+                    )}
                   </div>
-                  <div className={SS.GUIDE_METRIC_HERO}>{m.phaseName}</div>
-                  <div className={SS.GUIDE_MEANING_TEXT}>{m.desc}</div>
+                  <div
+                    className={
+                      m.done
+                        ? SS.GUIDE_METRIC_HERO_DONE
+                        : m.active
+                          ? SS.GUIDE_METRIC_HERO_CURRENT
+                          : SS.GUIDE_METRIC_HERO
+                    }>
+                    {m.phaseName}
+                  </div>
+                  <div
+                    className={
+                      m.done
+                        ? SS.GUIDE_MEANING_TEXT_DONE
+                        : m.active
+                          ? SS.GUIDE_MEANING_TEXT_CURRENT
+                          : SS.GUIDE_MEANING_TEXT
+                    }>
+                    {m.desc}
+                  </div>
                 </div>
               </div>
             ))}

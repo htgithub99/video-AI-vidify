@@ -117,7 +117,7 @@ function Sample({
       aria-label={label}
       onClick={() => onPreview?.(src)}
       className={cn(
-        "studio-media-tile relative block shrink-0 self-center overflow-hidden rounded-xl border border-[var(--studio-border)] bg-slate-950/75 !p-1 cursor-zoom-in select-none",
+        "studio-media-tile relative block shrink-0 self-center overflow-hidden rounded-xl border border-[var(--studio-border)] bg-slate-950/75 !p-0 cursor-zoom-in select-none",
         large ? "w-[124px] sm:w-[132px]" : "w-20",
       )}>
       <img
@@ -126,7 +126,7 @@ function Sample({
         width={360}
         height={450}
         loading="lazy"
-        className="block aspect-[4/5] w-full rounded-lg object-contain pointer-events-none"
+        className="block aspect-[4/5] w-full object-cover pointer-events-none"
       />
       <span
         aria-hidden="true"
@@ -362,14 +362,14 @@ export function LayoutLibrary({
                         title={`${titleText} · ${tx.zoomHint}`}
                         aria-label={titleText}
                         onClick={() => openGalleryPreview(imgUrl, styleGalleryUrls)}
-                        className="studio-media-tile relative block w-full overflow-hidden rounded-xl border border-[var(--studio-border)] bg-slate-950/75 !p-1.5 cursor-zoom-in select-none">
+                        className="studio-media-tile relative block w-full overflow-hidden rounded-xl border border-[var(--studio-border)] bg-slate-950/75 !p-0 cursor-zoom-in select-none">
                         <img
                           src={imgUrl}
                           alt={titleText}
                           width={360}
                           height={450}
                           loading="lazy"
-                          className="block aspect-[4/5] w-full rounded-lg object-contain pointer-events-none"
+                          className="block aspect-[4/5] w-full object-cover pointer-events-none"
                         />
                         <span
                           aria-hidden="true"
