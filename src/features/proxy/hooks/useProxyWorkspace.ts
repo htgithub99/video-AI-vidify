@@ -1,11 +1,19 @@
 import { stringifyJson } from "../../../lib/jsonStringify.js";
 import { SOURCE_TEXT_WORKSPACE, SOURCE_TEXT_SAVED, SOURCE_TEXT_PUT, SOURCE_TEXT_ERROR, SOURCE_TEXT_PENDING_DRAFT_NOT_AVAILABLE, SOURCE_TEXT_BEFOREUNLOAD, SOURCE_TEXT_PAGEHIDE, SOURCE_TEXT_SAVING } from "../../../constants/sourceText.js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LOADING_CONFIG } from "../../../constants/loading.js";
 import { requestProxyApi } from "../services/proxyApi";
 import { delayAsync } from "../../../lib/asyncUtils";
 import { emptyProxyWorkspace, nextProxyRevision, PROXY_WORKSPACE_MARKER, restoreProxyWorkspace, workspaceNeedsRecovery } from "../lib/proxyWorkspace";
 import type { ProxyWorkspaceSnapshot, ProxyWorkspaceState } from "../../../types/proxy";
-const readSnapshot = () => requestProxyApi<ProxyWorkspaceSnapshot | null>(SOURCE_TEXT_WORKSPACE);
+const readSnapshot = () =>
+  requestProxyApi<ProxyWorkspaceSnapshot | null>(
+    SOURCE_TEXT_WORKSPACE,
+    undefined,
+    undefined,
+    false,
+    AbortSignal.timeout(LOADING_CONFIG.API_BOOT_TIMEOUT_MS),
+  );
 function readRevision(): number {
   try {
     const value = Number(localStorage.getItem(PROXY_WORKSPACE_MARKER));
@@ -49,8 +57,8 @@ export function useProxyWorkspace() {
     try {
       const expected = readRevision();
       let snapshot = await readSnapshot();
-      for (let attempt = 0; workspaceNeedsRecovery(snapshot, expected) && attempt < 20 && alive.current; attempt++) {
-        await delayAsync(500);
+      for (let attempt = 0; workspaceNeedsRecovery(snapshot, expected) && attempt < 3 && alive.current; attempt++) {
+        await delayAsync(200);
         snapshot = await readSnapshot();
       }
       if (!alive.current || generation !== recoveryGeneration.current) return;

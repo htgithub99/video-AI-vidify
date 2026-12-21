@@ -1,27 +1,56 @@
 import _ from "lodash";
 import { appError } from "./logger.js";
+import { LOADING_CONFIG } from "../constants/loading.js";
 import { REFACTOR_CONSTANTS } from "../constants/refactor.js";
 let dbPromise: Promise<IDBDatabase> | null = null;
 const getDB = (): Promise<IDBDatabase> => {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     if (_.eq(typeof window, REFACTOR_CONSTANTS.TYPE_UNDEFINED) || !window.indexedDB) {
       reject(new Error(REFACTOR_CONSTANTS.ERR_SAVE_CONFIG_LOCAL_STORAGE));
       return;
     }
-    const request = window.indexedDB.open(REFACTOR_CONSTANTS.DB_NAME, REFACTOR_CONSTANTS.DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(REFACTOR_CONSTANTS.DB_STORE_NAME)) {
-        db.createObjectStore(REFACTOR_CONSTANTS.DB_STORE_NAME);
-      }
+    let settled = false;
+    const finish = (action: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      action();
     };
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-    request.onerror = () => {
-      reject(request.error);
-    };
+    const timeoutId = setTimeout(() => {
+      dbPromise = null;
+      finish(() => reject(new Error(REFACTOR_CONSTANTS.ERR_SAVE_CONFIG_LOCAL_STORAGE)));
+    }, LOADING_CONFIG.IDB_OPEN_TIMEOUT_MS);
+    try {
+      const request = window.indexedDB.open(REFACTOR_CONSTANTS.DB_NAME, REFACTOR_CONSTANTS.DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(REFACTOR_CONSTANTS.DB_STORE_NAME)) {
+          db.createObjectStore(REFACTOR_CONSTANTS.DB_STORE_NAME);
+        }
+      };
+      request.onblocked = () => {
+        dbPromise = null;
+        finish(() => reject(new Error(REFACTOR_CONSTANTS.ERR_SAVE_CONFIG_LOCAL_STORAGE)));
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          dbPromise = null;
+          try {
+            db.close();
+          } catch {}
+        };
+        finish(() => resolve(db));
+      };
+      request.onerror = () => {
+        dbPromise = null;
+        finish(() => reject(request.error));
+      };
+    } catch (error) {
+      dbPromise = null;
+      finish(() => reject(error));
+    }
   });
   return dbPromise;
 };

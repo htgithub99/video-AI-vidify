@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FB_VIA_ROUTES, FB_VIA_UI } from "../../../constants/facebookVia.js";
+import { LOADING_CONFIG } from "../../../constants/loading.js";
 import { delayAsync } from "../../../lib/asyncUtils";
 import { stringifyJson } from "../../../lib/jsonStringify.js";
 import type { FacebookViaWorkspaceSnapshot, FacebookViaWorkspaceState } from "../../../types/facebookVia";
 import { emptyFacebookViaWorkspace, facebookViaWorkspaceNeedsRecovery, FB_VIA_TYPE_FUNCTION, FB_VIA_WORKSPACE_MARKER_KEY, nextFacebookViaRevision, restoreFacebookViaWorkspace } from "../lib/facebookViaWorkspace";
 import { requestFacebookViaApi } from "../services/facebookViaApi";
-const readSnapshot = () => requestFacebookViaApi<FacebookViaWorkspaceSnapshot | null>(FB_VIA_ROUTES.WORKSPACE);
+const readSnapshot = () =>
+  requestFacebookViaApi<FacebookViaWorkspaceSnapshot | null>(
+    FB_VIA_ROUTES.WORKSPACE,
+    FB_VIA_ROUTES.METHOD_GET,
+    undefined,
+    false,
+    AbortSignal.timeout(LOADING_CONFIG.API_BOOT_TIMEOUT_MS),
+  );
 function readRevision(): number {
   try {
     const value = Number(localStorage.getItem(FB_VIA_WORKSPACE_MARKER_KEY));

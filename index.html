@@ -87,6 +87,60 @@
       </svg>
     </div>
     <div id="root"></div>
+    <script>
+      (function () {
+        var RETRY_KEY = "vidify_boot_retry_at";
+        var RETRY_COOLDOWN_MS = 10000;
+        var BOOT_DEADLINE_MS = 5500;
+        var HARD_DISMISS_MS = 7000;
+        function dismissLoader() {
+          var el = document.getElementById("app-loading");
+          if (!el) return;
+          el.classList.add("fade-out");
+          setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 320);
+        }
+        function tryAutoReloadOnce() {
+          if (window.__VIDIFY_APP_MOUNTED__) return false;
+          try {
+            var last = Number(sessionStorage.getItem(RETRY_KEY) || "0");
+            var now = Date.now();
+            if (!last || now - last > RETRY_COOLDOWN_MS) {
+              sessionStorage.setItem(RETRY_KEY, String(now));
+              setTimeout(function () {
+                window.location.reload();
+              }, 550);
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+        window.addEventListener(
+          "error",
+          function (event) {
+            if (window.__VIDIFY_APP_MOUNTED__) return;
+            var target = event && event.target;
+            if (target && target.tagName === "SCRIPT") {
+              if (!tryAutoReloadOnce()) dismissLoader();
+            }
+          },
+          true
+        );
+        window.addEventListener("unhandledrejection", function () {
+          if (window.__VIDIFY_APP_MOUNTED__) return;
+          if (!tryAutoReloadOnce()) dismissLoader();
+        });
+        setTimeout(function () {
+          var root = document.getElementById("root");
+          var hasContent = Boolean(root && root.childElementCount > 0);
+          if (!window.__VIDIFY_APP_MOUNTED__ && !hasContent) {
+            if (tryAutoReloadOnce()) return;
+          }
+        }, BOOT_DEADLINE_MS);
+        setTimeout(dismissLoader, HARD_DISMISS_MS);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

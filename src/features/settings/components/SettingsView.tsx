@@ -6,7 +6,7 @@ import { SOURCE_TEMPLATE_SYMBOL_16, SOURCE_TEXT_BOTTOM, SOURCE_TEXT_DANGER, SOUR
 import { cn } from "../../../lib/utils";
 import { useState, useEffect, FC } from "react";
 import { Lang, translations } from "../../../lib/lang.js";
-import { API_ROUTES, STORAGE_KEYS, SETTINGS_VIEW_TEXTS, REFACTOR_CONSTANTS } from "../../../constants";
+import { API_ROUTES, LOADING_CONFIG, STORAGE_KEYS, SETTINGS_VIEW_TEXTS, REFACTOR_CONSTANTS } from "../../../constants";
 import { LICENSE_SECURITY_TEXTS, SETTINGS_EXTENDED_TEXTS } from "../../../constants/texts";
 import { Key, Users, Save, Plus, X, LogOut, KeyRound, ShieldCheck } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
@@ -88,7 +88,7 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
     };
     const loadAccounts = async () => {
       try {
-        const res = await fetch(API_ROUTES.PIPELINE_ACCOUNTS);
+        const res = await fetch(API_ROUTES.PIPELINE_ACCOUNTS, { signal: AbortSignal.timeout(LOADING_CONFIG.API_BOOT_TIMEOUT_MS) });
         const data = await res.json();
         if (_.get(data, SecurityConstants.SUCCESS_KEY)) {
           if (active) setAccounts(_.get(data, SecurityConstants.ACCOUNTS_KEY, []));

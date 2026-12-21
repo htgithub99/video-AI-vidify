@@ -10,6 +10,7 @@ import { cn } from "../../../lib/utils.js";
 import { lowSpecPollMs, setLowSpecEnabled } from "../../../lib/lowSpecClient.js";
 import { BUTTON_CLASS_NAME } from "../../../constants/ui.js";
 import { CHROME_BACKUP as C } from "../../../constants/chromeBackup.js";
+import { LOADING_CONFIG } from "../../../constants/loading.js";
 import { CHROME_MANAGER_UI as U } from "../../../constants/chromeManagerUi.js";
 import { AI_AVAILABILITY as A } from "../../../constants/aiAvailability.js";
 import { CINEMATIC_CHAT_MODEL_OPTIONS, resolveChatModelOptionLabel } from "../../../constants/cinematicConstants.js";
@@ -27,7 +28,7 @@ let inflightChromeBackupFetch: Promise<Settings | undefined> | null = null;
 export const getCachedChromeBackupSettings = (): Settings | undefined => cachedChromeBackupSettings;
 export const preloadChromeBackupSettings = (): Promise<Settings | undefined> => {
   if (inflightChromeBackupFetch) return inflightChromeBackupFetch;
-  inflightChromeBackupFetch = fetch(C.API)
+  inflightChromeBackupFetch = fetch(C.API, { signal: AbortSignal.timeout(LOADING_CONFIG.API_BOOT_TIMEOUT_MS) })
     .then(async (response) => {
       const value = await response.json();
       if (!response.ok) throw new Error(value.error || response.statusText);

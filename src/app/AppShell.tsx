@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Toaster } from "sonner";
 import { FeatureWorkspace } from "../components/common/FeatureWorkspace.js";
 import { COMMON_STRINGS, LOADING_CONFIG, STORAGE_KEYS, THEME_VALUES } from "../constants/index.js";
+import { LOW_SPEC_CLIENT } from "../constants/lowSpecClient.js";
 import { AppTab } from "../constants/enums.js";
 import {
   SOURCE_TEXT_APP_MAIN_FLEX_1_MIN_H_0,
@@ -46,7 +47,6 @@ const ALL_APP_TABS: readonly AppTab[] = [
   AppTab.PROXY,
   AppTab.SETTINGS,
 ];
-const BACKGROUND_TAB_WARMUP_INTERVAL_MS = 100;
 
 const VALID_APP_TABS = new Set<string>(Object.values(AppTab));
 
@@ -82,11 +82,16 @@ export default function AppShell() {
     storageUtils.set(STORAGE_KEYS.ACTIVE_TAB, activeTab);
   }, [activeTab]);
 
-  if (isInitialAppLoadingActive()) {
+  const hasCachedLowSpec = storageUtils.get(LOW_SPEC_CLIENT.STORAGE_KEY) !== null;
+  if (!hasCachedLowSpec && isInitialAppLoadingActive()) {
     holdInitialAppLoading("low-spec-config");
   }
 
   useEffect(() => {
+    if (storageUtils.get(LOW_SPEC_CLIENT.STORAGE_KEY) !== null) {
+      void loadLowSpec();
+      return;
+    }
     holdInitialAppLoading("low-spec-config");
     void loadLowSpec().finally(() => releaseInitialAppLoading("low-spec-config"));
     return () => releaseInitialAppLoading("low-spec-config");
@@ -131,9 +136,9 @@ export default function AppShell() {
             next.add(targetTab);
             return next;
           });
-          warmupTimerId = setTimeout(() => warmNextTab(index + 1), BACKGROUND_TAB_WARMUP_INTERVAL_MS);
+          warmupTimerId = setTimeout(() => warmNextTab(index + 1), LOADING_CONFIG.BACKGROUND_TAB_WARMUP_INTERVAL_MS);
         };
-        warmupTimerId = setTimeout(() => warmNextTab(0), BACKGROUND_TAB_WARMUP_INTERVAL_MS);
+        warmupTimerId = setTimeout(() => warmNextTab(0), LOADING_CONFIG.BACKGROUND_TAB_WARMUP_DELAY_MS);
       }
     });
     return () => {

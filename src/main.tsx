@@ -6,7 +6,7 @@ import "./styles/studioTheme.css";
 import "./styles/palette.css";
 import { LicenseProvider } from "./contexts/LicenseContext.tsx";
 import { LicenseActivation } from "./components/LicenseActivation.tsx";
-import { API_ROUTES, REFACTOR_CONSTANTS, SecurityConstants } from "./constants";
+import { API_ROUTES, LOADING_CONFIG, REFACTOR_CONSTANTS, SecurityConstants } from "./constants";
 import _ from "lodash";
 import { invalidateBrowserLicenseSession, isLicenseFailureCode } from "./lib/licenseSession";
 import { storageUtils } from "./lib/storage";
@@ -84,6 +84,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return response;
 };
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } } });
+(window as unknown as Record<string, boolean>)[LOADING_CONFIG.BOOT_MOUNTED_FLAG] = true;
 ReactDOM.createRoot(document.getElementById(SecurityConstants.HTML_ROOT_ID) as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

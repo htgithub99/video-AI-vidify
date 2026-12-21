@@ -146,7 +146,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const applyPagesPayload = useCallback((targetKey: string, data: FacebookPaginatedPagesResult) => {
     pagesCacheRef.current.set(targetKey, data);
     prefetchedPageKeysRef.current.add(targetKey);
-    data.items.forEach((pageItem) => warmFacebookPageAllTabs(pageItem.viaId, pageItem.folderName));
     setPages(data.items);
     setPagesTotal(data.totalCount);
     setAllViaPages(data.allPages);
@@ -174,10 +173,15 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   useEffect(() => {
     if (!workspaceReady || bootstrapStarted.current) return;
     bootstrapStarted.current = true;
+    let completed = false;
+    let postBootWarmTimer: ReturnType<typeof setTimeout> | undefined;
     void (async () => {
       try {
         const viasData = await requestFacebookViaApi<FacebookPaginatedViasResult>(FB_VIA_ROUTES.viasPaginated(FB_VIA_PAGINATION.FIRST_PAGE, viaPageSize, query, selectedViaId));
-        if (!mounted.current) return;
+        if (!mounted.current) {
+          bootstrapStarted.current = false;
+          return;
+        }
         const resolvedVia = viasData.selectedVia || viasData.items[0] || null;
         let initialPagesData: FacebookPaginatedPagesResult | null = null;
         let initialPagesKey = "";
@@ -190,17 +194,21 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
             initialPagesError = getErrorMessage(error, t.loadError);
           }
         }
-        if (!mounted.current) return;
+        if (!mounted.current) {
+          bootstrapStarted.current = false;
+          return;
+        }
         const canRestorePosts = Boolean(resolvedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder && initialPagesData?.allPages.some((page) => page.folderName === selectedPageFolder));
         if (canRestorePosts && resolvedVia && selectedPageFolder) {
           await prefetchFacebookPageTab(resolvedVia.id, selectedPageFolder, activePageTab);
-          warmFacebookPageAllTabs(resolvedVia.id, selectedPageFolder);
+          const warmViaId = resolvedVia.id;
+          const warmFolder = selectedPageFolder;
+          postBootWarmTimer = setTimeout(() => {
+            if (mounted.current) warmFacebookPageAllTabs(warmViaId, warmFolder);
+          }, 250);
         } else if (!canRestorePosts && activeView === FB_VIA_UI.VIEW_POSTS) {
           setActiveView(FB_VIA_UI.VIEW_PAGES);
           setSelectedPageFolder(null);
-        }
-        if (resolvedVia && initialPagesData?.items.length) {
-          initialPagesData.items.forEach((pageItem) => warmFacebookPageAllTabs(resolvedVia.id, pageItem.folderName));
         }
         lastViasQueryKeyRef.current = `${viasData.page}-${viasData.pageSize}-${query}`;
         applyViasPayload(viasData);
@@ -218,13 +226,27 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         }
         setPagesError(initialPagesError);
         setLoadError("");
+        completed = true;
       } catch {
-        if (mounted.current) setLoadError(t.loadError);
+        if (mounted.current) {
+          setLoadError(t.loadError);
+          completed = true;
+        } else {
+          bootstrapStarted.current = false;
+        }
       } finally {
-        if (mounted.current) setBootstrapped(true);
+        if (mounted.current) {
+          completed = true;
+          setBootstrapped(true);
+        } else if (!completed) {
+          bootstrapStarted.current = false;
+        }
       }
     })();
-  }, [workspaceReady, selectedViaId, viaPageSize, pagesPageSize, query, activeView, selectedPageFolder, applyViasPayload, applyPagesPayload, setSelectedViaId, setActiveView, setSelectedPageFolder, t.loadError]);
+    return () => {
+      if (postBootWarmTimer) clearTimeout(postBootWarmTimer);
+    };
+  }, [workspaceReady, selectedViaId, viaPageSize, pagesPageSize, query, activeView, activePageTab, selectedPageFolder, applyViasPayload, applyPagesPayload, setSelectedViaId, setActiveView, setSelectedPageFolder, t.loadError]);
   useEffect(() => {
     if (!bootstrapped) return;
     const activeQueryKey = `${viaPage}-${viaPageSize}-${query}`;
@@ -255,7 +277,6 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       void requestFacebookViaApi<FacebookPaginatedPagesResult>(FB_VIA_ROUTES.pagesPaginated(via.id, FB_VIA_PAGINATION.FIRST_PAGE, FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE))
         .then((data) => {
           pagesCacheRef.current.set(cacheKey, data);
-          data.items.forEach((pageItem) => warmFacebookPageAllTabs(pageItem.viaId, pageItem.folderName));
         })
         .catch(() => {
           prefetchedPageKeysRef.current.delete(cacheKey);

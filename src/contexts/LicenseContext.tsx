@@ -2,7 +2,7 @@ import { SOURCE_TEMPLATE_DEFAULT_KEY, SOURCE_TEXT_LICENSE_KEY, SOURCE_TEXT_MESSA
 import React, { createContext, useContext, useState, ReactNode, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_ROUTES } from "../constants/apiRoutes";
-import { SecurityConstants, LicenseStatus, SecurityMessages, REFACTOR_CONSTANTS, PlanType, getClientEnvironmentLicenseKey } from "../constants";
+import { LOADING_CONFIG, SecurityConstants, LicenseStatus, SecurityMessages, REFACTOR_CONSTANTS, PlanType, getClientEnvironmentLicenseKey } from "../constants";
 import _ from "lodash";
 import { clearBrowserLicenseSession } from "../lib/licenseSession";
 import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../lib/appStartupGate";
@@ -44,7 +44,12 @@ const resolveInitialLicenseKey = (): string | null => {
   return null;
 };
 const requestLicenseValidationApi = async (key: string) => {
-  const response = await fetch(API_ROUTES.LICENSE_VALIDATE, { method: REFACTOR_CONSTANTS.LICENSE_METHOD_POST, headers: { [REFACTOR_CONSTANTS.LICENSE_HEADER_CONTENT_TYPE]: REFACTOR_CONSTANTS.LICENSE_VALUE_APPLICATION_JSON }, body: jsonUtils.safeStringify({ [REFACTOR_CONSTANTS.LICENSE_KEY_LICENSE_KEY]: key }) });
+  const response = await fetch(API_ROUTES.LICENSE_VALIDATE, {
+    method: REFACTOR_CONSTANTS.LICENSE_METHOD_POST,
+    headers: { [REFACTOR_CONSTANTS.LICENSE_HEADER_CONTENT_TYPE]: REFACTOR_CONSTANTS.LICENSE_VALUE_APPLICATION_JSON },
+    body: jsonUtils.safeStringify({ [REFACTOR_CONSTANTS.LICENSE_KEY_LICENSE_KEY]: key }),
+    signal: AbortSignal.timeout(LOADING_CONFIG.API_BOOT_TIMEOUT_MS),
+  });
   const data = await response.json().catch(() => null);
   return { response, data };
 };
@@ -56,7 +61,7 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
   useEffect(() => {
     if (!licenseKey) {
       setDefaultKeyResolved(false);
-      fetch(SOURCE_TEMPLATE_DEFAULT_KEY(`${API_ROUTES.LICENSE}`))
+      fetch(SOURCE_TEMPLATE_DEFAULT_KEY(`${API_ROUTES.LICENSE}`), { signal: AbortSignal.timeout(LOADING_CONFIG.API_BOOT_TIMEOUT_MS) })
         .then((res) => res.json())
         .then((data) => {
           const fetchedKey = _.get(data, SOURCE_TEXT_LICENSE_KEY);
@@ -179,8 +184,13 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
     setLicenseKeyState(null);
     queryClient.setQueryData([REFACTOR_CONSTANTS.LICENSE_QUERY_KEY, licenseKey], null);
   }, [licenseKey, queryClient]);
+  const hasImmediateLicenseSnapshot =
+    Boolean(licenseInfo) &&
+    (Boolean(jsonUtils.getItem<LicenseInfo | null>(REFACTOR_CONSTANTS.LICENSE_CACHE_KEY, null)) || isRecognizedEnvironmentKey(licenseKey));
   const isLoading = !defaultKeyResolved || (!_.isEmpty(licenseKey) && isQueryLoading && !licenseInfo);
-  const isInitialReady = defaultKeyResolved && (_.isEmpty(licenseKey) || isFetchedAfterMount || isQueryError || hasActivatedInSession);
+  const isInitialReady =
+    defaultKeyResolved &&
+    (_.isEmpty(licenseKey) || hasImmediateLicenseSnapshot || isFetchedAfterMount || isQueryError || hasActivatedInSession);
   if (!isInitialReady && isInitialAppLoadingActive()) {
     holdInitialAppLoading("license-initial-sync");
   }

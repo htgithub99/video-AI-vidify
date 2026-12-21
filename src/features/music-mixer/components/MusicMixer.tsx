@@ -205,6 +205,7 @@ import { MUSIC_MIXER_TEXTS } from "../../../constants/texts";
 import { cn } from "../../../lib/utils";
 import { jsonUtils } from "../../../lib/json";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock";
+import { LOADING_CONFIG } from "../../../constants/loading.js";
 import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { useChatExecutionPolicy } from "../../../hooks/useChatExecutionPolicy";
 import { CHAT_EXECUTION_POLICY } from "../../../constants/chatExecutionPolicy";
@@ -482,33 +483,36 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
     } finally {
       setSettingsLoaded(true);
     }
+    const idbFallbackTimer = setTimeout(() => {
+      if (active) setDbHydrated(true);
+    }, LOADING_CONFIG.IDB_OPEN_TIMEOUT_MS);
     try {
       const request = indexedDB.open(MIXER_DB, MUSIC_MIXER_SERVER.DATABASE_VERSION);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(SOURCE_TEXT_TRACKS)) request.result.createObjectStore(SOURCE_TEXT_TRACKS, { keyPath: SOURCE_TEXT_ID });
         if (!request.result.objectStoreNames.contains(SOURCE_TEXT_RESULTS)) request.result.createObjectStore(SOURCE_TEXT_RESULTS, { keyPath: SOURCE_TEXT_ID });
       };
+      request.onblocked = () => {
+        clearTimeout(idbFallbackTimer);
+        if (active) setDbHydrated(true);
+      };
       request.onerror = () => {
+        clearTimeout(idbFallbackTimer);
         if (active) setDbHydrated(true);
       };
       request.onsuccess = () => {
         const db = request.result;
+        db.onversionchange = () => {
+          try {
+            db.close();
+          } catch {}
+        };
         const tracksPromise = new Promise<Track[]>((resolve) => {
           const get = db.transaction(SOURCE_TEXT_TRACKS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_TRACKS).getAll();
           get.onerror = () => resolve([]);
           get.onsuccess = () => {
             const restored: Track[] = deduplicateMusicMixerTracks(_.map(get.result, (item: any) => ({ file: new File([item.blob], item.name, { type: item.type, lastModified: item.lastModified }), name: item.name, path: item.path, folder: item.folder, folderPath: item.folderPath, sourcePath: item.sourcePath, sourceUrl: item.sourceUrl, size: item.size, durationSeconds: item.durationSeconds })));
-            void rescanSourceFolders(restored)
-              .then((rescan) => {
-                if (!rescan.added && !rescan.removed) {
-                  resolve(restored);
-                  return;
-                }
-                persistTracks(rescan.tracks);
-                if (active) toast.info(text.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
-                resolve(rescan.tracks);
-              })
-              .catch(() => resolve(restored));
+            resolve(restored);
           };
         });
         const resultsPromise = new Promise<ResultFolder[]>((resolve) => {
@@ -532,17 +536,30 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
           };
         });
         void Promise.all([tracksPromise, resultsPromise]).then(([finalTracks, finalResults]) => {
+          clearTimeout(idbFallbackTimer);
           if (!active) return;
           setTracks(finalTracks);
           if (finalResults.length > 0) setResults(finalResults);
           setDbHydrated(true);
+          if (finalTracks.length > 0) {
+            void rescanSourceFolders(finalTracks)
+              .then((rescan) => {
+                if (!active || (!rescan.added && !rescan.removed)) return;
+                setTracks(rescan.tracks);
+                persistTracks(rescan.tracks);
+                toast.info(text.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
+              })
+              .catch(() => undefined);
+          }
         });
       };
     } catch {
+      clearTimeout(idbFallbackTimer);
       setDbHydrated(true);
     }
     return () => {
       active = false;
+      clearTimeout(idbFallbackTimer);
     };
   }, []);
   useEffect(() => {
