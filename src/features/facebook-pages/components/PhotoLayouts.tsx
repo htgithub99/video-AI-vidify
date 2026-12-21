@@ -27,11 +27,11 @@ const TREATMENT_DESCRIPTIONS_VI: Record<Treatment, string> = {
   CLEAN: "Ảnh kể chuyện tự nhiên, không chèn chữ hay thanh trang trí.",
   QUOTE: "Trích dẫn xác thực căn giữa trên nền chuyển tối mềm ở đáy.",
   NEWS: "Nhãn đỏ vát chéo bên trái, hai sọc đỏ và gạch trắng. Tiêu đề trắng hai dòng căn giữa trên nền tối dần. Chỉ dùng BREAKING NEWS cho tin nóng.",
-  QUESTION: "Câu hỏi chữ đậm trên khung trắng phía dưới, nhấn cụm từ khóa.",
-  SIGN: "Câu hỏi ngắn trên bảng cầm tay thật, không gán ghép phát ngôn.",
+  QUESTION: "Nền giấy trắng ngà phía dưới ảnh, chữ in hoa viết tay bằng bút đen, nhấn từ khóa màu đỏ.",
+  SIGN: "Hai tay giữ hai mép bảng giấy trắng ngà dưới ngực, chữ bút dạ đen, từ khóa cuối màu đỏ.",
   MATCHUP: "Hai đối thủ hướng vào giữa kèm màu đội và nhãn VS gọn.",
   INFO: "Số liệu đã kiểm chứng, nhãn ngắn gọn và phân cấp rõ ràng.",
-  NATIVE: "Chỉ áp dụng cho L16: bài chữ ngắn trên nền màu Facebook.",
+  OVERLAY: "Chữ trắng đậm nghiêng, căn giữa trên vùng tối dần ở chân ảnh, không dải tin.",
 };
 
 const PHOTO_LAYOUT_TEXTS = {
@@ -47,7 +47,6 @@ const PHOTO_LAYOUT_TEXTS = {
     linkPriority: "Ưu tiên link",
     rankedBadge: "Đủ mẫu ≥5",
     albumSpec: "3–5 ảnh nguồn · Đăng rời",
-    nativeSpec: "0 tệp ảnh · Nền màu FB",
     singleFileSpec: (sources: number) => `${sources} ảnh nguồn · 1 tệp · 4:5`,
     zoomHint: "Nhấn để phóng to ảnh mẫu",
     variantLeft: "Trái",
@@ -76,7 +75,6 @@ const PHOTO_LAYOUT_TEXTS = {
     linkPriority: "Link priority",
     rankedBadge: "Ranked ≥5",
     albumSpec: "3–5 photos · Separate files",
-    nativeSpec: "0 files · FB color bg",
     singleFileSpec: (sources: number) => `${sources} photo${sources > 1 ? "s" : ""} · 1 file · 4:5`,
     zoomHint: "Click to zoom sample image",
     variantLeft: "Left",
@@ -411,7 +409,7 @@ export function LayoutLibrary({
                 const isLinkPreferred = linkLayouts.includes(id);
                 const isRanked = (isLinkPreferred ? ctrN >= 5 : rateN >= 5) || ctrN >= 5 || rateN >= 5;
                 const specText =
-                  id === "L16" ? tx.nativeSpec : id === "L10" ? tx.albumSpec : tx.singleFileSpec(brief.sources);
+                  id === "L10" ? tx.albumSpec : tx.singleFileSpec(brief.sources);
 
                 return (
                   <div

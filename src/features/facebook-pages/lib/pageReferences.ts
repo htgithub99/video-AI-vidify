@@ -12,7 +12,7 @@ export function referenceFor(topic:string,identity:string) {
       overrides={audience:"Người hâm mộ Dolly Parton",angle:"Một bài hát hoặc sân khấu của Dolly gắn với ký ức của fan."};
       note+=" So sánh với cách kể về một nghệ sĩ của Moonlight Melodies.";
     }
-  } else if(topic==="nfl"||topic==="sports"){
+  } else if(["nfl","soccer","basketball","baseball","sports"].includes(topic)){
     note="24 Page thể thao · 999 bài. Thử bản sắc đội, câu hỏi chiến thuật, tách trước và sau trận. Không suy tỷ lệ link từ đội khác.";
     if(/chiefs|arrowhead|kansas city/i.test(identity)){
       zone="America/Chicago";

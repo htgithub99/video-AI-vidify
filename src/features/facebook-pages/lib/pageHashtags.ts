@@ -1,5 +1,5 @@
 export const hashtagGuidance = (allowWeb: boolean) =>
-  "Hashtags are optional. Default to zero. Use none for engagement questions, check-ins or native color posts. " +
+  "Hashtags are optional. Default to zero. Use none for engagement questions or check-ins. " +
   "For stories, news" + (allowWeb ? " or link posts" : "") +
   ", use at most two only when a specific event, series or community tag adds context. Keep at least one caption untagged in a multi-post batch. Never pad, repeat a tag set or use generic reach tags. Put any tags on a separate final line.";
 export const hashtagRule = hashtagGuidance(true);

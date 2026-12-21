@@ -43,7 +43,7 @@ function Add-Fade {
  $g.FillRectangle([Brushes]::Black,0,510,432,30)
 }
 # Center using the visible glyphs. Limit width so long headlines keep safe margins.
-function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.035){
+function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.035,[switch]$Italic){
  $glyphs=[GraphicsPath]::new()
  $fmt=[StringFormat]::GenericTypographic
  $font=[Font]::new($face,$size,[FontStyle]::Bold,[GraphicsUnit]::Pixel)
@@ -52,6 +52,12 @@ function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$
  foreach($letter in $str.ToUpperInvariant().ToCharArray()){
    $glyphs.AddString([string]$letter,$face,[int][FontStyle]::Bold,$size,[PointF]::new($cursor,0),$fmt)
    $cursor+=$g.MeasureString([string]$letter,$font,[PointF]::Empty,$fmt).Width+$size*$tracking
+ }
+ if ($Italic) {
+   $slant=[Matrix]::new()
+   $slant.Shear(-0.19,0)
+   $glyphs.Transform($slant)
+   $slant.Dispose()
  }
  $box=$glyphs.GetBounds()
  $fit=[Math]::Min(1.0,$maxWidth/$box.Width)
@@ -130,19 +136,30 @@ Add-LineText 'CHANGES THE DEBATE.' 449 17 $white 216 320 .065;Save-Card L12
 Start-Card;Add-Photo 3 0 0 216 540;Add-Photo 9 216 0 216 540;Save-Card L13
 Start-Card;Add-Photo 10;Add-Inset 12 266 358 146;Save-Card L14
 Start-Card;Add-Photo 4;Save-Card L15
-Start-Card;$bg=[LinearGradientBrush]::new([Rectangle]::new(0,0,432,540),[Color]::Indigo,[Color]::Crimson,45.0);$g.FillRectangle($bg,0,0,432,540);$bg.Dispose()
-Add-LineText 'Which song' 239 39;Add-LineText 'takes you back?' 294 39;Save-Card L16
-Start-Card;Add-Photo 6 0 0 432 337 0;Add-LineText 'WHICH SONG' 386 38 ([Brushes]::Black);Add-LineText 'TAKES YOU BACK' 434 38 ([Brushes]::Black);Add-LineText 'TO YOUR FIRST SHOW?' 485 33 $red;Save-Card QUESTION
+Start-Card
+Add-Photo 11
+Add-Fade
+Add-LineText 'WHO WOULD YOU TRUST' 394 27 $white 216 398 0 -Italic
+Add-LineText 'WITH THE BALL ON' 430 27 $white 216 398 0 -Italic
+Add-LineText 'THE FINAL PLAY?' 466 27 $white 216 398 0 -Italic
+Save-Card L16
+
+# Preserve the original marker strokes on both paper samples.
+function Save-PaperCard($id,$source) {
+  $sample=[Image]::FromFile("$root/sources/$source")
+  Start-Card
+  $g.DrawImage($sample,[Rectangle]::new(0,0,432,540))
+  $sample.Dispose()
+  Save-Card $id
+}
+Save-PaperCard QUESTION 'question-paper.png'
+Save-PaperCard SIGN 'held-sign.png'
 Start-Card;Add-Photo 13 0 0 216 540;Add-Photo 11 216 0 216 540;Add-Fade;Add-LineText 'VS' 375 65;Add-LineText 'SUNDAY NIGHT' 457 40;Save-Card MATCHUP
 Start-Card;Add-Photo 12;Add-Fade;Add-LineText 'GAME STATS' 345 32
 foreach($i in 0..2){$x=72+144*$i;Add-LineText @(312,24,3)[$i] 425 48 $white $x 127;Add-LineText @('YARDS','PASSES','TD')[$i] 475 19 $white $x 128}
 Save-Card INFO
 $music.Dispose();$sports.Dispose()
-Start-Card;Add-Photo 15
-Add-LineText 'YOUR FIRST' 317 41 ([Brushes]::Black) 216 337
-Add-LineText 'COUNTRY' 370 45 ([Brushes]::Black) 216 337
-Add-LineText 'CONCERT?' 423 45 $red 216 337
-Save-Card SIGN;$editorial.Dispose()
+$editorial.Dispose()
 
 # Portable visual guide for assistants without access to the local app.
 $ids = @('L01','L02','L03','L04','L05','RIGHT','L06','BOTTOM','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','QUESTION','SIGN','MATCHUP','INFO')

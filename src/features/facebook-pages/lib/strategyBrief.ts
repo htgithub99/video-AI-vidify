@@ -1,14 +1,15 @@
+import { assignSlots, dailyRoles, discussion, linkRole, sampleGuide } from "./pagePlanRules.js";
 import type { FacebookPage, FacebookPost, PageAnalysisOptions, PageDevelopment } from "../../../types/facebookVia.js";
-import { angleSummary, pageStandouts } from "./strategyEvidence.js";
+import { angleSummary, pageStandouts, pairEvidence } from "./strategyEvidence.js";
 import { productionBrief } from "./productionBrief.js";
 import { articleAngles, audienceBrief, belongsToPage, pageAudience, triptychShots } from "./pageAudience.js";
 import { clicks, decision, linkType, measured, period, published, samples, stats } from "./marketingAnalytics.js";
-import { planningAdvice, dailyMixForVolume, developmentCheckpoints, developmentLabel, developmentSchedule } from "./pageDevelopment.js";
+import { planningAdvice, developmentCheckpoints, developmentLabel, developmentSchedule } from "./pageDevelopment.js";
 import { parseAnalysisOptions, vnPlanDate } from "./pageAnalysisOptions.js";
-import { audienceNight, capacity, commitments, minuteOf, preparation, separatedLinkSlots, spacing } from "./postingWindows.js";
+import { audienceNight, capacity, commitments, minuteOf, preparation, spacing } from "./postingWindows.js";
 import { eligibleBlog, formatPromptFor, webRules } from "./webEditorial.js";
 import { blogLink } from "./linkDraft.js";
-import { actualLayout, layoutHistory, layoutMenuEntry, layoutIds, layoutStyles, treatments, layoutGuidePath, type Treatment } from "./photoLayouts.js";
+import { actualLayout, layoutHistory, layoutMenuEntry, layoutIds, layoutStyles, treatments, layoutGuidePath, type LayoutId, type Treatment } from "./photoLayouts.js";
 import { captionPlainRule, captionSourceRule } from "./pageCaption.js";
 import { hashtagGuidance } from "./pageHashtags.js";
 
@@ -17,6 +18,7 @@ import { linkBudget, webTime } from "./linkAccounting.js";
 import { captionRange, editorialEvidence, editorialGoals, pageTimes, preferContext } from "./pageEditorial.js";
 import { evidence as scanEvidence, modeAdvice, movement } from "./smartScan.js";
 import { isLink, day } from "./marketingAnalytics.js";
+import { photorealisticImageRule, topicIdentityRule } from "./pageTopicRules.js";
 
 function evidence(p: FacebookPost, now: number, full = false) {
   const m = p.metrics;
@@ -25,8 +27,9 @@ function evidence(p: FacebookPost, now: number, full = false) {
     post: p.order,
     caption: full ? p.caption : p.caption.slice(0, 210),
     link: linkType(p),
-    layout: actualLayout(p),
-    imageSourceMode: p.imageSourceMode ?? (p.isAiImage ? "AI use, type unknown" : undefined),
+    imageStyle: p.publishedWithoutImage ? undefined : p.imageStyle,
+    layout: p.publishedWithoutImage ? undefined : actualLayout(p),
+    imageSourceMode: p.publishedWithoutImage ? undefined : p.imageSourceMode ?? (p.isAiImage ? "AI use, type unknown" : undefined),
     published: Number.isFinite(published(p)) ? new Date(published(p)).toISOString() : null,
     scanned: m.fetchedAt,
     reactions: count("reactions"),
@@ -69,6 +72,7 @@ export function strategyBrief(input: Input) {
     "Snapshot UTC " + new Date(now).toISOString() + " · schedule in Asia/Ho_Chi_Minh (UTC+7). Recheck current time before recommending action.",
     JSON.stringify({ page: page.name, niche: page.niche, bio: page.bio?.slice(0, 400), followers: page.followersCount, website: page.websiteUrl }),
     audienceBrief(audience),
+    topicIdentityRule(audience.topic),
     "Question angles, vary across posts: " + JSON.stringify(audience.questions),
     "Compare only like-aged groups of at least five. Smaller samples are hypotheses. Separate facts from tone and topic estimates. Do not infer CTR from engagement.",
     JSON.stringify({ prior7d: stats(period(posts, 7, now - 7 * day)), scan: scanEvidence(posts, now), cohorts: editorialEvidence(posts, now) }),
@@ -78,6 +82,7 @@ export function strategyBrief(input: Input) {
   ];
   const documentary = ["news", "politics"].includes(audience.topic);
   let allowWeb = false;
+  let recoveryStart: string | undefined;
   let startDate: string | undefined;
   if (target) {
     if (isLink(target)) throw new Error("Bài đã có link");
@@ -94,6 +99,9 @@ export function strategyBrief(input: Input) {
       "If remaining is zero, the post already has a link, or the launch has not started, choose WAIT or SKIP. If timing is missing, do not invent it. Check whether a link already exists when its status is unclear. No URL in the live caption.",
       ...(allowWeb ? ["When choosing EXISTING, verify the URL directly. If browsing is unavailable, never claim verification. For NEW, reuse the same single news source. Do not invent a gap in the catalog or fabricate a URL."] : []),
       "For unclear status require a check for an existing link before acting. Feedback is anonymized intent, never quote it. Give a Vietnamese decision and US English comment. Prefer recent material for new stories.",
+      sampleGuide(audience.topic),
+      topicIdentityRule(audience.topic),
+      "Use the strongest relevant Page discussion or sharing example above to inform the reading angle. Explain the new value privately. Use actual click evidence separately. Never change the selected post or its image.",
       "TASK: Decide whether and when to add a link to this exact post. Do not rewrite the live caption.",
       JSON.stringify({ ...evidence(target, now, true), existingComment: target.comment }),
       "Evaluate age, growth between scans, comment intent, shares, previous link placement and actual click/session evidence. Choose one of WAIT or SKIP" + (allowWeb ? ", EXISTING or NEW." : ".") + " For WAIT, state when to rescan and what would change your mind. Do not force a link, duplicate a link, or invent a threshold. For WAIT/SKIP stop after giving a useful non-promotional reply.",
@@ -106,56 +114,85 @@ export function strategyBrief(input: Input) {
     startDate = schedule.startDate;
     const booked = commitments(posts, date);
     const onDate = posts.filter((p) => {
-      const at = p.status === "scheduled" ? Date.parse(p.scheduledAt || "") : published(p);
-      return ["posted", "scheduled"].includes(p.status) && Number.isFinite(at) && vnPlanDate(at) === date;
+      const at = p.status !== "posted" ? Date.parse(p.scheduledAt || "") : published(p);
+      return ["posted", "scheduled", "draft"].includes(p.status) && Number.isFinite(at) && vnPlanDate(at) === date;
     });
     const budget = linkBudget(posts, date, now, modeKey, previous, base, options.restartLaunch);
-    const activeMode = schedule.phase === 5 ? "auto" : modeKey;
+    const requested = schedule.phase === 5 ? "auto" : modeKey;
+    const anchor = previous?.recoveryStart && previous.recoveryStart <= date ? previous.recoveryStart : date;
+    const plan = dailyRoles(audience.topic, requested, date, requested === "launch" ? startDate : anchor, posts, now, base, budget.remaining);
+    const activeMode = plan.active;
+    if (activeMode === "recovery") recoveryStart = anchor;
     const launch = activeMode === "launch";
-
+    const push = activeMode === "link_push";
     const words = (kind: string, context = false) => captionRange(kind, launch, context).join("–");
-    const max = Math.min(4, booked.count + capacity(date, now, booked.busy));
-    if ((schedule.day ?? 1) < 1 || max < Math.max(2, booked.count + 1)) throw new Error("Hãy chọn ngày khác còn đủ thời gian đăng.");
+    const max = Math.min(plan.roles.length, booked.count + capacity(date, now, booked.busy));
+    if ((schedule.day ?? 1) < 1 || max < 2) throw new Error("Hãy chọn ngày khác còn đủ thời gian đăng.");
     const preferredGap = activeMode === "recovery" ? 180 : 150;
     const isNight = audienceNight(date, audience.trialZone);
-    const choices = [];
-    if (booked.count >= 2) choices.push({ dailyTotal: booked.count, additional: 0, maxNewLinks: 0, suggestedEngagement: 0, suggestedStories: 0, suggestedTimesVN: [] });
-    const push = activeMode === "link_push";
-    const minimum = Math.max(2, booked.count + 1);
-    const totals = Array.from({ length: max - minimum + 1 }, (_, i) => push ? max - i : minimum + i);
-    for (const total of totals) {
-      const mix = dailyMixForVolume(schedule, base, total - booked.count, booked.count, budget.used);
-      const suggestedTimesVN = pageTimes(mix.total, date, now, posts, booked.busy, audience.trialZone, preferredGap);
-      // Do not increase volume solely by adding posts in the audience's night.
-      if (total > 2 && suggestedTimesVN.some((time) => isNight(minuteOf(time)))) {
-        if (push) continue;
-        break;
-      }
-      const limit = Math.min(budget.remaining, mix.links);
-      const linkPostTimesVN = push ? separatedLinkSlots(booked.booked, suggestedTimesVN, limit) : undefined;
-      const maxNewLinks = linkPostTimesVN?.length ?? limit;
-      const suggestedEngagement = push ? mix.total - maxNewLinks : mix.engagement;
-      const suggestedStories = mix.total - maxNewLinks - suggestedEngagement;
-      choices.push({ dailyTotal: total, additional: mix.total, maxNewLinks, suggestedEngagement, suggestedStories, suggestedTimesVN, linkPostTimesVN });
-      if (push) break;
+    let additional = Math.max(0, max - booked.count);
+    let suggestedTimesVN = additional ? pageTimes(additional, date, now, posts, booked.busy, audience.trialZone, preferredGap) : [];
+    while (additional && booked.count + additional > 2 && suggestedTimesVN.some(time=>isNight(minuteOf(time)))) {
+      additional--;
+      suggestedTimesVN = additional ? pageTimes(additional, date, now, posts, booked.busy, audience.trialZone, preferredGap) : [];
     }
-    const availableLinks = Math.max(0, ...choices.map(choice => choice.maxNewLinks));
+    const albumTaken = onDate.some(p=>!p.publishedWithoutImage && actualLayout(p)==="L10");
+    const slots = assignSlots(plan.roles, booked.booked, suggestedTimesVN, budget.remaining, push, documentary, albumTaken);
+    const linkPostTimesVN = slots.filter(s=>linkRole(s.role)).map(s=>s.time);
+    const availableLinks = linkPostTimesVN.length;
+    const suggestedEngagement = slots.filter(s=>discussion(s.role)).length;
+    const candidatesFor = (slot: (typeof slots)[number]) => {
+      const metricRows = standouts.rows.filter(row => row.highestObserved.some(metric => metric === slot.metric));
+      // Keep an interaction reference available for every slot. Link slots get
+      // click evidence first, then a separate interaction example for the angle.
+      const interactionRows = standouts.rows.filter(row => row.highestObserved.some(metric => metric === "comments" || metric === "shares" || metric === "reactions"));
+      const rows = slot.metric === "clicks" ? [...metricRows, ...interactionRows] : metricRows.length ? metricRows : interactionRows;
+      return [...new Set(rows.map(row => row.post))].slice(0, 4);
+    };
+    const anchorCandidates = standouts.rows.filter(row => {
+      const source = recent.find(p => p.order === row.post);
+      if (!source) return false;
+      const caption = source.caption.trim();
+      const genericOpening = /^(what|which|favorite|who|can we|drop|is this|tough one|man,)/i.test(caption);
+      const namedSubject = /["“].+["”]|\b[A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,}){1,2}\b/.test(caption);
+      return !genericOpening || namedSubject;
+    }).map(row => row.post).slice(0, 4);
+    const choices = [{dailyTotal:booked.count+additional, additional, maxNewLinks:availableLinks, suggestedEngagement,
+      suggestedStories:additional-suggestedEngagement-availableLinks, suggestedTimesVN, linkPostTimesVN, slots: slots.map(slot=>({
+        ...slot,
+        topicAnchorRule: topicIdentityRule(audience.topic),
+        anchorCandidates,
+        pageCandidates:candidatesFor(slot),
+      }))}];
+    if (!additional) {
+      return {text:["No additional posts. Do not create, edit, upload or publish anything. Explain in Vietnamese that the date is full or no suitable slot remains.",
+        JSON.stringify({page:page.name,date,activeMode,booked:booked.booked,busyMinutesFromMidnight:booked.busy,choices})].join("\n\n"),startDate,recoveryStart,allowWeb:false};
+    }
+    const pairs = new Set<string>(slots.flatMap(s=>s.allowedPairs));
+    const relevant = (id: LayoutId) => layoutStyles(id,documentary).filter(style=>pairs.has(id+":"+style));
+    const usedStyles = new Set(layoutIds.flatMap(relevant));
+    const usedLayout = (id: LayoutId) => relevant(id).length > 0;
     allowWeb = availableLinks > 0;
     lines.push(
       "TASK: Research, plan and produce the additional posts for " + date + " VN only. " + developmentLabel(schedule),
-      planningAdvice(activeMode, schedule.phase, availableLinks),
+      "Preferred daily volume including bookings: " + choices[0].dailyTotal + ". Follow exactly the attached slots. Strategy: " + activeMode + (plan.cycleDay ? " · day " + plan.cycleDay : ""),
+      planningAdvice(activeMode, schedule.phase, availableLinks, true),
+      sampleGuide(audience.topic),
+      topicIdentityRule(audience.topic),
+      "For EACH slot cite a specific strong Page post ID, observed metric and age privately. Keep the proven topic or audience motive, change the event, angle, wording and imagery. Compare recent drafts and avoid reusing a story. Prioritize the supplied Page candidates for the slot metric. For links find an engaging subject first, then assess actual click evidence separately. With sparse history combine real signals and same-niche references. With no local signal cite the closest supplied reference and explain the adaptation. If none fits, label a hypothesis. Never invent IDs or use examples as factual sources.",
+      "Each slot lists allowedPairs as layoutId:imageStyle plus topicAnchorRule and anchorCandidates. Before writing that slot, choose one concrete subject connected to the Page from the supplied evidence or a verified current subject. State the named subject privately and keep it as the primary subject in the caption, comment and image. Never replace it with a generic memory, mood or audience question. Choose exactly one pair inside that slot, matching source photos and topic first, then comparable results for that pair. Avoid repeating a recent pair if equally suitable. Explain the choice privately. Do not combine options across slots. Q and C must show the complete question on the image. For V show the actual choices. Add context in the caption and a distinct detail in the comment. Never repeat the same question.",
+      "If a confirmed news item is unavailable, choose a sourced evergreen subject within the slot. If a proposed article has no extra value, keep the story standalone with the same compatible pair and no URL.",
       standouts.rows.length ? [
         "Page standouts (30d, post IDs above): " + JSON.stringify(standouts.rows),
         "Highest raw totals are hypotheses only. Without matched data do not claim an advantage. Comparisons = [post, median] at the same age and link type. Contrast reaction leaders with typicalPost when available. Inspect opening, emotion, audience motive, first comment and known visual format. Never infer unseen images or credit hashtags alone.",
-        "In the diagnosis cite post IDs, evidence and uncertainty. Test one transferable feature on a fresh subject; explain which post uses it. Do not copy bait, comment quotas, forced replies or mass mentions. Vary remaining angles. If making multiple posts, include a separate memory or community topic unless Page evidence supports full event coverage. Judge click potential separately.",
+        "In the diagnosis cite post IDs, evidence and uncertainty. For each slot identify its own transferable feature and what changes. Do not copy bait, comment quotas, forced replies or mass mentions. Vary remaining angles. Respect the assigned roles. Judge click potential separately.",
       ].join("\n") : "No positive Page signal yet. Test distinct audience motives and measure at 24h/72h. Do not claim a winning format.",
       "Already drafted (avoid repeats): " + JSON.stringify(posts.filter(p => p.status === "draft" && p.caption).sort((a,b)=>b.order-a.order).slice(0,8).map(p=>[p.order,p.caption.slice(0,110)])),
       ...(launch ? [schedule.summary] : []),
       ...(activeMode === "traffic" || push ? [] : [modeAdvice[activeMode]]),
       "Aim for " + preferredGap + " minutes apart. trialZone is a US audience hypothesis, not measured geography. Favor comparable Page data. All times below are VN.",
-      JSON.stringify({ budget, trialZone: audience.trialZone, startDate, booked: booked.booked, busyMinutesFromMidnight: booked.busy, choices, scheduled: posts.filter((p) => p.status === "scheduled" && vnPlanDate(Date.parse(p.scheduledAt || "") || 0) === date).map((p) => p.caption.slice(0, 200)) }),
-      (activeMode === "link_push" && allowWeb ? "Use the largest listed choice. linkPostTimesVN gives post times, separate from delayed comments. " : "Pick one listed daily total including bookings. Use fewer if evidence or time is limited. Never exceed maxNewLinks. ") +
-        "New posts = engagement + standalone stories + links. Replace unused link slots with engagement. Schedule 07:00–23:30 VN, at least " +
+      JSON.stringify({ budget, trialZone: audience.trialZone, startDate, booked: booked.booked, busyMinutesFromMidnight: booked.busy, choices, scheduled: posts.filter((p) => (p.status === "scheduled" || p.status === "draft") && vnPlanDate(Date.parse(p.scheduledAt || "") || 0) === date).map((p) => p.caption.slice(0, 200)) }),
+      "Follow the listed roles and times. Never exceed maxNewLinks. linkPostTimesVN gives post times, separate from delayed comments. Schedule 07:00–23:30 VN, at least " +
         preparation +
         " minutes from now and " +
         spacing +
@@ -165,10 +202,10 @@ export function strategyBrief(input: Input) {
         audience.hours +
         " hours if needed. Read the source itself. Avoid recent hooks.",
       "Vary subjects and motivations across the day. Check scheduled posts. Never repackage one event as multiple similar questions.",
-      "Give a short diagnosis, 7/30-day priorities, then for each new post: date, time, objective, angle, final concise caption, authentic discussion question, first comment, photo count, layout ID and production instructions. Optimize meaningful comments, shares and reactions without engagement bait. Vary openings. No URLs in captions.",
-      allowWeb ? "Rank candidates by reader demand, verifiable extra value and actual clicks when available. Consider " + articleAngles[audience.topic] + ". Keep simple opinions and reactions on Facebook. For every link post, give the key fact and one natural question in the caption. Add a useful detail, concrete reading benefit and direct URL in the delayed comment. Specify its VN time. No withheld answer, generic CTA or engagement bait." : "",
+      "Give a short diagnosis, 7/30-day priorities, then for each new post: date, time, objective, angle, final concise caption, an authentic question where appropriate, first comment, photo count, layout ID and production instructions. Optimize meaningful comments, shares and reactions without engagement bait. Vary openings. No URLs in captions.",
+      allowWeb ? "Rank candidates by reader demand, verifiable extra value and actual clicks when available. Consider " + articleAngles[audience.topic] + ". Keep simple opinions and reactions on Facebook. For every link post, give the key fact in the caption and one natural question on the image or in the caption. Add a useful detail, concrete reading benefit and direct URL in the delayed comment. Specify its VN time. No withheld answer, generic CTA or engagement bait." : "",
       "Caption body word targets excluding hashtags. " +
-        (documentary ? "Use context before questions. " : "Quick question first " + words("Engagement") + " words. ") +
+        (documentary ? "Use context before questions. " : "With an on-image question add 5–25 words of context. ") +
         "Context question " +
         words("Engagement", true) +
         ", standalone story " +
@@ -181,31 +218,35 @@ export function strategyBrief(input: Input) {
       allowWeb ? captionSourceRule : captionPlainRule,
       hashtagGuidance(allowWeb),
       "Choose imageSourceMode by purpose and comparable results. For " + (allowWeb ? "link posts, " : "") + "current news, politics or factual match reports use REAL_HD only.",
+      documentary ? "Documentary image rule: use genuine photographs or source documents only. Preserve the record and do not generate or simulate scenes." : photorealisticImageRule,
       "Only when REAL_HD is selected: use genuine HD photos and restore the final composition.",
       documentary
         ? "Use REAL_HD only. Preserve the documentary record."
         : [
-            "For other eligible stories choose the best fit among all five modes. Do not default to REAL_HD just because a real photo exists.",
+            "For other eligible stories choose the best fit among all four modes. Do not default to REAL_HD just because a real photo exists.",
             "AI_RESTORED_REAL: for degraded archives, legends and historical memories, repair scratches, fading and noise from the reference. Preserve identity, age, expression, uniform, grain and period details. Never invent missing features.",
             "AI_EXTENDED_REAL: for a good photo that cannot fit 4:5 without cutting the subject, lock the original subject and extend only the surrounding background. Match light, perspective and texture. Add no people, text or events.",
-            "AI_GENERATED: for hypothetical or emotional concepts, create an original clearly labeled illustration with a defined mood, style, focal point and mobile-readable composition. Never present it as a real event or documentary photo.",
-            "FB_NATIVE_COLOR: for a very short, standalone community question that needs no visual evidence, use a legible native background and at most 115 characters without hashtags. Use L16 with no uploaded image.",
+            "AI_GENERATED: for hypothetical or emotional concepts, create a camera-realistic AI scene with a defined mood, style, focal point and mobile-readable composition. It must look photographed, never illustrated. Never present it as a real event or documentary photo.",
           ].join("\n") +
             " " +
-            (onDate.some((p) => p.imageSourceMode === "AI_GENERATED") ? "No more AI illustrations on the selected date." : onDate.some((p) => !p.imageSourceMode && p.isAiImage) ? "Previous AI use is unclassified. Verify before suggesting an illustration. Limit one illustration per day." : "At most one AI illustration on the selected date.") +
-            " Restoration is distinct from illustration.",
-      "Choose the image mode first, then a compatible layout. Give ID, reason, source count, output count and safe crop. Numbers in parentheses count real source photos. Output one file except L10 and native text. " +
-        (documentary ? "" : "For original illustrations use a single composition and zero source photos. For FB_NATIVE_COLOR use L16, zero image files and the native Facebook background. ") +
-        "For image files use full bleed 4:5 1080×1350, no stretching, outer frames or cut faces. Avoid repeated layouts. Only L10 is an album of 3–5 separate files. " + (onDate.some((p) => actualLayout(p) === "L10") ? "No further album on the selected date." : "Max one album per day."),
+            (onDate.some((p) => !p.publishedWithoutImage && p.imageSourceMode === "AI_GENERATED") ? "No more AI-generated scenes on the selected date." : onDate.some((p) => !p.imageSourceMode && p.isAiImage) ? "Previous AI use is unclassified. Verify before suggesting a generated scene. Limit one generated scene per day." : "At most one AI-generated scene on the selected date.") +
+            " Restoration and background extension do not count toward this limit.",
+      "Choose the image mode first, then a compatible layout. Give ID, reason, source count, output count and safe crop. Numbers in parentheses count real source photos. Output one file except L10. " +
+        (documentary ? "" : "For generated scenes use a single composition and zero source photos. ") +
+        "For image files use full bleed 4:5 1080×1350, no stretching, outer frames or cut faces. Avoid repeated layouts. Only L10 is an album of 3–5 separate files. " + (albumTaken ? "No further album on the selected date." : "Max one album per day."),
       "Pick exactly one imageStyle from the brackets on the chosen layout. Preserve its geometry and seams over general style advice.",
       layoutIds.flatMap(id => {
-        const styles = layoutStyles(id, documentary);
+        const styles = relevant(id);
         return styles.length ? [layoutMenuEntry(id) + " [" + styles.join("|") + "]"] : [];
       }).join("\n"),
-      "L05 shot order (hero / upper / lower): " + triptychShots[audience.topic] + ". Use three different photos; if unavailable choose another layout.",
-      "Use layoutId for geometry and its allowed imageStyle for presentation. For L05 prefer layoutVariant RIGHT (L05) with the hero on the right as in RIGHT.png. Omit layoutVariant for the mirrored left hero (L05.png). L06 defaults top, optional BOTTOM (L06). L11 requires QUOTE, L12 NEWS, L10/L15 CLEAN. Keep any inset clear of text." + (documentary ? " Documentary photos only, no simulated scenes." : " L16 and NATIVE are exclusive to FB_NATIVE_COLOR. SIGN only for a genuine sign or labeled illustration."),
-      "Across all layouts and styles, typeset every added text element in Montserrat Bold (700), uppercase with light tracking (sources/Montserrat-Bold.ttf beside the guide). Preserve original lettering in photos. Add no text to CLEAN. Facebook controls native text.",
-      (Object.keys(treatments) as Treatment[]).filter(key => layoutIds.some(id => layoutStyles(id, documentary).includes(key))).map(key => {
+      usedLayout("L05") && "L05 shot order (hero / upper / lower): " + triptychShots[audience.topic] + ". Use three different photos; if unavailable choose another layout.",
+      usedLayout("L05") && "L05: layoutVariant RIGHT uses RIGHT.png with hero on right. Omit layoutVariant for a left hero.",
+      usedLayout("L06") && "L06 defaults top, optional BOTTOM (L06).",
+      usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for short questions, 5–14 words.",
+      usedStyles.has("SIGN") && "SIGN: genuine sign or a photorealistic AI fan scene with AI label. Use 5–14 words.",
+      usedStyles.has("QUESTION") && "QUESTION: use 6–16 words.",
+      "Keep insets clear of text. Default font Montserrat Bold (700) uppercase. Use the selected treatment's lettering instead when specified. Preserve existing lettering. Never add text to CLEAN.",
+      (Object.keys(treatments) as Treatment[]).filter(key => usedStyles.has(key)).map(key => {
         const [, , ref, rule] = treatments[key];
         return key + " — " + rule + " " + (ref.startsWith("L") ? "See " + ref : ref + ".png");
       }).join("\n"),
@@ -216,8 +257,9 @@ export function strategyBrief(input: Input) {
         : documentary ? "Public affairs: use sourced portraits side by side or a contextual press image. Keep reporting neutral."
         : audience.golden || ["music","country"].includes(audience.topic) ? "Music: favor clean Golden Hits Rewind storytelling, stage and archival moments of the same artist, thin or seamless joins, no captions on collages."
         : ["film","celebrity","entertainment"].includes(audience.topic) ? "Entertainment: favor clean portraits and connected moments from the same career or event." : "Match the Page's topic and visual identity.",
-      "Use attached layout-guide.png or http://localhost:3002" + layoutGuidePath + " or the chosen variant PNG (otherwise ID.png) in that folder. Offline: use inline geometry from top left. Copy geometry only.",
-      "Measured layout history at 24h: " + JSON.stringify(layoutHistory(posts, now).filter((x) => x.n)),
+      "Use attached layout-guide.png or http://localhost:3002" + layoutGuidePath + " or the chosen variant PNG (otherwise ID.png) in that folder. Offline: use inline geometry from top left. Match the layout and lettering style of the selected preview. Use fresh text and imagery for this Page.",
+      "Pair evidence at 24h (same Page, only matched groups of 5+, median per-post rates): " + JSON.stringify(pairEvidence(recent, now, pairs)),
+      "Measured layout history at 24h: " + JSON.stringify(layoutHistory(posts, now).filter((x) => x.n && usedLayout(x.id))),
       allowWeb ? "Reuse an exact article match first. If new, follow the upload instructions below." : "",
     );
   }
@@ -252,5 +294,5 @@ export function strategyBrief(input: Input) {
     .replace(/\b(access_token|api_key|auth_token|refresh_token|client_secret|password|sessionid|xs|c_user)=([^&\s"#;]+)/gi, "$1=[redacted]")
     .replace(/\bBearer\s+[\w.~-]+/gi, "Bearer [redacted]")
     .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, "[email]");
-  return { text, startDate, allowWeb };
+  return { text, startDate, recoveryStart, allowWeb };
 }

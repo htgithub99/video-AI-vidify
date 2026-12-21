@@ -1,0 +1,136 @@
+import type { FacebookPost, PageGrowthMode } from "../../../types/facebookVia.js";
+
+import { day, decision, linkType, median, period, published } from "./marketingAnalytics.js";
+import { vnPlanDate } from "./pageAnalysisOptions.js";
+import { layoutStyles, type LayoutId, type Treatment } from "./photoLayouts.js";
+import { checkpoint } from "./smartScan.js";
+import { commitments, separatedLinkSlots } from "./postingWindows.js";
+
+type Pair = `${LayoutId}:${Treatment}`;
+export const formats = {
+  Q: ["Direct question about a person or situation", "comments", ["L01:QUESTION","L02:QUESTION","L16:OVERLAY"]],
+  C: ["Community memory or fan experience", "comments", ["L02:SIGN","L02:QUESTION","L16:OVERLAY"]],
+  V: ["Compare, predict or choose. Score predictions require OVERLAY. Use nine real options for L09.", "comments", ["L04:MATCHUP","L09:INFO","L16:OVERLAY"]],
+  E: ["One human moment, 20–60 words", "reactions", ["L01:CLEAN","L02:CLEAN","L03:CLEAN","L13:CLEAN","L11:QUOTE"]],
+  S: ["Standalone story with a turning point", "shares", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L07:CLEAN","L08:CLEAN","L10:CLEAN","L13:CLEAN"]],
+  N: ["Verified development or sourced statement", "shares", ["L12:NEWS","L11:QUOTE","L15:CLEAN","L05:CLEAN","L06:CLEAN"]],
+  G: ["Explain one verified detail", "shares", ["L14:INFO","L14:CLEAN","L02:INFO","L06:CLEAN"]],
+  I: ["Article explaining a decision or consequence. NEWS only for real news.", "clicks", ["L14:INFO","L14:CLEAN","L06:CLEAN","L12:NEWS","L16:OVERLAY"]],
+  J: ["Article adding context to a turning point or verified timeline", "clicks", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L13:CLEAN"]],
+} as const satisfies Record<string, readonly [string,string,readonly Pair[]]>;
+export type Role = keyof typeof formats;
+export const linkRole = (r: Role) => r === "I" || r === "J";
+export const discussion = (r: Role) => r === "Q" || r === "V" || r === "C";
+
+// Columns: sports, music, entertainment, public affairs, general. Each letter is a role, never a fixed layout.
+const groups = {nfl:0,soccer:0,basketball:0,baseball:0,sports:0,country:1,music:1,film:2,celebrity:2,entertainment:2,politics:3,news:3,general:4} as const;
+type Topic = keyof typeof groups;
+const recovery = [["QC","SE","SQ","NQ","QE"],
+  ["CE","EQ","ES","GN","CS"],
+  ["VS","CS","QE","QG","EQ"],
+  ["QE","SQ","SE","NG","QS"],
+  ["VQ","ES","EC","GQ","GE"],
+  ["CS","QE","CS","NS","CE"],
+  ["QE","SE","SQ","QG","QE"]];
+const launch = [["CQ","SE","SQ","NQ","QE"],
+  ["VE","EC","ES","GN","SQ"],
+  ["QS","ES","QE","QG","CS"],
+  ["QC","SQ","ES","NG","EQ"],
+  ["VG","SE","SV","GQ","GE"],
+  ["CE","CS","SQ","NS","QS"],
+  ["QV","ES","ES","QN","CE"],
+  ["CS","SC","SE","NG","QS"],
+  ["QG","EG","QS","QG","CG"],
+  ["QI","EJ","EJ","NI","QI"],
+  ["VC","SC","SQ","GQ","EC"],
+  ["CJ","SI","QI","QJ","CJ"],
+  ["VE","CS","ES","NG","GE"],
+  ["QS","SE","SQ","QS","QE"]];
+const recurring = {
+  growth: ["CSV","SCE","SQE","NQG","QSE"],
+  traffic: ["QIE","EJC","QJE","GIQ","CIE"],
+  steady: ["QEG","SEQ","ESQ","NGQ","EQG"],
+  link_push: ["ICJQ","JCIE","JQIE","IQJG","ICJQ"],
+};
+
+const examples = [
+  "Bears Spirit Hub #8: two opponents. Red Kingdom Wire #5: fan identity over a photo. Lone Star Field #17: fan sign. Transfer the motivation to the actual sport, never the team or slogans.",
+  "Golden Hits Rewind #361: private life versus stage, 4853 comments. #124: turning point, 951 shares. #181: recording decision, 731 shares. #72: deeper artist story, 830 shares. Open with a scene or sound, not a generic question.",
+  "Behind The Screen #12 and #5: two career moments. Silver Veil Stories #21 and #12: related portraits. Use a public milestone, avoid speculation.",
+  "Beyond The Surface #32 and #40: legible question. Golden Aura #3: linked moments. Ask about concrete consequences, never partisan endorsement.",
+  "No verified close match. Use a practical issue for this audience. Label any cross-topic transfer as a hypothesis, never invent reference IDs.",
+];
+export function sampleGuide(topic: Topic) {
+  return "Reference examples (technique only, not news or Page metrics): " + examples[groups[topic]];
+}
+
+function automatic(posts: readonly FacebookPost[], now: number, base: ReturnType<typeof decision>) {
+  const window = (end: number) => period(posts,7,end).filter(p=>linkType(p)==="0-Link")
+    .flatMap(p=>checkpoint(p,24,now) ?? []);
+  const last = window(now-day), prior = window(now-8*day);
+  if (last.length >= 5 && prior.length >= 5) {
+    const middle = (a: typeof last, key: "comments"|"shares"|"reactions") => median(a.map(x=>x[key])) ?? 0;
+    if (middle(last,"comments") < middle(prior,"comments") && middle(last,"reactions") < middle(prior,"reactions")) return "recovery";
+    if (middle(last,"shares") > middle(prior,"shares")) return "growth";
+  }
+  if (base.quota && base.proof >= 3) return "traffic";
+  return "steady";
+}
+
+export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, start: string | undefined,
+  posts: readonly FacebookPost[], now: number, base: ReturnType<typeof decision>, remaining: number) {
+  const col = groups[topic];
+  const active = mode === "auto" ? automatic(posts, now, base) : mode;
+  const elapsed = Math.max(0, Math.round((Date.parse(date)-Date.parse(start || date))/day));
+  const index = active === "recovery" ? elapsed % 7 : elapsed;
+  const sequence = active === "launch" ? launch[index] : active === "recovery" ? recovery[index] : recurring[active];
+  const roles = Array.from(sequence[col]) as Role[];
+  if (active === "steady") {
+    const counts = new Map<string,number>();
+    for (const p of period(posts,30,now)) {
+      const d = vnPlanDate(published(p));
+      if (d < date) counts.set(d,(counts.get(d) ?? 0)+1);
+    }
+    const recent = [...counts.keys()].sort().slice(-7).map(d=>counts.get(d)!);
+    if (recent.filter(n=>n>=3).length <= recent.length/2 || (mode==="auto" && base.all.measured<5)) roles.length=2;
+  }
+  if ((active==="steady" || active==="growth") && remaining && base.proof && (mode!=="auto" || base.all.measured>=5)) {
+    const i = roles.findIndex(r=>r==="S" || r==="G");
+    if (i>=0) roles[i] = roles[i]==="S" ? "J" : "I";
+  }
+  return {active, cycleDay:active==="recovery" || active==="launch" ? index+1 : undefined, roles};
+}
+
+export function allowedPairs(role:Role, documentary:boolean, albumTaken:boolean) {
+  return formats[role][2].filter(pair=>{
+    const [id,style] = pair.split(":") as [LayoutId,Treatment];
+    return !(albumTaken && id==="L10") && layoutStyles(id,documentary).includes(style);
+  });
+}
+
+export function assignSlots(roles: Role[], booked: ReturnType<typeof commitments>["booked"], times: string[],
+  remaining: number, push: boolean, documentary: boolean, albumTaken: boolean) {
+  const open = [...roles];
+  // Consume the matching role first. Legacy posts can lack metadata.
+  for (const p of [...booked].sort((a,b)=>Number(b.link)-Number(a.link))) {
+    let index = open.findIndex(r=>linkRole(r)===p.link && p.pair && (formats[r][2] as readonly string[]).includes(p.pair));
+    if (index<0) index = open.findIndex(r=>linkRole(r)===p.link);
+    if (open.length) open.splice(Math.max(index,0),1);
+  }
+  const eligible = open.filter(linkRole).slice(0,remaining);
+  const links = push ? separatedLinkSlots(booked,times,eligible.length) :
+    times.filter((_,i)=>linkRole(open[i])).slice(0,remaining);
+  const others = open.filter(r=>!linkRole(r));
+  return times.map((time,i)=>{
+    let role = open[i];
+    if (push) role = links.includes(time) ? eligible.shift()! : others.shift() ?? "Q";
+    if (linkRole(role) && !links.includes(time)) {
+      // A link role cannot occupy a non-link slot. Prefer the remaining
+      // non-link role from the same daily plan before the generic question.
+      const fallback = others.shift();
+      role = fallback ?? (role === "I" ? "G" : "S");
+    }
+    const [purpose,metric] = formats[role];
+    return {time,role,purpose,metric,allowedPairs:allowedPairs(role,documentary,albumTaken)};
+  });
+}

@@ -21,7 +21,7 @@ const blog = { ...target, blogStatus: "uploaded", blogTitle: "Country song", blo
 const input = { page, posts: [target, { ...target, pageFolder: "other", caption: "SECRET" }], blogs: [blog, { ...blog, viaId: "x", blogTitle: "SECRET" }, { ...blog, blogUrl: "https://www.facebook.com/SECRET" }], rules: "CUSTOM_RULE", now };
 for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   const result = strategyBrief({ ...input, options: { mode, targetDate: "2026-12-20" } });
-  assert.ok(mode === "link_push" ? result.text.includes('"mode":"link_push"') && result.text.includes('"maxNewLinks":2') : result.text.includes('"additional":1'));
+  assert.ok(result.text.includes('"additional":'+(mode==="link_push"?3:["growth","traffic"].includes(mode)?2:1)),mode);
   assert.ok(result.text.includes("08:00"));
   assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
   for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "Compose the complete final layout first", "status draft", "media.png", "Verify each news story using one reliable source only", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
@@ -69,17 +69,17 @@ for (const n of [1, 3, 4, 7, 8, 10, 11, 12, 14, 15]) {
   assert.equal(b.day, n);
   const launchText = strategyBrief({...input, posts:cohort, previous:prev, options:{mode:"launch",targetDate:date}}).text;
   if (n <= 14) assert.ok(launchText.includes(n <= 3 ? "Days 1–3" : n <= 7 ? "Days 4–7" : n <= 10 ? "Days 8–10" : "Days 11–14"));
-  else assert.ok(launchText.includes("Start with two on sparse evidence"));
+  else assert.ok(launchText.includes("Strategy: steady"));
   assert.equal(b.limit, [10, 12].includes(n) ? 1 : 0);
   assert.equal(linkBudget(cohort.slice(0, 4), date, now, "launch", prev).limit, 0);
   assert.equal(linkBudget(cohort, date, now, "launch", prev, undefined, true).day, 1);
 }
 assert.equal(linkBudget(cohort, date, now, "traffic").limit, 1);
-const readChoices = (text: string) => JSON.parse(text.split("\n\n").find((s) => s.includes('"busyMinutesFromMidnight"'))!).choices as { additional: number; suggestedStories: number; suggestedEngagement: number; maxNewLinks: number; linkPostTimesVN?: string[]; suggestedTimesVN: string[] }[];
+const readChoices = (text: string) => JSON.parse(text.split("\n\n").find((s) => s.includes('"busyMinutesFromMidnight"'))!).choices as { slots: {role:string;allowedPairs:string[];time:string;topicAnchorRule?:string;anchorCandidates?:number[]}[]; additional: number; suggestedStories: number; suggestedEngagement: number; maxNewLinks: number; linkPostTimesVN?: string[]; suggestedTimesVN: string[] }[];
 const request = { ...input, posts: [target, planned], options: { targetDate: date } };
 for (const imageSourceMode of ["REAL_HD", "AI_RESTORED_REAL", "AI_EXTENDED_REAL", "AI_GENERATED", undefined] as const) {
   const text = strategyBrief({ ...request, posts: [{ ...target, imageSourceMode, isAiImage: true }] }).text;
-  assert.ok(text.includes(imageSourceMode === "AI_GENERATED" ? "No more AI illustrations" : imageSourceMode ? "At most one AI illustration" : "Previous AI use is unclassified"));
+  assert.ok(text.includes(imageSourceMode === "AI_GENERATED" ? "No more AI-generated scenes" : imageSourceMode ? "At most one AI-generated scene" : "Previous AI use is unclassified"));
   const slots = commitments([{ ...planned, imageSourceMode, isAiImage: true }], date);
   assert.equal(slots.hasAi, imageSourceMode === "AI_GENERATED");
   assert.equal(slots.booked[0].imageSourceMode, imageSourceMode ?? "AI use, type unknown");
@@ -87,7 +87,7 @@ for (const imageSourceMode of ["REAL_HD", "AI_RESTORED_REAL", "AI_EXTENDED_REAL"
 const tomorrow = vnPlanDate(now, 1);
 const nextAlbum = { ...planned, scheduledAt: tomorrow + "T16:00:00+07:00", layoutId: "L10" as const, imageSourceMode: "REAL_HD" as const, isAiImage: true };
 const future = strategyBrief({ ...input, posts: [{ ...target, imageSourceMode: "AI_GENERATED" }, nextAlbum], options: { targetDate: tomorrow } }).text;
-assert.ok(future.includes("No further album on the selected date.") && future.includes("At most one AI illustration on the selected date."));
+assert.ok(future.includes("No further album on the selected date.") && future.includes("At most one AI-generated scene on the selected date."));
 assert.ok(future.includes('"imageSourceMode":"REAL_HD"') && !future.includes('"ai":true'));
 const withQuota = { ...input, posts: cohort, options: { mode: "traffic" as const, targetDate: date } };
 const withBlog = strategyBrief(withQuota);
@@ -110,13 +110,13 @@ const protectedText = strategyBrief({ ...withQuota, rules: "access_token=SECRET 
 assert.ok(!protectedText.includes("SECRET") && !protectedText.includes("private@example.org"));
 assert.equal(protectedText.split('"url":"https://example.org/story"').length, 2);
 assert.throws(() => strategyBrief({ ...request, now: Date.parse("2026-12-21T00:00:01+07:00") }));
-assert.throws(() => strategyBrief({ ...request, posts: [target, ...[12, 16, 20].map((h) => ({ ...planned, folderName: String(h), scheduledAt: date + "T" + h + ":00:00+07:00" }))] }));
+assert.match(strategyBrief({ ...request, posts: [target, ...[12, 16, 20].map((h) => ({ ...planned, folderName: String(h), scheduledAt: date + "T" + h + ":00:00+07:00" }))] }).text,/No additional posts/);
 const recoveryInput = { ...input, page: { ...page, name: "Arrowhead Sideline Daily", niche: "NFL" }, posts: [], now: Date.parse(date + "T13:23:16+07:00"), options: { targetDate: date, mode: "recovery" as const } };
 const recoveryText = strategyBrief(recoveryInput).text;
 const recoveryChoices = readChoices(recoveryText);
 assert.deepEqual(recoveryChoices[0].suggestedTimesVN, ["20:00", "23:00"]);
-assert.deepEqual(recoveryChoices.map(c=>c.additional), [2, 3]);
-assert.deepEqual(recoveryChoices[1].suggestedTimesVN, ["20:00", "21:45", "23:30"]);
+assert.deepEqual(recoveryChoices.map(c=>c.additional), [2]);
+
 assert.ok(recoveryChoices.every((c) => c.suggestedTimesVN.every((time) => minuteOf(time) >= 1200)));
 const late = readChoices(strategyBrief({ ...recoveryInput, now: Date.parse(date + "T21:15:00+07:00") }).text);
 assert.deepEqual(late[0].suggestedTimesVN, ["22:00", "23:30"]);
@@ -154,7 +154,24 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
           const result = strategyBrief({ ...input, page: testPage, posts, now: at, options: { targetDate, mode } });
           const text = result.text;
           assert.ok(text.includes(targetDate + " VN only") && text.includes(audience.label), context);
-          assert.ok(text.includes(triptychShots[audience.topic]) && text.includes("Montserrat Bold (700)") && text.includes("RIGHT.png") && text.includes("slanted red ribbon"), context);
+          const [selected] = readChoices(text);
+          assert.equal(selected.slots.length, selected.additional, context);
+          const pairs = new Set(selected.slots.flatMap(s=>s.allowedPairs));
+          assert.deepEqual(selected.slots.map(s=>s.time), selected.suggestedTimesVN,context);
+          assert.ok(text.includes("For EACH slot") && text.includes("Montserrat Bold (700)"),context);
+          for (const slot of selected.slots) {
+            assert.ok(slot.allowedPairs.length,context);
+            assert.ok(slot.topicAnchorRule && slot.topicAnchorRule.length > 20, context);
+            assert.ok(Array.isArray(slot.anchorCandidates), context);
+            if (["Q","C","V"].includes(slot.role)) assert.ok(slot.allowedPairs.every(p=>!p.endsWith(":CLEAN")),context);
+            if (documentary) assert.ok(slot.allowedPairs.every(p=>!/:SIGN|:MATCHUP/.test(p)),context);
+          }
+          if (pairs.has("L05:CLEAN")) assert.ok(text.includes(triptychShots[audience.topic]) && text.includes("RIGHT.png"),context);
+          if (pairs.has("L16:OVERLAY")) assert.ok(text.includes("L16 requires OVERLAY") && text.includes("bold italic white"),context);
+          if (pairs.has("L12:NEWS")) assert.ok(text.includes("slanted red ribbon") && text.includes("only for genuine breaking news"),context);
+          if (pairs.has("L02:QUESTION")) assert.ok(text.includes("warm ivory paper") && text.includes("black marker"),context);
+
+
           assert.equal(text.includes("CUSTOM_RULE"), result.allowWeb, context);
           assert.ok(text.includes("Preferred daily volume") && text.includes('"trialZone":"America/'), context);
           assert.equal(text.includes(articleAngles[audience.topic]), result.allowWeb, context);
@@ -179,30 +196,31 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
     }
     const text = strategyBrief({ ...input, page: testPage, posts: cohort, options: { targetDate: date, mode } }).text;
     const menu = text.split("\n").filter(line => /^L\d\d · /.test(line));
-    assert.equal(menu.length, documentary ? 15 : 16);
+    const selectedPairs = new Set(readChoices(text)[0].slots.flatMap(slot=>slot.allowedPairs));
+    assert.equal(menu.length,new Set([...selectedPairs].map(p=>p.split(":")[0])).size);
     for (const id of layoutIds) {
-      const styles = layoutStyles(id, documentary);
+      const styles = layoutStyles(id, documentary).filter(style=>selectedPairs.has(id+":"+style));
       const line = menu.find(item => item.startsWith(id + " · "));
       if (styles.length) assert.ok(line?.endsWith("[" + styles.join("|") + "]"), id);
       else assert.equal(line, undefined);
-    }
-    assert.match(text, /L05 · Angled triptych \(3\).*\[CLEAN\]/);
-    assert.match(text, /L12 · News headline photo .*\[NEWS\]/);
-    assert.match(text, /L09 · Nine-photo grid .*\[INFO\]/);
-    assert.ok(text.includes("4:5") && text.includes("1080×1350") && text.includes("L15") && text.includes("suggestedTimesVN"));
-    for (const rule of ["Compose the complete final layout first", "one AI restoration and color pass", "Chưa làm nét bằng AI", '"isAiImage": true', "Ảnh thật + AI phục dựng HD"]) assert.ok(text.includes(rule), rule);
-    assert.ok(text.includes("3–5 source photos · 3–5 separate files") && !text.includes("This applies to every source photo"));
+}
+    assert.doesNotMatch(text, /native Facebook background|no uploaded image/);
+
+
+    assert.ok(text.includes("4:5") && text.includes("1080×1350") && text.includes("suggestedTimesVN"));
+    for (const rule of ["All Facebook and blog images must look like photographs", "No illustration, painting, CGI", "Compose the complete final layout first", "one AI restoration and color pass", "Chưa làm nét bằng AI", '"isAiImage": true', "Ảnh thật + AI phục dựng HD"]) assert.ok(text.includes(rule), rule);
+    assert.equal(text.includes("3–5 source photos · 3–5 separate files"),selectedPairs.has("L10:CLEAN"));
     assert.ok(text.includes("Only when REAL_HD is selected"));
     if (!["politics", "news"].includes(niche)) {
-    for (const detail of ["Preserve identity, age", "extend only the surrounding background", "clearly labeled illustration", "115 characters", "Do not default to REAL_HD", "zero source photos", "use L16", "native Facebook background"]) assert.ok(text.includes(detail), detail);
+    for (const detail of ["Preserve identity, age", "extend only the surrounding background", "camera-realistic AI scene", "Do not default to REAL_HD", "zero source photos"]) assert.ok(text.includes(detail), detail);
     }
-    for (const rule of ["imageStyle", "layoutVariant", "RIGHT (L05)", "RIGHT.png", "bend the vertical divider", "BOTTOM (L06)", "layout-guide.png", "head-and-shoulders", "skin texture", "QUESTION.png", "thin white circular inset", "two fine lines", "Montserrat Bold (700)", "slanted red ribbon", "two-line white headline", "only for genuine breaking news"]) assert.ok(text.includes(rule), rule);
+    for (const rule of ["imageStyle", "layoutVariant", "layout-guide.png", "head-and-shoulders", "skin texture", "Montserrat Bold (700)"]) assert.ok(text.includes(rule),rule);
     assert.doesNotMatch(text, /6–8 px white gutter|sharpening for each original/);
-    if (niche === "NFL") assert.ok(text.includes("America/Chicago") && text.includes("match team colors") && text.includes("Chiefs: red, gold and white") && text.includes("MATCHUP.png"));
-    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /SIGN.png|MATCHUP.png|L16.png/);
+    if (niche === "NFL") assert.ok(text.includes("America/Chicago") && text.includes("match team colors") && text.includes("Chiefs: red, gold and white"));
+    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /SIGN\.png|MATCHUP\.png/);
     if (niche === "country music") assert.ok(text.includes("thin or seamless joins"));
     if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("180–320"));
-    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /AI_GENERATED|create generated artwork|For original illustrations/);
+    if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /AI_GENERATED|create a photorealistic scene directly|For generated scenes/);
   }
 }
 console.log("PASS:", cases, "prompts across", modes.length, "modes and", Object.keys(topicCases).length, "topics");

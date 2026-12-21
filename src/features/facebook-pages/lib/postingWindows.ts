@@ -7,19 +7,22 @@ export const preparation = 45,
   spacing = 90;
 export const minuteOf = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
 const clock = (m: number) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+export function holdsLink(p: FacebookPost) {
+  return isLink(p) || (p.status !== "posted" && /\[LINK_BLOG\]/i.test(p.comment || ""));
+}
 export function commitments(posts: readonly FacebookPost[], date: string) {
   const start = Date.parse(date + "T00:00:00+07:00");
   const seen = new Set<string>();
   const entries = posts.flatMap((p) => {
-    if (p.status !== "posted" && p.status !== "scheduled") return [];
+    if (p.status !== "posted" && p.status !== "scheduled" && p.status !== "draft") return [];
     const at = p.status === "posted" ? published(p) : Date.parse(p.scheduledAt || "");
     const m = (at - start) / minute;
     if (!Number.isFinite(m) || m < -spacing || m >= 1440 + spacing) return [];
     const id = scanKey(p.postUrl) || p.folderName;
     if (id && seen.has(id)) return [];
     if (id) seen.add(id);
-    const imageSourceMode = p.imageSourceMode ?? (p.isAiImage ? "AI use, type unknown" : undefined);
-    return [{ minute: m, status: p.status, imageSourceMode, link: isLink(p) }];
+    const imageSourceMode = p.publishedWithoutImage ? undefined : p.imageSourceMode ?? (p.isAiImage ? "AI use, type unknown" : undefined);
+    return [{ minute: m, status: p.status, imageSourceMode, link: holdsLink(p), pair: !p.publishedWithoutImage && p.layoutId && p.imageStyle ? p.layoutId + ":" + p.imageStyle : undefined }];
   });
   const day = entries.filter((x) => x.minute >= 0 && x.minute < 1440);
   return { busy: entries.map((x) => x.minute), count: day.length, hasAi: day.some((x) => x.imageSourceMode === "AI_GENERATED"), links: day.filter((x) => x.link).length, booked: day.map((x) => ({ ...x, time: clock(Math.floor(x.minute)) })) };

@@ -18,7 +18,7 @@ export const layouts = {
   L13: ["Quá khứ và hiện tại", "AB", "Ảnh cũ bên trái, ảnh mới bên phải, đối chiếu đúng nhân vật và thời điểm."],
   L14: ["Ảnh nhỏ lồng góc", "AAB", "Ảnh phụ hình tròn viền trắng mảnh ở góc trống, tránh mặt và vùng chữ."],
   L15: ["Tư liệu báo chí", "A", "Giữ bối cảnh gốc, ghi nguồn và thời điểm đã kiểm chứng trong chú thích."],
-  L16: ["Nền màu Facebook", "COLOR", "Bài chữ ngắn trên nền màu có sẵn của Facebook, không tải tệp ảnh."],
+  L16: ["Chữ trên ảnh", "A", "Ảnh tràn khung, tối dần phía dưới. Chữ trắng in hoa, đậm nghiêng, căn giữa 2–4 dòng, không dải tin."],
 } as const;
 export type LayoutId = keyof typeof layouts;
 export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
@@ -37,7 +37,7 @@ export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
   L13: ["Then and now", "AB", "Archival photo on the left, recent photo on the right, matching subject and era."],
   L14: ["Corner picture-in-picture", "AAB", "Place a thin white circular inset in a free corner clear of faces and text."],
   L15: ["Press archive photo", "A", "Preserve original framing and credit verified source and date in the caption."],
-  L16: ["Facebook native color background", "COLOR", "Short text-only post using Facebook's native color background. No image file."],
+  L16: ["Text over photo", "A", "One full-bleed photo with a soft black fade at the bottom. Keep faces above the text."],
 };
 export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
@@ -45,11 +45,11 @@ export const treatments = {
   CLEAN: ["Không chữ", "Clean photo", "L05", "Let related photos tell the story. No labels or decorative bars."],
   QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote, centered between safe margins. Use Page accents and a soft fade."],
   NEWS: ["Tin tức", "News", "L12", "On a dark fade, place a slanted red ribbon at left at 70% height with two red slashes and a short white underline. Center a two-line white headline at 79–84% height, leaving the bottom clear. Use BREAKING NEWS only for genuine breaking news."],
-  QUESTION: ["Câu hỏi nền trắng", "White question panel", "QUESTION", "Keep the photo in the upper 62%, black question on white below, accent the key phrase."],
-  SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "Keep the face above a readable sign in the lower half. Never fabricate an endorsement."],
+  QUESTION: ["Câu hỏi nền giấy", "Paper question", "QUESTION", "Photo above, full-width warm ivory paper panel in the bottom 38–42%. Use tall handwritten uppercase black marker with the final key phrase in red."],
+  SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "A smiling fan facing the camera, both hands gripping the side edges of a warm ivory paper sign across the lower torso. Keep the face clear. Tall handwritten uppercase black marker, final key phrase in red. Never fabricate an endorsement."],
   MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact VS centered over the lower fade."],
   INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels. On L09 use A–I only, no statistics."],
-  NATIVE: ["Nền màu Facebook", "Facebook background", "L16", "L16 only. Native text without an image file."],
+  OVERLAY: ["Chữ trên ảnh", "Text over photo", "L16", "Center 2–4 short lines of bold italic white uppercase text directly over the lower fade. Use a question or hook, no ribbon, badge or BREAKING NEWS."],
 } as const;
 export type Treatment = keyof typeof treatments;
 export const isTreatment = (value: unknown): value is Treatment => typeof value === "string" && Object.hasOwn(treatments, value);
@@ -59,10 +59,10 @@ const styleOptions: Record<LayoutId, readonly Treatment[]> = {
   L03: ["CLEAN"], L04: ["CLEAN", "MATCHUP"], L05: ["CLEAN"], L06: ["CLEAN"],
   L07: ["CLEAN"], L08: ["CLEAN"], L09: ["INFO"], L10: ["CLEAN"],
   L11: ["QUOTE"], L12: ["NEWS"], L13: ["CLEAN"], L14: ["CLEAN", "INFO"],
-  L15: ["CLEAN"], L16: ["NATIVE"],
+  L15: ["CLEAN"], L16: ["OVERLAY"],
 };
 export function layoutStyles(id: LayoutId, documentary: boolean) {
-  return styleOptions[id].filter(style => !documentary || !["NATIVE", "SIGN", "MATCHUP"].includes(style));
+  return styleOptions[id].filter(style => !documentary || !["SIGN", "MATCHUP"].includes(style));
 }
 export const variants = { L05: "RIGHT", L06: "BOTTOM" } as const;
 export function variantFor(id: LayoutId, variant: unknown) {
@@ -73,13 +73,13 @@ export const layoutGuidePath = "/facebook/layout-previews/layout-guide.png";
 export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
   const dict = lang === "en" ? layoutsEn : layouts;
   const [name, grid, instruction] = dict[id];
-  const album = id === "L10", nativeColor = id === "L16";
-  const sources = nativeColor ? 0 : album ? ([3, 4, 5].includes(count) ? count : 3) : new Set(grid.replaceAll("/", "")).size;
+  const album = id === "L10";
+  const sources = album ? ([3, 4, 5].includes(count) ? count : 3) : new Set(grid.replaceAll("/", "")).size;
   const text =
     lang === "en"
-      ? `${id} · ${name} · ${nativeColor ? "0 image files · native Facebook background" : `${sources} source photo${sources > 1 ? "s" : ""} · ${album ? `${sources} separate files` : "1 post file"} · 4:5 (1080×1350)`}. ${instruction}`
-      : id + " · " + name + " · " + (nativeColor ? "0 tệp ảnh · nền màu Facebook có sẵn" : sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350)" ) + ". " + instruction;
-  return { name, sources, files: nativeColor ? 0 : album ? sources : 1, instruction, text };
+      ? `${id} · ${name} · ${sources} source photo${sources > 1 ? "s" : ""} · ${album ? `${sources} separate files` : "1 post file"} · 4:5 (1080×1350). ${instruction}`
+      : id + " · " + name + " · " + (sources + " ảnh nguồn · " + (album ? sources + " tệp rời" : "1 tệp đăng") + " · 4:5 (1080×1350)" ) + ". " + instruction;
+  return { name, sources, files: album ? sources : 1, instruction, text };
 }
 // A planning menu leaves the album size open. Concrete production slots keep exact counts.
 export function layoutMenuEntry(id:LayoutId) {
@@ -109,12 +109,13 @@ export function attachLayoutSuggestions(posts: FacebookPost[], slots: readonly {
 
 export function actualLayout(p: FacebookPost) {
   if (p.contentKind === "video") return;
+  if (p.layoutId === "L16" && String(p.imageStyle) === "NATIVE") return;
   if (isLayout(p.layoutId)) return p.layoutId;
   if (p.layoutId !== null && p.metrics.insights?.fbAttachmentType === "multi_photo" && [3, 4, 5].includes(p.assets.filter((a) => a.mediaType === "image").length)) return "L10";
 }
 export function layoutHistory(posts: readonly FacebookPost[], now = Date.now()) {
   const eligible = posts.flatMap(p=>{
-    if(p.status!=="posted" || published(p)<now-90*day) return [];
+    if(p.publishedWithoutImage || p.status!=="posted" || published(p)<now-90*day) return [];
     const sample=checkpoint(p,24,now);
     if(!sample) return [];
     const current=sample.at===p.metrics.fetchedAt;

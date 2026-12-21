@@ -29,7 +29,7 @@ const main = { slotNumber: spec.slotNumber, sampleEnglishCaption: question, samp
 const select = (row: Record<string, unknown>) => selectPlanCopy([{ ...main, ...row }], [spec], 0)[0];
 const [slot] = normalizeAiMarketingSlots([select({ sampleEnglishCaption: "Jolene starts with a guitar. " + "A story about music. ".repeat(22) + "#Jolene", sampleFirstComment: question + " " + main.sampleFirstComment, imageSourceMode: "AI_RESTORED_REAL" })], [spec], undefined, page.name, report.audience);
 assert(slot.sampleEnglishCaption.includes(question));
-assert(slot.sampleEnglishCaption.endsWith("#Jolene"));
+assert.doesNotMatch(slot.sampleEnglishCaption, /#/);
 assert.equal(slot.sampleFirstComment, main.sampleFirstComment);
 assert(slot.layoutId && slot.visualDirection.includes("tham chiếu"));
 assert.doesNotMatch(buildSingleAiSlotBriefMarkdown(page, slot), /Cần rà soát/);

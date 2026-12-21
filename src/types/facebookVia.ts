@@ -192,6 +192,8 @@ export interface FacebookPostMetrics {
 export interface FacebookPost {
   aiLayoutSuggestion?: LayoutId;
   layoutId?: LayoutId | null;
+  /** The published version predates the image stored in this project. */
+  publishedWithoutImage?: boolean;
   imageStyle?: import("../features/facebook-pages/lib/photoLayouts.js").Treatment;
   layoutVariant?: "RIGHT" | "BOTTOM";
   id: string;
@@ -262,11 +264,11 @@ export type FacebookAiImageSourceMode =
   | "REAL_HD"
   | "AI_RESTORED_REAL"
   | "AI_EXTENDED_REAL"
-  | "AI_GENERATED"
-  | "FB_NATIVE_COLOR";
+  | "AI_GENERATED";
 export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
 export type PageGrowthMode = "auto" | "launch" | "recovery" | "growth" | "traffic" | "steady" | "link_push";
 export interface PageDevelopment {
+  recoveryStart?: string;
   mode: PageGrowthMode;
   startDate?: string;
   day?: number;

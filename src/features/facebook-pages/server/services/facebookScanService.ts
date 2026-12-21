@@ -71,6 +71,7 @@ export interface DiskPostBlogMeta {
   note?: string;
 }
 export interface DiskPostJson {
+  publishedWithoutImage?: boolean;
   layoutId?: import("../../lib/photoLayouts.js").LayoutId | null;
   imageStyle?: import("../../lib/photoLayouts.js").Treatment;
   layoutVariant?: "RIGHT" | "BOTTOM";

@@ -20,10 +20,10 @@ const launchExperiments = [
   "Days 8–10: turn a promising theme into a series. Compare shares and comments at 24h.",
   "Days 11–14: reinforce a recognizable series. Review matched 24h/72h results and select a repeatable week-three format.",
 ];
-export function planningAdvice(mode: PageGrowthMode, phase: number, remaining: number) {
+export function planningAdvice(mode: PageGrowthMode, phase: number, remaining: number, assigned = false) {
   const trial = mode === "traffic" || mode === "link_push";
   return [
-    "Preferred daily volume including bookings: " + (trial && !remaining ? "2–3 if needed." : volumeAdvice[mode]),
+    !assigned && "Preferred daily volume including bookings: " + (trial && !remaining ? "2–3 if needed." : volumeAdvice[mode]),
     mode === "launch" && launchExperiments[phase],
     trial && !remaining && "No new placement available. Review prior click evidence and test a standalone topic for future traffic.",
     mode === "traffic" && remaining > 0 && "One controlled trial even with sparse data. Use a standalone alternative if the article adds no value. Missing clicks are unknown.",

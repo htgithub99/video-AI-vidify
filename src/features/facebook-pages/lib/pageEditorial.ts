@@ -98,7 +98,6 @@ const unsourcedClaim = (value: string, spec: CopyRules, sourced: boolean) =>
 function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = false) {
   const engagement = spec.strategy === "Engagement";
   const [min, max] = spec.wordRange ?? [1, 320];
-  const color = row.imageSourceMode === "FB_NATIVE_COLOR" && engagement && max <= 30;
   const raw = body(text(row.sampleEnglishCaption));
   if (text(row.factCheck) || unsourcedClaim(raw, spec, sourced)) return [];
   const candidates = new Set([raw]);
@@ -114,7 +113,7 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = fal
   const options = [];
   for (const caption of candidates) {
     const n = words(caption).length;
-    if (n < min || n > max || (color && caption.length > 115)) continue;
+    if (n < min || n > max) continue;
     if (unsourcedClaim(caption, spec, sourced)) continue;
     if (/\[LINK_BLOG\]|@followers/i.test(caption)) continue;
     if (engagement && ((caption.match(/\?/g)?.length ?? 0) !== 1 || caption.indexOf("?") >= 150)) continue;
@@ -130,7 +129,7 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = fal
       .join(" ");
     if (engagement && !comment) continue;
     const hashtags = [...captionTags(text(row.sampleEnglishCaption)), ...(Array.isArray(row.hashtags) ? row.hashtags : [])];
-    options.push({ row, caption, hashtags, comment, opening: opening(caption), color });
+    options.push({ row, caption, hashtags, comment, opening: opening(caption) });
   }
   return options;
 }
@@ -180,7 +179,7 @@ export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sou
       if (used.has(option.opening)) continue;
       used.add(option.opening);
       if (id) sources.add(id);
-      result[i] = { ...row, hashtags: option.hashtags, sampleEnglishCaption: option.caption, sampleFirstComment: option.comment, imageSourceMode: row.imageSourceMode === "FB_NATIVE_COLOR" && !option.color ? "REAL_HD" : row.imageSourceMode };
+      result[i] = { ...row, hashtags: option.hashtags, sampleEnglishCaption: option.caption, sampleFirstComment: option.comment };
       if (pick(i + 1)) return true;
       used.delete(option.opening);
       sources.delete(id);
@@ -211,8 +210,8 @@ export function editorialEvidence(posts: readonly FacebookPost[], now: number) {
       question && "question=" + question,
       "weekendVN=" + [0,6].includes(new Date(published(p)+7*3600000).getUTCDay()),
       "hourVN=" + new Date(published(p) + 7 * 3600000).getUTCHours(),
-      p.layoutId && "layout=" + p.layoutId,
-      p.isAiImage != null && "AI=" + p.isAiImage,
+      !p.publishedWithoutImage && p.layoutId && "layout=" + p.layoutId,
+      !p.publishedWithoutImage && p.isAiImage != null && "AI=" + p.isAiImage,
       p.metrics.web?.subject && "subject=" + p.metrics.web.subject.slice(0, 45),
       ...captionTags(p.caption)
         .slice(0, 3)

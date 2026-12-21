@@ -35,6 +35,13 @@ const data = Array.from(
     }) as FacebookPost,
 );
 assert.equal(layoutIds.length, 16);
+const converted = { ...data[10], layoutId: "L16", imageStyle: "OVERLAY", isAiImage: true, publishedWithoutImage: true, assets: [{ mediaType: "image" }] } as FacebookPost;
+const overlay = { ...converted, folderName: "fresh", publishedWithoutImage: undefined };
+const comparison = analyzeFacebookPageStrategy(page, [converted, overlay], now);
+assert.equal(comparison.weaponRows.find(row => row.code === "W4_PHOTO_OVERLAY")?.totalPosts, 1);
+assert.equal(layoutHistory([converted, overlay], now).find(row => row.id === "L16")?.n, 1);
+assert.equal(comparison.postWeaponsByFolder[converted.folderName].shortTag, "Bài chữ");
+assert.equal(actualLayout({ ...data[0], layoutId: "L16", imageStyle: "OVERLAY" }), "L16");
 assert.equal(Object.keys(treatments).length, 8);
 const assets = new Set([...layoutIds, ...Object.values(variants), ...Object.values(treatments).map(t => t[2])]);
 assert.equal(assets.size, 22);
@@ -71,8 +78,8 @@ assert.ok(report.nextDaySlots.some((s) => s.isLinkSlot && s.layoutChoices?.[0] =
 assert.ok(report.nextDaySlots.some((s) => !s.isLinkSlot && s.layoutChoices?.[0] === "L02"));
 for (const [i, id] of layoutIds.entries()) {
   const brief = layoutBrief(id, 5);
-  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 0][i]);
-  assert.equal(brief.files, id === "L10" ? 5 : id === "L16" ? 0 : 1);
+  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 1][i]);
+  assert.equal(brief.files, id === "L10" ? 5 : 1);
   assert.ok(renderToStaticMarkup(createElement(LayoutPreview, { id })).includes(brief.name));
   const [slot] = normalizeAiMarketingSlots([{ slotNumber: 1, layoutId: "bad", photoCountSuggestion: 5 }], [{ ...spec, slotNumber: 1, isLinkSlot: false, layoutChoices: [id] }]);
   assert.equal(slot.layoutId, id);
@@ -93,7 +100,7 @@ const nonlink = { ...spec, isLinkSlot: false };
 const modes = normalizeAiMarketingSlots(
   [1, 2, 3, 4].map((slotNumber) => ({ slotNumber, imageSourceMode: slotNumber === 3 ? "FB_NATIVE_COLOR" : "AI_GENERATED" })),
   [
-    { ...nonlink, slotNumber: 1 },
+    { ...nonlink, slotNumber: 1, layoutChoices: ["L16"] },
     { ...nonlink, slotNumber: 2 },
     { ...nonlink, slotNumber: 3 },
     { ...spec, isLinkSlot: true, slotNumber: 4, layoutChoices: ["L03"] },
@@ -101,9 +108,11 @@ const modes = normalizeAiMarketingSlots(
 );
 assert.deepEqual(
   modes.map((s) => s.imageSourceMode),
-  ["AI_GENERATED", "REAL_HD", "FB_NATIVE_COLOR", "REAL_HD"],
+  ["AI_GENERATED", "REAL_HD", "REAL_HD", "REAL_HD"],
 );
-assert.equal(modes[0].layoutId, undefined);
+assert.equal(modes[0].layoutId, "L16");
+assert.equal(modes[0].weaponCode, "W4_PHOTO_OVERLAY");
+assert.equal(modes[0].photoCountSuggestion, 1);
 assert.equal(modes[3].layoutId, "L03");
 console.log("16 layouts, previews, attribution, ranking, rotation and AI constraints passed");
 

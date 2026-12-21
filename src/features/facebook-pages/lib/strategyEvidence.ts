@@ -22,7 +22,7 @@ export function pageStandouts(recent: Post[], now: number) {
   for (const key of metrics) {
     const leaders = recent.map(p => ({p, value: observed(p, key, now) ?? 0}))
       .filter(row => row.value > 0).sort((a,b) => b.value - a.value)
-      .slice(0, key === "reactions" ? 2 : 1);
+      .slice(0, 2);
     for (const {p} of leaders) selected.set(p, [...(selected.get(p) ?? []), key]);
   }
   // A current placement cannot establish that the link was present at an earlier scan.
@@ -39,24 +39,25 @@ export function pageStandouts(recent: Post[], now: number) {
     const comparisons = [24,72].flatMap(h => {
       const point = comparablePoint(p,h);
       if (!point) return [];
+      const metric = highestObserved[0] === "clicks" ? "linkClicks" : highestObserved[0];
+      if (point[metric] == null) return [];
       const peers = recent.filter(other => linkType(other) === linkType(p))
         .flatMap(other => {
           const sample = comparablePoint(other,h);
-          return sample ? [{other, sample}] : [];
+          return sample && sample[metric] != null ? [{other, sample}] : [];
         });
       if (peers.length < 5) return [];
-      const metric = highestObserved[0] === "clicks" ? "reactions" : highestObserved[0];
-      const middle = median(peers.map(row => row.sample[metric]))!;
+      const middle = median(peers.map(row => row.sample[metric]!))!;
       const typical = peers.filter(row => !selected.has(row.other))
-        .sort((a,b) => Math.abs(a.sample[metric]-middle) - Math.abs(b.sample[metric]-middle))[0];
+        .sort((a,b) => Math.abs(a.sample[metric]!-middle) - Math.abs(b.sample[metric]!-middle))[0];
       if (typical) examples.add(typical.other);
       const values = (key: "reactions"|"comments"|"shares") => [point[key], median(peers.map(row => row.sample[key]))];
-      return [{h,n:peers.length,typicalPost:typical?.other.order,reactions:values("reactions"),comments:values("comments"),shares:values("shares")}];
+      return [{h,n:peers.length,clicks:metric==="linkClicks"?[point.linkClicks,middle]:undefined,typicalPost:typical?.other.order,reactions:values("reactions"),comments:values("comments"),shares:values("shares")}];
     });
     const age = Date.parse(p.metrics.fetchedAt || "") - published(p);
     return {post:p.order, highestObserved, ageHours:Number.isFinite(age) ? Math.round(age/hour) : undefined,
       words:captionWordCount(p.caption), firstComment:plain(p.comment).slice(0,140) || undefined,
-      format:p.contentKind, comparisons:comparisons.length ? comparisons : undefined};
+      format:p.publishedWithoutImage ? "text" : p.contentKind, comparisons:comparisons.length ? comparisons : undefined};
   });
   return {posts:[...examples], rows};
 }
@@ -67,4 +68,24 @@ export function angleSummary(p: Post) {
     .filter(t => !/^read next/i.test(t)).slice(0,5);
   const lead = body.split(/\r?\n/).find(line => /^[\p{L}\d]/u.test(line.trim()) && line.length > 35);
   return plain([p.blogMeta || lead, ...sections].filter(Boolean).join(" | ")).slice(0,340);
+}
+
+export function pairEvidence(posts: Post[], now: number, allowed: Set<string>) {
+  const groups = new Map<string, number[]>();
+  for (const p of posts) {
+    if (p.publishedWithoutImage || !p.layoutId || !p.imageStyle || p.status !== "posted" || linkType(p)==="Chưa rõ") continue;
+    const pair = p.layoutId+":"+p.imageStyle;
+    if (!allowed.has(pair)) continue;
+    const sample = checkpoint(p,24,now);
+    if (!sample?.reach) continue;
+    const linked = isLink(p);
+    const web = p.metrics.web;
+    const placed = web?.linkedAt ? Date.parse(web.linkedAt) : published(p)+(web?.delay ?? NaN)*60000;
+    if (linked && (!(placed<=Date.parse(sample.at)) || sample.linkClicks==null)) continue;
+    const key = pair + (linked ? " clicks/reach" : " interactions/reach");
+    const values = groups.get(key) ?? [];
+    values.push((linked ? sample.linkClicks! : sample.reactions+sample.comments+sample.shares)/sample.reach);
+    groups.set(key,values);
+  }
+  return [...groups].flatMap(([pair,values])=>values.length>=5?[{pair,n:values.length,median:median(values)}]:[]);
 }

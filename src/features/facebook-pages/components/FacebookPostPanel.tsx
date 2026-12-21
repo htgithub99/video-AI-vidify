@@ -371,7 +371,7 @@ const PostCard = ({
   const english = currentLang === FB_VIA_UI.LANG_EN;
   const extra = [variant === "RIGHT" ? (english ? "Right" : "Phải") : variant === "BOTTOM" ? (english ? "Bottom" : "Dưới") : "", isTreatment(post.imageStyle) && !["L11","L12","L16"].includes(layout ?? "") ? treatments[post.imageStyle][english ? 1 : 0] : ""].filter(Boolean);
   const layoutLabel = layout ? (post.aiLayoutSuggestion ? t.layoutAiSuggestedPrefix : "") + layout + " · " + [layoutDict[layout][0], ...extra].join(" · ") : t.layoutNoneLabel;
-  const mediaBadgeText = isVideoPost
+  const mediaBadgeText = !post.assets.length && !isVideoPost ? t.textOnlyPost : isVideoPost
     ? t.mediaVideo
     : post.assets.length > 1
       ? FB_VIA_UI.withCountToken(t.mediaAlbumCount, post.assets.length)
@@ -404,7 +404,9 @@ const PostCard = ({
     [post.assets, post.viaId, post.pageFolder, post.folderName],
   );
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
-  const openableLivePostUrl = useMemo(() => resolveFirstHttpUrl(postUrl || post.postUrl), [postUrl, post.postUrl]);
+  const openableLivePostUrl = useMemo(() => resolveFirstHttpUrl(postUrl), [postUrl]);
+  const hasSavedPostLink = Boolean(post.postUrl.trim());
+  const saveDetailsBtnLabel = saving ? t.working : isPosted ? (hasSavedPostLink ? t.updatePostLinkBtn : t.savePostLinkBtn) : t.saveStatus;
   const hasMetrics = hasScannedPostMetrics(post.metrics);
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
@@ -473,7 +475,7 @@ const PostCard = ({
               {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
               <span className={PS.CARD_TAG_TEXT}>{mediaBadgeText}</span>
             </span>
-            {!isVideoPost && (
+            {!isVideoPost && post.assets.length > 0 && (
               <span
                 className={cn(
                   post.isAiImage === true ? PS.ORIGIN_BADGE_AI : PS.ORIGIN_BADGE_REAL,
@@ -725,17 +727,18 @@ const PostCard = ({
                   className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE, copiedKey === linkCopyKey && S.BTN_ACTIVE)}>
                   {copiedKey === linkCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
                 </Button>
-                <Button
-                  variant={FB_VIA_UI.UNSTYLED}
-                  type={FB_VIA_UI.TYPE_BUTTON}
-                  title={t.openWebLinkTitle}
-                  aria-label={t.openWebLinkTitle}
-                  disabled={!parsedCommentAndLink.openableLinkUrl}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => parsedCommentAndLink.openableLinkUrl && window.open(parsedCommentAndLink.openableLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
-                  className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && Boolean(parsedCommentAndLink.openableLinkUrl) && PS.POSTED_INTERACTIVE)}>
-                  <ArrowUpRight className={PS.ICON_3_5} />
-                </Button>
+                {Boolean(parsedCommentAndLink.openableLinkUrl) && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.openWebLinkTitle}
+                    aria-label={t.openWebLinkTitle}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => window.open(parsedCommentAndLink.openableLinkUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                    className={cn(PS.INLINE_ROW_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
+                    <ArrowUpRight className={PS.ICON_3_5} />
+                  </Button>
+                )}
               </div>
             </div>
           ) : parsedCommentAndLink.isLinkPending ? (
@@ -792,20 +795,18 @@ const PostCard = ({
                 className={PS.INLINE_ROW_ICON_BTN}>
                 {fetchingMetrics ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
               </Button>
-              <Button
-                variant={FB_VIA_UI.UNSTYLED}
-                type={FB_VIA_UI.TYPE_BUTTON}
-                title={t.openLiveFbPostTitle}
-                aria-label={t.openLiveFbPostTitle}
-                disabled={!resolveFirstHttpUrl(postUrl)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  const target = resolveFirstHttpUrl(postUrl);
-                  if (target) window.open(target, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER);
-                }}
-                className={PS.INLINE_ROW_ICON_BTN}>
-                <ArrowUpRight className={PS.ICON_3_5} />
-              </Button>
+              {Boolean(openableLivePostUrl) && (
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={t.openLiveFbPostTitle}
+                  aria-label={t.openLiveFbPostTitle}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => window.open(openableLivePostUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}
+                  className={PS.INLINE_ROW_ICON_BTN}>
+                  <ArrowUpRight className={PS.ICON_3_5} />
+                </Button>
+              )}
             </div>
           </label>
           <label className={PS.MANAGE_FIELD}>
@@ -814,9 +815,9 @@ const PostCard = ({
           </label>
           <div className={PS.MANAGE_FOOTER_BETWEEN}>
             {isPosted ? <span className={PS.MANAGE_READONLY_HINT}>{t.scheduleReadOnlyBadge}</span> : <span />}
-            <Button variant={FB_VIA_UI.UNSTYLED} title={saving ? t.working : isPosted ? t.savePostLinkBtn : t.saveStatus} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving || fetchingMetrics}>
+            <Button variant={FB_VIA_UI.UNSTYLED} title={saveDetailsBtnLabel} className={cn(PS.BTN, PS.BTN_PRIMARY, PS.BTN_SAVE)} onClick={handleSaveDetails} disabled={saving || fetchingMetrics}>
               {saving && <LoadingIcon className={PS.ICON_3_5_SPIN} />}
-              <span className={S.TRUNCATE}>{saving ? t.working : isPosted ? t.savePostLinkBtn : t.saveStatus}</span>
+              <span className={S.TRUNCATE}>{saveDetailsBtnLabel}</span>
             </Button>
           </div>
         </div>

@@ -180,7 +180,7 @@ export function FacebookAnalysisOptionsModal({
             type="button"
             variant={UI.UNSTYLED}
             className={cn(S.BTN, S.BTN_PRIMARY, "!h-10 !min-h-[40px] !max-h-[40px]")}
-            disabled={copying || expired || !enoughTime || beforeStart}
+            disabled={copying || expired || (!enoughTime && booked.count < 2) || beforeStart}
             onClick={async () => {
               setCopying(true);
               try {

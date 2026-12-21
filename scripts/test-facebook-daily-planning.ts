@@ -35,7 +35,8 @@ for(const url of ["https://media1.giphy.com/id","https://media.tenor.com/a.gif",
 const page={name:"Arrowhead Sideline Daily",folderName:"test",niche:"Chiefs",followersCount:0} as FacebookPage;
 const post=(folderName:string,status:string,time:string)=>({folderName,pageFolder:"test",order:Number(folderName),status,caption:"A previous article about the home team.",comment:"",postUrl:"",blogTitle:"",blogUrl:"",blogBody:"",blogAssets:[],assets:[],notes:"",metrics:{reactions:0,comments:0,shares:0},postedAt:status==="posted"?time:null,scheduledAt:time} as FacebookPost);
 assert.equal(linkType({...post("1","posted",""),comment:"https://media.tenor.com/img.gif"}),"0-Link");
-assert.equal(commitments([post("1","posted",date+"T08:00:00+07:00"),post("2","scheduled",date+"T18:00:00+07:00"),post("3","draft",date+"T20:00:00+07:00")],date).count,2);
+assert.equal(commitments([post("1","posted",date+"T08:00:00+07:00"),post("2","scheduled",date+"T18:00:00+07:00"),post("3","draft",date+"T20:00:00+07:00")],date).count,3);
+assert.equal(commitments([post("3","draft",""),post("4","draft","invalid")],date).count,0);
 const dir=await mkdtemp(join(tmpdir(),"fb-daily-"));
 let calls=0;
 const run=(targetDate:string,change=false,goal=3)=>{

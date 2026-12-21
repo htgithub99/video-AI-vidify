@@ -752,6 +752,8 @@ const BlogCard = ({
   const urlCopyKey = FB_VIA_UI.blogFieldCopyKey(post.id, "url");
   const trimmedBlogUrl = blogUrl.trim();
   const openableUrl = resolveOpenableHttpUrl(trimmedBlogUrl);
+  const hasSavedBlogUrl = Boolean(post.blogUrl.trim());
+  const blogSaveLabel = hasSavedBlogUrl ? t.blogUpdateUrl : t.blogSaveUrl;
   const urlDirty = !isUploaded && trimmedBlogUrl !== post.blogUrl.trim();
   const blogWordCount = useMemo(() => {
     const clean = post.blogBody
@@ -951,9 +953,9 @@ const BlogCard = ({
           <div className={TS.BLOG_URL_ROW}>
             <StudioInput value={blogUrl} disabled={isUploaded} title={isUploaded ? t.blogUploadedActionLocked : undefined} onChange={(event) => !isUploaded && setBlogUrl(event.target.value)} placeholder={t.blogUrlPlaceholder} className={cn(PS.CONTROL, S.CONTROL_FLEX, isUploaded && PS.CONTROL_READONLY)} />
             {urlDirty && (
-              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogSaveUrl} disabled={saving} className={cn(PS.BTN, PS.BTN_PRIMARY, S.BTN_SHRINK_0)} onClick={() => void saveBlogPatch({ blogUrl, ...(trimmedBlogUrl ? { blogStatus: FB_VIA_SCAN.BLOG_UPLOADED } : {}) })}>
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={blogSaveLabel} disabled={saving} className={cn(PS.BTN, PS.BTN_PRIMARY, S.BTN_SHRINK_0)} onClick={() => void saveBlogPatch({ blogUrl, ...(trimmedBlogUrl ? { blogStatus: FB_VIA_SCAN.BLOG_UPLOADED } : {}) })}>
                 {saving ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <Check className={PS.ICON_3_5} />}
-                <span className={S.TRUNCATE}>{t.blogSaveUrl}</span>
+                <span className={S.TRUNCATE}>{blogSaveLabel}</span>
               </Button>
             )}
             <Button
@@ -966,9 +968,11 @@ const BlogCard = ({
               onClick={() => copy(trimmedBlogUrl, urlCopyKey)}>
               {copiedKey === urlCopyKey ? <CheckCircle2 className={PS.ICON_3_5_COPIED} /> : <Copy className={PS.ICON_3_5} />}
             </Button>
-            <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} disabled={!openableUrl} className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && Boolean(openableUrl) && PS.POSTED_INTERACTIVE)} onClick={() => openableUrl && window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
-              <ArrowUpRight className={PS.ICON_3_5} />
-            </Button>
+            {Boolean(openableUrl) && (
+              <Button variant={FB_VIA_UI.UNSTYLED} type={FB_VIA_UI.TYPE_BUTTON} title={t.blogOpenUrl} aria-label={t.blogOpenUrl} className={cn(TS.BLOG_URL_ICON_BTN, isUploaded && PS.POSTED_INTERACTIVE)} onClick={() => window.open(openableUrl, FB_VIA_UI.TARGET_BLANK, FB_VIA_UI.REL_NOOPENER)}>
+                <ArrowUpRight className={PS.ICON_3_5} />
+              </Button>
+            )}
           </div>
         </div>
       </div>

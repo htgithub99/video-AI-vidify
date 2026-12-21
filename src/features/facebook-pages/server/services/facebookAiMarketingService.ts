@@ -262,7 +262,7 @@ function buildAiMarketingDirectorPrompt(
       words,possibleSubject,toneHint,vsPage24h:vsPage24h??undefined,
       movement:movement.trend, linkTiming:linkTiming?.group,
       feedback:feedback.length?feedback:undefined,
-      layout: p.layoutId,
+      layout: p.publishedWithoutImage ? undefined : p.layoutId,
       published: p.postedAt,
       style: style(p),
       link: linkType(p),
@@ -301,16 +301,16 @@ function buildAiMarketingDirectorPrompt(
     "Ngày đăng theo giờ Việt Nam (UTC+7) " + preferences.targetDate + ". Lập nội dung cho đúng ngày này. Đối chiếu từng giờ đăng với thời gian sự kiện, tránh từ tương đối dễ sai ngày. Không bịa kết quả của sự kiện chưa diễn ra.",
     "Lịch VN gợi ý. Trả slotNumber gốc, position là thứ tự đăng từ 1, không trùng. Lấy giờ của vị trí mới cộng offsetMinutes nguyên từ -45 đến 45, giữ khoảng cách tối thiểu 90 phút. Chọn captionForm trong forms của slot (mã, loại, khoảng từ, cách viết). suggested chỉ tham khảo. " + JSON.stringify(schedule),
     "Bố cục khả dụng " + JSON.stringify(Object.fromEntries(allowedLayouts.map(id => [id, layouts[id]]))),
-    "Chọn layoutId từ layoutChoices của từng bài, chọn theo nội dung và số liệu, tránh lặp. L10 là album 3–5 ảnh, tối đa một album/ngày. FB_NATIVE_COLOR phải dùng L16 (Nền màu Facebook) với 0 tệp ảnh. Chỉ bỏ layoutId với AI_GENERATED. visualDirection mô tả cảnh, nhân vật và chi tiết cần tìm. Phục dựng và mở rộng giữ bố cục. Tối đa một minh họa AI/ngày.",
+    "Chọn layoutId từ layoutChoices của từng bài, chọn theo nội dung và số liệu, tránh lặp. L10 là album 3–5 ảnh, tối đa một album/ngày. L16 dùng 1 ảnh, chữ trắng đậm nghiêng trên phần dưới tối dần, không dải tin. AI_GENERATED chọn bố cục một ảnh. visualDirection mô tả cảnh, nhân vật và chi tiết cần tìm. Phục dựng và mở rộng giữ bố cục. Tối đa một ảnh tạo mới bằng AI/ngày.",
     audience.visual + (["politics","news"].includes(audience.topic) ? " Chỉ chọn REAL_HD cho tin và chính sách." : ""),
     captionSourceRule,
     hashtagRule,
     "Mặc định hashtags và alternateHashtags là []. Chỉ điền khi thẻ thực sự bổ sung ngữ cảnh. sampleEnglishCaption chỉ chứa phần văn bản. Ảnh chữ AI_GENERATED dùng tối đa 1 thẻ. REAL_HD là ảnh thật làm nguồn rồi AI phục dựng nhẹ để làm nét, giữ nguyên khuôn mặt, trang phục, thời kỳ và chi tiết gốc, không thêm người hay sự kiện mới. Khi cần phục dựng chủ động có nhãn riêng, dùng AI_RESTORED_REAL; khi cần mở rộng bối cảnh, dùng AI_EXTENDED_REAL. Các chế độ AI phải ghi nhãn AI. Dữ liệu 30 ngày của Page dưới đây là trung vị trên bài đã đo theo từng thẻ, một bài có thể thuộc nhiều nhóm. Dưới 5 bài chỉ tham khảo. Không kết luận quan hệ nhân quả. " + JSON.stringify(tagHistory),
-    "Trong cùng JSON, mỗi bài có phương án thay thế độc lập cùng chủ đề, mở đầu khác hẳn, không phụ thuộc ngày, nguồn, số liệu hoặc kết quả. Trả alternateForm trong forms (ưu tiên ngắn), alternateCaption đúng khoảng từ, alternateComment, alternateHashtags, alternateVisualDirection, alternateLayoutId, alternateTopicAndHookAngle. Bài tương tác có alternateQuestionType. Bài link có alternateBlogTopicAndAngle và alternateWebFormat. Ảnh thay thế dùng ảnh thật, không lặp chi tiết nghi vấn. Với Engagement, cả hai caption có đúng một câu hỏi trong 150 ký tự đầu và có thêm alternateComment nêu góc nhìn cụ thể khác, không hỏi lại. Chỉ dùng nền màu cho câu hỏi nhanh 10–30 từ.",
+    "Trong cùng JSON, mỗi bài có phương án thay thế độc lập cùng chủ đề, mở đầu khác hẳn, không phụ thuộc ngày, nguồn, số liệu hoặc kết quả. Trả alternateForm trong forms (ưu tiên ngắn), alternateCaption đúng khoảng từ, alternateComment, alternateHashtags, alternateVisualDirection, alternateLayoutId, alternateTopicAndHookAngle. Bài tương tác có alternateQuestionType. Bài link có alternateBlogTopicAndAngle và alternateWebFormat. Ảnh thay thế dùng ảnh thật, không lặp chi tiết nghi vấn. Với Engagement, cả hai caption có đúng một câu hỏi trong 150 ký tự đầu và có thêm alternateComment nêu góc nhìn cụ thể khác, không hỏi lại. Câu hỏi nhanh có thể dùng L16.",
     "Tự kiểm tra cả lịch trước khi xuất. Viết lại nếu trùng 5 từ mở đầu, lặp cảm xúc, sai cấu trúc, thiếu căn cứ hoặc sai độ dài. Mỗi cặp caption và bình luận phải dùng được ngay. Không đưa dữ kiện chưa xác minh vào các trường khác. Chỉ trả kết quả cuối.",
-    "Tự rà từng bài theo captionForm trước khi trả JSON. Đếm từ không tính hashtag. Engagement có đúng một câu hỏi cụ thể trong 150 ký tự đầu caption, trả thêm engagementQuestion là câu hỏi tự đủ nghĩa có chủ đề rõ ràng bằng tiếng Anh Mỹ. Bình luận đầu đưa một lựa chọn kèm lý do, không hỏi lại, không bịa kỷ niệm cá nhân. Nền màu tối đa 115 ký tự.",
+    "Tự rà từng bài theo captionForm trước khi trả JSON. Đếm từ không tính hashtag. Engagement có đúng một câu hỏi cụ thể trong 150 ký tự đầu caption, trả thêm engagementQuestion là câu hỏi tự đủ nghĩa có chủ đề rõ ràng bằng tiếng Anh Mỹ. Bình luận đầu đưa một lựa chọn kèm lý do, không hỏi lại, không bịa kỷ niệm cá nhân.",
     "Thay đổi cảm xúc và cách mở giữa các bài, kể cả hai bài khác nghệ sĩ. Với thể thao dùng quyết định của fan, âm nhạc dùng ký ức hoặc lựa chọn bản thu, phim dùng vai diễn, người nổi tiếng dùng dấu mốc công khai, tin và chính sách hỏi trung lập về tác động. Bám đúng ngách riêng và giọng của Page.",
-    "Đối chiếu từng năm, giải thưởng, tỷ số, điều kiện và mốc thời gian với nguồn đã cung cấp. Bỏ chi tiết thiếu bằng chứng. Ghi việc còn cần kiểm chứng bằng tiếng Việt vào factCheck, không tự xác nhận đã kiểm chứng. Ảnh đúng người, thời kỳ, sự kiện. Ảnh minh họa phải ghi rõ. Bài link dùng REAL_HD, nghĩa là ảnh thật làm nguồn và phục dựng nhẹ bằng AI, không dựng lại nhân vật. AI_GENERATED tối đa một bài mỗi ngày. REAL_HD phục dựng nhẹ không được làm thay đổi nhận diện hay sự kiện.",
+    "Đối chiếu từng năm, giải thưởng, tỷ số, điều kiện và mốc thời gian với nguồn đã cung cấp. Bỏ chi tiết thiếu bằng chứng. Ghi việc còn cần kiểm chứng bằng tiếng Việt vào factCheck, không tự xác nhận đã kiểm chứng. Ảnh đúng người, thời kỳ, sự kiện. Ảnh Facebook và blog luôn như ảnh chụp, ánh sáng và chất liệu tự nhiên, không tranh vẽ hay CGI. Dùng nhãn AI trên Facebook và metadata, không ghi nhãn vào caption. Bài link dùng REAL_HD, nghĩa là ảnh thật làm nguồn và phục dựng nhẹ bằng AI, không dựng lại nhân vật. AI_GENERATED tối đa một bài mỗi ngày. REAL_HD phục dựng nhẹ không được làm thay đổi nhận diện hay sự kiện.",
     "Tuân thủ khoảng từ của captionForm. Mỗi bài nêu KPI và phương án nếu chưa đạt trong whyOrderAndTiming.",
     ...(needsBlog ? [
       "Chỉ với bài link, thêm webFormat, blogTopicAndAngle (dàn ý tiếng Việt), blogReadNextSuggestion. Đặt sampleFirstComment là [LINK_BLOG]. Không viết toàn bài web.",
@@ -322,7 +322,7 @@ function buildAiMarketingDirectorPrompt(
     "Viết gọn, không lặp số liệu giữa các mục. Mỗi nhận xét tối đa 2 câu. Mỗi ảnh chỉ mô tả chủ thể và cảnh, không chép lại thông số bố cục.",
     "Trả các trường chuỗi executiveDiagnosis, dailyMixRationale, conversionDiagnosis, linkStrategyDecision, freeTrafficHijackTip, orderStrategyRationale, weekly, monthly, mảng chuỗi winningPatterns, weaknessAndFixes. Mảng slots đúng " +
       report.nextDaySlots.length +
-      " phần tử. Mỗi phần tử có slotNumber số nguyên, position, offsetMinutes, captionForm, questionType, weaponTitle, topicAndHookAngle, whyOrderAndTiming, layoutId, visualDirection, sampleEnglishCaption, hashtags (mảng chuỗi), sampleFirstComment, sourceId (0 nếu không có nguồn), alternateCaption, alternateComment, factCheck (chuỗi rỗng nếu đã loại chi tiết thiếu căn cứ, ghi rõ nếu caption chính còn nghi vấn), engagementQuestion (chỉ bài tương tác), imageSourceMode (REAL_HD, AI_RESTORED_REAL, AI_EXTENDED_REAL, AI_GENERATED hoặc FB_NATIVE_COLOR), photoCountSuggestion (1 hoặc 3–5).",
+      " phần tử. Mỗi phần tử có slotNumber số nguyên, position, offsetMinutes, captionForm, questionType, weaponTitle, topicAndHookAngle, whyOrderAndTiming, layoutId, visualDirection, sampleEnglishCaption, hashtags (mảng chuỗi), sampleFirstComment, sourceId (0 nếu không có nguồn), alternateCaption, alternateComment, factCheck (chuỗi rỗng nếu đã loại chi tiết thiếu căn cứ, ghi rõ nếu caption chính còn nghi vấn), engagementQuestion (chỉ bài tương tác), imageSourceMode (REAL_HD, AI_RESTORED_REAL, AI_EXTENDED_REAL hoặc AI_GENERATED), photoCountSuggestion (1 hoặc 3–5).",
   ].join("\n");
 }
 
@@ -345,22 +345,21 @@ export function normalizeAiMarketingSlots(
     const requestedAiMode: FacebookAiImageSourceMode = requestedImageMode === "AI_RESTORED_REAL" || requestedImageMode === "AI_EXTENDED_REAL" || requestedImageMode === "AI_GENERATED"
       ? requestedImageMode
       : "REAL_HD";
-    const ai = !realOnly && !spec.isLinkSlot && !usedAi && requestedAiMode !== "REAL_HD";
-    if (ai) usedAi = true;
-    const color = !realOnly && !spec.isLinkSlot && row.imageSourceMode === "FB_NATIVE_COLOR";
+    const ai = !realOnly && !spec.isLinkSlot && (!usedAi || requestedAiMode !== "AI_GENERATED") && requestedAiMode !== "REAL_HD";
+    if (ai && requestedAiMode === "AI_GENERATED") usedAi = true;
     const choices = spec.layoutChoices ?? [];
     const available = choices.filter(id=>!usedLayouts.has(id) && (id===choices[0] || !reserved.has(id)));
     const generated = ai && requestedAiMode === "AI_GENERATED";
-    const chosen = color ? "L16" : !generated ? (isLayout(row.layoutId) && available.includes(row.layoutId) ? row.layoutId : available[0] ?? choices[0]) : undefined;
+    const compatible = generated ? available.filter(id => layoutBrief(id, 1).sources === 1) : available;
+    const chosen = isLayout(row.layoutId) && compatible.includes(row.layoutId) ? row.layoutId : compatible[0] ?? (generated ? "L02" : choices[0]);
     if (chosen) usedLayouts.add(chosen);
     const brief = chosen ? layoutBrief(chosen, Number(row.photoCountSuggestion)) : undefined;
-    const imageSourceMode = ai ? requestedAiMode : color ? "FB_NATIVE_COLOR" : "REAL_HD";
-    const visualRule = color ? "Dùng nền màu Facebook, không tạo tệp ảnh."
-      : generated ? "Minh họa AI có ghi nhãn, không trình bày như tư liệu thật."
+    const imageSourceMode = ai ? requestedAiMode : "REAL_HD";
+    const visualRule = generated ? "Tạo cảnh như ảnh chụp tự nhiên, gắn nhãn AI trên Facebook, không trình bày như tư liệu thật."
       : ai ? (requestedAiMode === "AI_RESTORED_REAL" ? "Phục dựng nhẹ, giữ khuôn mặt và chi tiết gốc." : "Chỉ mở rộng nền, giữ nguyên chủ thể và sự kiện.") + " Cần ảnh tham chiếu có quyền sử dụng và ghi nhãn AI."
       : "Dùng ảnh thật có nguồn và quyền sử dụng, sau đó AI phục dựng nhẹ để làm nét, giữ nguyên khuôn mặt, thời điểm và sự kiện, không thêm chi tiết mới.";
     const rejectedMode = requestedImageMode && requestedImageMode !== imageSourceMode;
-    const subject = [!color && audience?.visual, !rejectedMode && cleanStr(row.visualDirection), visualRule].filter(Boolean).join(" ");
+    const subject = [audience?.visual, !rejectedMode && cleanStr(row.visualDirection), visualRule].filter(Boolean).join(" ");
     const original = cleanStr(row.sampleEnglishCaption);
     // A batch must include a plain caption even if the AI tagged every suggestion.
     const omitHashtags = index > 0 && index === fallbackSlots.length - 1 && usedHashtagSets.size === index;
@@ -375,19 +374,19 @@ export function normalizeAiMarketingSlots(
       timeVn: spec.timeVn,
       timeUtc: spec.timeUtc,
       isLinkSlot: spec.isLinkSlot,
-      weaponCode: generated ? "W1_HOLDING_SIGN" : color ? "W4_COLORED_STATUS" : spec.weaponCode,
+      weaponCode: chosen === "L16" ? "W4_PHOTO_OVERLAY" : spec.weaponCode,
       weaponTitle: cleanStr(row.weaponTitle, spec.weaponTitle),
       imageSourceMode,
       ...(chosen && brief ? {layoutId: chosen, layoutReason: chosen===choices[0] ? spec.layoutReason : "AI chọn theo nội dung và hướng ảnh của bài.", photoSubject: subject} : {}),
       photoCountSuggestion: brief ? brief.files :
-        color ? 0 : spec.strategy === "Golden Storytelling" || ai
+        spec.strategy === "Golden Storytelling" || ai
           ? 1
           : [3, 4, 5].includes(Number(row.photoCountSuggestion))
             ? Number(row.photoCountSuggestion)
             : 1,
       topicAndHookAngle: cleanStr(row.topicAndHookAngle),
       whyOrderAndTiming: cleanStr(row.whyOrderAndTiming, spec.rationale),
-      visualDirection: [brief?.text, subject].filter(Boolean).join(" "),
+      visualDirection: [generated ? brief?.text.replace("1 ảnh nguồn", "0 ảnh nguồn") : brief?.text, subject].filter(Boolean).join(" "),
       captionDirection: spec.captionSpec + " · Khuyến khích bình luận, chia sẻ và cảm xúc tự nhiên · " + captionWordCount(caption) + " từ · " + captionTags(caption).length + " hashtag",
       sampleEnglishCaption: caption,
       firstCommentDirection: spec.comment1Spec,

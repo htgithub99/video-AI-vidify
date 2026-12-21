@@ -275,7 +275,7 @@ export interface FacebookPageStrategyReport {
   auditFindings: FacebookStrategyAuditFinding[];
   nextDaySlots: FacebookNextDaySlotPlan[];
   topHijackCandidate: FacebookHijackCandidate | null;
-  postWeaponsByFolder: Record<string, { code: FacebookWeaponCode; shortTag: string; name: string }>;
+  postWeaponsByFolder: Record<string, { code?: FacebookWeaponCode; shortTag: string; name: string }>;
 }
 
 interface WeaponCatalogMeta {
@@ -305,7 +305,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     slot3Bonus: 20,
     priorityRank: 1,
     buildVisualSpec: (subject) =>
-      `[ẢNH AI 4:5 · 1080×1350] Vẽ ${subject} tự nhiên cầm tấm bảng trắng/màu đặc trưng ghi chữ sắc nét — XOAY VÒNG câu hỏi đời thường (vd: "Be honest — do you still believe in us this season?", "If this popped up on your feed, drop your city!", "Describe his career in ONE word!"), tránh đóng khung lặp chữ "HIT A BIG YES". Bắt buộc đổi mới trang phục + bối cảnh + ánh sáng.`,
+      `[ẢNH AI 4:5 · 1080×1350] Tạo cảnh chân thực như ảnh chụp, ${subject} nhìn vào máy ảnh, hai tay cầm hai mép bảng giấy trắng ngà phía dưới ngực, chữ in hoa viết tay bằng bút dạ đen, nhấn cụm cuối màu đỏ — XOAY VÒNG câu hỏi đời thường (vd: "Be honest — do you still believe in us this season?", "If this popped up on your feed, drop your city!", "Describe his career in ONE word!"), tránh đóng khung lặp chữ "HIT A BIG YES". Bắt buộc đổi mới trang phục + bối cảnh + ánh sáng.`,
     buildCaptionSpec: (subject) =>
       `1 câu hỏi ký ức / cảm xúc ngắn gọn như người thật hỏi (6–14 từ) về ${subject}, hoặc 1 dòng in đậm Unicode ngắn không lặp nguyên câu bài trước.`,
     buildCommentSpec: (subject) =>
@@ -322,7 +322,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     slot3Bonus: 70,
     priorityRank: 2,
     buildVisualSpec: (subject) =>
-      `[ẢNH AI 4:5 · 1080×1350] Chân dung điện ảnh của ${subject} (xoay vòng trang phục & bối cảnh mới), nửa dưới chuyển tối sâu tự nhiên. Đặt chữ điểm danh bằng font mềm Candara Bold viết thường (Sentence Case) + bóng mờ Gaussian mịn + huy hiệu tròn đáy (CẤM dùng font Impact cứng hay khung hộp đen viền vàng).`,
+      `[ẢNH AI 4:5 · 1080×1350] Chân dung như ảnh chụp của ${subject} (xoay vòng trang phục & bối cảnh mới), nửa dưới chuyển tối sâu tự nhiên. Đặt chữ theo mẫu bố cục đã chọn.`,
     buildCaptionSpec: () =>
       `Cực ngắn: 3–4 dòng khẩu hiệu siêu ngắn (3–6 từ/dòng) để mắt đọc tập trung vào chữ trên ảnh.`,
     buildCommentSpec: (subject) =>
@@ -356,7 +356,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     slot3Bonus: 55,
     priorityRank: 4,
     buildVisualSpec: (subject) =>
-      `[100% ẢNH THẬT HD · 1080×1350] Chọn 1 trong 3 bố cục ảnh thật: (1) Thẻ BE HONEST: 62% chân dung thật + 38% đáy trắng dòng cuối đỏ; (2) Tin nóng tràn viền + đáy tối mượt + font Candara Bold Sentence Case 0 hộp viền; hoặc (3) Lưới 9 ô A–I khoảnh khắc thật của ${subject}.`,
+      `[100% ẢNH THẬT HD · 1080×1350] Chọn 1 trong 3 bố cục ảnh thật: (1) Thẻ BE HONEST: 62% chân dung thật + 38% đáy trắng dòng cuối đỏ; (2) Tin nóng tràn viền + đáy tối mượt + font Montserrat Bold theo mẫu NEWS 0 hộp viền; hoặc (3) Lưới 9 ô A–I khoảnh khắc thật của ${subject}.`,
     buildCaptionSpec: (subject) =>
       `Chuẩn Luật Meta (Authentic Discussion, tránh Comment Bait máy móc): Với thẻ BE HONEST hoặc Tin nóng / Lưới A–I, viết 1–2 câu ngắn gọn (15–30 từ) đặt câu hỏi thảo luận mở hai chiều thật sự về ${subject} (hạn chế ép gõ lặp 1 cụm từ máy móc khi Page đã mở Link).`,
     buildCommentSpec: (subject) =>
@@ -364,18 +364,18 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_W4,
-    shortTag: "Chữ nền màu",
-    name: "Status Nền Màu Gốc Facebook (Native Text ≤ 115 ký tự)",
-    benchmarkLabel: "Kỳ vọng thực tế 35 Page: Hiển thị chữ to nổi bật trên bảng tin, không bị quét ảnh chữ",
+    shortTag: "Chữ trên ảnh",
+    name: "Câu hỏi trên ảnh",
+    benchmarkLabel: "Câu hỏi ngắn, dễ đọc trên điện thoại",
     isEngagementWeapon: true,
-    imageSourceMode: "FB_NATIVE_COLOR",
+    imageSourceMode: "REAL_HD",
     slot1Bonus: 20,
     slot3Bonus: 60,
     priorityRank: 5,
     buildVisualSpec: () =>
-      "[PHÔNG NỀN MÀU GỐC FACEBOOK · 0% FILE ẢNH] CẤM tải ảnh .png toàn chữ lên Facebook. Chọn trực tiếp ô Nền Màu gốc của Facebook khi đăng bài.",
+      "L16 · 1 ảnh 4:5, chữ trắng đậm nghiêng trên vùng tối dần ở chân ảnh, không dải tin.",
     buildCaptionSpec: (subject) =>
-      `Tối đa 115 ký tự theo đúng công thức 2 vế: "[2–3 từ cảm thán đời thường]. [Câu hỏi trực diện về ${subject}]?" Không gắn hashtag.`,
+      `Đặt câu hỏi ngắn về ${subject}. Không gắn hashtag.`,
     buildCommentSpec: (subject) =>
       `@followers Mine is locked in! Drop yours in the comments and let's see which ${subject} favorite wins! 👇`,
   },
@@ -417,14 +417,14 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     code: FB_STRATEGY_CONSTANTS.WEAPON_REEL,
     shortTag: "Video / Reel",
     name: "Bài Video / Reel ngắn",
-    benchmarkLabel: "Không khuyến khích (0% Reel trong Skill) — ưu tiên 100% bài Ảnh & Status nền màu",
+    benchmarkLabel: "Không khuyến khích (0% Reel trong Skill) — ưu tiên 100% bài Ảnh & chữ trên ảnh",
     isEngagementWeapon: false,
     imageSourceMode: "REAL_HD",
     slot1Bonus: 0,
     slot3Bonus: 0,
     priorityRank: 8,
     buildVisualSpec: () => "Tạm ngưng 100% Video/Reel để không chia tệp khán giả thích đọc bài viết.",
-    buildCaptionSpec: () => "Chuyển toàn bộ sang 5 vũ khí Ảnh 4:5 và Status nền màu ở trên.",
+    buildCaptionSpec: () => "Chuyển toàn bộ sang 5 vũ khí Ảnh 4:5 và chữ trên ảnh ở trên.",
     buildCommentSpec: () => "Đặt bình luận mở đầu để tương tác với người xem.",
   },
 ];
@@ -453,9 +453,9 @@ const WEAPON_EN_META: Record<FacebookWeaponCode, { shortTag: string; name: strin
     benchmarkLabel: "35-Page benchmark: Two-way fan debates & 1,000+ comment threads",
   },
   [FB_STRATEGY_CONSTANTS.WEAPON_W4]: {
-    shortTag: "Colored Status",
-    name: "Native Facebook Colored Background Status (≤ 115 chars)",
-    benchmarkLabel: "35-Page benchmark: High-contrast feed typography without text-image penalty",
+    shortTag: "Text over photo",
+    name: "Question over a photo",
+    benchmarkLabel: "Short, high-contrast question over a photo",
   },
   [FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK]: {
     shortTag: "Storytelling",
@@ -470,7 +470,7 @@ const WEAPON_EN_META: Record<FacebookWeaponCode, { shortTag: string; name: strin
   [FB_STRATEGY_CONSTANTS.WEAPON_REEL]: {
     shortTag: "Video / Reel",
     name: "Short Video / Reel Post",
-    benchmarkLabel: "Not recommended (0% Reel in 35-Page Skill) — prioritize 4:5 photos & colored status",
+    benchmarkLabel: "Not recommended (0% Reel in 35-Page Skill) — prioritize 4:5 photos",
   },
 };
 
@@ -499,6 +499,7 @@ export function classifyFacebookPostWeapon(post: FacebookPost): FacebookWeaponCo
   const notes = post.notes.trim();
   const combinedLower = `${caption}\n${comment}\n${notes}`.toLowerCase();
 
+  if (post.layoutId === "L16" && !post.publishedWithoutImage && post.assets.length > 0) return FB_STRATEGY_CONSTANTS.WEAPON_W4;
   // Authoritative AI image tag from post.json routes strictly to AI weapons (W1 or W3).
   if (post.isAiImage === true) {
     if (
@@ -515,21 +516,6 @@ export function classifyFacebookPostWeapon(post: FacebookPost): FacebookWeaponCo
   if (paragraphCount >= 3 || caption.length > 260) {
     return FB_STRATEGY_CONSTANTS.WEAPON_STORY_0LINK;
   }
-  const isNativeTwoClauseQuestionStatus =
-    post.assets.length <= 1 &&
-    paragraphCount === 1 &&
-    caption.length >= 18 &&
-    caption.length <= FB_STRATEGY_CONSTANTS.COLORED_STATUS_MAX_CHARS &&
-    /\?\s*$/.test(caption) &&
-    /#[a-z0-9_]+/i.test(caption);
-  if (
-    post.assets.length === 0 ||
-    /nền màu|colored status|background status|native color|phông nền màu/.test(combinedLower) ||
-    isNativeTwoClauseQuestionStatus ||
-    (caption.length > 0 && caption.length <= FB_STRATEGY_CONSTANTS.COLORED_STATUS_MAX_CHARS && /only (?:listen to|keep|pick|choose) one\b/i.test(caption))
-  ) {
-    return FB_STRATEGY_CONSTANTS.WEAPON_W4;
-  }
   // Real photo posts (post.isAiImage !== true) never fall into AI_GENERATED W1/W3 buckets, keeping UI tags & analytics 100% consistent.
   if (
     /be honest:|do you still support|breaking|just in|1,000 comments|pick 3|choose 3|a[–-]i\b|grid|check\s*in\b|checking\s*in\s*from/.test(
@@ -545,7 +531,7 @@ export function isEffectiveAiImagePost(post: FacebookPost): boolean {
   if (post.contentKind === FB_VIA_SCAN.CONTENT_VIDEO || post.assets.some((asset) => asset.mediaType === FB_VIA_SCAN.MEDIA_VIDEO)) {
     return false;
   }
-  return post.isAiImage === true;
+  return !post.publishedWithoutImage && post.isAiImage === true;
 }
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
@@ -949,10 +935,15 @@ export function analyzeFacebookPageStrategy(
   const subjectLabel = (page.niche || page.category || page.name || page.folderName).trim();
   const followersCount = Math.max(0, Math.round(page.followersCount || 0));
 
-  const postWeaponsByFolder: Record<string, { code: FacebookWeaponCode; shortTag: string; name: string }> = {};
+  const postWeaponsByFolder: Record<string, { code?: FacebookWeaponCode; shortTag: string; name: string }> = {};
   const postsByWeapon = new Map<FacebookWeaponCode, FacebookPost[]>();
 
   sortedPosts.forEach((post) => {
+    if (post.publishedWithoutImage) {
+      const label = lang === "en" ? "Text post" : "Bài chữ";
+      postWeaponsByFolder[post.folderName] = { shortTag: label, name: label };
+      return;
+    }
     const code = classifyFacebookPostWeapon(post);
     const displayMeta = resolveWeaponDisplayMeta(code, lang);
     postWeaponsByFolder[post.folderName] = { code, shortTag: displayMeta.shortTag, name: displayMeta.name };
@@ -1151,6 +1142,7 @@ export function analyzeFacebookPageStrategy(
   }
 
   const engagementSequence = postedPosts
+    .filter(post => !post.publishedWithoutImage)
     .map((post) => ({ order: post.order, code: classifyFacebookPostWeapon(post) }))
     .filter((item) => WEAPON_META_MAP.get(item.code)?.isEngagementWeapon);
   const repeatedPairs: string[] = [];
@@ -1266,7 +1258,7 @@ export function analyzeFacebookPageStrategy(
   }
 
   const aiOnLinkPosts = sortedPosts.filter(
-    (post) => post.isAiImage === true && isLink(post),
+    (post) => isEffectiveAiImagePost(post) && isLink(post),
   );
   if (aiOnLinkPosts.length > 0) {
     const codes = aiOnLinkPosts.map((p) => `${postPrefix} ${String(p.order).padStart(3, "0")}`).join(", ");
@@ -1277,8 +1269,8 @@ export function analyzeFacebookPageStrategy(
         ? `Detected Web Link post(s) using AI-generated imagery (${codes})`
         : `Phát hiện bài gắn Link Web đang dùng Ảnh AI (${codes})`,
       detail: isEn
-        ? "Label AI illustrations clearly, verify factual accuracy, and compare CTR against real archival photography."
-        : "Ghi nhãn ảnh minh họa AI, kiểm tra nguồn và so sánh với ảnh tư liệu.",
+        ? "Use photorealistic scenes with Facebook AI labels, verify factual accuracy, and compare CTR against real archival photography."
+        : "Dùng ảnh chân thực và gắn nhãn AI trên Facebook, kiểm tra nguồn và so sánh với ảnh tư liệu.",
     });
   }
 
@@ -1465,11 +1457,11 @@ export function analyzeFacebookPageStrategy(
     slot.visualSpec = audience.visual + " " + layoutBrief(choices[0], undefined, lang).text + (isEn ? " Verify image licensing rights." : " Kiểm tra quyền sử dụng ảnh.");
   }
   const aiPostsAll = postedPosts.filter((post) => isEffectiveAiImagePost(post));
-  const aiExplicitTaggedPosts = postedPosts.filter((post) => post.isAiImage === true).length;
+  const aiExplicitTaggedPosts = postedPosts.filter(isEffectiveAiImagePost).length;
   const realPostsAll = postedPosts.filter(
     (post) =>
       !isEffectiveAiImagePost(post) &&
-      classifyFacebookPostWeapon(post) !== FB_STRATEGY_CONSTANTS.WEAPON_W4 &&
+      !post.publishedWithoutImage && post.assets.length > 0 &&
       classifyFacebookPostWeapon(post) !== FB_STRATEGY_CONSTANTS.WEAPON_REEL,
   );
   const aiTrackedList = aiPostsAll.filter(hasTrackedMetrics);
@@ -1548,13 +1540,13 @@ const AI_SLOT_IMAGE_MODE_LABELS: Record<FacebookAiImageSourceMode, string> = {
   REAL_HD: "ẢNH THẬT HD + AI PHỤC DỰNG NHẸ (giữ khuôn mặt và chi tiết gốc, 0 watermark)",
   AI_RESTORED_REAL: "ẢNH THẬT PHỤC DỰNG BẰNG AI 4:5 (giữ nhận diện nhân vật, ghi nhãn AI)",
   AI_EXTENDED_REAL: "ẢNH THẬT + AI MỞ RỘNG 4:5 (giữ ảnh tham chiếu, mở rộng bối cảnh, ghi nhãn AI)",
-  AI_GENERATED: "ẢNH AI 4:5 (Tối đa 1 bài AI/ngày · Xoay vòng câu hỏi tự nhiên tránh lặp HIT A BIG YES · Font Candara Bold Sentence Case)",
-  FB_NATIVE_COLOR: "PHÔNG NỀN MÀU GỐC FACEBOOK (0% tải file ảnh .png, ≤ 115 ký tự)",
+  AI_GENERATED: "ẢNH AI NHƯ ẢNH CHỤP 4:5 (tối đa 1 ảnh tạo mới/ngày)",
 };
 
 export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: FacebookAiMarketingSlotPlan): string {
   const caption = readyPageCaption(slot.sampleEnglishCaption || "", slot);
-  if(slot.strategy) return [page.name,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && ["Nguồn đối chiếu nội bộ",slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+(slot.photoCountSuggestion ?? 1)+" tệp · post.json isAiImage="+((slot.imageSourceMode === "REAL_HD" || slot.imageSourceMode.startsWith("AI_")) ? "true" : "false"),slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,captionSourceRule,hashtagRule,caption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
+  const photographicStyle = "Ảnh Facebook và blog phải chân thực như ảnh chụp, ánh sáng và chất liệu tự nhiên, không tranh vẽ hay CGI. Ghi thông tin AI trong metadata, không chèn vào caption.";
+  if(slot.strategy) return [page.name,photographicStyle,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && ["Nguồn đối chiếu nội bộ",slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+(slot.photoCountSuggestion ?? 1)+" tệp · post.json isAiImage="+((slot.imageSourceMode === "REAL_HD" || slot.imageSourceMode.startsWith("AI_")) ? "true" : "false"),slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,captionSourceRule,hashtagRule,caption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
   const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot
@@ -1577,6 +1569,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `- **Nguồn hình ảnh bắt buộc:** ${AI_SLOT_IMAGE_MODE_LABELS[slot.imageSourceMode]}${photoCountNote} · **Ghi vào \`post.json\`:** \`"isAiImage": ${isAiSlot ? "true" : "false"}\``,
     `- **Chủ đề & Góc đánh tâm lý (Hook):** ${slot.topicAndHookAngle}`,
     `- **Lý do xếp ở vị trí này:** ${slot.whyOrderAndTiming}`,
+    photographicStyle,
     `- **Chỉ đạo sản xuất Hình ảnh (1080×1350 · 4:5):** ${slot.visualDirection}`,
     captionSourceRule,
     hashtagRule,

@@ -25,7 +25,7 @@ import { getPagination } from "../../../lib/pagination.js";
 import { cn } from "../../../lib/utils.js";
 import type { FacebookBatchFetchMetricsInput, FacebookBatchFetchMetricsResult, FacebookFetchPageFollowersResult, FacebookFetchPostMetricsResult, FacebookWebWritingRules, PageGrowthMode, PageDevelopment, FacebookMetricsScanRange, FacebookPage, FacebookPost, FacebookPostMetrics } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
-import { type AiPlanFreshnessLabels, analyzeFacebookPageStrategy, describeMetricsScannedAgo, describePostPublishedTime, type FacebookWeaponCode, filterPeriodPostsForScanModal, hasTrackedPostMetrics, resolveDefaultMetricsScanRange, type FacebookPageStrategyReport } from "../lib/facebookPageStrategyEngine.js";
+import { type AiPlanFreshnessLabels, analyzeFacebookPageStrategy, describeMetricsScannedAgo, describePostPublishedTime, filterPeriodPostsForScanModal, hasTrackedPostMetrics, resolveDefaultMetricsScanRange, type FacebookPageStrategyReport } from "../lib/facebookPageStrategyEngine.js";
 import { requestFacebookViaApi } from "../services/facebookViaApi";
 import { loadDevelopment, getCachedStrategyBundle, setCachedStrategyBundle } from "../services/facebookPagePrefetch.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
@@ -782,7 +782,6 @@ function FacebookPostLinkHijackModal({
 function PostSyncCompactRow({
   en,
   post,
-  weaponCode,
   weaponTag,
   weaponName,
   freshnessLabels,
@@ -793,7 +792,6 @@ function PostSyncCompactRow({
 }: {
   post: FacebookPost;
   en: boolean;
-  weaponCode?: FacebookWeaponCode;
   weaponTag: string;
   weaponName: string;
   freshnessLabels: AiPlanFreshnessLabels;
@@ -906,12 +904,8 @@ function PostSyncCompactRow({
               {weaponTag}
             </span>
             {post.contentKind !== FB_VIA_SCAN.CONTENT_VIDEO &&
-              (weaponCode === FB_STRATEGY_CONSTANTS.WEAPON_W4 ? (
-                <span className={SS.SYNC_ORIGIN_BADGE_COLOR} title={t.postOriginColorHint}>
-                  <FileText className={PS.ICON_3_AMBER} />
-                  <span>{t.postOriginColorBadge}</span>
-                </span>
-              ) : isAiTagged ? (
+              !post.publishedWithoutImage && post.assets.length > 0 &&
+              (isAiTagged ? (
                 <span className={SS.SYNC_ORIGIN_BADGE_AI} title={post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiHint}>
                   <Sparkles className={PS.ICON_3_FUCHSIA} />
                   <span>{post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiBadge}</span>
@@ -1069,7 +1063,8 @@ export function FacebookStrategyTab({
   const [legacy, setLegacy] = useState(()=>initialBundle?.development??null);
   const [launchStart,saveLaunchStart] = useStrategyPreference(scope,"briefLaunchStart",legacy?.startDate??"",v=>typeof v==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
   const [briefMode, saveBriefMode] = useStrategyPreference<PageGrowthMode>(scope,"briefMode",legacy?.mode && Object.hasOwn(growthModes,legacy.mode) ? legacy.mode : "auto",v=>typeof v==="string" && Object.hasOwn(growthModes,v));
-  const previousDevelopment: PageDevelopment = {phase:1,summary:"",history:[],checkpoints:[],mode:briefMode,startDate:launchStart || undefined};
+  const [recoveryStart, saveRecoveryStart] = useStrategyPreference(scope,"briefRecoveryStart","",v=>typeof v==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
+  const previousDevelopment: PageDevelopment = {recoveryStart: recoveryStart || undefined,phase:1,summary:"",history:[],checkpoints:[],mode:briefMode,startDate:launchStart || undefined};
   const [optionsPage,setOptionsPage] = useState("");
   const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
@@ -1603,7 +1598,6 @@ export function FacebookStrategyTab({
                       key={post.id}
                       post={post}
                       en={isEn}
-                      weaponCode={weapon?.code}
                       weaponTag={weapon?.shortTag || t.mediaPhoto}
                       weaponName={weapon?.name || ""}
                       freshnessLabels={freshnessLabels}
@@ -2054,6 +2048,7 @@ export function FacebookStrategyTab({
               if(activePageKeyRef.current!==currentKey) return;
               if(await copyText(brief.text,scope+"-brief",isEn?"Production prompt copied. Paste into your AI.":"Đã chép lệnh phân tích và tạo bài nháp. Hãy dán vào AI.")){
                 saveBriefMode(options.mode??"auto");
+                if(brief.recoveryStart) saveRecoveryStart(brief.recoveryStart);
                 if(options.mode==="launch" && brief.startDate) saveLaunchStart(brief.startDate);
                 setOptionsPage("");
               }

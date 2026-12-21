@@ -1,7 +1,8 @@
 import type { FacebookPost, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
-import { decision, isLink, linkType, published } from "./marketingAnalytics.js";
+import { decision, linkType, published } from "./marketingAnalytics.js";
 import { developmentSchedule } from "./pageDevelopment.js";
 import { vnPlanDate } from "./pageAnalysisOptions.js";
+import { holdsLink } from "./postingWindows.js";
 import { scanKey, linkTiming } from "./smartScan.js";
 
 // Web publication is an estimate only. Never copy it into metrics.web.linkedAt.
@@ -32,7 +33,7 @@ export function linkBudget(posts: readonly FacebookPost[], date: string, now: nu
     if (time) actualDays.set(key(p), dayOf(Date.parse(time.at)));
   }
   for (const p of posts) {
-    if (p.status !== "posted" && p.status !== "scheduled") continue;
+    if (p.status !== "posted" && p.status !== "scheduled" && p.status !== "draft") continue;
     const id = key(p),
       actual = actualDays.get(id);
     if (actual) {
@@ -40,8 +41,8 @@ export function linkBudget(posts: readonly FacebookPost[], date: string, now: nu
       continue;
     }
     if (dayOf(p.status === "posted" ? published(p) : Date.parse(p.scheduledAt || "")) !== date) continue;
-    if (isLink(p)) {
-      if (p.status === "scheduled") reserved.add(id);
+    if (holdsLink(p)) {
+      if (p.status !== "posted") reserved.add(id);
       else {
         placed.add(id);
         untimed.add(id);
