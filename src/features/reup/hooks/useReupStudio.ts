@@ -7,6 +7,7 @@ import { jsonUtils } from "../../../lib/json.js";
 import type { Lang } from "../../../lib/lang.js";
 import type { MotionVoiceChannels } from "../../../types/studio.js";
 import { motionRequest } from "../../../components/studio/studioApi.js";
+import { preloadMotionVoicePanelData } from "../../../components/voice/VoicePanel.js";
 import { REUP_LIMITS, REUP_STEPS, REUP_STORAGE, REUP_URL } from "../constants/reupConfig.js";
 import { isReupBuiltInAngle, REUP_DEFAULT_PRESET, resolveReupDefaultAngle, reupPreset, reupPresetDefaults } from "../constants/reupPresets.js";
 import { reupTexts } from "../constants/reupTexts.js";
@@ -95,8 +96,10 @@ export const useReupStudio = (lang: Lang) => {
     setPreset(reupPreset(res.job.preset).id);
   }, []);
   useEffect(() => {
-    void (async () => {
-      const saved = await jsonUtils.getAsyncItem<Stored>(REUP_STORAGE.STATE, {});
+    let active = true;
+    const restoreSession = async () => {
+      const saved = await jsonUtils.getAsyncItem<Stored>(REUP_STORAGE.STATE, {}).catch(() => ({} as Stored));
+      if (!active) return;
       setPreset(reupPreset(saved.preset).id);
       setPresetSettings(
         _.mapValues(saved.presetSettings || {}, (value, key) => {
@@ -109,13 +112,22 @@ export const useReupStudio = (lang: Lang) => {
       if (saved.jobId) await openJob(saved.jobId);
       else if (saved.sourcePath)
         await motionRequest<{ source: ReupSource; reused?: number }>(REUP_URL.SOURCE, { path: saved.sourcePath }).then((r) => {
+          if (!active) return;
           setSource(r.source);
           setReused(r.reused || 0);
         }, _.noop);
-      setLoaded(true);
-    })();
-    void reloadVoiceChannels();
-    void reloadResults();
+    };
+    void Promise.all([
+      restoreSession(),
+      reloadVoiceChannels().catch(_.noop),
+      reloadResults().catch(_.noop),
+      preloadMotionVoicePanelData().catch(_.noop),
+    ]).finally(() => {
+      if (active) setLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
   }, [openJob, reloadResults, reloadVoiceChannels]);
   const rightsFor = useRef<string | undefined>(undefined);
   useEffect(() => {

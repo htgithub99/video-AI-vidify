@@ -371,8 +371,26 @@ const PostCard = ({
   const english = currentLang === FB_VIA_UI.LANG_EN;
   const extra = [variant === "RIGHT" ? (english ? "Right" : "Phải") : variant === "BOTTOM" ? (english ? "Bottom" : "Dưới") : "", isTreatment(post.imageStyle) && !["L11","L12","L16"].includes(layout ?? "") ? treatments[post.imageStyle][english ? 1 : 0] : ""].filter(Boolean);
   const layoutLabel = layout ? (post.aiLayoutSuggestion ? t.layoutAiSuggestedPrefix : "") + layout + " · " + [layoutDict[layout][0], ...extra].join(" · ") : t.layoutNoneLabel;
+  const mediaBadgeText = isVideoPost
+    ? t.mediaVideo
+    : post.assets.length > 1
+      ? FB_VIA_UI.withCountToken(t.mediaAlbumCount, post.assets.length)
+      : t.mediaPhoto;
+  const originBadgeText =
+    post.isAiImage === true
+      ? post.imageSourceMode === "REAL_HD"
+        ? t.postOriginEnhancedBadge
+        : t.postOriginAiBadge
+      : t.postOriginRealBadge;
+  const originBadgeTitle =
+    post.isAiImage === true
+      ? post.imageSourceMode === "REAL_HD"
+        ? t.postOriginEnhancedBadge
+        : `${t.postOriginAiBadge} · ${t.postOriginAiHint}`
+      : `${t.postOriginRealBadge} · ${t.postOriginRealHint}`;
   const blogBadgeClass = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? PS.BLOG_BADGE_UPLOADED : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? PS.BLOG_BADGE_NOT_UPLOADED : PS.BLOG_BADGE_UNKNOWN;
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
+  const blogBadgeTitle = [blogBadgeText, post.blogNote || post.blogUrl].filter(Boolean).join(" · ");
   const captionForPage = readyPageCaption(post.caption);
   const previewCaption = isPosted ? post.caption : captionForPage;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
@@ -450,68 +468,32 @@ const PostCard = ({
       </div>
       <div className={PS.CARD_BODY}>
         <div className={PS.BADGES_BAR}>
-          <div className={cn(S.MIN_W_0_FLEX_1, isPosted && PS.POSTED_MUTED)}>
-            <FacebookCollapsibleChips
-              t={t}
-              compact
-              limit={4}
-              className={cn(PS.BADGES_LEFT, "flex-wrap")}
-              expandedClassName={PS.BADGES_LEFT_EXPANDED}
-              items={[
-                {
-                  key: FB_VIA_UI.CHIP_KEY_MEDIA,
-                  node: (
-                    <span className={isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO}>
-                      {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
-                      <span>
-                        {isVideoPost
-                          ? t.mediaVideo
-                          : post.assets.length > 1
-                            ? FB_VIA_UI.withCountToken(t.mediaAlbumCount, post.assets.length)
-                            : t.mediaPhoto}
-                      </span>
-                    </span>
-                  ),
-                },
-                ...(!isVideoPost
-                  ? [
-                      {
-                        key: FB_VIA_UI.CHIP_KEY_AI_IMAGE,
-                        node:
-                          post.isAiImage === true ? (
-                            <span className={PS.ORIGIN_BADGE_AI} title={post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiHint}>
-                              <Sparkles className={PS.ICON_3_FUCHSIA} />
-                              <span>{post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiBadge}</span>
-                            </span>
-                          ) : (
-                            <span className={PS.ORIGIN_BADGE_REAL} title={t.postOriginRealHint}>
-                              <ImageIcon className={PS.ICON_3_EMERALD} />
-                              <span>{t.postOriginRealBadge}</span>
-                            </span>
-                          ),
-                      },
-                    ]
-                  : []),
-                {
-                  key: FB_VIA_UI.CHIP_KEY_BLOG,
-                  node: (
-                    <span className={blogBadgeClass} title={post.blogNote || post.blogUrl || blogBadgeText}>
-                      {post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? <CheckCircle2 className={PS.ICON_3_5} /> : <Globe className={PS.ICON_3_5} />}
-                      <span>{blogBadgeText}</span>
-                    </span>
-                  ),
-                },
-                ...(!isVideoPost ? [{
-                  key: "layout",
-                  node: (
-                    <span className={PS.BLOG_BADGE_UNKNOWN} title={layoutLabel}>
-                      <LayoutGrid className={PS.ICON_3_5} />
-                      <span>{layoutLabel}</span>
-                    </span>
-                  ),
-                }] : []),
-              ]}
-            />
+          <div className={cn(PS.BADGES_LEFT, isPosted && PS.POSTED_MUTED)}>
+            <span className={cn(isVideoPost ? PS.MEDIA_BADGE_VIDEO : PS.MEDIA_BADGE_PHOTO, PS.CARD_TAG_MEDIA)} title={mediaBadgeText}>
+              {isVideoPost ? <Film className={PS.ICON_3_5} /> : <ImageIcon className={PS.ICON_3_5} />}
+              <span className={PS.CARD_TAG_TEXT}>{mediaBadgeText}</span>
+            </span>
+            {!isVideoPost && (
+              <span
+                className={cn(
+                  post.isAiImage === true ? PS.ORIGIN_BADGE_AI : PS.ORIGIN_BADGE_REAL,
+                  post.isAiImage === true && post.imageSourceMode === "REAL_HD" ? PS.CARD_TAG_ORIGIN_LONG : PS.CARD_TAG_ORIGIN_SHORT,
+                )}
+                title={originBadgeTitle}>
+                {post.isAiImage === true ? <Sparkles className={PS.ICON_3_FUCHSIA} /> : <ImageIcon className={PS.ICON_3_EMERALD} />}
+                <span className={PS.CARD_TAG_TEXT}>{originBadgeText}</span>
+              </span>
+            )}
+            <span className={cn(blogBadgeClass, PS.CARD_TAG_BLOG)} title={blogBadgeTitle}>
+              {post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? <CheckCircle2 className={PS.ICON_3_5} /> : <Globe className={PS.ICON_3_5} />}
+              <span className={PS.CARD_TAG_TEXT}>{blogBadgeText}</span>
+            </span>
+            {!isVideoPost && (
+              <span className={cn(PS.BLOG_BADGE_UNKNOWN, PS.CARD_TAG_LAYOUT)} title={layoutLabel}>
+                <LayoutGrid className={PS.ICON_3_5} />
+                <span className={PS.CARD_TAG_TEXT}>{layoutLabel}</span>
+              </span>
+            )}
           </div>
           <div className={PS.BADGES_RIGHT_ACTIONS}>
             {hasWebArticle && onOpenInWebTab && (
@@ -584,7 +566,7 @@ const PostCard = ({
             </Button>
           </div>
           <div className={PS.CAPTION_MORE_ROW}>
-            <div className={cn(S.BTN_SHRINK_0, isPosted && PS.POSTED_MUTED)}>
+            <div className={cn("inline-flex items-center h-6 shrink-0", isPosted && PS.POSTED_MUTED)}>
               {previewCaption && canExpand && (
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}

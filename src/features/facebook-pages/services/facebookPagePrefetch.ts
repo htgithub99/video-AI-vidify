@@ -242,6 +242,30 @@ export const buildInitialBlogSlotsSummaryRoute = (viaId: string, pageFolder: str
     dateFilter: FB_VIA_UI.FILTER_ALL,
   });
 
+// Checks synchronously whether all required cache entries for a Page detail tab are already hydrated in memory.
+export const isFacebookPageTabReady = (
+  viaId: string,
+  pageFolder: string,
+  tab: FacebookPageDetailTab,
+): boolean => {
+  const pairKey = pagePairKey(viaId, pageFolder);
+  if (tab === FB_VIA_UI.TAB_BRANDING) return true;
+  if (tab === FB_VIA_UI.TAB_RULES) return Boolean(writingRulesCache);
+  if (tab === FB_VIA_UI.TAB_ADS) return pageAdsCache.has(pairKey);
+  if (tab === FB_VIA_UI.TAB_STRATEGY) return strategyBundleCache.has(pairKey);
+  if (tab === FB_VIA_UI.TAB_BLOGS) {
+    return (
+      paginatedPostsCache.has(buildInitialBlogsRoute(viaId, pageFolder)) &&
+      paginatedPostsCache.has(buildInitialBlogSlotsSummaryRoute(viaId, pageFolder)) &&
+      allBlogPostsCache.has(pairKey)
+    );
+  }
+  return (
+    paginatedPostsCache.has(buildInitialPostsRoute(viaId, pageFolder)) &&
+    strategyBundleCache.has(pairKey)
+  );
+};
+
 // Prefetches the active Page tab synchronously (awaitable) and warms all sibling tabs in the background.
 export const prefetchFacebookPageTab = async (
   viaId: string,

@@ -996,7 +996,27 @@ export function FacebookBlogsTab({
   onCountsChanged?: () => void;
 }) {
   const targetKey = FB_VIA_UI.viaChipCopyKey(viaId, pageFolder);
-  const initialBlogsCached = !jumpSearchRequest?.query ? getCachedPaginatedPosts(buildInitialBlogsRoute(viaId, pageFolder)) : undefined;
+  const initialQuery = jumpSearchRequest?.query || "";
+  const initialBlogsCached = initialQuery
+    ? resolveInstantPaginatedPosts(
+        viaId,
+        pageFolder,
+        FB_VIA_ROUTES.postsPaginated(viaId, pageFolder, {
+          scope: FB_VIA_SCAN.SCOPE_BLOG,
+          page: FB_VIA_PAGINATION.FIRST_PAGE,
+          pageSize: FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE,
+          blogFilter: FB_VIA_UI.BLOG_FILTER_ALL,
+          query: initialQuery,
+        }),
+        {
+          scope: FB_VIA_SCAN.SCOPE_BLOG,
+          page: FB_VIA_PAGINATION.FIRST_PAGE,
+          pageSize: FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE,
+          blogFilter: FB_VIA_UI.BLOG_FILTER_ALL,
+          query: initialQuery,
+        },
+      )
+    : getCachedPaginatedPosts(buildInitialBlogsRoute(viaId, pageFolder));
   const initialSlotsCached = getCachedPaginatedPosts(buildInitialBlogSlotsSummaryRoute(viaId, pageFolder));
   const [items, setItems] = useState<FacebookPost[]>(() =>
     initialBlogsCached ? sortBlogPostsNewestFirst(initialBlogsCached.items.filter(hasPostBlogContent)) : [],

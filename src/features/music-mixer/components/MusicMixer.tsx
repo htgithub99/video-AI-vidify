@@ -205,6 +205,7 @@ import { MUSIC_MIXER_TEXTS } from "../../../constants/texts";
 import { cn } from "../../../lib/utils";
 import { jsonUtils } from "../../../lib/json";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { useChatExecutionPolicy } from "../../../hooks/useChatExecutionPolicy";
 import { CHAT_EXECUTION_POLICY } from "../../../constants/chatExecutionPolicy";
 import { AiPlanningChatModel, AiPlanningExecutionMode, AiPlanningFallbackProvider } from "../../../types";
@@ -462,10 +463,12 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
   const [pendingFolders, setPendingFolders] = useState<Array<{ folderPath: string; files: Array<{ name: string; relativePath: string; sourcePath: string; url: string; size: number; type: string }> }>>([]);
   const [selectedPendingFolders, setSelectedPendingFolders] = useState<string[]>([]);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [dbHydrated, setDbHydrated] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const projectIdRef = useRef<string | null>(null);
   const folderProjectIdsRef = useRef<string[]>([]);
   useEffect(() => {
+    let active = true;
     try {
       const saved = jsonUtils.getItem<Record<string, any>>(MUSIC_MIXER_SERVER.SETTINGS_STORAGE_KEY, {});
       if (Number.isFinite(saved.songsPerResult) && saved.songsPerResult > 0) setSongsPerResult(saved.songsPerResult);
@@ -479,41 +482,67 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
     } finally {
       setSettingsLoaded(true);
     }
-    const request = indexedDB.open(MIXER_DB, MUSIC_MIXER_SERVER.DATABASE_VERSION);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(SOURCE_TEXT_TRACKS)) request.result.createObjectStore(SOURCE_TEXT_TRACKS, { keyPath: SOURCE_TEXT_ID });
-      if (!request.result.objectStoreNames.contains(SOURCE_TEXT_RESULTS)) request.result.createObjectStore(SOURCE_TEXT_RESULTS, { keyPath: SOURCE_TEXT_ID });
-    };
-    request.onsuccess = () => {
-      const db = request.result;
-      const get = db.transaction(SOURCE_TEXT_TRACKS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_TRACKS).getAll();
-      get.onsuccess = () => {
-        const restored: Track[] = deduplicateMusicMixerTracks(_.map(get.result, (item: any) => ({ file: new File([item.blob], item.name, { type: item.type, lastModified: item.lastModified }), name: item.name, path: item.path, folder: item.folder, folderPath: item.folderPath, sourcePath: item.sourcePath, sourceUrl: item.sourceUrl, size: item.size, durationSeconds: item.durationSeconds })));
-        setTracks(restored);
-        void rescanSourceFolders(restored)
-          .then((rescan) => {
-            if (!rescan.added && !rescan.removed) return;
-            setTracks(rescan.tracks);
-            persistTracks(rescan.tracks);
-            toast.info(text.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
-          })
-          .catch(() => undefined);
+    try {
+      const request = indexedDB.open(MIXER_DB, MUSIC_MIXER_SERVER.DATABASE_VERSION);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(SOURCE_TEXT_TRACKS)) request.result.createObjectStore(SOURCE_TEXT_TRACKS, { keyPath: SOURCE_TEXT_ID });
+        if (!request.result.objectStoreNames.contains(SOURCE_TEXT_RESULTS)) request.result.createObjectStore(SOURCE_TEXT_RESULTS, { keyPath: SOURCE_TEXT_ID });
       };
-      const savedResults = db.transaction(SOURCE_TEXT_RESULTS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_RESULTS).get(MUSIC_MIXER_SERVER.RESULTS_STORE_KEY);
-      savedResults.onsuccess = () => {
-        if (Array.isArray(savedResults.result?.value)) {
-          setResults(
-            _.map(savedResults.result.value, (folder: any) => ({
-              ...folder,
-              tracks: _.map(folder.tracks || [], (item: any) => {
-                const name = getTrackFileName(item);
-                const blobPart = item.file instanceof Blob ? [item.file] : [];
-                return { ...item, name, file: new File(blobPart, name, { type: item.file?.type || item.type || "", lastModified: item.file?.lastModified ?? item.lastModified ?? 0 }) };
-              }),
-            })),
-          );
-        }
+      request.onerror = () => {
+        if (active) setDbHydrated(true);
       };
+      request.onsuccess = () => {
+        const db = request.result;
+        const tracksPromise = new Promise<Track[]>((resolve) => {
+          const get = db.transaction(SOURCE_TEXT_TRACKS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_TRACKS).getAll();
+          get.onerror = () => resolve([]);
+          get.onsuccess = () => {
+            const restored: Track[] = deduplicateMusicMixerTracks(_.map(get.result, (item: any) => ({ file: new File([item.blob], item.name, { type: item.type, lastModified: item.lastModified }), name: item.name, path: item.path, folder: item.folder, folderPath: item.folderPath, sourcePath: item.sourcePath, sourceUrl: item.sourceUrl, size: item.size, durationSeconds: item.durationSeconds })));
+            void rescanSourceFolders(restored)
+              .then((rescan) => {
+                if (!rescan.added && !rescan.removed) {
+                  resolve(restored);
+                  return;
+                }
+                persistTracks(rescan.tracks);
+                if (active) toast.info(text.RESCAN_CHANGED(rescan.added, rescan.removed), { id: MUSIC_MIXER_SERVER.RESCAN_TOAST_ID });
+                resolve(rescan.tracks);
+              })
+              .catch(() => resolve(restored));
+          };
+        });
+        const resultsPromise = new Promise<ResultFolder[]>((resolve) => {
+          const savedResults = db.transaction(SOURCE_TEXT_RESULTS, SOURCE_TEXT_READONLY).objectStore(SOURCE_TEXT_RESULTS).get(MUSIC_MIXER_SERVER.RESULTS_STORE_KEY);
+          savedResults.onerror = () => resolve([]);
+          savedResults.onsuccess = () => {
+            if (!Array.isArray(savedResults.result?.value)) {
+              resolve([]);
+              return;
+            }
+            resolve(
+              _.map(savedResults.result.value, (folder: any) => ({
+                ...folder,
+                tracks: _.map(folder.tracks || [], (item: any) => {
+                  const name = getTrackFileName(item);
+                  const blobPart = item.file instanceof Blob ? [item.file] : [];
+                  return { ...item, name, file: new File(blobPart, name, { type: item.file?.type || item.type || "", lastModified: item.file?.lastModified ?? item.lastModified ?? 0 }) };
+                }),
+              })),
+            );
+          };
+        });
+        void Promise.all([tracksPromise, resultsPromise]).then(([finalTracks, finalResults]) => {
+          if (!active) return;
+          setTracks(finalTracks);
+          if (finalResults.length > 0) setResults(finalResults);
+          setDbHydrated(true);
+        });
+      };
+    } catch {
+      setDbHydrated(true);
+    }
+    return () => {
+      active = false;
     };
   }, []);
   useEffect(() => {
@@ -831,7 +860,8 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
   const isFormValid = tracks.length > 0 && songsPerResult >= 1 && resultCount >= 1 && !isInsufficient;
   const isBusy = busy || isDownloading;
   return (
-    <StudioPage aria-busy={isBusy}>
+    <PageReadyGate pageId="music-mixer" ready={settingsLoaded && dbHydrated}>
+      <StudioPage aria-busy={isBusy}>
       <StudioCanvas>
         <StudioHeader
           icon={Shuffle}
@@ -1378,6 +1408,7 @@ const MusicMixer: FC<{ currentLang: Lang }> = ({ currentLang }) => {
         </div>
       </Modal>
     </StudioPage>
+    </PageReadyGate>
   );
 };
 export default MusicMixer;

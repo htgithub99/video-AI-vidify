@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Badge, StudioCanvas, StudioCard, StudioHeader, StudioPage } from "../../../components/ui/Studio.js";
 import { Button } from "../../../components/ui/Button";
-import { LoadingIcon } from "../../../components/common/LoadingIcon";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { AppLanguage, AppTab } from "../../../constants/enums";
 import { PlanType, SecurityConstants, UIConstants } from "../../../constants/security";
 import { QUOTA_TEXTS, SIDEBAR_TEXTS, UI_COMMON_TEXTS } from "../../../constants/texts";
@@ -90,13 +90,9 @@ interface QuickToolItem {
 }
 
 export default function DashboardView({ currentLang, onNavigateTab }: DashboardViewProps) {
-  const { licenseInfo } = useLicense();
-  if (!licenseInfo) {
-    return (
-      <div className="flex h-full min-h-[280px] w-full items-center justify-center">
-        <LoadingIcon className="h-6 w-6 text-[var(--studio-accent)]" />
-      </div>
-    );
+  const { licenseInfo, isInitialReady } = useLicense();
+  if (!isInitialReady || !licenseInfo) {
+    return <PageReadyGate pageId="dashboard" ready={false}>{null}</PageReadyGate>;
   }
 
   const t = translations[currentLang];

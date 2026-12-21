@@ -32,11 +32,11 @@ class FeatureErrorBoundary extends Component<BoundaryProps, { failed: boolean }>
     );
   }
 }
-export const FeatureWorkspace = ({ active, keepMounted = false, feature, language, children }: { active: boolean; keepMounted?: boolean; feature: string; language: Lang; children: ReactNode }) => {
-  const [visited, setVisited] = useState(active);
+export const FeatureWorkspace = ({ active, keepMounted = false, preload = false, feature, language, children }: { active: boolean; keepMounted?: boolean; preload?: boolean; feature: string; language: Lang; children: ReactNode }) => {
+  const [visited, setVisited] = useState(active || preload);
   useEffect(() => {
-    if (active && !visited) setVisited(true);
-  }, [active, visited]);
+    if ((active || preload) && !visited) setVisited(true);
+  }, [active, preload, visited]);
   if (!active && (!keepMounted || !visited)) return null;
   return (
     <div className={cn(C.CONTAINER, !active && C.HIDDEN)} aria-hidden={!active}>

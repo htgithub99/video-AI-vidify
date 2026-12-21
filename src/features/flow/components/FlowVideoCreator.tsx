@@ -34,6 +34,7 @@ import {
 } from "../../../constants/sourceText";
 import { readBlobAsDataUrl } from "../../../lib/fileUtils";
 import { ConfirmDeleteModal } from "../../../components/common/ConfirmDeleteModal";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { StudioResults } from "../../../components/common/StudioResults.js";
 import { STUDIO_RESULTS } from "../../../constants/studioResults.js";
 import { delayAsync } from "../../../lib/asyncUtils";
@@ -133,12 +134,27 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
     let active = true;
     setCharacterImagesLoaded(false);
     setCharacterImages([]);
-    if (!projectId) return;
-    void jsonUtils.getAsyncItem<FlowVideoCharacterImage[]>(FLOW_VIDEO_CHARACTER_REFERENCE_CONFIG.STORAGE_KEY(projectId), []).then((stored) => {
-      if (!active) return;
-      setCharacterImages(Array.isArray(stored) ? _.slice(stored, 0, FLOW_VIDEO_CHARACTER_REFERENCE_CONFIG.MAX_IMAGES) : []);
+    if (!projectId) {
       setCharacterImagesLoaded(true);
-    });
+      return;
+    }
+    void jsonUtils
+      .getAsyncItem<FlowVideoCharacterImage[]>(FLOW_VIDEO_CHARACTER_REFERENCE_CONFIG.STORAGE_KEY(projectId), [])
+      .catch(() => [])
+      .then((stored) => {
+        if (!active) return;
+        const nextImages = Array.isArray(stored) ? _.slice(stored, 0, FLOW_VIDEO_CHARACTER_REFERENCE_CONFIG.MAX_IMAGES) : [];
+        setCharacterImages(nextImages);
+        if (nextImages.length > 0) {
+          setProductionConfig((current) => {
+            if (getVideoModelCapabilities(current.engine).supportsReferences) return current;
+            const engine = ImageGeneratorEngine.Veo3;
+            const normalized = normalizeVideoModelSettings(engine, current, true);
+            return { ...current, engine, duration: normalized.duration, resolution: normalized.resolution, aspectRatio: normalized.aspectRatio };
+          });
+        }
+        setCharacterImagesLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -400,7 +416,8 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
   const unsavedVideosCount = _.filter(clips, (clip) => clip.url && !clip.savedPath).length;
   const completedVideosCount = _.filter(clips, (clip) => clip.url).length;
   return (
-    <StudioPage>
+    <PageReadyGate pageId="flow-video" ready={characterImagesLoaded}>
+      <StudioPage>
       <StudioCanvas>
         <StudioHeader
           icon={Film}
@@ -731,7 +748,8 @@ export default function FlowVideoCreator({ currentLang }: { currentLang: Lang })
           </div>
         )}
       </ConfirmDeleteModal>
-      <ConfirmDeleteModal isOpen={showClearAllModal} onClose={() => setShowClearAllModal(false)} onConfirm={confirmClearAllPrompts} title={flowTexts.CLEAR_ALL} message={flowTexts.CLEAR_ALL_CONFIRM(clips.length)} warning={flowTexts.IRREVERSIBLE} cancelLabel={flowTexts.CANCEL} confirmLabel={flowTexts.CLEAR_PROMPTS} />
-    </StudioPage>
+        <ConfirmDeleteModal isOpen={showClearAllModal} onClose={() => setShowClearAllModal(false)} onConfirm={confirmClearAllPrompts} title={flowTexts.CLEAR_ALL} message={flowTexts.CLEAR_ALL_CONFIRM(clips.length)} warning={flowTexts.IRREVERSIBLE} cancelLabel={flowTexts.CANCEL} confirmLabel={flowTexts.CLEAR_PROMPTS} />
+      </StudioPage>
+    </PageReadyGate>
   );
 }

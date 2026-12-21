@@ -3,13 +3,13 @@ import { toast } from "sonner";
 import { ArrowUpRight, BookOpen, Check, CheckCircle2, Chrome, Clock, Copy, Download, FileText, FolderOpen, Globe2, Image as ImageIcon, KeyRound, Mail, Megaphone, Newspaper, Pencil, Plus, RefreshCw, Shield, ShieldCheck, Trash2, TrendingUp, Users } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
 import { StudioCanvas, StudioHeader, StudioInput, StudioPage, StudioSelect } from "../../../components/ui/Studio.js";
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
 import { emptyFacebookViaCredentials, emptyFacebookViaForm, FB_PAGE_TAB_STYLES as TS, FB_VIA_PAGINATION, FB_VIA_PARSER, FB_VIA_REFRESH_MS, FB_VIA_ROUTES, FB_VIA_STYLES as S, FB_VIA_TEXTS, FB_VIA_UI, type FbViaTextSet } from "../../../constants/facebookVia.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
-import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import type { Lang } from "../../../lib/lang.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { cn } from "../../../lib/utils.js";
@@ -18,7 +18,7 @@ import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
 import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
-import { prefetchFacebookPageTab, warmFacebookPageAllTabs } from "../services/facebookPagePrefetch.js";
+import { isFacebookPageTabReady, prefetchFacebookPageTab, warmFacebookPageAllTabs } from "../services/facebookPagePrefetch.js";
 import { FacebookAssignPagesModal } from "./FacebookAssignPagesModal.js";
 import { FacebookCollapsibleChips, type FacebookChipEntry } from "./FacebookCollapsibleChips.js";
 import { FacebookAdsTab, FacebookBlogsTab, FacebookBrandingTab, FacebookWritingRulesTab } from "./FacebookPageOverviewTabs.js";
@@ -51,6 +51,8 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const viaListScrollRef = useRef<HTMLDivElement | null>(null);
   const lastViasQueryKeyRef = useRef("");
   const [bootstrapped, setBootstrapped] = useState(false);
+  const [detailPreparing, setDetailPreparing] = useState(false);
+  const detailPrepareSeqRef = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -154,17 +156,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   }, []);
   useEffect(() => {
     mounted.current = true;
-    holdInitialAppLoading("fb-pages");
     return () => {
       mounted.current = false;
-      releaseInitialAppLoading("fb-pages");
     };
   }, []);
-  useEffect(() => {
-    if (workspaceReady && bootstrapped) {
-      releaseInitialAppLoading("fb-pages");
-    }
-  }, [workspaceReady, bootstrapped]);
   const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
     const data = await requestFacebookViaApi<FacebookPaginatedViasResult>(FB_VIA_ROUTES.viasPaginated(viaPage, viaPageSize, query, selectedViaIdRef.current));
@@ -205,7 +200,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
           setSelectedPageFolder(null);
         }
         if (resolvedVia && initialPagesData?.items.length) {
-          initialPagesData.items.slice(0, 3).forEach((pageItem) => warmFacebookPageAllTabs(resolvedVia.id, pageItem.folderName));
+          initialPagesData.items.forEach((pageItem) => warmFacebookPageAllTabs(resolvedVia.id, pageItem.folderName));
         }
         lastViasQueryKeyRef.current = `${viasData.page}-${viasData.pageSize}-${query}`;
         applyViasPayload(viasData);
@@ -260,6 +255,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
       void requestFacebookViaApi<FacebookPaginatedPagesResult>(FB_VIA_ROUTES.pagesPaginated(via.id, FB_VIA_PAGINATION.FIRST_PAGE, FB_VIA_PAGINATION.DEFAULT_PAGE_SIZE))
         .then((data) => {
           pagesCacheRef.current.set(cacheKey, data);
+          data.items.forEach((pageItem) => warmFacebookPageAllTabs(pageItem.viaId, pageItem.folderName));
         })
         .catch(() => {
           prefetchedPageKeysRef.current.delete(cacheKey);
@@ -695,17 +691,42 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
     }
     setCheckedViaIds((current) => Array.from(new Set([...current, ...allFilteredViaIds])));
   };
+  const navigateToPageDetailTab = useCallback(
+    (viaId: string, targetFolder: string, targetTab: FacebookPageDetailTab, commit: () => void) => {
+      warmFacebookPageAllTabs(viaId, targetFolder);
+      if (isFacebookPageTabReady(viaId, targetFolder, targetTab)) {
+        detailPrepareSeqRef.current++;
+        setDetailPreparing(false);
+        commit();
+        return;
+      }
+      const seq = ++detailPrepareSeqRef.current;
+      setDetailPreparing(true);
+      void prefetchFacebookPageTab(viaId, targetFolder, targetTab).finally(() => {
+        if (!mounted.current || seq !== detailPrepareSeqRef.current) return;
+        commit();
+        setDetailPreparing(false);
+      });
+    },
+    [],
+  );
   const openPosts = (page: FacebookPage) => {
-    if (selectedVia) {
-      warmFacebookPageAllTabs(selectedVia.id, page.folderName);
+    const applyOpen = () => {
+      setBlogJumpRequest(null);
+      setActiveSelectedPage(page);
+      setSelectedPageFolder(page.folderName);
+      setActivePageTab(FB_VIA_UI.TAB_POSTS);
+      setActiveView(FB_VIA_UI.VIEW_POSTS);
+    };
+    if (!selectedVia) {
+      applyOpen();
+      return;
     }
-    setBlogJumpRequest(null);
-    setActiveSelectedPage(page);
-    setSelectedPageFolder(page.folderName);
-    setActivePageTab(FB_VIA_UI.TAB_POSTS);
-    setActiveView(FB_VIA_UI.VIEW_POSTS);
+    navigateToPageDetailTab(selectedVia.id, page.folderName, FB_VIA_UI.TAB_POSTS, applyOpen);
   };
   const backToPages = () => {
+    detailPrepareSeqRef.current++;
+    setDetailPreparing(false);
     setBlogJumpRequest(null);
     setActiveView(FB_VIA_UI.VIEW_PAGES);
     setSelectedPageFolder(null);
@@ -713,10 +734,13 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const handleOpenPostInWebTab = useCallback(
     (post: FacebookPost) => {
       const codeQuery = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
-      setBlogJumpRequest({ query: codeQuery, nonce: Date.now() });
-      setActivePageTab(FB_VIA_UI.TAB_BLOGS);
+      const applyJump = () => {
+        setBlogJumpRequest({ query: codeQuery, nonce: Date.now() });
+        setActivePageTab(FB_VIA_UI.TAB_BLOGS);
+      };
+      navigateToPageDetailTab(post.viaId, post.pageFolder, FB_VIA_UI.TAB_BLOGS, applyJump);
     },
-    [t.postUnitPrefix, setActivePageTab],
+    [t.postUnitPrefix, setActivePageTab, navigateToPageDetailTab],
   );
   const handleSelectVia = useCallback(
     (via: FacebookViaProfile) => {
@@ -772,26 +796,20 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
         if (mounted.current) setRefreshing(false);
       });
   };
-  if (!workspaceReady || !bootstrapped) {
-    if (!recoveryError && isInitialAppLoadingActive()) {
-      return null;
+  if (!workspaceReady || !bootstrapped || detailPreparing) {
+    if (recoveryError) {
+      return (
+        <StudioPage className={S.RECOVERING_PAGE}>
+          <p role={FB_VIA_UI.ROLE_ALERT} className={S.RECOVERING_ERROR}>
+            {t.recoveryError}
+          </p>
+          <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void recover()}>
+            <span className={S.TRUNCATE}>{t.retry}</span>
+          </Button>
+        </StudioPage>
+      );
     }
-    return (
-      <StudioPage className={S.RECOVERING_PAGE}>
-        {recoveryError ? (
-          <>
-            <p role={FB_VIA_UI.ROLE_ALERT} className={S.RECOVERING_ERROR}>
-              {t.recoveryError}
-            </p>
-            <Button variant={FB_VIA_UI.UNSTYLED} className={S.BTN} title={t.retry} onClick={() => void recover()}>
-              <span className={S.TRUNCATE}>{t.retry}</span>
-            </Button>
-          </>
-        ) : (
-          <LoadingIcon className={S.RECOVERING_SPINNER} />
-        )}
-      </StudioPage>
-    );
+    return <PageReadyGate pageId="fb-pages" ready={false}>{null}</PageReadyGate>;
   }
   const renderChromeButton = (via: FacebookViaProfile) => {
     const chromeBusy = Boolean(pending[via.id]) || via.session === FB_VIA_UI.SESSION_OPENING || via.session === FB_VIA_UI.SESSION_CLOSING;
@@ -902,8 +920,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                       value={selectedPageFolder}
                       onChange={(event) => {
                         const nextFolder = event.target.value;
-                        warmFacebookPageAllTabs(selectedVia.id, nextFolder);
-                        setSelectedPageFolder(nextFolder);
+                        navigateToPageDetailTab(selectedVia.id, nextFolder, activePageTab, () => {
+                          setSelectedPageFolder(nextFolder);
+                        });
                       }}
                       className={S.POSTS_PAGE_SELECT}
                     >
@@ -938,8 +957,10 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                           title={tabTitle}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => {
-                            if (tab.key !== FB_VIA_UI.TAB_BLOGS) setBlogJumpRequest(null);
-                            setActivePageTab(tab.key);
+                            navigateToPageDetailTab(selectedVia.id, selectedPageFolder, tab.key, () => {
+                              if (tab.key !== FB_VIA_UI.TAB_BLOGS) setBlogJumpRequest(null);
+                              setActivePageTab(tab.key);
+                            });
                           }}
                           className={cn(TS.TAB_BTN, active ? TS.TAB_ACTIVE : TS.TAB_IDLE)}>
                           <tab.icon className={S.ICON_3_5_SHRINK} />

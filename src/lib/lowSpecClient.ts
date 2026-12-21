@@ -18,4 +18,5 @@ export const loadLowSpec = async (): Promise<void> => {
     if (response.ok) setLowSpecEnabled((await response.json())?.lowSpec === true);
   } catch {}
 };
+export const isLowSpecEnabled = (): boolean => enabled;
 export const lowSpecPollMs = (ms: number): number => Math.round(ms * (enabled ? L.POLL_FACTOR : 1) * (typeof document !== "undefined" && document.hidden ? L.HIDDEN_FACTOR : 1));

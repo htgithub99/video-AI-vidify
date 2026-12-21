@@ -325,6 +325,6 @@ export function useVideoExportAiClips(text: VideoExportTexts, aspectRatio: Video
     if (data?.job) setJob(data.job);
     toast.info(data?.job?.message || text.AI_CLIP_CANCELLED);
   }, [jobId, job?.jobId, text]);
-  return { enabled, setEnabled, note, setNote, images, uploadedImages, addFiles, removeImage, clips, removeClip, toggleClipAudio, clearClips, job, isGenerating, generate, retryFailed, retryImage, canRedoClip, redoClip, stop, activeClipIds, activeClipAudioIds, completedImageIds, missingImages, failedErrorByImageId, hasRecoverableError };
+  return { hydrated, enabled, setEnabled, note, setNote, images, uploadedImages, addFiles, removeImage, clips, removeClip, toggleClipAudio, clearClips, job, isGenerating, generate, retryFailed, retryImage, canRedoClip, redoClip, stop, activeClipIds, activeClipAudioIds, completedImageIds, missingImages, failedErrorByImageId, hasRecoverableError };
 }
 export type VideoExportAiClipsState = ReturnType<typeof useVideoExportAiClips>;

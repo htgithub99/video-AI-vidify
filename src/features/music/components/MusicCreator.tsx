@@ -6,6 +6,7 @@ import type { MusicStyleAnalysis, SavedMusicStyle } from "../../../types/musicPl
 import { MUSIC_CREATION_OPTIONS as MUSIC_OPTIONS } from "../constants/musicCreationOptions.js";
 import { createAnalyzedMusicStyle, mergeAnalyzedMusicStyle, normalizeAnalyzedMusicStyleContent } from "../lib/musicStyleLibrary.js";
 import { PlanningToggleField } from "../../../components/common/PlanningToggleField.js";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { useMusicStyleAnalysis } from "../hooks/useMusicStyleAnalysis.js";
 import { readMusicDownloadResponse } from "../lib/musicDownloadProgress.js";
 import { readSunoCreationResponse, formatSunoCreationProgress } from "../lib/sunoCreationProgress.js";
@@ -732,15 +733,24 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
   const { copiedKey, copyText } = useClipboardFeedback();
   const thumbnailFileInputRef = useRef<HTMLInputElement | null>(null);
   const videoBackgroundFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [mediaHydrated, setMediaHydrated] = useState(false);
   useEffect(() => {
+    let active = true;
     void Promise.all([readMusicMedia(SUNO_AUTOMATION_CONFIG.MEDIA_KEY_REFERENCE), readMusicMedia(SUNO_AUTOMATION_CONFIG.MEDIA_KEY_GENERATED), readMusicMedia(SUNO_AUTOMATION_CONFIG.MEDIA_KEY_VIDEO_BACKGROUND), readMusicMedia(SUNO_AUTOMATION_CONFIG.MEDIA_KEY_VIDEO_BACKGROUND_REFERENCE)])
       .then(([reference, generated, videoBackground, videoReference]) => {
+        if (!active) return;
         if (reference) setThumbnailReference(reference);
         if (generated) setGeneratedThumbnail(generated);
         if (videoBackground) setGeneratedVideoBackground(videoBackground);
         if (videoReference) setVideoBackgroundReference(videoReference);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setMediaHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   const [viewMode, setViewMode] = useState<ResultViewMode>(initialState.viewMode || SOURCE_TEXT_LYRICS);
   const [selectedSeoSongIndex, setSelectedSeoSongIndex] = useState<number>(initialState.selectedSeoSongIndex || 0);
@@ -1486,7 +1496,8 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
   const isBusy = isLoading || isStopping || !!styleRequest.pending || isRegeneratingSeo || isCreatingSuno || isDownloadingSuno || isGeneratingThumbnail || isNormalizingThumbnailNote || isGeneratingVideoBackground || isNormalizingVideoBackgroundNote;
   const isTrackListUnavailable = isBusy || _.isEmpty(downloadedMusicTracks);
   return (
-    <StudioPage aria-busy={isBusy}>
+    <PageReadyGate pageId="music-creator" ready={mediaHydrated}>
+      <StudioPage aria-busy={isBusy}>
       <StudioCanvas>
         <MusicCreatorHeader texts={texts} isAiConfigOpen={isAiConfigOpen} onToggleAiConfig={() => setIsAiConfigOpen(!isAiConfigOpen)} isLoading={isBusy} />
         {isAiConfigOpen && (
@@ -2675,5 +2686,6 @@ export default function MusicCreator({ currentLang = SOURCE_TEXT_VI }: MusicCrea
         confirmLabel={texts.STYLE_DELETE_BTN}
       />
     </StudioPage>
+    </PageReadyGate>
   );
 }

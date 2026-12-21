@@ -1,7 +1,7 @@
 import { LOADING_CONFIG } from "../constants/loading.js";
 
-const STARTUP_SAFETY_TIMEOUT_MS = 4500;
-const STARTUP_IDLE_SETTLE_MS = 60;
+const STARTUP_SAFETY_TIMEOUT_MS = 12000;
+const STARTUP_IDLE_SETTLE_MS = 90;
 
 let startupFinished = false;
 const activeHolds = new Set<string>();

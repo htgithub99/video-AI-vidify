@@ -28,12 +28,37 @@ type VoiceFilter = (typeof F)[keyof typeof F];
 
 const emptyDraft = (voiceId: string = MR.MOTION_TEXT_EMPTY): Draft => ({ name: MR.MOTION_TEXT_EMPTY, narratorVoiceId: voiceId, roleVoices: {} });
 
+let cachedVoicePresets: MotionVoicePreset[] | null = null;
+let cachedVoiceSpeedSettings: MotionVoiceSpeedSettings | null = null;
+let inflightVoicePanelPreload: Promise<void> | null = null;
+
+export const preloadMotionVoicePanelData = (): Promise<void> => {
+  if (inflightVoicePanelPreload) return inflightVoicePanelPreload;
+  inflightVoicePanelPreload = Promise.all([
+    motionRequest<{ voices: MotionVoicePreset[] }>(MOTION_VOICE.VOICES_URL)
+      .then((data) => {
+        cachedVoicePresets = data.voices || [];
+      })
+      .catch(_.noop),
+    motionRequest<{ settings: MotionVoiceSpeedSettings }>(SP.URL)
+      .then((data) => {
+        cachedVoiceSpeedSettings = data.settings;
+      })
+      .catch(_.noop),
+  ])
+    .then(() => undefined)
+    .finally(() => {
+      inflightVoicePanelPreload = null;
+    });
+  return inflightVoicePanelPreload;
+};
+
 export const MotionVoicePanel: FC<{ studio: { voiceChannels: MotionVoiceChannels; reloadVoiceChannels: () => Promise<MotionVoiceChannels> }; currentLang: Lang }> = ({ studio, currentLang }) => {
   const t = MOTION_VOICE_CHANNEL_TEXT[motionWorkspaceLanguage(currentLang)];
-  const [voices, setVoices] = useState<MotionVoicePreset[]>([]);
+  const [voices, setVoices] = useState<MotionVoicePreset[]>(() => cachedVoicePresets ?? []);
   const sp = SP.TEXT[motionWorkspaceLanguage(currentLang)];
-  const [speedSettings, setSpeedSettings] = useState<MotionVoiceSpeedSettings | null>(null);
-  const [referenceUrl, setReferenceUrl] = useState<string>(SP.DEFAULT_REFERENCE);
+  const [speedSettings, setSpeedSettings] = useState<MotionVoiceSpeedSettings | null>(() => cachedVoiceSpeedSettings);
+  const [referenceUrl, setReferenceUrl] = useState<string>(() => cachedVoiceSpeedSettings?.target?.url || SP.DEFAULT_REFERENCE);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [makeDefaultDraft, setMakeDefaultDraft] = useState(false);
   const [busy, setBusy] = useState<string>(MR.MOTION_TEXT_EMPTY);
@@ -65,7 +90,9 @@ export const MotionVoicePanel: FC<{ studio: { voiceChannels: MotionVoiceChannels
   const loadVoices = useCallback(async () => {
     try {
       const data = await motionRequest<{ voices: MotionVoicePreset[] }>(MOTION_VOICE.VOICES_URL);
-      setVoices(data.voices || []);
+      const nextVoices = data.voices || [];
+      cachedVoicePresets = nextVoices;
+      setVoices(nextVoices);
     } catch (error) {
       toast.error(getMotionErrorMessage(error));
     }
@@ -75,11 +102,12 @@ export const MotionVoicePanel: FC<{ studio: { voiceChannels: MotionVoiceChannels
     void studio.reloadVoiceChannels();
     void motionRequest<{ settings: MotionVoiceSpeedSettings }>(SP.URL)
       .then((data) => {
+        cachedVoiceSpeedSettings = data.settings;
         setSpeedSettings(data.settings);
         if (data.settings.target?.url) setReferenceUrl(data.settings.target.url);
       })
       .catch(_.noop);
-  }, []);
+  }, [loadVoices]);
   const measureSpeed = () =>
     run(SP.MEASURE_URL, async () => {
       const data = await motionRequest<{ settings: MotionVoiceSpeedSettings }>(SP.MEASURE_URL, { url: referenceUrl.trim() });

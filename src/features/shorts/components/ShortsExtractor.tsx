@@ -59,6 +59,7 @@ import { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
 import { jsonUtils } from "../../../lib/json.js";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock.js";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { useChatExecutionPolicy } from "../../../hooks/useChatExecutionPolicy";
 import { CHAT_EXECUTION_POLICY } from "../../../constants/chatExecutionPolicy";
 import { AiPlanningChatModel, AiPlanningExecutionMode, AiPlanningFallbackProvider } from "../../../types.js";
@@ -341,7 +342,8 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
   const hasClips = !_.isEmpty(highlightClips);
   const isProgressRunning = progressState.stage !== SOURCE_TEXT_IDLE && progressState.stage !== SOURCE_TEXT_COMPLETED && progressState.stage !== SOURCE_TEXT_ERROR;
   return (
-    <StudioPage aria-busy={isProcessing}>
+    <PageReadyGate pageId="shorts-extractor" ready={settingsLoaded && clipsLoaded}>
+      <StudioPage aria-busy={isProcessing}>
       <StudioInput ref={fileInputRef} type={SOURCE_TEXT_FILE} accept={SOURCE_TEXT_VIDEO} className={cn(RT_SHARED.HIDDEN)} onChange={handleFileInputChange} />
       <StudioCanvas>
         <StudioHeader
@@ -711,6 +713,7 @@ const ShortsExtractor: FC<{ currentLang?: Lang }> = ({ currentLang = SOURCE_TEXT
         </StudioCard>
       </StudioCanvas>
     </StudioPage>
+    </PageReadyGate>
   );
 };
 const ShortsResultCardItem: FC<{ clip: HighlightClipItem; viralSuffix: string; isDownloading: boolean; onDownload: (clip: HighlightClipItem) => void; slots: StudioResultSlots }> = ({ clip, viralSuffix, isDownloading, onDownload, slots }) => {

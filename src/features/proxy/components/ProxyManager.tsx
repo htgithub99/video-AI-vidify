@@ -1,5 +1,4 @@
 import { StudioHeader, StudioPage, StudioCanvas, StudioCard, StudioInput, StudioSelect, StudioTextarea, StudioSegmentedControl, StudioSegmentButton } from "../../../components/ui/Studio.js";
-import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import { lowSpecPollMs } from "../../../lib/lowSpecClient.js";
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import { CLIPBOARD_FEEDBACK } from "../../../constants/clipboardFeedback.js";
@@ -110,7 +109,6 @@ import {
   SOURCE_TEXT_ALERT,
   SOURCE_TEXT_TEXT_SM_TEXT_ROSE_300_FONT_BOLD,
   SOURCE_TEXT_UNSTYLED,
-  SOURCE_TEXT_W_7_H_7_ANIMATE_SPIN_TEXT,
   SOURCE_TEXT_STATUS,
   SOURCE_TEXT_TEXT_XS_FONT_BOLD_TEXT_SLATE_300,
   SOURCE_TEXT_W_5_H_5,
@@ -329,6 +327,7 @@ import { emptyProxyForm } from "../lib/proxyWorkspace";
 import { useProxyWorkspace } from "../hooks/useProxyWorkspace";
 import { Modal } from "../../../components/ui/Modal";
 import { Button } from "../../../components/ui/Button";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 const emptyForm = emptyProxyForm;
 const panelClass = SOURCE_TEXT_GLASS_CARD_ROUNDED_2XL_BORDER_BORDER_SLATE;
 const controlClass = SOURCE_TEXT_W_FULL_ROUNDED_XL_BORDER_BORDER_SLATE;
@@ -371,14 +370,9 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
     setLoadError("");
   }, [workspaceReady, setSelectedId]);
   useEffect(() => {
-    holdInitialAppLoading("proxy");
-    return () => releaseInitialAppLoading("proxy");
-  }, []);
-  useEffect(() => {
-    if (workspaceReady && !loading) {
-      releaseInitialAppLoading("proxy");
-    }
-  }, [workspaceReady, loading]);
+    if (!workspaceReady || loading) return;
+    setSelectedId((id) => (profiles.some((profile) => profile.id === id) ? id : profiles[0]?.id || null));
+  }, [workspaceReady, loading, profiles, setSelectedId]);
   useEffect(() => {
     mounted.current = true;
     refresh()
@@ -565,25 +559,19 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
       }
     });
   if (!workspaceReady || loading) {
-    if (!recoveryError && isInitialAppLoadingActive()) {
-      return null;
+    if (recoveryError) {
+      return (
+        <StudioPage className={SOURCE_TEXT_CREATION_WORKSPACE_W_FULL_H_FULL_FLEX}>
+          <p role={SOURCE_TEXT_ALERT} className={SOURCE_TEXT_TEXT_SM_TEXT_ROSE_300_FONT_BOLD}>
+            {t.recoveryError}
+          </p>
+          <Button variant={SOURCE_TEXT_UNSTYLED} className={actionBtnClass} onClick={recover}>
+            {t.retry}
+          </Button>
+        </StudioPage>
+      );
     }
-    return (
-      <StudioPage className={SOURCE_TEXT_CREATION_WORKSPACE_W_FULL_H_FULL_FLEX}>
-        {recoveryError ? (
-          <>
-            <p role={SOURCE_TEXT_ALERT} className={SOURCE_TEXT_TEXT_SM_TEXT_ROSE_300_FONT_BOLD}>
-              {t.recoveryError}
-            </p>
-            <Button variant={SOURCE_TEXT_UNSTYLED} className={actionBtnClass} onClick={recover}>
-              {t.retry}
-            </Button>
-          </>
-        ) : (
-          <Sparkles className={SOURCE_TEXT_W_7_H_7_ANIMATE_SPIN_TEXT} />
-        )}
-      </StudioPage>
-    );
+    return <PageReadyGate pageId="proxy" ready={false}>{null}</PageReadyGate>;
   }
   return (
     <StudioPage>

@@ -162,16 +162,23 @@ export function useVideoExporter(lang: Lang) {
   }, [preview, previewAudioSeconds, previewSignature, currentPreviewSignature]);
   useEffect(() => {
     isMountedRef.current = true;
-    loadStoredResults().then(async (items) => {
-      if (!isMountedRef.current) return;
-      setResults(items);
-      setResultsLoaded(true);
-      const missing = _.filter(items, (item) => !item.codec || (item.codec === VideoExportCodec.HEVC && !item.previewUrl));
-      if (_.isEmpty(missing)) return;
-      const data = await requestJson<{ items?: Record<string, VideoExportResultInfo> }>(API_ROUTES.VIDEO_EXPORT_INSPECT_RESULTS, { fileNames: _.map(missing, "fileName") }).catch(() => null);
-      if (!isMountedRef.current || !data?.items) return;
-      setResults((prev) => _.map(prev, (item) => (data.items![item.fileName] ? { ...item, ...data.items![item.fileName] } : item)));
-    });
+    loadStoredResults()
+      .then(async (items) => {
+        if (!isMountedRef.current) return;
+        const missing = _.filter(items, (item) => !item.codec || (item.codec === VideoExportCodec.HEVC && !item.previewUrl));
+        if (_.isEmpty(missing)) {
+          setResults(items);
+          return;
+        }
+        const data = await requestJson<{ items?: Record<string, VideoExportResultInfo> }>(API_ROUTES.VIDEO_EXPORT_INSPECT_RESULTS, { fileNames: _.map(missing, "fileName") }).catch(() => null);
+        if (!isMountedRef.current) return;
+        const hydratedItems = data?.items ? _.map(items, (item) => (data.items![item.fileName] ? { ...item, ...data.items![item.fileName] } : item)) : items;
+        setResults(hydratedItems);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (isMountedRef.current) setResultsLoaded(true);
+      });
     if (initialSettings.savedFolderPath) {
       setIsScanning(true);
       requestJson<{ source?: VideoExportSource }>(API_ROUTES.VIDEO_EXPORT_SELECT_SOURCE, { folderPath: initialSettings.savedFolderPath })
@@ -541,6 +548,7 @@ export function useVideoExporter(lang: Lang) {
     slidePlan,
     isScanning,
     sourceLoaded,
+    isInitialReady: resultsLoaded && sourceLoaded && aiClips.hydrated,
     savedFolderPath: initialSettings.savedFolderPath,
     config,
     title,

@@ -13,8 +13,8 @@ import {
 import { useCaptchaAlert } from "../hooks/useCaptchaAlert.js";
 import type { Lang } from "../lib/lang.js";
 import { setLogLanguage } from "../lib/logger.js";
-import { loadLowSpec } from "../lib/lowSpecClient.js";
-import { waitForInitialAppReady } from "../lib/appStartupGate.js";
+import { isLowSpecEnabled, loadLowSpec } from "../lib/lowSpecClient.js";
+import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading, waitForInitialAppReady } from "../lib/appStartupGate.js";
 import { delayAsync } from "../lib/shared-utils.js";
 import { storageUtils } from "../lib/storage.js";
 import { cn } from "../lib/utils.js";
@@ -33,6 +33,20 @@ import {
 } from "./screens.js";
 import Sidebar from "./Sidebar.js";
 import Topbar from "./Topbar.js";
+
+const ALL_APP_TABS: readonly AppTab[] = [
+  AppTab.DASHBOARD,
+  AppTab.FB_PAGES,
+  AppTab.VIDEO_CREATOR,
+  AppTab.REUP_VIDEO,
+  AppTab.SHORTS_EXTRACTOR,
+  AppTab.VIDEO_EXPORT,
+  AppTab.MUSIC_CREATOR,
+  AppTab.MUSIC_MIXER,
+  AppTab.PROXY,
+  AppTab.SETTINGS,
+];
+const BACKGROUND_TAB_WARMUP_INTERVAL_MS = 100;
 
 const VALID_APP_TABS = new Set<string>(Object.values(AppTab));
 
@@ -53,6 +67,7 @@ export default function AppShell() {
   });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>(resolveInitialTab);
+  const [warmedTabs, setWarmedTabs] = useState<ReadonlySet<AppTab>>(() => new Set());
   const [theme, setTheme] = useState<"dark" | "light">(
     () => (storageUtils.get(STORAGE_KEYS.APP_THEME) as "dark" | "light") || THEME_VALUES.LIGHT,
   );
@@ -67,8 +82,14 @@ export default function AppShell() {
     storageUtils.set(STORAGE_KEYS.ACTIVE_TAB, activeTab);
   }, [activeTab]);
 
+  if (isInitialAppLoadingActive()) {
+    holdInitialAppLoading("low-spec-config");
+  }
+
   useEffect(() => {
-    void loadLowSpec();
+    holdInitialAppLoading("low-spec-config");
+    void loadLowSpec().finally(() => releaseInitialAppLoading("low-spec-config"));
+    return () => releaseInitialAppLoading("low-spec-config");
   }, []);
 
   useEffect(() => {
@@ -86,6 +107,7 @@ export default function AppShell() {
   useEffect(() => {
     let active = true;
     let timerId: ReturnType<typeof setTimeout> | undefined;
+    let warmupTimerId: ReturnType<typeof setTimeout> | undefined;
     const fontReady = document.fonts ? document.fonts.ready : Promise.resolve();
     Promise.all([
       preloadScreen(activeTab),
@@ -98,10 +120,26 @@ export default function AppShell() {
         loader.classList.add(LOADING_CONFIG.FADE_OUT_CLASS);
         timerId = setTimeout(() => loader.remove(), LOADING_CONFIG.REMOVE_DELAY_MS);
       }
+      if (!isLowSpecEnabled()) {
+        const remainingQueue = ALL_APP_TABS.filter((tab) => tab !== activeTab);
+        const warmNextTab = (index: number) => {
+          if (!active || index >= remainingQueue.length) return;
+          const targetTab = remainingQueue[index];
+          setWarmedTabs((prev) => {
+            if (prev.has(targetTab)) return prev;
+            const next = new Set(prev);
+            next.add(targetTab);
+            return next;
+          });
+          warmupTimerId = setTimeout(() => warmNextTab(index + 1), BACKGROUND_TAB_WARMUP_INTERVAL_MS);
+        };
+        warmupTimerId = setTimeout(() => warmNextTab(0), BACKGROUND_TAB_WARMUP_INTERVAL_MS);
+      }
     });
     return () => {
       active = false;
       if (timerId) clearTimeout(timerId);
+      if (warmupTimerId) clearTimeout(warmupTimerId);
     };
   }, []);
 
@@ -135,34 +173,34 @@ export default function AppShell() {
         />
         <Toaster position={SOURCE_TEXT_TOP_RIGHT} theme={theme} richColors />
         <main className={cn(SOURCE_TEXT_APP_MAIN_FLEX_1_MIN_H_0)}>
-          <FeatureWorkspace feature={AppTab.DASHBOARD} active={activeTab === AppTab.DASHBOARD} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.DASHBOARD} active={activeTab === AppTab.DASHBOARD} preload={warmedTabs.has(AppTab.DASHBOARD)} language={currentLang} keepMounted>
             <DashboardView currentLang={currentLang} onNavigateTab={handleActiveTabChange} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.FB_PAGES} active={activeTab === AppTab.FB_PAGES} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.FB_PAGES} active={activeTab === AppTab.FB_PAGES} preload={warmedTabs.has(AppTab.FB_PAGES)} language={currentLang} keepMounted>
             <FacebookPageManager currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.VIDEO_CREATOR} active={activeTab === AppTab.VIDEO_CREATOR} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.VIDEO_CREATOR} active={activeTab === AppTab.VIDEO_CREATOR} preload={warmedTabs.has(AppTab.VIDEO_CREATOR)} language={currentLang} keepMounted>
             <FlowVideoCreator currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.REUP_VIDEO} active={activeTab === AppTab.REUP_VIDEO} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.REUP_VIDEO} active={activeTab === AppTab.REUP_VIDEO} preload={warmedTabs.has(AppTab.REUP_VIDEO)} language={currentLang} keepMounted>
             <ReupVideoCreator currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.SHORTS_EXTRACTOR} active={activeTab === AppTab.SHORTS_EXTRACTOR} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.SHORTS_EXTRACTOR} active={activeTab === AppTab.SHORTS_EXTRACTOR} preload={warmedTabs.has(AppTab.SHORTS_EXTRACTOR)} language={currentLang} keepMounted>
             <ShortsExtractor currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.VIDEO_EXPORT} active={activeTab === AppTab.VIDEO_EXPORT} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.VIDEO_EXPORT} active={activeTab === AppTab.VIDEO_EXPORT} preload={warmedTabs.has(AppTab.VIDEO_EXPORT)} language={currentLang} keepMounted>
             <VideoExporter currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.MUSIC_CREATOR} active={activeTab === AppTab.MUSIC_CREATOR} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.MUSIC_CREATOR} active={activeTab === AppTab.MUSIC_CREATOR} preload={warmedTabs.has(AppTab.MUSIC_CREATOR)} language={currentLang} keepMounted>
             <MusicCreator currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.MUSIC_MIXER} active={activeTab === AppTab.MUSIC_MIXER} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.MUSIC_MIXER} active={activeTab === AppTab.MUSIC_MIXER} preload={warmedTabs.has(AppTab.MUSIC_MIXER)} language={currentLang} keepMounted>
             <MusicMixer currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.PROXY} active={activeTab === AppTab.PROXY} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.PROXY} active={activeTab === AppTab.PROXY} preload={warmedTabs.has(AppTab.PROXY)} language={currentLang} keepMounted>
             <ProxyManager currentLang={currentLang} />
           </FeatureWorkspace>
-          <FeatureWorkspace feature={AppTab.SETTINGS} active={activeTab === AppTab.SETTINGS} language={currentLang} keepMounted>
+          <FeatureWorkspace feature={AppTab.SETTINGS} active={activeTab === AppTab.SETTINGS} preload={warmedTabs.has(AppTab.SETTINGS)} language={currentLang} keepMounted>
             <SettingsView currentLang={currentLang} />
           </FeatureWorkspace>
         </main>

@@ -4,6 +4,7 @@ import { StudioPage, StudioCanvas, StudioFieldset } from "../../../components/ui
 import { VIDEO_EXPORT_TEXT_VI } from "../../../constants/videoExportText";
 import { FC, useState } from "react";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock.js";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { useVideoExporter } from "../hooks/useVideoExporter.js";
 import { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
@@ -16,7 +17,8 @@ const VideoExporter: FC<{ currentLang?: Lang }> = ({ currentLang = VIDEO_EXPORT_
   const exporter = useVideoExporter(currentLang);
   const [isAiConfigOpen, setIsAiConfigOpen] = useState<boolean>(false);
   return (
-    <StudioPage aria-busy={exporter.isBusy}>
+    <PageReadyGate pageId="video-export" ready={exporter.isInitialReady}>
+      <StudioPage aria-busy={exporter.isBusy}>
       <StudioCanvas>
         <VideoExportHeader text={exporter.text} isAiConfigOpen={isAiConfigOpen} disabled={exporter.isRanking} onToggleAiConfig={() => setIsAiConfigOpen((prev) => !prev)} />
         {isAiConfigOpen && (
@@ -48,6 +50,7 @@ const VideoExporter: FC<{ currentLang?: Lang }> = ({ currentLang = VIDEO_EXPORT_
         <VideoExportResultList exporter={exporter} lang={currentLang} />
       </StudioCanvas>
     </StudioPage>
+    </PageReadyGate>
   );
 };
 export default VideoExporter;

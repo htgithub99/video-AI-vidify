@@ -1,6 +1,7 @@
 import { useState, type FC } from "react";
 import { FolderKanban, Mic2, Repeat, Wand2 } from "lucide-react";
 import ChatPlanningSettingsBlock from "../../../components/common/ChatPlanningSettingsBlock.js";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
 import { StudioCanvas, StudioDisclosureButton, StudioFieldset, StudioHeader, StudioPage, StudioSegmentButton, StudioSegmentedControl } from "../../../components/ui/Studio.js";
 import { Tooltip } from "../../../components/ui/Tooltip.js";
 import { MOTION_VIDEO_TEXTS } from "../../../constants/studioTexts.js";
@@ -85,7 +86,8 @@ const ReupVideoCreator: FC<{ currentLang?: Lang }> = ({ currentLang = "vi" as La
     { id: "results" as const, label: `${motionText.TAB_RESULTS} (${studio.results.length})`, icon: FolderKanban },
   ];
   return (
-    <StudioPage aria-busy={studio.running}>
+    <PageReadyGate pageId="reup-video" ready={studio.loaded}>
+      <StudioPage aria-busy={studio.running}>
       <StudioCanvas>
         <StudioHeader
           icon={Repeat}
@@ -135,6 +137,7 @@ const ReupVideoCreator: FC<{ currentLang?: Lang }> = ({ currentLang = "vi" as La
         {tab === "results" && <ReupResultsPanel studio={studio} ui={ui} onOpen={() => setTab("create")} />}
       </StudioCanvas>
     </StudioPage>
+    </PageReadyGate>
   );
 };
 export default ReupVideoCreator;

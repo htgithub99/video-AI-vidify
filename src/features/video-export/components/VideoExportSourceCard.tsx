@@ -47,7 +47,6 @@ import {
 } from "lucide-react";
 import { Button } from "../../../components/ui/Button.js";
 import { MotionLoadingIcon, MotionPickButton } from "../../../components/studio/StudioControls.js";
-import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import { cn } from "../../../lib/utils.js";
 import { formatCleanTime } from "../../../lib/timeUtils.js";
 import { VideoExporterState } from "../hooks/useVideoExporter.js";
@@ -125,14 +124,6 @@ export const VideoExportSourceCard: FC<VideoExportSourceCardProps> = ({ exporter
   const hasSource = Boolean(source);
   const isRestoring = !hasSource && (!sourceLoaded || isScanning) && Boolean(savedFolderPath);
 
-  useEffect(() => {
-    if (isRestoring) {
-      holdInitialAppLoading("video-export-source");
-      return () => releaseInitialAppLoading("video-export-source");
-    }
-    releaseInitialAppLoading("video-export-source");
-  }, [isRestoring]);
-
   const isAllAudioSelected = !_.isEmpty(audios) && selectedAudioIds.length === audios.length;
   const isAllImageSelected = !_.isEmpty(images) && selectedImageIds.length === images.length;
 
@@ -188,11 +179,9 @@ export const VideoExportSourceCard: FC<VideoExportSourceCardProps> = ({ exporter
       </div>
 
       {isRestoring ? (
-        isInitialAppLoadingActive() ? null : (
-          <div className="flex min-h-[180px] items-center justify-center rounded-2xl bg-[var(--studio-surface-raised)] py-10 px-6">
-            <Sparkles className={cn(RT_SHARED.W_7_H_7_TEXT_PURPLE_400_ANIMATE_SPIN)} />
-          </div>
-        )
+        <div className="flex min-h-[180px] items-center justify-center rounded-2xl bg-[var(--studio-surface-raised)] py-10 px-6">
+          <Sparkles className={cn(RT_SHARED.W_7_H_7_TEXT_PURPLE_400_ANIMATE_SPIN)} />
+        </div>
       ) : !hasSource ? (
         <Button
           id={VIDEO_EXPORT_TEXT_VIDEO_EXPORT_PICK_FOLDER}

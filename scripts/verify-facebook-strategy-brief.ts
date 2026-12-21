@@ -232,3 +232,28 @@ assert.match(chiefsRecovery.text, /Chiefs: red, gold and white/);
 assert.equal(chiefsRecovery.text.match(/localhost:3002/g)?.length, 1);
 assert.doesNotMatch(chiefsRecovery.text, /blog workflow|hybrid link|For every link post|làm nét nhẹ|LINK_BLOG|blog\/article/);
 console.log("PASS: Arrowhead recovery, 21/12 VN, portable layout guide, no web production");
+
+// Inspect observed leaders independently of recency, missing counters and link clicks.
+const archiveRows = Array.from({length:16}, (_,i) => ({
+  ...cohort[0], order:100+i, folderName:String(100+i), caption:"Example "+i,
+  postedAt:new Date(now-(i+2)*day).toISOString(),
+  metrics:{...cohort[0].metrics, reactions:i===15?999:i===14?800:10, comments:i===12?70:2,
+    shares:i===13?50:1, fetchedAt:new Date(now-(i+1)*day).toISOString()},
+}));
+const clickLeader = {...archiveRows[11],comment:"https://example.org/guide",metrics:{...archiveRows[11].metrics,linkClicks:35}};
+const excluded = {...archiveRows[0],order:500,metrics:{...archiveRows[0].metrics,reactions:5000,missing:["reactions" as const]}};
+const draftAngle = {...blog,order:201,blogStatus:"not_uploaded" as const,blogUrl:"https://example.org/unpublished",blogTitle:"Existing draft angle",blogBody:"## A specific proposed answer"};
+const checks = strategyBrief({...withQuota,posts:[...archiveRows.filter(p=>p.order!==111),clickLeader,excluded],
+  blogs:[{...blog,blogBody:"## Recording history\n\n## Alternate take"},draftAngle,{...draftAngle,viaId:"other",blogTitle:"PRIVATE_DRAFT"}]});
+const leaders = checks.text.split("\n").find(l=>l.startsWith("Page standouts"))!;
+for (const id of [115,114,113,112,111]) assert.ok(leaders.includes('"post":'+id+','));
+assert.doesNotMatch(leaders,/"post":500,/);
+assert.match(leaders,/"typicalPost":/);
+assert.match(leaders,/"reactions":\[999,10\]/);
+assert.match(checks.text,/Recording history \| Alternate take/);
+assert.match(checks.text,/Existing draft angle/);
+assert.doesNotMatch(checks.text,/PRIVATE_DRAFT|example.org\/unpublished/);
+assert.match(strategyBrief({...input,posts:[],options:{mode:"auto",targetDate:date}}).text,/No positive Page signal/);
+const sparse = strategyBrief({...input,posts:archiveRows.slice(0,4),options:{mode:"growth",targetDate:date}}).text;
+assert.doesNotMatch(sparse,/"typicalPost":/);
+console.log("PASS: distinct leaders, missing metrics, comparable groups, article overlap and private drafts");

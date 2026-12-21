@@ -25,13 +25,18 @@ async function run() {
       assert.equal((await remove(page, ["002"], first, hard)).deletedCount, 0);
       const [item] = await scanPosts(page);
       assert.equal(item.postDeleted, first === "post");
-      assert.equal(item.hasBlogContent, first === "post");
+      assert.equal(item.hasBlogContent, false);
       assert.equal(JSON.parse(await fs.readFile(path.join(folder,"post.json"),"utf8")).custom, 42);
-      for (const file of first === "post" ? ["blog/article.md","blog/cover.jpg","trang_thai_dang_blog.txt"] : ["content.txt","media.png"]) {
-        assert.equal(await fs.readFile(path.join(folder,file),"utf8"),"data");
+      for (const file of ["blog", "trang_thai_dang_blog.txt"]) {
+        await assert.rejects(fs.stat(path.join(folder,file)), {code:"ENOENT"});
+      }
+      for (const file of ["content.txt","media.png"]) {
+        if (first === "post") await assert.rejects(fs.stat(path.join(folder,file)), {code:"ENOENT"});
+        else assert.equal(await fs.readFile(path.join(folder,file),"utf8"),"data");
       }
       if (!hard) {
         const [dir] = await fs.readdir(result.trashDir);
+        assert.equal(await fs.readFile(path.join(result.trashDir,dir,"blog/cover.jpg"),"utf8"),"data");
         assert.equal(await fs.readFile(path.join(result.trashDir,dir, first === "post" ? "media.png" : "blog/article.md"),"utf8"),"data");
       } else await assert.rejects(fs.stat(path.join(page,"_trash")));
       await remove(page, ["002"], first === "post" ? "blog" : "post", hard);
@@ -43,11 +48,19 @@ async function run() {
       await fs.writeFile(path.join(other,"content.txt"),"[CAPTION]\nHi");
       await fs.writeFile(path.join(other,"post.json"),JSON.stringify({blog:{url:"https://example.org"}}));
       await remove(page,["003"],"post",hard);
-      assert.ok((await scanPosts(page)).find(p=>p.folderName==="003")?.hasBlogContent);
-      await remove(page,["003"],"blog",hard);
+      assert.equal((await remove(page,["003"],"blog",hard)).deletedCount,0);
       await assert.rejects(fs.stat(other), {code:"ENOENT"});
       await fs.mkdir(other);
       await fs.writeFile(path.join(other,"noi_dung.txt"),"test");
+      await fs.writeFile(path.join(other,"bai_blog.md"),"# Web");
+      const fourth = path.join(page,"posts","004");
+      await fs.mkdir(path.join(fourth,"blog"), {recursive:true});
+      await fs.writeFile(path.join(fourth,"blog","article.md"),"# Another article");
+      await fs.writeFile(path.join(fourth,"content.txt"),"Another post");
+      assert.equal((await remove(page,["003","004"],"post",hard)).deletedCount,2);
+      await assert.rejects(fs.stat(fourth), {code:"ENOENT"});
+      await fs.mkdir(other);
+      await fs.writeFile(path.join(other,"content.txt"),"Concurrent");
       await fs.writeFile(path.join(other,"bai_blog.md"),"# Web");
       await Promise.all([remove(page,["003"],"blog",hard),remove(page,["003"],"post",hard)]);
       await assert.rejects(fs.stat(other), {code:"ENOENT"});

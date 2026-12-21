@@ -809,18 +809,23 @@ export async function deletePostsFromPageFolder(
       await checkDirectory(folder);
       const nowIso = new Date().toISOString();
       const { meta } = toDiskPostJson(entry, schedule, index, nowIso);
-      const names = new Set<string>(web
-        ? [FB_VIA_SCAN.BLOG_DIR, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR, FB_VIA_SCAN.LEGACY_BLOG_FILE, FB_VIA_SCAN.BLOG_STATUS_FILE]
-        : [FB_VIA_SCAN.CAPTION_FILE, FB_VIA_SCAN.LEGACY_CAPTION_FILE, ...entry.assets.map(asset => asset.fileName)]);
+      // The Facebook post owns its local article. Deleting just the article keeps the post.
+      const blogDirs = new Set<string>([FB_VIA_SCAN.BLOG_DIR, FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR]);
+      const names = new Set<string>([...blogDirs, FB_VIA_SCAN.LEGACY_BLOG_FILE, FB_VIA_SCAN.BLOG_STATUS_FILE]);
+      if (!web) {
+        names.add(FB_VIA_SCAN.CAPTION_FILE);
+        names.add(FB_VIA_SCAN.LEGACY_CAPTION_FILE);
+        for (const asset of entry.assets) names.add(asset.fileName);
+      }
       const files = await fs.promises.readdir(folder, { withFileTypes: true });
       const selected = files.filter(file => names.has(file.name) || names.has(file.name.toLowerCase()));
       for (const file of selected) {
-        const directory = web && [String(FB_VIA_SCAN.BLOG_DIR), String(FB_VIA_SCAN.LEGACY_BLOG_IMG_DIR)].includes(file.name.toLowerCase());
+        const directory = blogDirs.has(file.name.toLowerCase());
         if (directory ? !file.isDirectory() : !file.isFile()) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
       }
       const json = files.find(file => file.name.toLowerCase() === FB_VIA_SCAN.POST_JSON_FILE);
       if (json && (!json.isFile() || !entry.diskMeta)) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
-      const last = web ? entry.postDeleted : !entry.hasBlogContent;
+      const last = !web || entry.postDeleted;
       const emptyAfter = last && files.every(file => file === json || selected.includes(file));
       if (emptyAfter && json) selected.push(json);
       if (!hardDelete) {
@@ -836,7 +841,7 @@ export async function deletePostsFromPageFolder(
         if (!hardDelete) {
           const snapshot = web
             ? { blog: meta.blog, blogTitle: entry.blogTitle, blogSlug: entry.blogSlug, blogMeta: entry.blogMeta }
-            : { status: meta.status, scheduledAt: meta.scheduledAt, postedAt: meta.postedAt, postUrl: meta.postUrl, notes: meta.notes, caption: entry.caption, comment: entry.comment };
+            : { status: meta.status, scheduledAt: meta.scheduledAt, postedAt: meta.postedAt, postUrl: meta.postUrl, notes: meta.notes, caption: entry.caption, comment: entry.comment, blog: meta.blog };
           await performAtomicDiskWrite(path.join(stage, web ? FB_VIA_SCAN.TRASH_BLOG_SNAPSHOT_FILE : FB_VIA_SCAN.TRASH_POST_SNAPSHOT_FILE),
             stringifyJson({ folderName: entry.folderName, order: meta.order, ...snapshot, originalMeta: entry.diskMeta, deletedAt: nowIso }, null, 2) + "\n");
         }
@@ -848,12 +853,8 @@ export async function deletePostsFromPageFolder(
           await fs.promises.rmdir(folder);
         } else {
           const next: DiskPostJson = { ...meta, ...entry.diskMeta, updatedAt: nowIso };
-          if (web || last) {
-            next.blogDeleted = true;
-            next.blog = { status: FB_VIA_SCAN.BLOG_NOT_UPLOADED, title: "", slug: "", metaDescription: "", url: "", note: "" };
-          } else {
-            next.blog = { ...next.blog, url: entry.blogUrl };
-          }
+          next.blogDeleted = true;
+          next.blog = { status: FB_VIA_SCAN.BLOG_NOT_UPLOADED, title: "", slug: "", metaDescription: "", url: "", note: "" };
           if (!web) {
             next.postDeleted = true;
             next.mediaFile = "";

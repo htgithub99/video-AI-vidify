@@ -19,8 +19,8 @@ import { Tooltip } from "../../../components/ui/Tooltip";
 import _ from "lodash";
 import { jsonUtils } from "../../../lib/json";
 import { toast } from "sonner";
-import { SettingsSkeleton } from "../../../components/ui/Skeleton";
-import { ChromeBackupSettings } from "./ChromeBackupSettings.js";
+import { PageReadyGate } from "../../../components/common/PageReadyGate.js";
+import { ChromeBackupSettings, preloadChromeBackupSettings } from "./ChromeBackupSettings.js";
 interface SettingsViewProps {
   currentLang: Lang;
   isLoading?: boolean;
@@ -58,7 +58,7 @@ const AccountItem: FC<AccountItemProps> = ({ email, hiddenPwdText, onRemove }) =
   </div>
 );
 export default function SettingsView({ currentLang, isLoading = false }: SettingsViewProps) {
-  const { licenseKey, licenseInfo, logoutLicense } = useLicense();
+  const { licenseKey, licenseInfo, isInitialReady: isLicenseReady, logoutLicense } = useLicense();
   const t = translations[currentLang];
   const texts = _.get(SETTINGS_VIEW_TEXTS, currentLang, SETTINGS_VIEW_TEXTS.en);
   const isVietnamese = _.isEqual(currentLang, AppLanguage.VI);
@@ -68,42 +68,48 @@ export default function SettingsView({ currentLang, isLoading = false }: Setting
   const [ai33Key, setAi33Key] = useState(() => getStoredApiKey(STORAGE_KEYS.AI33_API_KEY));
   const [isSavingKeys, setIsSavingKeys] = useState(false);
   const [accounts, setAccounts] = useState<any[]>([]);
+  const [settingsHydrated, setSettingsHydrated] = useState(false);
   const [newEmail, setNewEmail] = useState(SecurityConstants.EMPTY_STRING);
   const [newPassword, setNewPassword] = useState(SecurityConstants.EMPTY_STRING);
   const [newRecovery, setNewRecovery] = useState(SecurityConstants.EMPTY_STRING);
   useEffect(() => {
+    let active = true;
     const migrateKeys = async () => {
       const apiKeyStorageKeys = [STORAGE_KEYS.GEMINI_API_KEY, STORAGE_KEYS.CEREBRAS_API_KEY, STORAGE_KEYS.GROQ_API_KEY, STORAGE_KEYS.AI33_API_KEY];
       for (const key of apiKeyStorageKeys) {
         const value = await storageUtils.getAsync(key);
         if (!_.isEmpty(value)) storageUtils.set(key, value as string);
       }
+      if (!active) return;
       setGeminiKey(getStoredApiKey(STORAGE_KEYS.GEMINI_API_KEY));
       setCerebrasKey(getStoredApiKey(STORAGE_KEYS.CEREBRAS_API_KEY));
       setGroqKey(getStoredApiKey(STORAGE_KEYS.GROQ_API_KEY));
       setAi33Key(getStoredApiKey(STORAGE_KEYS.AI33_API_KEY));
     };
-    void migrateKeys();
-  }, []);
-  useEffect(() => {
     const loadAccounts = async () => {
       try {
         const res = await fetch(API_ROUTES.PIPELINE_ACCOUNTS);
         const data = await res.json();
         if (_.get(data, SecurityConstants.SUCCESS_KEY)) {
-          setAccounts(_.get(data, SecurityConstants.ACCOUNTS_KEY, []));
+          if (active) setAccounts(_.get(data, SecurityConstants.ACCOUNTS_KEY, []));
           return;
         }
       } catch {}
       try {
         const savedAccounts = await jsonUtils.getAsyncItem<any[]>(STORAGE_KEYS.LOCAL_GOOGLE_ACCOUNTS as string, []);
-        if (!_.isEmpty(savedAccounts)) setAccounts(savedAccounts);
+        if (active && !_.isEmpty(savedAccounts)) setAccounts(savedAccounts);
       } catch {}
     };
-    void loadAccounts();
+    void Promise.all([migrateKeys(), loadAccounts(), preloadChromeBackupSettings()]).finally(() => {
+      if (active) setSettingsHydrated(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
-  if (!licenseInfo || isLoading) {
-    return <SettingsSkeleton />;
+  const isPageReady = settingsHydrated && isLicenseReady && Boolean(licenseInfo) && !isLoading;
+  if (!isPageReady || !licenseInfo) {
+    return <PageReadyGate pageId="settings" ready={false}>{null}</PageReadyGate>;
   }
   const handleSaveKeys = async () => {
     setIsSavingKeys(true);

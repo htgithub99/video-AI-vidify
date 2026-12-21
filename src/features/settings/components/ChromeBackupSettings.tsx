@@ -5,7 +5,6 @@ import { StudioCard, StudioInput, StudioSelect } from "../../../components/ui/St
 import { Button } from "../../../components/ui/Button.js";
 import { ToggleIndicator } from "../../../components/common/ToggleIndicator.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
-import { holdInitialAppLoading, releaseInitialAppLoading } from "../../../lib/appStartupGate.js";
 import { stringifyJson } from "../../../lib/jsonStringify.js";
 import { cn } from "../../../lib/utils.js";
 import { lowSpecPollMs, setLowSpecEnabled } from "../../../lib/lowSpecClient.js";
@@ -23,12 +22,31 @@ type Task = { keys: string[]; label: string };
 type Settings = { mainReady?: boolean; enabled: boolean; lowSpec?: boolean; pinned: string | null; waitPolicy: string; activeId: string; chromes: ChromeItem[]; fallbackChain?: ChainRoute[]; switching: boolean; error?: string; availability: Availability[] };
 const STATUS_ROW: Record<string, string> = { [A.KIND.QUOTA]: U.STATUS_QUOTA, [A.KIND.BLOCKED]: U.STATUS_BLOCKED, [A.KIND.LOGIN]: U.STATUS_LOGIN, [A.KIND.PLAN]: U.STATUS_PLAN, [A.KIND.ERROR]: U.STATUS_ERROR };
 const STATUS_KIND: Record<string, string> = { [A.KIND.QUOTA]: U.STATUS_KIND_QUOTA, [A.KIND.BLOCKED]: U.STATUS_KIND_BLOCKED, [A.KIND.LOGIN]: U.STATUS_KIND_LOGIN, [A.KIND.PLAN]: U.STATUS_KIND_PLAN, [A.KIND.ERROR]: U.STATUS_KIND_ERROR };
+let cachedChromeBackupSettings: Settings | undefined;
+let inflightChromeBackupFetch: Promise<Settings | undefined> | null = null;
+export const getCachedChromeBackupSettings = (): Settings | undefined => cachedChromeBackupSettings;
+export const preloadChromeBackupSettings = (): Promise<Settings | undefined> => {
+  if (inflightChromeBackupFetch) return inflightChromeBackupFetch;
+  inflightChromeBackupFetch = fetch(C.API)
+    .then(async (response) => {
+      const value = await response.json();
+      if (!response.ok) throw new Error(value.error || response.statusText);
+      cachedChromeBackupSettings = value;
+      setLowSpecEnabled(value.lowSpec === true);
+      return value as Settings;
+    })
+    .catch(() => cachedChromeBackupSettings)
+    .finally(() => {
+      inflightChromeBackupFetch = null;
+    });
+  return inflightChromeBackupFetch;
+};
 export const ChromeBackupSettings = ({ language }: { language: string }) => {
   const lang = language === C.EN ? C.EN : C.VI;
   const M = C.MANAGER;
   const T = U.TEXT;
   const confirmDel = useStudioDeleteConfirm();
-  const [settings, setSettings] = useState<Settings>();
+  const [settings, setSettings] = useState<Settings | undefined>(getCachedChromeBackupSettings);
   const [pending, setPending] = useState<Task | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -36,6 +54,7 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
     const response = await fetch(url, method ? { method, headers: C.UI.JSON_HEADERS, body: body ? stringifyJson(body) : undefined } : undefined);
     const value = await response.json();
     if (!response.ok) throw new Error(value.error || response.statusText);
+    cachedChromeBackupSettings = value;
     setSettings(value);
     setLowSpecEnabled(value.lowSpec === true);
   };
@@ -63,11 +82,13 @@ export const ChromeBackupSettings = ({ language }: { language: string }) => {
     }
   };
   useEffect(() => {
-    holdInitialAppLoading("chrome-backup-settings");
-    void call()
-      .catch((error: Error) => toast.error(String(error.message)))
-      .finally(() => releaseInitialAppLoading("chrome-backup-settings"));
-    return () => releaseInitialAppLoading("chrome-backup-settings");
+    if (cachedChromeBackupSettings) {
+      setSettings(cachedChromeBackupSettings);
+      return;
+    }
+    void preloadChromeBackupSettings().then((loaded) => {
+      if (loaded) setSettings(loaded);
+    });
   }, []);
   useEffect(() => {
     if (dragIndex !== null) return;

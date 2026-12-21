@@ -5,6 +5,7 @@ import { API_ROUTES } from "../constants/apiRoutes";
 import { SecurityConstants, LicenseStatus, SecurityMessages, REFACTOR_CONSTANTS, PlanType, getClientEnvironmentLicenseKey } from "../constants";
 import _ from "lodash";
 import { clearBrowserLicenseSession } from "../lib/licenseSession";
+import { holdInitialAppLoading, isInitialAppLoadingActive, releaseInitialAppLoading } from "../lib/appStartupGate";
 import { jsonUtils } from "../lib/json";
 import { storageUtils } from "../lib/storage";
 interface LicenseInfo {
@@ -17,6 +18,7 @@ interface LicenseContextType {
   licenseKey: string | null;
   licenseInfo: LicenseInfo | null;
   isLoading: boolean;
+  isInitialReady: boolean;
   activateLicense: (key: string) => Promise<boolean | string>;
   logoutLicense: () => void;
   refetchLicense: () => void;
@@ -49,8 +51,11 @@ const requestLicenseValidationApi = async (key: string) => {
 export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const queryClient = useQueryClient();
   const [licenseKey, setLicenseKeyState] = useState<string | null>(resolveInitialLicenseKey);
+  const [defaultKeyResolved, setDefaultKeyResolved] = useState<boolean>(() => !_.isEmpty(licenseKey));
+  const [hasActivatedInSession, setHasActivatedInSession] = useState<boolean>(false);
   useEffect(() => {
     if (!licenseKey) {
+      setDefaultKeyResolved(false);
       fetch(SOURCE_TEMPLATE_DEFAULT_KEY(`${API_ROUTES.LICENSE}`))
         .then((res) => res.json())
         .then((data) => {
@@ -60,8 +65,11 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
             storageUtils.set(SecurityConstants.LOCAL_STORAGE_LICENSE_KEY, fetchedKey);
           }
         })
-        .catch(_.noop);
+        .catch(_.noop)
+        .finally(() => setDefaultKeyResolved(true));
+      return;
     }
+    setDefaultKeyResolved(true);
   }, [licenseKey]);
   const clearInvalidLicenseState = useCallback(() => {
     clearBrowserLicenseSession();
@@ -81,6 +89,8 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
   const {
     data: licenseInfo,
     isLoading: isQueryLoading,
+    isError: isQueryError,
+    isFetchedAfterMount,
     refetch,
   } = useQuery<LicenseInfo | null>({
     queryKey: [REFACTOR_CONSTANTS.LICENSE_QUERY_KEY, licenseKey],
@@ -115,6 +125,7 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (!_.isEmpty(licenseKey)) return createDefaultProLicenseInfo();
       return null;
     },
+    initialDataUpdatedAt: 0,
     enabled: !_.isEmpty(licenseKey),
     staleTime: REFACTOR_CONSTANTS.STALE_TIME_LICENSE_MS,
   });
@@ -149,6 +160,7 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
         const status = _.get(data, SecurityConstants.DATA_STATUS_PATH);
         if (_.isEqual(status, LicenseStatus.ACTIVE)) {
           storageUtils.set(SecurityConstants.LOCAL_STORAGE_LICENSE_KEY, key);
+          setHasActivatedInSession(true);
           setLicenseKeyState(key);
           queryClient.setQueryData([REFACTOR_CONSTANTS.LICENSE_QUERY_KEY, key], _.get(data, SecurityConstants.DATA_KEY));
           return true;
@@ -167,8 +179,20 @@ export const LicenseProvider: React.FC<{ children: ReactNode }> = ({ children })
     setLicenseKeyState(null);
     queryClient.setQueryData([REFACTOR_CONSTANTS.LICENSE_QUERY_KEY, licenseKey], null);
   }, [licenseKey, queryClient]);
-  const isLoading = !_.isEmpty(licenseKey) && isQueryLoading && !licenseInfo;
-  return <LicenseContext.Provider value={{ licenseKey, licenseInfo: licenseInfo || null, isLoading, activateLicense, logoutLicense, refetchLicense: refetch }}>{children}</LicenseContext.Provider>;
+  const isLoading = !defaultKeyResolved || (!_.isEmpty(licenseKey) && isQueryLoading && !licenseInfo);
+  const isInitialReady = defaultKeyResolved && (_.isEmpty(licenseKey) || isFetchedAfterMount || isQueryError || hasActivatedInSession);
+  if (!isInitialReady && isInitialAppLoadingActive()) {
+    holdInitialAppLoading("license-initial-sync");
+  }
+  useEffect(() => {
+    if (!isInitialReady) {
+      holdInitialAppLoading("license-initial-sync");
+      return () => releaseInitialAppLoading("license-initial-sync");
+    }
+    releaseInitialAppLoading("license-initial-sync");
+    return () => releaseInitialAppLoading("license-initial-sync");
+  }, [isInitialReady]);
+  return <LicenseContext.Provider value={{ licenseKey, licenseInfo: licenseInfo || null, isLoading, isInitialReady, activateLicense, logoutLicense, refetchLicense: refetch }}>{children}</LicenseContext.Provider>;
 };
 export const useLicense = () => {
   const context = useContext(LicenseContext);
