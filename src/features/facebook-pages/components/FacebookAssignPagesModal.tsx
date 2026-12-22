@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Globe2, Newspaper } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, FileText, Globe2, Newspaper, Search, Users, X } from "lucide-react";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
 import { Modal } from "../../../components/ui/Modal.js";
@@ -46,6 +46,7 @@ export function FacebookPageCatalogChecklist({
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
+  const [searchEpoch, setSearchEpoch] = useState(0);
   const [brokenAvatars, setBrokenAvatars] = useState<Record<string, boolean>>({});
   const listRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
@@ -137,7 +138,11 @@ export function FacebookPageCatalogChecklist({
           <Globe2 className={S.ICON_3_5_PINK} />
           <span className={S.CRED_SECTION_TITLE}>{t.assignPagesFormLabel}</span>
           {hasLoadedOnce && (
-            <span className={S.COUNT_PILL}>
+            <span
+              className={cn(
+                TS.ASSIGN_COUNT_PILL,
+                selectedFolders.length > 0 ? TS.ASSIGN_COUNT_PILL_ACTIVE : TS.ASSIGN_COUNT_PILL_IDLE,
+              )}>
               {FB_VIA_UI.shownPostsSummary(selectedFolders.length, catalogTotal, t.pageCount)}
             </span>
           )}
@@ -149,24 +154,42 @@ export function FacebookPageCatalogChecklist({
               type={FB_VIA_UI.TYPE_BUTTON}
               aria-pressed={allFilteredSelected}
               title={allFilteredSelected ? t.clearSelection : t.selectAll}
-              className={cn(S.SIDEBAR_SELECT_ALL_BTN, allFilteredSelected && S.BTN_ACTIVE)}
+              className={cn(TS.ASSIGN_TOGGLE_ALL_BTN, allFilteredSelected && TS.ASSIGN_TOGGLE_ALL_ACTIVE)}
               onMouseDown={(event) => event.preventDefault()}
               onClick={toggleAllFiltered}>
+              {allFilteredSelected ? <X className={S.ICON_3_5_SHRINK} /> : <Check className={S.ICON_3_5_SHRINK} />}
               <span className={S.TRUNCATE}>{allFilteredSelected ? t.clearSelection : t.selectAll}</span>
             </Button>
           </div>
         )}
       </div>
 
-      {(catalogTotal > 3 || Boolean(search.trim())) && (
+      {(catalogTotal > 2 || Boolean(search.trim())) && (
         <div className={TS.ASSIGN_SEARCH_WRAP}>
+          <Search className={TS.ASSIGN_SEARCH_ICON} />
           <StudioInput
+            key={`assign-search-${effectiveFolder}-${searchEpoch}`}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t.assignSearchPlaceholder}
-            className={S.CONTROL}
+            className={cn(S.CONTROL, TS.ASSIGN_SEARCH_INPUT)}
             deferred
           />
+          {Boolean(search.trim()) && (
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.clearSearchTitle}
+              aria-label={t.clearSearchTitle}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setSearch("");
+                setSearchEpoch((value) => value + 1);
+              }}
+              className={TS.ASSIGN_SEARCH_CLEAR_BTN}>
+              <X className={S.ICON_3_5} />
+            </Button>
+          )}
         </div>
       )}
 
@@ -208,8 +231,22 @@ export function FacebookPageCatalogChecklist({
               const otherOwners = catalogPage.assignedViaLabels.filter(
                 (_, idx) => catalogPage.assignedViaIds[idx] !== currentViaId,
               );
-              const ownerText =
-                otherOwners.length > 0 ? otherOwners.join(", ") : !isChecked ? t.assignUnassignedTag : "";
+              const hasOtherOwners = otherOwners.length > 0;
+              const ownerLabel = hasOtherOwners
+                ? otherOwners.join(", ")
+                : isChecked
+                  ? t.assignSelectedTag
+                  : t.assignUnassignedTag;
+              const ownerPillTone = isChecked
+                ? hasOtherOwners
+                  ? TS.ASSIGN_OWNER_PILL_SHARED
+                  : TS.ASSIGN_OWNER_PILL_SELECTED
+                : hasOtherOwners
+                  ? TS.ASSIGN_OWNER_PILL_OTHER
+                  : TS.ASSIGN_OWNER_PILL_UNASSIGNED;
+              const subText =
+                FB_VIA_UI.resolvePageHandle(catalogPage.username, catalogPage.name || catalogPage.folderName) ||
+                (catalogPage.folderName !== catalogPage.name ? catalogPage.folderName : "");
               return (
                 <div
                   key={catalogPage.folderName}
@@ -224,7 +261,7 @@ export function FacebookPageCatalogChecklist({
                   }
                   className={cn(TS.ASSIGN_ITEM, isChecked ? TS.ASSIGN_ITEM_ACTIVE : TS.ASSIGN_ITEM_IDLE)}>
                   <div className={TS.ASSIGN_ITEM_LEFT}>
-                    <span className={cn(S.VIA_CHECKBOX_BASE, isChecked ? S.VIA_CHECKBOX_ON : S.VIA_CHECKBOX_OFF)}>
+                    <span className={cn(TS.ASSIGN_CHECKBOX, isChecked ? TS.ASSIGN_CHECKBOX_ON : TS.ASSIGN_CHECKBOX_OFF)}>
                       {isChecked ? <Check className={S.ICON_3} /> : null}
                     </span>
                     <div className={TS.ASSIGN_AVATAR}>
@@ -245,26 +282,25 @@ export function FacebookPageCatalogChecklist({
                       <p className={TS.ASSIGN_NAME} title={catalogPage.name}>
                         {catalogPage.name}
                       </p>
-                      {(() => {
-                        const subText =
-                          FB_VIA_UI.resolvePageHandle(catalogPage.username, catalogPage.name || catalogPage.folderName) ||
-                          (catalogPage.folderName !== catalogPage.name ? catalogPage.folderName : "");
-                        return subText ? (
-                          <p className={TS.ASSIGN_SUB} title={subText}>
-                            {subText}
-                          </p>
-                        ) : null;
-                      })()}
+                      {subText ? (
+                        <p className={TS.ASSIGN_SUB} title={subText}>
+                          {subText}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   <div className={TS.ASSIGN_RIGHT}>
-                    {ownerText && (
-                      <span className={TS.ASSIGN_OWNER_PILL} title={ownerText}>
-                        {ownerText}
-                      </span>
-                    )}
-                    <span className={S.COUNT_PILL}>
-                      {FB_VIA_UI.countLabel(catalogPage.postCount, t.postCount)}
+                    <span className={cn(TS.ASSIGN_OWNER_PILL, ownerPillTone)} title={ownerLabel}>
+                      {isChecked && !hasOtherOwners ? (
+                        <CheckCircle2 className={S.ICON_3} />
+                      ) : hasOtherOwners ? (
+                        <Users className={S.ICON_3} />
+                      ) : null}
+                      <span className={S.TRUNCATE}>{ownerLabel}</span>
+                    </span>
+                    <span className={TS.ASSIGN_POST_COUNT_PILL}>
+                      <FileText className={S.ICON_3} />
+                      <span>{FB_VIA_UI.countLabel(catalogPage.postCount, t.postCount)}</span>
                     </span>
                   </div>
                 </div>
@@ -321,7 +357,7 @@ export function FacebookAssignPagesModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      maxWidth={FB_VIA_UI.MODAL_XL}
+      maxWidth={FB_VIA_UI.MODAL_2XL}
       bodyClassName="flex flex-col"
       title={
         <div className={S.MODAL_TITLE_WRAP}>
