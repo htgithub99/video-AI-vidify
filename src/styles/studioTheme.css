@@ -355,7 +355,11 @@
 }
 :root :is(form, .studio-card, .studio-canvas, .modal-content-card, [role="menu"], [role="dialog"]) :is(input, select, textarea):not(.toggle-switch):is(:hover, :focus, :focus-visible, :active) {
   transform: none !important;
-  scale: 1 !important;
+  scale: none !important;
+}
+:root :where(.relative, [class*="relative"]):has(> :is(input, select, textarea)) > svg[class*="absolute"] {
+  z-index: 2;
+  pointer-events: none;
 }
 :root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])),
 :root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):is(:hover, :active, :focus, :focus-visible),

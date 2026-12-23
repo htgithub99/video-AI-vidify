@@ -1352,10 +1352,10 @@ export const FB_PAGE_TAB_STYLES = {
     "fb-action-btn btn-tag box-border inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 !h-8 !min-h-[32px] !max-h-[32px] text-[11px] leading-none font-bold text-[var(--studio-text)] cursor-pointer whitespace-nowrap shrink-0",
   ASSIGN_TOGGLE_ALL_ACTIVE: "border-[var(--studio-accent)]/55 bg-amber-500/12 text-[var(--studio-accent)]",
   ASSIGN_SEARCH_WRAP: "relative flex items-center w-full",
-  ASSIGN_SEARCH_ICON: "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--studio-text-muted)]",
+  ASSIGN_SEARCH_ICON: "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 z-10 w-3.5 h-3.5 text-[var(--studio-text-muted)]",
   ASSIGN_SEARCH_INPUT: "!pl-9 !pr-9",
   ASSIGN_SEARCH_CLEAR_BTN:
-    "fb-action-btn btn-icon-tiny absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center rounded-md !bg-transparent !border-0 !shadow-none text-[var(--studio-text-muted)] cursor-pointer !min-h-[24px] !h-[24px] !max-h-[24px] !w-[24px] !min-w-[24px] !p-0",
+    "fb-action-btn btn-icon-tiny absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex items-center justify-center rounded-md !bg-transparent !border-0 !shadow-none text-[var(--studio-text-muted)] cursor-pointer !min-h-[24px] !h-[24px] !max-h-[24px] !w-[24px] !min-w-[24px] !p-0",
   ASSIGN_LIST: "max-h-[316px] overflow-y-auto scrollbar-none grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch",
   ASSIGN_MODAL_LIST: "max-h-[420px] overflow-y-auto scrollbar-none grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch",
   ASSIGN_ITEM:
