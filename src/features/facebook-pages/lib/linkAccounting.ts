@@ -1,5 +1,6 @@
 import type { FacebookPost, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
-import { decision, linkType, published } from "./marketingAnalytics.js";
+import { decision, ladderLinks, linkType, published } from "./marketingAnalytics.js";
+import { topicProfile } from "./topicProfiles.js";
 import { developmentSchedule } from "./pageDevelopment.js";
 import { vnPlanDate } from "./pageAnalysisOptions.js";
 import { holdsLink } from "./postingWindows.js";
@@ -17,9 +18,10 @@ export function webTime(post: FacebookPost, now = Date.now()) {
   return { at, source: post.blogPublishedAt ? "published" : "marked", usable: post.status === "posted" && Date.parse(at) >= published(post) };
 }
 
-export function linkBudget(posts: readonly FacebookPost[], date: string, now: number, mode: PageGrowthMode, previous?: PageDevelopment, baseline = decision(posts, now), restartLaunch = false) {
-  const schedule = developmentSchedule(posts, { mode, targetDate: date, restartLaunch }, previous, now, false, baseline);
-  const limit = (schedule.day ?? 1) < 1 ? 0 : (schedule.mix?.links ?? baseline.quota);
+export function linkBudget(posts: readonly FacebookPost[], date: string, now: number, mode: PageGrowthMode, previous?: PageDevelopment, baseline = decision(posts, now), restartLaunch = false, topic?: string) {
+  const schedule = developmentSchedule(posts, { mode, targetDate: date, restartLaunch, topic }, previous, now, false, baseline);
+  // Auto follows the link ladder; manual modes and custom counts keep the user's choice.
+  const limit = (schedule.day ?? 1) < 1 ? 0 : (schedule.mix?.links ?? Math.min(baseline.quota, ladderLinks(baseline, date, topicProfile(topic).maxRung)));
   const placed = new Set<string>(),
     reserved = new Set<string>(),
     unknown = new Set<string>(),

@@ -1839,7 +1839,8 @@ export const FB_STRATEGY_STYLES = {
   SYNC_POST_COL: "min-w-0 space-y-1",
   SYNC_POST_BADGES: "flex items-center gap-1 flex-wrap",
   SYNC_POST_CODE: "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center px-2 py-0 rounded-lg bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] font-mono text-[11px] leading-none font-black text-[var(--studio-text)] shrink-0",
-  SYNC_WEAPON_TAG: "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center px-2 py-0 rounded-lg bg-[var(--studio-accent-soft)] border border-[var(--studio-border)] text-[10.5px] leading-none font-bold text-[var(--studio-accent)] shrink-0",
+  SYNC_WEAPON_TAG:
+    "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center px-2 py-0 rounded-lg bg-[var(--studio-accent-soft)] border border-[var(--studio-border)] text-[10.5px] leading-none font-bold text-[var(--studio-accent)] max-w-full overflow-hidden shrink-0",
   SYNC_ORIGIN_BADGE_AI:
     "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center gap-1 px-2 py-0 rounded-lg border border-fuchsia-500/35 bg-fuchsia-500/12 text-[10.5px] leading-none font-extrabold text-fuchsia-500 shrink-0 select-none",
   SYNC_ORIGIN_BADGE_REAL:

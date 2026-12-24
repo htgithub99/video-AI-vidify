@@ -7,6 +7,7 @@ import { growthModes } from "../lib/pageAnalysisOptions.js";
 import { LayoutLibrary } from "./PhotoLayouts.js";
 import { MarketingDashboard } from "./MarketingDashboard";
 import { budgetLabel, linkBudget } from "../lib/linkAccounting.js";
+import { pageAudience } from "../lib/pageAudience.js";
 import { vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { decision, isLink, stageLimit } from "../lib/marketingAnalytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -353,7 +354,13 @@ export function FacebookBatchMetricsScanModal({
                             {`+${speedPerHour}/h`}
                           </span>
                         )}
-                        {!hasLiveTag && weapon && <span className={cn(SS.SYNC_WEAPON_TAG, S.TRUNCATE)}>{weapon.shortTag}</span>}
+                        {!hasLiveTag && weapon && (
+                          <span
+                            className={cn(SS.SYNC_WEAPON_TAG, "min-w-0 !shrink overflow-hidden")}
+                            title={weapon.name && weapon.name !== weapon.shortTag ? `${weapon.shortTag} · ${weapon.name}` : weapon.shortTag}>
+                            <span className={S.TRUNCATE}>{weapon.shortTag}</span>
+                          </span>
+                        )}
                       </div>
 
                       <StudioInput
@@ -649,7 +656,9 @@ function FacebookPostLinkHijackModal({
           <div className={SS.HIJACK_HERO_TOP}>
             <div className={SS.HIJACK_HERO_BADGES}>
               <span className={SS.SYNC_POST_CODE}>{`#${codeStr}`}</span>
-              <span className={SS.SYNC_WEAPON_TAG}>{weaponTag}</span>
+              <span className={SS.SYNC_WEAPON_TAG} title={weaponTag}>
+                <span className={S.TRUNCATE}>{weaponTag}</span>
+              </span>
               <span className={cn(SS.SYNC_TIME_TAG, "min-w-0 !shrink")} title={publishedBadgeText}>
                 <Clock className={PS.ICON_3_5_CYAN} />
                 <span className="truncate">{publishedBadgeText}</span>
@@ -901,7 +910,7 @@ function PostSyncCompactRow({
               <span>{timeChipLabel || (isPosted ? t.statusPosted : t.statusUnposted)}</span>
             </span>
             <span className={SS.SYNC_WEAPON_TAG} title={weaponName}>
-              {weaponTag}
+              <span className={S.TRUNCATE}>{weaponTag}</span>
             </span>
             {post.contentKind !== FB_VIA_SCAN.CONTENT_VIDEO &&
               !post.publishedWithoutImage && post.assets.length > 0 &&
@@ -1132,6 +1141,21 @@ export function FacebookStrategyTab({
 
   const isEn = currentLang === FB_VIA_UI.LANG_EN;
   const report = useMemo(() => analyzeFacebookPageStrategy(page, posts, nowTick, currentLang), [page, posts, nowTick, currentLang]);
+  // Remind the user when posts reach a scan checkpoint (1h/6h/24h/72h/7d). Scanning itself stays manual.
+  const dueScanCount = useMemo(() => scanGroups(posts, nowTick).due.length, [posts, nowTick]);
+  const dueNotifiedRef = useRef<{ key: string; count: number }>({ key: "", count: 0 });
+  useEffect(() => {
+    const key = viaId + "::" + page.folderName;
+    const last = dueNotifiedRef.current;
+    const already = last.key === key && last.count >= dueScanCount;
+    dueNotifiedRef.current = { key, count: dueScanCount };
+    if (!dueScanCount || already) return;
+    toast.info(
+      isEn ? `${dueScanCount} post(s) reached a scan checkpoint (24h/72h). Scan now for accurate analysis.`
+        : `Có ${dueScanCount} bài đã đến mốc quét số liệu (24h/72h). Hãy quét để phân tích chính xác.`,
+      { action: { label: isEn ? "Scan" : "Quét", onClick: () => { setShortcut("due"); setScanModalOpen(true); } } },
+    );
+  }, [dueScanCount, viaId, page.folderName, isEn]);
 
   useEffect(() => {
     setNowTick(Date.now());
@@ -1291,7 +1315,8 @@ export function FacebookStrategyTab({
   }
 
   const policy = decision(posts, nowTick, currentLang);
-  const budget = linkBudget(posts, vnPlanDate(nowTick), nowTick, briefMode, previousDevelopment, policy);
+  const pageTopic = pageAudience(page, posts, nowTick).topic;
+  const budget = linkBudget(posts, vnPlanDate(nowTick), nowTick, briefMode, previousDevelopment, policy, false, pageTopic);
   const activeModeLabel = growthModes[briefMode][isEn ? 1 : 0];
   const ActiveModeIcon = STRATEGY_MODE_ICONS[briefMode];
   const summaryReason =
@@ -1535,6 +1560,21 @@ export function FacebookStrategyTab({
             </>
           )}
 
+          {dueScanCount > 0 && (
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={isEn ? "Posts at a 1h/6h/24h/72h/7d checkpoint. Click to scan them." : "Bài đã đến mốc 1h/6h/24h/72h/7d. Nhấn để quét."}
+              disabled={syncingAll}
+              onClick={() => {
+                setShortcut("due");
+                setScanModalOpen(true);
+              }}
+              className={PS.BTN}>
+              <Clock className={cn(PS.ICON_3_5, "text-amber-500")} />
+              <span className={S.TRUNCATE}>{isEn ? `${dueScanCount} due to scan` : `${dueScanCount} bài đến mốc quét`}</span>
+            </Button>
+          )}
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
@@ -2039,7 +2079,7 @@ export function FacebookStrategyTab({
 
 
       {optionsPage === currentKey && (
-        <FacebookAnalysisOptionsModal scope={scope} lastOptions={{mode:briefMode}} previous={previousDevelopment} posts={posts} pageName={page.name} en={isEn}
+        <FacebookAnalysisOptionsModal scope={scope} lastOptions={{mode:briefMode}} previous={previousDevelopment} posts={posts} pageName={page.name} topic={pageAudience(page, posts).topic} en={isEn}
           onClose={()=>setOptionsPage("")} onStart={async options=>{
             try {
               const data=await loadBriefData(page,viaId);

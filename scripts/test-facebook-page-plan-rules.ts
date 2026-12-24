@@ -23,7 +23,12 @@ assert.ok(roles.roles.length >= 2 && roles.roles.length <= 5);
 
 const drafts = [post(35, "draft", "2026-12-21T08:30:00+07:00"), post(36, "draft", "2026-12-21T20:00:00+07:00")];
 const brief = strategyBrief({ page, posts: drafts, blogs: [], rules: "", now, options: { mode: "launch", targetDate: "2026-12-21" } });
-assert.match(brief.text, /No additional posts/);
+// Sports launch days carry three posts (topic profile), so two drafts leave one slot.
+assert.match(brief.text, /"dailyTotal":3,"additional":1/);
+const musicPage = { ...page, name: "Country Radio Keepsakes", niche: "Classic country music", folderName: "Country Radio Keepsakes" } as FacebookPage;
+const musicDrafts = drafts.map(p => ({ ...p, pageFolder: musicPage.folderName }));
+const musicBrief = strategyBrief({ page: musicPage, posts: musicDrafts, blogs: [], rules: "", now, options: { mode: "launch", targetDate: "2026-12-21" } });
+assert.match(musicBrief.text, /No additional posts/);
 
 const held = post(40, "draft", "2026-12-21T08:30:00+07:00", "[LINK_BLOG]");
 assert.equal(commitments([held], "2026-12-21").links, 1);

@@ -183,5 +183,31 @@ export function decision(posts: readonly Post[], now = Date.now(), lang: "vi" | 
           : stage === 1 ? "Đo ít nhất 5 bài có 2 bài nổi bật hoặc ghi nhận 3 bài link hiệu quả để thử link." : stage < 3
             ? "Cần ít nhất 5 bài link có click và Reach sau 24h, trong đó 3 bài đủ dữ liệu tuần này."
             : "Theo dõi Reach, click/bài, phiên và doanh thu ở hai tuần gần nhất.";
-  return { stage, count, quota, reason, all, link, zero, strong, proof, current, prior, past };
+  // Reach of link posts relative to organic posts at the 24h checkpoint over 14 days (3+ posts each).
+  const reachAt24 = (p: Post) => {
+    const h = samples(p.metrics).find((s) => Date.parse(s.at) - published(p) >= day && s.reach != null);
+    return h?.reach ?? (Date.parse(p.metrics.fetchedAt || "") - published(p) >= day && p.metrics.reach > 0 ? p.metrics.reach : undefined);
+  };
+  const window14 = period(posts, 14, now);
+  const linkReach = window14.filter(isLink).flatMap((p) => reachAt24(p) ?? []);
+  const organicReach = window14.filter((p) => linkType(p) === "0-Link").flatMap((p) => reachAt24(p) ?? []);
+  const linkReachRatio = linkReach.length >= 3 && organicReach.length >= 3 && median(organicReach)! > 0
+    ? Math.round((median(linkReach)! / median(organicReach)!) * 100) / 100 : undefined;
+  return { stage, count, quota, reason, all, link, zero, strong, proof, current, prior, past, linkReachRatio };
+}
+
+/** Link ladder: share of daily posts that may carry a link, raised only while link posts keep their reach. */
+export function linkLadder(base: { stage: number; linkReachRatio?: number }, maxRung = 3) {
+  const r = base.linkReachRatio;
+  let rung = base.stage >= 4 && (r ?? 0) >= 0.8 ? 3 : base.stage >= 3 && (r ?? 0) >= 0.7 ? 2 : base.stage >= 2 ? 1 : 0;
+  if (r != null && r < 0.6) rung = Math.max(0, rung - 1);
+  rung = Math.min(rung, maxRung);
+  const next = rung >= maxRung ? "top rung for this topic" : rung === 0 ? "stage 2: 5 measured posts with 2 standouts, or 3 proven link posts"
+    : rung === 1 ? "stage 3 and link reach ratio ≥ 0.7 (3+ link and 3+ organic posts measured at 24h in 14 days)" : "stage 4 and link reach ratio ≥ 0.8";
+  return { rung, maxRung, ratio: r, postsPerDay: [2, 3, 3, 4][rung], next };
+}
+/** Links allowed on a date by the ladder. Rung 1 links every second day. */
+export function ladderLinks(base: { stage: number; linkReachRatio?: number }, date: string, maxRung = 3) {
+  const { rung } = linkLadder(base, maxRung);
+  return rung === 1 ? (Math.round(Date.parse(date) / day) % 2 === 0 ? 1 : 0) : [0, 1, 1, 2][rung];
 }

@@ -570,7 +570,7 @@ export async function generateAndSaveFacebookAiMarketingPlan(options: {
   preferences.targetDate = targetDate;
   const audience = pageAudience(page,posts,started);
   const baseline = decision(posts,started);
-  const schedule = developmentSchedule(posts,preferences,previousPlan?.development,started,false,baseline);
+  const schedule = developmentSchedule(posts,{...preferences,topic:audience.topic},previousPlan?.development,started,false,baseline);
   if (schedule.day != null && schedule.day < 1) throw new Error("Ngày đăng trước ngày bắt đầu. Hãy chọn ngày khác hoặc bắt đầu lại chu kỳ.");
   const booked=commitments(posts,targetDate);
   if(booked.count>=4) throw new Error("Ngày này đã đủ lịch.");

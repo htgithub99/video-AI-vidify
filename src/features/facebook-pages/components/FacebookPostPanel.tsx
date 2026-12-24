@@ -226,6 +226,9 @@ const PostCard = ({
     setSelectedFile((current) => (current && post.assets.some((asset) => asset.fileName === current) ? current : resolvePrimaryAsset(post)?.fileName || ""));
   }, [post]);
   useEffect(() => () => clearTimeout(imageTimer.current), []);
+  const isPosted = status === FB_VIA_UI.STATUS_POSTED;
+  const captionForPage = readyPageCaption(post.caption);
+  const previewCaption = isPosted ? post.caption : captionForPage;
   useLayoutEffect(() => {
     const node = captionRef.current;
     if (!node || expanded) return;
@@ -239,12 +242,7 @@ const PostCard = ({
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [post.caption, expanded]);
-  const isPosted = status === FB_VIA_UI.STATUS_POSTED;
-  useEffect(() => {
-    if (!isPosted) return;
-    setExpanded(false);
-  }, [isPosted]);
+  }, [previewCaption, expanded]);
   const copy = (text: string, key: string) => {
     if (!text.trim()) return;
     void copyText(text, key, t.copied);
@@ -298,7 +296,6 @@ const PostCard = ({
         ? { status: targetStatus, scheduledAt: currentScheduledIso, postedAt: resolvedPostedIso, postUrl, notes }
         : { status: targetStatus, postedAt: resolvedPostedIso };
     if (targetStatus === FB_VIA_UI.STATUS_POSTED) {
-      setExpanded(false);
       setImageCopied(false);
     }
     setStatus(targetStatus);
@@ -391,8 +388,6 @@ const PostCard = ({
   const blogBadgeClass = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? PS.BLOG_BADGE_UPLOADED : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? PS.BLOG_BADGE_NOT_UPLOADED : PS.BLOG_BADGE_UNKNOWN;
   const blogBadgeText = post.blogStatus === FB_VIA_SCAN.BLOG_UPLOADED ? t.blogUploadedLabel : post.blogStatus === FB_VIA_SCAN.BLOG_NOT_UPLOADED ? t.blogNotUploadedLabel : t.blogUnknownLabel;
   const blogBadgeTitle = [blogBadgeText, post.blogNote || post.blogUrl].filter(Boolean).join(" · ");
-  const captionForPage = readyPageCaption(post.caption);
-  const previewCaption = isPosted ? post.caption : captionForPage;
   const captionKey = FB_VIA_UI.captionCopyKey(post.id);
   const commentKey = FB_VIA_UI.commentCopyKey(post.id);
   const seedCommentOnlyKey = `${commentKey}-seed`;
@@ -552,7 +547,13 @@ const PostCard = ({
         </div>
         <div className={expanded ? PS.CAPTION_BOX_EXPANDED : PS.CAPTION_BOX_COLLAPSED}>
           <div className={expanded ? PS.CAPTION_TOP_ROW : PS.CAPTION_TOP_ROW_COLLAPSED}>
-            <p ref={captionRef} className={cn(PS.CAPTION_TEXT_FLEX, isPosted ? cn(PS.CAPTION_TEXT_POSTED, PS.POSTED_MUTED) : PS.CAPTION_TEXT_UNPOSTED, !expanded && PS.CAPTION_CLAMP)}>
+            <p
+              ref={captionRef}
+              className={cn(
+                PS.CAPTION_TEXT_FLEX,
+                isPosted ? cn(PS.CAPTION_TEXT_POSTED, !expanded && PS.POSTED_MUTED) : PS.CAPTION_TEXT_UNPOSTED,
+                !expanded && PS.CAPTION_CLAMP,
+              )}>
               {previewCaption || FB_VIA_UI.DASH}
             </p>
             <Button
@@ -568,19 +569,16 @@ const PostCard = ({
             </Button>
           </div>
           <div className={PS.CAPTION_MORE_ROW}>
-            <div className={cn("inline-flex items-center h-6 shrink-0", isPosted && PS.POSTED_MUTED)}>
+            <div className="inline-flex items-center h-6 shrink-0">
               {previewCaption && canExpand && (
                 <Button
                   variant={FB_VIA_UI.UNSTYLED}
                   type={FB_VIA_UI.TYPE_BUTTON}
-                  disabled={isPosted}
-                  title={isPosted ? t.postedActionLocked : expanded ? t.seeLess : t.seeMore}
-                  className={PS.SEE_MORE_BTN}
+                  aria-expanded={expanded}
+                  title={expanded ? t.seeLess : t.seeMore}
+                  className={cn(PS.SEE_MORE_BTN, isPosted && PS.POSTED_INTERACTIVE)}
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    if (isPosted) return;
-                    setExpanded((value) => !value);
-                  }}>
+                  onClick={() => setExpanded((value) => !value)}>
                   <span className={S.TRUNCATE}>{expanded ? t.seeLess : t.seeMore}</span>
                   {expanded ? <ChevronUp className={PS.ICON_3_5} /> : <ChevronDown className={PS.ICON_3_5} />}
                 </Button>

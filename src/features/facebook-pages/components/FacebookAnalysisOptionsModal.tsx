@@ -36,6 +36,8 @@ type Props = {
   previous?: PageDevelopment;
   posts: readonly FacebookPost[];
   pageName: string;
+  /** Detected Page topic; selects launch link days and daily volume. */
+  topic?: string;
   en: boolean;
   onClose: () => void;
   onStart: (options: PageAnalysisOptions) => Promise<void>;
@@ -75,6 +77,7 @@ export function FacebookAnalysisOptionsModal({
   previous,
   posts,
   pageName,
+  topic,
   en,
   onClose,
   onStart,
@@ -125,12 +128,12 @@ export function FacebookAnalysisOptionsModal({
 
   const choose = (vi: string, english: string) => (en ? english : vi);
 
-  const schedule = developmentSchedule(posts, options, previous, openedAt, en);
+  const schedule = developmentSchedule(posts, { ...options, topic }, previous, openedAt, en);
   const beforeStart = schedule.day != null && schedule.day < 1;
   const activeDay = options.targetDate ?? tomorrow;
   const isDefaultState = options.mode === "auto" && activeDay === tomorrow && !restart;
   const booked = commitments(posts,activeDay);
-  const budget=linkBudget(posts,activeDay,openedAt,options.mode??"auto",previous,undefined,restart);
+  const budget=linkBudget(posts,activeDay,openedAt,options.mode??"auto",previous,undefined,restart,topic);
   const enoughTime = booked.count<4 && capacity(activeDay,openedAt,booked.busy)>=Math.max(1,2-booked.count);
 
   const dateLabels = en ? ["Today", "Tomorrow", "In 2 days"] : ["Hôm nay", "Ngày mai", "Ngày kia"];

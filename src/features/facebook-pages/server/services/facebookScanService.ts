@@ -73,6 +73,7 @@ export interface DiskPostBlogMeta {
 export interface DiskPostJson {
   publishedWithoutImage?: boolean;
   layoutId?: import("../../lib/photoLayouts.js").LayoutId | null;
+  role?: import("../../../../types/facebookVia.js").FacebookPostRole;
   imageStyle?: import("../../lib/photoLayouts.js").Treatment;
   layoutVariant?: "RIGHT" | "BOTTOM";
   schemaVersion: number;

@@ -46,6 +46,11 @@ export function separatedLinkSlots(booked: ReturnType<typeof commitments>["booke
 export function fitsWindow(m: number, date: string, now: number, busy: readonly number[]) {
   return m >= 420 && m <= 1410 && Date.parse(date + "T00:00:00+07:00") + m * minute >= now + preparation * minute && busy.every((t) => Math.abs(t - m) >= spacing);
 }
+// Sports test slot at 00:30 VN (US evening), outside the normal 07:00–23:30 window.
+export const nightTrialMinute = 30;
+export function fitsNightTrial(date: string, now: number, busy: readonly number[]) {
+  return Date.parse(date + "T00:00:00+07:00") + nightTrialMinute * minute >= now + preparation * minute && busy.every((t) => Math.abs(t - nightTrialMinute) >= spacing);
+}
 export function capacity(date: string, now: number, busy: readonly number[]) {
   let count = 0;
   for (let m = 420; m <= 1410; m += 15)

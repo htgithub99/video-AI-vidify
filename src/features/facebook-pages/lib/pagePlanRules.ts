@@ -5,6 +5,8 @@ import { vnPlanDate } from "./pageAnalysisOptions.js";
 import { layoutStyles, type LayoutId, type Treatment } from "./photoLayouts.js";
 import { checkpoint } from "./smartScan.js";
 import { commitments, separatedLinkSlots } from "./postingWindows.js";
+import { engagementBait } from "./engagementBait.js";
+import { topicProfile } from "./topicProfiles.js";
 
 type Pair = `${LayoutId}:${Treatment}`;
 export const formats = {
@@ -65,8 +67,9 @@ export function sampleGuide(topic: Topic) {
 }
 
 function automatic(posts: readonly FacebookPost[], now: number, base: ReturnType<typeof decision>) {
-  const window = (end: number) => period(posts,7,end).filter(p=>linkType(p)==="0-Link")
+  const window = (end: number) => period(posts,7,end).filter(p=>linkType(p)==="0-Link" && !engagementBait(p.caption))
     .flatMap(p=>checkpoint(p,24,now) ?? []);
+  if (base.all.measured < 5) return "launch";
   const last = window(now-day), prior = window(now-8*day);
   if (last.length >= 5 && prior.length >= 5) {
     const middle = (a: typeof last, key: "comments"|"shares"|"reactions") => median(a.map(x=>x[key])) ?? 0;
@@ -77,11 +80,21 @@ function automatic(posts: readonly FacebookPost[], now: number, base: ReturnType
   return "steady";
 }
 
+// Turn the best non-discussion slot into a link: S/G first, otherwise the last story-like slot.
+function toLink(roles: Role[]) {
+  let i = roles.findIndex(r=>r==="S" || r==="G");
+  if (i < 0) for (let k = roles.length-1; k >= 0; k--) if (!discussion(roles[k]) && !linkRole(roles[k])) { i = k; break; }
+  if (i < 0) i = roles.length - 1;
+  if (i >= 0) roles[i] = roles[i]==="S" || roles[i]==="E" ? "J" : "I";
+}
+
 export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, start: string | undefined,
   posts: readonly FacebookPost[], now: number, base: ReturnType<typeof decision>, remaining: number) {
-  const col = groups[topic];
+  const col = groups[topic] ?? 4;
+  const profile = topicProfile(topic);
   const active = mode === "auto" ? automatic(posts, now, base) : mode;
-  const elapsed = Math.max(0, Math.round((Date.parse(date)-Date.parse(start || date))/day));
+  // Auto on sparse evidence uses launch day 1: two independent posts, no link.
+  const elapsed = mode === "auto" && active === "launch" ? 0 : Math.max(0, Math.round((Date.parse(date)-Date.parse(start || date))/day));
   const index = active === "recovery" ? elapsed % 7 : elapsed;
   const sequence = active === "launch" ? launch[index] : active === "recovery" ? recovery[index] : recurring[active];
   const roles = Array.from(sequence[col]) as Role[];
@@ -94,9 +107,28 @@ export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, sta
     const recent = [...counts.keys()].sort().slice(-7).map(d=>counts.get(d)!);
     if (recent.filter(n=>n>=3).length <= recent.length/2 || (mode==="auto" && base.all.measured<5)) roles.length=2;
   }
-  if ((active==="steady" || active==="growth") && remaining && base.proof && (mode!=="auto" || base.all.measured>=5)) {
-    const i = roles.findIndex(r=>r==="S" || r==="G");
-    if (i>=0) roles[i] = roles[i]==="S" ? "J" : "I";
+  if ((active==="steady" || active==="growth") && remaining && base.proof && (mode!=="auto" || base.all.measured>=5)) toLink(roles);
+  // Top ladder rung in auto: up to two links on four posts, separated by engagement posts.
+  if (mode === "auto" && active !== "launch" && active !== "recovery" && remaining >= 2 && roles.filter(linkRole).length < 2) {
+    if (roles.length < 4) roles.push("S");
+    toLink(roles);
+  }
+  if (active === "launch") {
+    // Launch link days follow the topic profile; the link budget still gates each test.
+    const linkDay = mode !== "auto" && profile.launchLinkDays.includes(index+1);
+    for (const [i,r] of roles.entries()) if (linkRole(r) && !linkDay) roles[i] = r === "I" ? "G" : "S";
+    if (linkDay && !roles.some(linkRole)) toLink(roles);
+    if (mode !== "auto" && roles.length < profile.launchTotal) roles.push(roles.includes("E") ? "S" : "E");
+  }
+  if (profile.questionEveryDays > 1) {
+    // Music Pages: question posts underperform stories, so cap direct questions.
+    const since = Date.parse(date+"T00:00:00+07:00") - (profile.questionEveryDays-1)*day;
+    let asked = posts.some(p=>p.status==="posted" && published(p) >= since && published(p) < since + (profile.questionEveryDays-1)*day
+      && (p.role ? p.role==="Q" : /\?/.test(p.caption || "")));
+    for (const [i,r] of roles.entries()) if (r==="Q") {
+      if (asked) roles[i] = roles.includes("S") ? "E" : "S";
+      asked = true;
+    }
   }
   return {active, cycleDay:active==="recovery" || active==="launch" ? index+1 : undefined, roles};
 }

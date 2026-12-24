@@ -42,6 +42,25 @@ function Add-Fade {
  $g.FillRectangle($brush,0,215,432,295);$brush.Dispose()
  $g.FillRectangle([Brushes]::Black,0,510,432,30)
 }
+# Smooth translucent dark fade (~87-91% opacity) with zero hard cutoff line for L11 (QUOTE) and L16 (OVERLAY).
+function Add-TranslucentFade([int]$startY=310,[int]$fullY=398,[int]$midAlpha=222,[int]$botAlpha=232) {
+ $prevSmooth=$g.SmoothingMode
+ $g.SmoothingMode='None'
+ for ($y=$startY; $y -lt 540; $y++) {
+   if ($y -lt $fullY) {
+     $t=($y-$startY)/[double]($fullY-$startY)
+     $s=($t*$t)*(3.0-2.0*$t)
+     $a=[int][Math]::Round($midAlpha*$s)
+   } else {
+     $t=($y-$fullY)/[double](540-$fullY)
+     $a=[int][Math]::Round($midAlpha+($botAlpha-$midAlpha)*$t)
+   }
+   $br=[SolidBrush]::new([Color]::FromArgb($a,0,0,0))
+   $g.FillRectangle($br,-1,$y,434,1)
+   $br.Dispose()
+ }
+ $g.SmoothingMode=$prevSmooth
+}
 # Center using the visible glyphs. Limit width so long headlines keep safe margins.
 function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.035,[switch]$Italic){
  $glyphs=[GraphicsPath]::new()
@@ -123,7 +142,7 @@ Save-Card L09
 Start-Card;$g.Clear([Color]::FromArgb(31,31,34))
 foreach($i in 0..2){$state=$g.Save();$g.TranslateTransform(216,270);$g.RotateTransform(@(-13,12,0)[$i]);$g.FillRectangle($white,-165,-205,330,410);Add-Photo @(2,6,4)[$i] -160 -200 320 400;$g.Restore($state)}
 Save-Card L10
-Start-Card;Add-Photo 10;Add-Fade
+Start-Card;Add-Photo 10;Add-TranslucentFade 312 396 222 232
 $g.FillRectangle($red,68,388,118,2);$g.FillRectangle($red,246,388,118,2)
 Add-LineText ([string][char]0x201D) 388 56 $red 216 40
 Add-LineText 'THE BEST PART OF SUNDAY' 430 24
@@ -138,7 +157,7 @@ Start-Card;Add-Photo 10;Add-Inset 12 266 358 146;Save-Card L14
 Start-Card;Add-Photo 4;Save-Card L15
 Start-Card
 Add-Photo 11
-Add-Fade
+Add-TranslucentFade 312 396 222 232
 Add-LineText 'WHO WOULD YOU TRUST' 394 27 $white 216 398 0 -Italic
 Add-LineText 'WITH THE BALL ON' 430 27 $white 216 398 0 -Italic
 Add-LineText 'THE FINAL PLAY?' 466 27 $white 216 398 0 -Italic

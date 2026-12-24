@@ -1,6 +1,7 @@
+import { topicProfile } from "./topicProfiles.js";
 import { checkpoint } from "./smartScan.js";
 import type { FacebookPost, PageAnalysisOptions, PageDevelopment, PageGrowthMode } from "../../../types/facebookVia.js";
-import { day, decision, median, period, published } from "./marketingAnalytics.js";
+import { day, decision, ladderLinks, median, period, published } from "./marketingAnalytics.js";
 import { growthModes, vnPlanDate } from "./pageAnalysisOptions.js";
 
 // Volume is guidance for the receiving AI. The available choices and quota still win.
@@ -68,17 +69,19 @@ export function developmentSchedule(posts: readonly FacebookPost[], options: Pag
   const enough = tracked >= 5 && baseline.all.n > 0 && tracked / baseline.all.n >= 0.75;
   const postedDays=new Set(posts.filter(p=>p.status==="posted" && Number.isFinite(published(p))).map(p=>vnPlanDate(published(p))).filter(date=>startDate && date>=startDate && date<=target));
   const mature=period(posts,30,now).filter(p=>checkpoint(p,24,now)).length;
-  const linkTest = launch && enough && mature>=5 && (elapsed === 10 || elapsed === 12);
-  const suggested = launch ? {total:2, engagement:1, links:linkTest ? 1 : 0}
+  const profile = topicProfile(options.topic);
+  const linkTest = launch && enough && mature>=5 && elapsed != null && profile.launchLinkDays.includes(elapsed);
+  const suggested = launch ? {total:profile.launchTotal, engagement:1, links:linkTest ? 1 : 0}
     : mode === "recovery" ? {total:2, engagement:1, links:0}
-    : mode === "growth" ? {total:3, engagement:2, links:Math.min(1,baseline.quota)}
+    : mode === "growth" ? {total:3, engagement:2, links:Math.min(1,baseline.quota,ladderLinks(baseline,target,profile.maxRung))}
     : mode === "traffic" ? {total:3, engagement:1, links:1}
-    : mode === "steady" ? {total:3, engagement:1, links:Math.min(1,baseline.quota)}
+    : mode === "steady" ? {total:3, engagement:1, links:Math.min(baseline.quota,ladderLinks(baseline,target,profile.maxRung))}
     : mode === "link_push" ? {total:4, engagement:2, links:2}
     : undefined;
   const mix = options.mix ?? suggested;
   const note = options.mix ? (en ? "Custom counts take priority." : "Ưu tiên số bài tự chọn.")
-    : launch && phase >= 3 ? (en ? "Test a link on days 10 and 12 with 5+ posts measured at 24h and 75% coverage over 30 days." : "Ngày 10 và 12 chỉ thử link nếu 30 ngày qua có ít nhất 5 bài đo ở mốc 24h và đạt 75% độ phủ số liệu.") : "";
+    : launch && !profile.launchLinkDays.length ? (en ? "No link tests during launch for this topic; links start after day 14." : "Chủ đề này không thử link trong 14 ngày khởi động; link bắt đầu từ ngày 15.")
+    : launch && (elapsed ?? 0) >= profile.launchLinkDays[0]-3 ? (en ? "Test a link on days " + profile.launchLinkDays.join(" and ") + " with 5+ posts measured at 24h and 75% coverage over 30 days." : "Ngày " + profile.launchLinkDays.join(" và ") + " chỉ thử link nếu 30 ngày qua có ít nhất 5 bài đo ở mốc 24h và đạt 75% độ phủ số liệu.") : "";
   const progress=mode==="launch"?(en?"Active posting days: ":"Số ngày thực đăng · ")+postedDays.size+(en?" · 24h samples (30 days): ":" · Mẫu 24h trong 30 ngày · ")+mature:"";
   const summary = [goal[en ? 1 : 0],progress,note].filter(Boolean).join(". ");
   return {...state, summary, mix};

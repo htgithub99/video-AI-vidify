@@ -56,9 +56,12 @@ const old = { ...target, folderName: "old", order: 2, postedAt: new Date(now - d
 const planned = { ...target, folderName: "plan", order: 3, status: "scheduled" as const, scheduledAt: date + "T16:00:00+07:00", comment: "https://example.org/story" };
 const draft = { ...target, blogTitle: "Draft only" };
 const records = [old, old, planned, planned, draft];
-const stage5 = { ...decision(records, now), stage: 5, quota: 3 };
+// A healthy link reach ratio lets auto use the full stage quota; without it the ladder holds auto at rung 1.
+const stage5 = { ...decision(records, now), stage: 5, quota: 3, linkReachRatio: 0.9 };
+assert.ok(linkBudget(records, date, now, "auto", undefined, { ...stage5, linkReachRatio: undefined }).limit <= 1);
 const budget = linkBudget(records, date, now, "auto", undefined, stage5);
-assert.deepEqual([budget.used, budget.placed, budget.reserved, budget.remaining, budget.unknown], [2, 1, 1, 1, 1]);
+// The ladder's top rung allows two links a day in auto, below the stage-5 quota of three.
+assert.deepEqual([budget.used, budget.placed, budget.reserved, budget.remaining, budget.unknown, budget.limit], [2, 1, 1, 0, 1, 2]);
 assert.equal(linkBudget(records, vnPlanDate(now, -1), now, "auto", undefined, stage5).used, 0);
 assert.equal(commitments([draft], date).links, 0);
 assert.equal(webTime({ ...blog, blogPublishedAt: new Date(now - day).toISOString() }, now)?.usable, false);
@@ -253,7 +256,7 @@ console.log("PASS: Arrowhead recovery, 21/12 VN, portable layout guide, no web p
 
 // Inspect observed leaders independently of recency, missing counters and link clicks.
 const archiveRows = Array.from({length:16}, (_,i) => ({
-  ...cohort[0], order:100+i, folderName:String(100+i), caption:"Example "+i,
+  ...cohort[0], order:100+i, folderName:String(100+i), caption:"Example story "+i+" about the recording session in Nashville",
   postedAt:new Date(now-(i+2)*day).toISOString(),
   metrics:{...cohort[0].metrics, reactions:i===15?999:i===14?800:10, comments:i===12?70:2,
     shares:i===13?50:1, fetchedAt:new Date(now-(i+1)*day).toISOString()},

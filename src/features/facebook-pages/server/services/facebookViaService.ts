@@ -52,6 +52,7 @@ import type {
   FacebookWebWritingRules,
   FacebookWebWritingRulesInput,
 } from "../../../../types/facebookVia";
+import { isFacebookPostRole } from "../../../../types/facebookVia.js";
 import { getErrorMessage } from "../../../../utils/errorUtils.js";
 import {
   analyzeFacebookPageStrategy,
@@ -621,6 +622,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     mediaFile: primaryMedia,
     publishedWithoutImage: existing?.publishedWithoutImage,
     layoutId: existing?.layoutId,
+    ...(isFacebookPostRole(existing?.role) ? { role: existing.role } : {}),
     imageStyle: existing?.imageStyle,
     layoutVariant: existing?.layoutVariant,
     imageSourceMode: existing?.imageSourceMode,
@@ -650,6 +652,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     folderPath: entry.folderPath,
     publishedWithoutImage: meta.publishedWithoutImage,
     layoutId: meta.layoutId,
+    ...(isFacebookPostRole(meta.role) ? { role: meta.role } : {}),
     imageStyle: meta.imageStyle,
     layoutVariant: meta.layoutVariant,
     caption: entry.caption,

@@ -192,6 +192,7 @@ export interface FacebookPostMetrics {
 export interface FacebookPost {
   aiLayoutSuggestion?: LayoutId;
   layoutId?: LayoutId | null;
+  role?: FacebookPostRole;
   /** The published version predates the image stored in this project. */
   publishedWithoutImage?: boolean;
   imageStyle?: import("../features/facebook-pages/lib/photoLayouts.js").Treatment;
@@ -266,6 +267,8 @@ export type FacebookAiImageSourceMode =
   | "AI_EXTENDED_REAL"
   | "AI_GENERATED";
 export type FacebookPostRoleCategory = "ENGAGEMENT" | "POST";
+export type FacebookPostRole = "Q" | "C" | "V" | "E" | "S" | "N" | "G" | "I" | "J";
+export const isFacebookPostRole = (value: unknown): value is FacebookPostRole => typeof value === "string" && /^[QCVESNGIJ]$/.test(value);
 export type PageGrowthMode = "auto" | "launch" | "recovery" | "growth" | "traffic" | "steady" | "link_push";
 export interface PageDevelopment {
   recoveryStart?: string;
@@ -284,6 +287,8 @@ export interface PageAnalysisOptions {
   targetDate?: string;
   mix?: { total: number; engagement: number; links: number };
   newsHours?: 6 | 24 | 72 | 168;
+  /** Detected Page topic (pageAudience). Selects the topic profile. */
+  topic?: string;
 }
 export interface PageNewsSource {
   title: string;
