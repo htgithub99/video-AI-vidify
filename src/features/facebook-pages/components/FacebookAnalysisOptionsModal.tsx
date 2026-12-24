@@ -71,6 +71,46 @@ const shortDayMonth = (isoDate: string): string => {
   return parts.length === 3 ? `${parts[2]}/${parts[1]}` : displayPlanDate(isoDate);
 };
 
+type DayPlanState = {
+  offset: 0 | 1 | 2;
+  date: string;
+  booked: ReturnType<typeof commitments>;
+  hasPosts: boolean;
+  enoughTime: boolean;
+};
+
+const DAY_OFFSETS = [0, 1, 2] as const;
+const DEFAULT_OFFSET_PRIORITY = [1, 2, 0] as const;
+
+const buildDayPlanStates = (posts: readonly FacebookPost[], now: number): DayPlanState[] =>
+  DAY_OFFSETS.map((offset) => {
+    const date = vnPlanDate(now, offset);
+    const dayBooked = commitments(posts, date);
+    const hasPosts = dayBooked.count > 0;
+    const dayEnoughTime = !hasPosts && capacity(date, now, dayBooked.busy) >= 2;
+    return {
+      offset,
+      date,
+      booked: dayBooked,
+      hasPosts,
+      enoughTime: dayEnoughTime,
+    };
+  });
+
+const pickDefaultAvailableDate = (dayStates: readonly DayPlanState[], fallbackDate: string): string => {
+  const byOffset = new Map(dayStates.map((item) => [item.offset, item]));
+  const preferredWithCapacity = DEFAULT_OFFSET_PRIORITY
+    .map((offset) => byOffset.get(offset))
+    .find((item) => item && !item.hasPosts && item.enoughTime);
+  if (preferredWithCapacity) {
+    return preferredWithCapacity.date;
+  }
+  const preferredEmpty = DEFAULT_OFFSET_PRIORITY
+    .map((offset) => byOffset.get(offset))
+    .find((item) => item && !item.hasPosts);
+  return preferredEmpty?.date ?? fallbackDate;
+};
+
 export function FacebookAnalysisOptionsModal({
   scope,
   lastOptions,
@@ -108,20 +148,42 @@ export function FacebookAnalysisOptionsModal({
   );
 
   const [restart, setRestart] = useState(false);
-  const [initialTarget]=useState(()=>[0,1,2].some(i=>vnPlanDate(openedAt,i)===saved.targetDate)?saved.targetDate:vnPlanDate(openedAt,saved.offset));
-  const [chosenDate,chooseDate]=useState(initialTarget);
-  const expired=chosenDate<vnPlanDate(openedAt);
+  const dayStates = buildDayPlanStates(posts, openedAt);
+  const dayStateByDate = new Map(dayStates.map((item) => [item.date, item]));
+  const allDaysHavePosts = dayStates.every((item) => item.hasPosts);
+  const defaultTargetDate = pickDefaultAvailableDate(dayStates, tomorrow);
+
+  const [chosenDate, chooseDate] = useState(() => {
+    const savedCandidate =
+      saved.targetDate && dayStateByDate.has(saved.targetDate)
+        ? saved.targetDate
+        : vnPlanDate(openedAt, saved.offset);
+    const candidateState = dayStateByDate.get(savedCandidate);
+    return candidateState && !candidateState.hasPosts ? savedCandidate : defaultTargetDate;
+  });
+
+  const chosenHasPosts = Boolean(dayStateByDate.get(chosenDate)?.hasPosts);
+  useEffect(() => {
+    if (chosenHasPosts && !allDaysHavePosts && chosenDate !== defaultTargetDate) {
+      chooseDate(defaultTargetDate);
+    }
+  }, [allDaysHavePosts, chosenDate, chosenHasPosts, defaultTargetDate]);
+
+  const effectiveChosenDate =
+    chosenHasPosts && !allDaysHavePosts ? defaultTargetDate : chosenDate;
+  const expired = effectiveChosenDate < vnPlanDate(openedAt);
   const options: PageAnalysisOptions = {
-    targetDate: chosenDate,
+    targetDate: effectiveChosenDate,
     mode: saved.mode ?? "auto",
     ...(saved.mode === "launch" && restart ? { restartLaunch: true } : {}),
   };
 
   const setOptions = (next: PageAnalysisOptions) => {
-    chooseDate(next.targetDate ?? tomorrow);
+    const nextDate = next.targetDate ?? defaultTargetDate;
+    chooseDate(nextDate);
     save({
-      offset: [0, 1, 2].find((i) => vnPlanDate(openedAt, i) === next.targetDate) ?? 1,
-      targetDate: next.targetDate,
+      offset: DAY_OFFSETS.find((i) => vnPlanDate(openedAt, i) === nextDate) ?? 1,
+      targetDate: nextDate,
       mode: next.mode ?? "auto",
     });
   };
@@ -130,11 +192,13 @@ export function FacebookAnalysisOptionsModal({
 
   const schedule = developmentSchedule(posts, { ...options, topic }, previous, openedAt, en);
   const beforeStart = schedule.day != null && schedule.day < 1;
-  const activeDay = options.targetDate ?? tomorrow;
-  const isDefaultState = options.mode === "auto" && activeDay === tomorrow && !restart;
-  const booked = commitments(posts,activeDay);
-  const budget=linkBudget(posts,activeDay,openedAt,options.mode??"auto",previous,undefined,restart,topic);
-  const enoughTime = booked.count<4 && capacity(activeDay,openedAt,booked.busy)>=Math.max(1,2-booked.count);
+  const activeDay = options.targetDate ?? defaultTargetDate;
+  const isDefaultState =
+    options.mode === "auto" && (allDaysHavePosts || activeDay === defaultTargetDate) && !restart;
+  const booked = dayStateByDate.get(activeDay)?.booked ?? commitments(posts, activeDay);
+  const activeDayHasPosts = booked.count > 0;
+  const budget = linkBudget(posts, activeDay, openedAt, options.mode ?? "auto", previous, undefined, restart, topic);
+  const enoughTime = !activeDayHasPosts && capacity(activeDay, openedAt, booked.busy) >= 2;
 
   const dateLabels = en ? ["Today", "Tomorrow", "In 2 days"] : ["Hôm nay", "Ngày mai", "Ngày kia"];
 
@@ -165,7 +229,7 @@ export function FacebookAnalysisOptionsModal({
             className={cn(S.BTN, "mr-auto !h-10 !min-h-[40px] !max-h-[40px]")}
             onClick={() => {
               setRestart(false);
-              setOptions({ targetDate: tomorrow, mode: "auto" });
+              setOptions({ targetDate: defaultTargetDate, mode: "auto" });
             }}>
             <RotateCcw className={S.ICON_3_5} aria-hidden="true" />
             <span>{choose("Mặc định", "Default")}</span>
@@ -183,7 +247,7 @@ export function FacebookAnalysisOptionsModal({
             type="button"
             variant={UI.UNSTYLED}
             className={cn(S.BTN, S.BTN_PRIMARY, "!h-10 !min-h-[40px] !max-h-[40px]")}
-            disabled={copying || expired || (!enoughTime && booked.count < 2) || beforeStart}
+            disabled={copying || expired || activeDayHasPosts || !enoughTime || beforeStart}
             onClick={async () => {
               setCopying(true);
               try {
@@ -311,15 +375,15 @@ export function FacebookAnalysisOptionsModal({
             <span
               className={cn(
                 "rounded-lg border px-2.5 py-0.5 text-[11px] font-bold",
-                !enoughTime
+                allDaysHavePosts || !enoughTime
                   ? "border-amber-500/40 bg-amber-500/12 text-amber-500"
                   : "border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-text-secondary)]",
               )}>
-              {!enoughTime
-                ? booked.count >= 4
-                  ? choose("Đã kín 4/4 bài", "Full (4/4 posts)")
-                  : choose("Sát giờ · Chọn ngày khác", "Too late · Pick next day")
-                : choose(`Đã lên lịch ${booked.count}/4 bài`, `Booked ${booked.count}/4 posts`)}
+              {allDaysHavePosts
+                ? choose("Cả 3 ngày đều đã có bài", "All 3 days already have posts")
+                : !enoughTime
+                  ? choose("Sát giờ · Chọn ngày khác", "Too late · Pick next day")
+                  : choose(`Đã lên lịch ${booked.count}/4 bài`, `Booked ${booked.count}/4 posts`)}
             </span>
           </div>
 
@@ -328,19 +392,31 @@ export function FacebookAnalysisOptionsModal({
             aria-label={choose("Ngày đăng bài", "Posting date")}
             className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-3")}>
             {dateLabels.map((label, idx) => {
-              const date = vnPlanDate(openedAt, idx);
-              const selected = !expired && date === activeDay;
+              const dayState = dayStates[idx];
+              const { date, hasPosts, booked: dayBooked } = dayState;
+              const selected = !expired && !hasPosts && date === activeDay;
+              const buttonTitle = hasPosts
+                ? choose(
+                    `${label} · ${displayPlanDate(date)} — Đã có ${dayBooked.count} bài viết`,
+                    `${label} · ${displayPlanDate(date)} — Already has ${dayBooked.count} post(s)`,
+                  )
+                : `${label} · ${displayPlanDate(date)}`;
               return (
                 <Button
                   key={date}
                   type="button"
                   variant={UI.UNSTYLED}
+                  disabled={hasPosts}
                   aria-pressed={selected}
-                  title={`${label} · ${displayPlanDate(date)}`}
-                  onClick={() => setOptions({ ...options, targetDate: date })}
+                  title={buttonTitle}
+                  onClick={() => {
+                    if (hasPosts) return;
+                    setOptions({ ...options, targetDate: date });
+                  }}
                   className={cn(
                     PS.FILTER_SEG_BASE,
                     "w-full px-3",
+                    hasPosts && "!cursor-not-allowed opacity-40 select-none",
                     selected ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
                   )}>
                   <span className={S.TRUNCATE}>{`${label} · ${shortDayMonth(date)}`}</span>
