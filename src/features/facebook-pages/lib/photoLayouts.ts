@@ -45,7 +45,7 @@ export const treatments = {
   CLEAN: ["Không chữ", "Clean photo", "L05", "Let related photos tell the story. No labels or decorative bars."],
   QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote, centered between safe margins. Use Page accents and a soft fade."],
   NEWS: ["Tin tức", "News", "L12", "On a dark fade, place a slanted red ribbon at left at 70% height with two red slashes and a short white underline. Center a two-line white headline at 79–84% height, leaving the bottom clear. Use BREAKING NEWS only for genuine breaking news."],
-  QUESTION: ["Câu hỏi nền giấy", "Paper question", "QUESTION", "Photo above, full-width warm ivory paper panel in the bottom 38–42%. Use tall handwritten uppercase black marker with the final key phrase in red."],
+  QUESTION: ["Câu hỏi nền giấy", "Paper question", "QUESTION", "Photo above, full-width warm ivory paper panel in the bottom 38–42%. Use bold uppercase Montserrat Bold black text with the final key phrase in red."],
   SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "A smiling fan facing the camera, both hands gripping the side edges of a warm ivory paper sign across the lower torso. Keep the face clear. Tall handwritten uppercase black marker, final key phrase in red. Never fabricate an endorsement."],
   MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact VS centered over the lower fade."],
   INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels. On L09 use A–I only, no statistics."],

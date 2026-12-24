@@ -347,7 +347,7 @@ export function strategyBrief(input: Input) {
         ? "Use REAL_HD only. Preserve the documentary record."
         : [
             "For other eligible stories choose the best fit among all four modes. Do not default to REAL_HD just because a real photo exists.",
-            "AI_RESTORED_REAL: for degraded archives, legends and historical memories, repair scratches, fading and noise from the reference. Preserve identity, age, expression, uniform, grain and period details. Never invent missing features.",
+            "AI_RESTORED_REAL: for degraded colour archives, legends and historical memories, repair scratches, fading and noise from the reference (colour originals only, never colourise black-and-white photos). Preserve identity, age, expression, uniform, grain and period details. Never invent missing features.",
             "AI_EXTENDED_REAL: for a good photo that cannot fit 4:5 without cutting the subject, lock the original subject and extend only the surrounding background. Match light, perspective and texture. Add no people, text or events.",
             generatedFits ? "AI_GENERATED: for hypothetical or emotional concepts, create a camera-realistic AI scene with a defined mood, style, focal point and mobile-readable composition. It must look photographed, never illustrated. Never depict an identifiable real person, team logo or brand. Never present it as a real event or documentary photo." : "AI_GENERATED is unavailable today: no slot offers a single-photo layout.",
           ].join("\n") +

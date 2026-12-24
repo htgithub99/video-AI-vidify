@@ -171,7 +171,17 @@ function Save-PaperCard($id,$source) {
   $sample.Dispose()
   Save-Card $id
 }
-Save-PaperCard QUESTION 'question-paper.png'
+Start-Card
+Add-Photo 12 0 0 432 378
+$ivory = [SolidBrush]::new([Color]::FromArgb(247,243,232))
+$ink = [SolidBrush]::new([Color]::FromArgb(20,20,20))
+$accent = [SolidBrush]::new([Color]::FromArgb(204,24,30))
+$g.FillRectangle($ivory,0,378,432,162)
+Add-LineText 'WHAT SONG STILL' 421 30 $ink 216 404
+Add-LineText 'TAKES YOU BACK TO' 457 30 $ink 216 404
+Add-LineText 'THAT FIRST SUMMER?' 493 30 $accent 216 404
+$ivory.Dispose();$ink.Dispose();$accent.Dispose()
+Save-Card QUESTION
 Save-PaperCard SIGN 'held-sign.png'
 Start-Card;Add-Photo 13 0 0 216 540;Add-Photo 11 216 0 216 540;Add-Fade;Add-LineText 'VS' 375 65;Add-LineText 'SUNDAY NIGHT' 457 40;Save-Card MATCHUP
 Start-Card;Add-Photo 12;Add-Fade;Add-LineText 'GAME STATS' 345 32
