@@ -1150,9 +1150,104 @@
   color: var(--studio-text) !important;
 }
 :root:is(.light, .dark) [data-sonner-toast] {
-  background: var(--studio-surface) !important;
+  background: var(--studio-surface-raised) !important;
   color: var(--studio-text) !important;
-  border-color: var(--studio-border) !important;
+  border: 1px solid var(--studio-border) !important;
+  border-radius: 14px !important;
+  padding: 12px 14px !important;
+  gap: 10px !important;
+  align-items: center !important;
+  box-shadow: var(--studio-shadow) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="success"] {
+  border-left: 3.5px solid var(--studio-success) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="error"] {
+  border-left: 3.5px solid var(--studio-danger) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="warning"] {
+  border-left: 3.5px solid #f59e0b !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="info"] {
+  border-left: 3.5px solid var(--studio-accent) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-icon] {
+  margin: 0 !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="success"] [data-icon] {
+  color: var(--studio-success) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="error"] [data-icon] {
+  color: var(--studio-danger) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="warning"] [data-icon] {
+  color: #f59e0b !important;
+}
+:root:is(.light, .dark) [data-sonner-toast][data-type="info"] [data-icon] {
+  color: var(--studio-accent) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-content] {
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-title] {
+  color: var(--studio-text) !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.35 !important;
+  -webkit-line-clamp: 2 !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-description] {
+  color: var(--studio-text-secondary) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  opacity: 1 !important;
+  margin-top: 0 !important;
+  -webkit-line-clamp: 2 !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-button] {
+  box-sizing: border-box !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  padding: 0 12px !important;
+  margin: 0 0 0 4px !important;
+  border-radius: 10px !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-button]:not([data-cancel]) {
+  background: var(--studio-primary) !important;
+  background-color: var(--studio-primary) !important;
+  color: var(--studio-on-primary) !important;
+  border: 1px solid transparent !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-button][data-cancel] {
+  background: var(--studio-surface) !important;
+  background-color: var(--studio-surface) !important;
+  color: var(--studio-text-secondary) !important;
+  border: 1px solid var(--studio-border) !important;
+}
+:root:is(.light, .dark) [data-sonner-toast] [data-button]:active {
+  opacity: 0.9 !important;
 }
 :root:is(.light, .dark) .studio-tooltip-box {
   width: max-content !important;

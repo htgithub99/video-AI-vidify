@@ -52,15 +52,20 @@ export const toPostOffsetDateKey = (iso: string | null | undefined, tzOffsetMinu
   return FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 };
 
-const resolveBlogSortTimestamp = (post: Pick<FacebookPost, "postedAt" | "scheduledAt" | "createdAt">): number => {
+const resolvePostSortTimestamp = (post: Pick<FacebookPost, "postedAt" | "scheduledAt" | "createdAt">): number => {
   const raw = post.postedAt || post.scheduledAt || post.createdAt || "";
   const parsed = raw ? Date.parse(raw) : NaN;
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const compareBlogPostsNewestFirst = (a: FacebookPost, b: FacebookPost): number =>
+const comparePostsOldestFirst = (a: FacebookPost, b: FacebookPost): number =>
+  a.order - b.order ||
+  resolvePostSortTimestamp(a) - resolvePostSortTimestamp(b) ||
+  a.folderName.localeCompare(b.folderName, undefined, { numeric: true });
+
+const comparePostsNewestFirst = (a: FacebookPost, b: FacebookPost): number =>
   b.order - a.order ||
-  resolveBlogSortTimestamp(b) - resolveBlogSortTimestamp(a) ||
+  resolvePostSortTimestamp(b) - resolvePostSortTimestamp(a) ||
   b.folderName.localeCompare(a.folderName, undefined, { numeric: true });
 
 const hasPostBlogFields = (post: FacebookPost): boolean =>
@@ -80,11 +85,10 @@ export function projectPaginatedFacebookPosts(
   nowMs = Date.now(),
 ): FacebookPaginatedPostsResult {
   const isBlogScope = activeScope === FB_VIA_SCAN.SCOPE_BLOG;
-  const sorted = [...allPosts].sort((a, b) =>
-    isBlogScope
-      ? compareBlogPostsNewestFirst(a, b)
-      : a.order - b.order || a.folderName.localeCompare(b.folderName, undefined, { numeric: true }),
-  );
+  const activeDateFilter = (options.dateFilter || FB_VIA_UI.FILTER_ALL).trim();
+  const isAllDates = !activeDateFilter || activeDateFilter === FB_VIA_UI.FILTER_ALL;
+  const shouldSortNewestFirst = isBlogScope || isAllDates;
+  const sorted = [...allPosts].sort(shouldSortNewestFirst ? comparePostsNewestFirst : comparePostsOldestFirst);
 
   const countsByDate: Record<string, number> = {};
   let overdueCount = 0;
@@ -107,8 +111,6 @@ export function projectPaginatedFacebookPosts(
   });
 
   const blogNotUploadedTotalCount = sorted.length - blogUploadedTotalCount;
-  const activeDateFilter = (options.dateFilter || FB_VIA_UI.FILTER_ALL).trim();
-  const isAllDates = !activeDateFilter || activeDateFilter === FB_VIA_UI.FILTER_ALL;
   const dateScoped = isAllDates
     ? sorted
     : sorted.filter((post) => toPostOffsetDateKey(post.scheduledAt || post.postedAt, options.tzOffsetMinutes) === activeDateFilter);

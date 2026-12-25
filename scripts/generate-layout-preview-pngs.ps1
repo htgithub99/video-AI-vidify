@@ -9,8 +9,11 @@ $sports=[Image]::FromFile("$root/sources/sports.png")
 $editorial=[Image]::FromFile("$root/sources/editorial.png")
 $fonts=[System.Drawing.Text.PrivateFontCollection]::new()
 $fonts.AddFontFile((Resolve-Path "$root/sources/Montserrat-Bold.ttf").Path)
-$face=$fonts.Families[0]
-if ($face.Name -ne 'Montserrat') { throw 'Missing Montserrat Bold' }
+$fonts.AddFontFile((Resolve-Path "$root/sources/ArchivoBlack-Regular.ttf").Path)
+$face=$fonts.Families | Where-Object { $_.Name -eq 'Montserrat' } | Select-Object -First 1
+$archivoFace=$fonts.Families | Where-Object { $_.Name -match 'Archivo' } | Select-Object -First 1
+if (-not $face) { throw 'Missing Montserrat Bold' }
+if (-not $archivoFace) { throw 'Missing Archivo Black' }
 $white=[Brushes]::White
 $red=[Brushes]::Crimson
 function Start-Card {
@@ -36,24 +39,27 @@ function Add-Photo([int]$i,[int]$x=0,[int]$y=0,[int]$w=432,[int]$h=540,[double]$
  $cw=$w/$scale;$ch=$h/$scale
  $g.DrawImage($src,[Rectangle]::new($x,$y,$w,$h),[int]($xs[$c]+3+($sw-$cw)/2),[int]($ys[$r]+3+($sh-$ch)*$top),[int]$cw,[int]$ch,[GraphicsUnit]::Pixel)
 }
-function Add-Fade {
- $brush=[LinearGradientBrush]::new([Rectangle]::new(0,214,432,296),[Color]::FromArgb(0,0,0,0),[Color]::Black,90.0)
- $brush.WrapMode=[WrapMode]::TileFlipY
- $g.FillRectangle($brush,0,215,432,295);$brush.Dispose()
- $g.FillRectangle([Brushes]::Black,0,510,432,30)
-}
-# Smooth translucent dark fade (~87-91% opacity) with zero hard cutoff line for L11 (QUOTE) and L16 (OVERLAY).
-function Add-TranslucentFade([int]$startY=310,[int]$fullY=398,[int]$midAlpha=222,[int]$botAlpha=232) {
+# 3-tier editorial translucent dark scrim:
+# Tier 1 (startY..fullY): invisible 0% entry curving via smoothstep to breathable midAlpha (~82%).
+# Tier 2 (fullY..anchorY): gentle glide behind text zone (~82% -> ~89%) preserving subtle background depth.
+# Tier 3 (anchorY..540): grounded bottom anchor settling to botAlpha (~92.5%) with zero side gaps.
+function Add-TranslucentFade([int]$startY=320,[int]$fullY=410,[int]$midAlpha=210,[int]$botAlpha=236) {
  $prevSmooth=$g.SmoothingMode
  $g.SmoothingMode='None'
+ $anchorY=[Math]::Min(520,[int][Math]::Round($fullY+(540-$fullY)*0.65))
+ $anchorAlpha=[int][Math]::Round($midAlpha+($botAlpha-$midAlpha)*0.72)
  for ($y=$startY; $y -lt 540; $y++) {
    if ($y -lt $fullY) {
-     $t=($y-$startY)/[double]($fullY-$startY)
+     $t=($y-$startY)/[double][Math]::Max(1,($fullY-$startY))
      $s=($t*$t)*(3.0-2.0*$t)
      $a=[int][Math]::Round($midAlpha*$s)
+   } elseif ($y -lt $anchorY) {
+     $t=($y-$fullY)/[double][Math]::Max(1,($anchorY-$fullY))
+     $s=($t*$t)*(3.0-2.0*$t)
+     $a=[int][Math]::Round($midAlpha+($anchorAlpha-$midAlpha)*$s)
    } else {
-     $t=($y-$fullY)/[double](540-$fullY)
-     $a=[int][Math]::Round($midAlpha+($botAlpha-$midAlpha)*$t)
+     $t=($y-$anchorY)/[double][Math]::Max(1,(540-$anchorY))
+     $a=[int][Math]::Round($anchorAlpha+($botAlpha-$anchorAlpha)*$t)
    }
    $br=[SolidBrush]::new([Color]::FromArgb($a,0,0,0))
    $g.FillRectangle($br,-1,$y,434,1)
@@ -62,14 +68,15 @@ function Add-TranslucentFade([int]$startY=310,[int]$fullY=398,[int]$midAlpha=222
  $g.SmoothingMode=$prevSmooth
 }
 # Center using the visible glyphs. Limit width so long headlines keep safe margins.
-function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.035,[switch]$Italic){
+function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.035,[switch]$Italic,$family=$face){
  $glyphs=[GraphicsPath]::new()
  $fmt=[StringFormat]::GenericTypographic
- $font=[Font]::new($face,$size,[FontStyle]::Bold,[GraphicsUnit]::Pixel)
+ $style=if($family.Name -match 'Archivo|Impact'){[FontStyle]::Regular}else{[FontStyle]::Bold}
+ $font=[Font]::new($family,$size,$style,[GraphicsUnit]::Pixel)
  $fmt.FormatFlags=$fmt.FormatFlags -bor [StringFormatFlags]::MeasureTrailingSpaces
  $cursor=0
  foreach($letter in $str.ToUpperInvariant().ToCharArray()){
-   $glyphs.AddString([string]$letter,$face,[int][FontStyle]::Bold,$size,[PointF]::new($cursor,0),$fmt)
+   $glyphs.AddString([string]$letter,$family,[int]$style,$size,[PointF]::new($cursor,0),$fmt)
    $cursor+=$g.MeasureString([string]$letter,$font,[PointF]::Empty,$fmt).Width+$size*$tracking
  }
  if ($Italic) {
@@ -88,14 +95,37 @@ function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$
  $g.Restore($state)
  $glyphs.Dispose();$fmt.Dispose();$font.Dispose()
 }
-function Add-NewsRibbon {
- $ink=[SolidBrush]::new([Color]::FromArgb(207,42,37))
- foreach($seg in @(@(20,149),@(173,7),@(184,7))){
-   $x=$seg[0];$w=$seg[1]
-   $g.FillPolygon($ink,[Point[]]@([Point]::new(($x+11),377),[Point]::new(($x+$w+11),377),[Point]::new(($x+$w),402),[Point]::new($x,402)))
+# Dynamic text block layout helper on 432x540 preview canvas (exact 1/2.5 scale of 1080x1350).
+function Get-PreviewLineWidth([string]$str,$size,$tracking=.01,$family=$archivoFace){
+ if([string]::IsNullOrWhiteSpace($str)){return 0.0}
+ $gl=[GraphicsPath]::new();$fmt=[StringFormat]::GenericTypographic
+ $st=if($family.Name -match 'Archivo|Impact'){[FontStyle]::Regular}else{[FontStyle]::Bold}
+ $fn=[Font]::new($family,$size,$st,[GraphicsUnit]::Pixel)
+ $fmt.FormatFlags=$fmt.FormatFlags -bor [StringFormatFlags]::MeasureTrailingSpaces
+ $cur=0.0
+ foreach($lt in $str.ToUpperInvariant().ToCharArray()){
+   $gl.AddString([string]$lt,$family,[int]$st,$size,[PointF]::new($cur,0),$fmt)
+   $cur+=$g.MeasureString([string]$lt,$fn,[PointF]::Empty,$fmt).Width+$size*$tracking
  }
- $g.FillPolygon($white,[Point[]]@([Point]::new(104,402),[Point]::new(183,402),[Point]::new(180,407),[Point]::new(101,407)))
- Add-LineText 'BREAKING NEWS' 390 14 $white 100 133
+ $w=[double]$gl.GetBounds().Width
+ $gl.Dispose();$fmt.Dispose();$fn.Dispose()
+ return $w
+}
+function Get-PreviewUniformSize([string[]]$lines,$baseSize,$maxWidth=384.0,$tracking=.01,$family=$archivoFace){
+ $widest=0.0
+ foreach($ln in $lines){$w=Get-PreviewLineWidth $ln $baseSize $tracking $family;if($w -gt $widest){$widest=$w}}
+ if($widest -le $maxWidth -or $widest -le 0.01){return [double]$baseSize}
+ return [double]($baseSize*($maxWidth/$widest))
+}
+function Add-NewsRibbon([double]$ribbonTopY=426.0) {
+ $ink=[SolidBrush]::new([Color]::FromArgb(207,42,37))
+ $rTop=[int][Math]::Round($ribbonTopY);$rBot=$rTop+25
+ foreach($seg in @(@(24,149),@(177,7),@(188,7))){
+   $x=$seg[0];$w=$seg[1]
+   $g.FillPolygon($ink,[Point[]]@([Point]::new(($x+11),$rTop),[Point]::new(($x+$w+11),$rTop),[Point]::new(($x+$w),$rBot),[Point]::new($x,$rBot)))
+ }
+ $g.FillPolygon($white,[Point[]]@([Point]::new(108,$rBot),[Point]::new(187,$rBot),[Point]::new(184,($rBot+5)),[Point]::new(105,($rBot+5))))
+ Add-LineText 'BREAKING NEWS' ($rTop+13.0) 14 $white 104 136 .02 -family $archivoFace
  $ink.Dispose()
 }
 function Add-Inset($i,$x,$y,$d){
@@ -142,25 +172,57 @@ Save-Card L09
 Start-Card;$g.Clear([Color]::FromArgb(31,31,34))
 foreach($i in 0..2){$state=$g.Save();$g.TranslateTransform(216,270);$g.RotateTransform(@(-13,12,0)[$i]);$g.FillRectangle($white,-165,-205,330,410);Add-Photo @(2,6,4)[$i] -160 -200 320 400;$g.Restore($state)}
 Save-Card L10
-Start-Card;Add-Photo 10;Add-TranslucentFade 312 396 222 232
-$g.FillRectangle($red,68,388,118,2);$g.FillRectangle($red,246,388,118,2)
-Add-LineText ([string][char]0x201D) 388 56 $red 216 40
-Add-LineText 'THE BEST PART OF SUNDAY' 430 24
-Add-LineText 'IS WATCHING THIS TEAM' 460 24
-Add-LineText 'PLAY FOR EACH OTHER.' 490 24
+# L11:QUOTE (comfortable 1.24x leading + original 38px/95px header gap + dynamic 3-tier scrim)
+Start-Card;Add-Photo 10
+$qLines=@('THE BEST PART OF SUNDAY','IS WATCHING THIS TEAM','PLAY FOR EACH OTHER.')
+$qSize=Get-PreviewUniformSize $qLines 24.0 384.0 .01 $archivoFace
+$qStep=$qSize*1.24;$qHalf=$qSize*0.37
+$qLastY=540.0-38.0-$qHalf;$qFirstY=$qLastY-($qLines.Count-1)*$qStep
+$qHeaderY=$qFirstY-38.0
+Add-TranslucentFade ([int][Math]::Round($qHeaderY-74.0)) ([int][Math]::Round($qHeaderY+16.0)) 210 236
+$gold=[SolidBrush]::new([Color]::FromArgb(255,212,42))
+$qBarY=[int][Math]::Round($qHeaderY)
+$g.FillRectangle($red,68,$qBarY,118,2);$g.FillRectangle($red,246,$qBarY,118,2)
+Add-LineText ([string][char]0x201D) $qHeaderY 56 $red 216 40
+for($i=0;$i -lt $qLines.Count;$i++){
+  $br=if($i -eq 1){$gold}else{$white}
+  Add-LineText $qLines[$i] ($qFirstY+$i*$qStep) $qSize $br 216 384 .01 -family $archivoFace
+}
+$gold.Dispose()
 Save-Card L11
-Start-Card;Add-Photo 14;Add-Fade;Add-NewsRibbon
-Add-LineText 'A HEATED EXCHANGE ON AIR' 427 17 $white 216 320 .065
-Add-LineText 'CHANGES THE DEBATE.' 449 17 $white 216 320 .065;Save-Card L12
+
+# L12:NEWS (comfortable 1.26x leading + original clean gap below ribbon + dynamic 3-tier scrim)
+Start-Card;Add-Photo 14
+$nLines=@('A HEATED EXCHANGE ON AIR','CHANGES THE DEBATE.')
+$nSize=Get-PreviewUniformSize $nLines 21.0 380.0 .01 $archivoFace
+$nStep=$nSize*1.26;$nHalf=$nSize*0.37
+$nLastY=540.0-38.0-$nHalf;$nFirstY=$nLastY-($nLines.Count-1)*$nStep
+$rTopY=$nFirstY-54.0
+Add-TranslucentFade ([int][Math]::Round($rTopY-80.0)) ([int][Math]::Round($rTopY+10.0)) 212 236
+Add-NewsRibbon $rTopY
+for($i=0;$i -lt $nLines.Count;$i++){
+  Add-LineText $nLines[$i] ($nFirstY+$i*$nStep) $nSize $white 216 380 .01 -family $archivoFace
+}
+Save-Card L12
+
 Start-Card;Add-Photo 3 0 0 216 540;Add-Photo 9 216 0 216 540;Save-Card L13
 Start-Card;Add-Photo 10;Add-Inset 12 266 358 146;Save-Card L14
 Start-Card;Add-Photo 4;Save-Card L15
-Start-Card
-Add-Photo 11
-Add-TranslucentFade 312 396 222 232
-Add-LineText 'WHO WOULD YOU TRUST' 394 27 $white 216 398 0 -Italic
-Add-LineText 'WITH THE BALL ON' 430 27 $white 216 398 0 -Italic
-Add-LineText 'THE FINAL PLAY?' 466 27 $white 216 398 0 -Italic
+
+# L16:OVERLAY (comfortable 1.24x leading + bottom safe anchor + dynamic 3-tier scrim)
+Start-Card;Add-Photo 11
+$oLines=@('WHO WOULD YOU TRUST','WITH THE BALL ON','THE FINAL PLAY?')
+$oSize=Get-PreviewUniformSize $oLines 27.0 384.0 .01 $archivoFace
+$oStep=$oSize*1.24;$oHalf=$oSize*0.37
+$oLastY=540.0-38.0-$oHalf;$oFirstY=$oLastY-($oLines.Count-1)*$oStep
+$oTopEdge=$oFirstY-$oHalf
+Add-TranslucentFade ([int][Math]::Round($oTopEdge-86.0)) ([int][Math]::Round($oTopEdge)) 210 236
+$gold=[SolidBrush]::new([Color]::FromArgb(255,212,42))
+for($i=0;$i -lt $oLines.Count;$i++){
+  $br=if($i -eq ($oLines.Count-1)){$gold}else{$white}
+  Add-LineText $oLines[$i] ($oFirstY+$i*$oStep) $oSize $br 216 384 .01 -family $archivoFace
+}
+$gold.Dispose()
 Save-Card L16
 
 # Preserve the original marker strokes on both paper samples.
@@ -171,21 +233,32 @@ function Save-PaperCard($id,$source) {
   $sample.Dispose()
   Save-Card $id
 }
+
+# QUESTION (comfortable 1.24x leading + adaptive ivory panel height clamped inside 23%-30% safe zone)
 Start-Card
-Add-Photo 12 0 0 432 378
+$pLines=@('WHAT SONG STILL','TAKES YOU BACK TO','THAT FIRST SUMMER?')
+$pSize=Get-PreviewUniformSize $pLines 27.0 384.0 .01 $archivoFace
+$pStep=$pSize*1.24;$pHalf=$pSize*0.37
+$pBlockH=(($pLines.Count-1)*$pStep)+(2.0*$pHalf)
+$panelH=[int][Math]::Round([Math]::Max(124.0,[Math]::Min(162.0,$pBlockH+66.0)))
+$panelTop=540-$panelH
+Add-Photo 12 0 0 432 $panelTop
 $ivory = [SolidBrush]::new([Color]::FromArgb(247,243,232))
 $ink = [SolidBrush]::new([Color]::FromArgb(20,20,20))
 $accent = [SolidBrush]::new([Color]::FromArgb(204,24,30))
-$g.FillRectangle($ivory,0,378,432,162)
-Add-LineText 'WHAT SONG STILL' 421 30 $ink 216 404
-Add-LineText 'TAKES YOU BACK TO' 457 30 $ink 216 404
-Add-LineText 'THAT FIRST SUMMER?' 493 30 $accent 216 404
+$g.FillRectangle($ivory,0,$panelTop,432,$panelH)
+$pCenterY=$panelTop+($panelH/2.0)-2.0
+$pFirstY=$pCenterY-(($pLines.Count-1)*$pStep/2.0)
+for($i=0;$i -lt $pLines.Count;$i++){
+  $br=if($i -eq ($pLines.Count-1)){$accent}else{$ink}
+  Add-LineText $pLines[$i] ($pFirstY+$i*$pStep) $pSize $br 216 384 .01 -family $archivoFace
+}
 $ivory.Dispose();$ink.Dispose();$accent.Dispose()
 Save-Card QUESTION
 Save-PaperCard SIGN 'held-sign.png'
-Start-Card;Add-Photo 13 0 0 216 540;Add-Photo 11 216 0 216 540;Add-Fade;Add-LineText 'VS' 375 65;Add-LineText 'SUNDAY NIGHT' 457 40;Save-Card MATCHUP
-Start-Card;Add-Photo 12;Add-Fade;Add-LineText 'GAME STATS' 345 32
-foreach($i in 0..2){$x=72+144*$i;Add-LineText @(312,24,3)[$i] 425 48 $white $x 127;Add-LineText @('YARDS','PASSES','TD')[$i] 475 19 $white $x 128}
+Start-Card;Add-Photo 13 0 0 216 540;Add-Photo 11 216 0 216 540;Add-TranslucentFade 304 398 212 236;Add-LineText 'VS' 422 62 $white 216 384;Add-LineText 'SUNDAY NIGHT' 488 38 $white 216 384;Save-Card MATCHUP
+Start-Card;Add-Photo 12;Add-TranslucentFade 296 384 212 236;Add-LineText 'GAME STATS' 394 30 $white 216 384
+foreach($i in 0..2){$x=72+144*$i;Add-LineText @(312,24,3)[$i] 454 46 $white $x 127;Add-LineText @('YARDS','PASSES','TD')[$i] 494 19 $white $x 128}
 Save-Card INFO
 $music.Dispose();$sports.Dispose()
 $editorial.Dispose()

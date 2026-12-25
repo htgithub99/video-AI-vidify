@@ -1808,6 +1808,8 @@ export const FB_STRATEGY_STYLES = {
   AI_IMG_MODE_COLOR: "inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/18 border border-amber-400/40 text-[10px] font-extrabold text-amber-200 shrink-0",
   BTN_AI_ANALYZE:
     "fb-action-btn box-border inline-flex items-center justify-center gap-1.5 rounded-xl border border-transparent bg-[var(--studio-primary)] text-[var(--studio-on-primary)] px-3.5 text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed !min-h-[40px] !h-10 !max-h-[40px] whitespace-nowrap overflow-hidden",
+  BTN_DUE_SCAN:
+    "fb-action-btn box-border inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3.5 text-xs font-extrabold text-amber-400 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed !min-h-[40px] !h-10 !max-h-[40px] whitespace-nowrap overflow-hidden",
   PLAN_CARD:
     "h-full min-h-0 max-h-[480px] lg:max-h-none rounded-2xl border border-slate-800/95 bg-slate-900/90 p-3.5 flex flex-col justify-between gap-2.5 shadow-md hover:border-purple-500/45 transition-all overflow-hidden",
   PLAN_CARD_LINK:
@@ -2414,6 +2416,11 @@ export const FB_VIA_TEXTS = {
     fetchMetricsTitle: "Quét số liệu qua API / Chrome ẩn riêng (0% đụng Via)",
     fetchAllMetricsBtn: "Quét bài",
     fetchAllMetricsTitle: "Quét số liệu bài viết theo kỳ (1 tuần, 2 tuần, 1 tháng)",
+    dueScanToastTitle: "{count} bài đến mốc quét số liệu",
+    dueScanToastDesc: "Đã đến mốc đo 24h/72h — quét ngay để cập nhật phân tích.",
+    dueScanToastAction: "Quét ngay",
+    dueScanToolbarBtn: "{count} bài đến mốc quét",
+    dueScanToolbarTitle: "Bài đã đến mốc đo 1h/6h/24h/72h/7d. Nhấn để quét ngay.",
     fetchMetricsSuccessGraph: "Đã lấy số liệu qua Meta Graph API",
     fetchMetricsSuccessCdp: "Đã quét số liệu qua Chrome ẩn riêng",
     fetchMetricsSuccessPublic: "Đã lấy số liệu qua API công khai",
@@ -3152,6 +3159,11 @@ export const FB_VIA_TEXTS = {
     fetchMetricsTitle: "Scan stats via API / isolated Chrome (0% Via touch)",
     fetchAllMetricsBtn: "Scan posts",
     fetchAllMetricsTitle: "Batch-scan post stats by period (1w, 2w, 1m)",
+    dueScanToastTitle: "{count} post(s) due for metrics scan",
+    dueScanToastDesc: "24h/72h checkpoint reached — scan now to update analytics.",
+    dueScanToastAction: "Scan now",
+    dueScanToolbarBtn: "{count} due to scan",
+    dueScanToolbarTitle: "Posts at a 1h/6h/24h/72h/7d checkpoint. Click to scan now.",
     fetchMetricsSuccessGraph: "Fetched stats via Meta Graph API",
     fetchMetricsSuccessCdp: "Scanned stats via isolated Chrome",
     fetchMetricsSuccessPublic: "Fetched stats via public API",

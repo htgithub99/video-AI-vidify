@@ -43,13 +43,13 @@ export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
 export const treatments = {
   CLEAN: ["Không chữ", "Clean photo", "L05", "Let related photos tell the story. No labels or decorative bars."],
-  QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote, centered between safe margins. Use Page accents and a soft fade."],
-  NEWS: ["Tin tức", "News", "L12", "On a dark fade, place a slanted red ribbon at left at 70% height with two red slashes and a short white underline. Center a two-line white headline at 79–84% height, leaving the bottom clear. Use BREAKING NEWS only for genuine breaking news."],
-  QUESTION: ["Câu hỏi nền giấy", "Paper question", "QUESTION", "Photo above, full-width warm ivory paper panel in the bottom 38–42%. Use bold uppercase Montserrat Bold black text with the final key phrase in red."],
+  QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote in Archivo Black uppercase (white with optional gold highlight on the key phrase), centered between 60px safe margins over a 3-tier translucent dark fade with ~7.5% bottom margin. Use Page accents."],
+  NEWS: ["Tin tức", "News", "L12", "On a 3-tier translucent dark fade, place a slanted red ribbon at left at 75% height with two red slashes and a short white underline. Center a two-line Archivo Black white uppercase headline at 85–91% height with a 7.5% bottom safe margin. Use BREAKING NEWS only for genuine breaking news."],
+  QUESTION: ["Câu hỏi nền giấy", "Paper question", "QUESTION", "Photo above (70%), compact warm ivory paper panel in the bottom 30%. Center Archivo Black uppercase black text with the final key phrase in red and safe 6.5% bottom margin."],
   SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "A smiling fan facing the camera, both hands gripping the side edges of a warm ivory paper sign across the lower torso. Keep the face clear. Tall handwritten uppercase black marker, final key phrase in red. Never fabricate an endorsement."],
-  MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact VS centered over the lower fade."],
-  INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels. On L09 use A–I only, no statistics."],
-  OVERLAY: ["Chữ trên ảnh", "Text over photo", "L16", "Center 2–4 short lines of bold italic white uppercase text directly over the lower fade. Use a question or hook, no ribbon, badge or BREAKING NEWS."],
+  MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact VS centered over the lower translucent dark fade."],
+  INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels over a translucent dark fade. On L09 use A–I only, no statistics."],
+  OVERLAY: ["Chữ trên ảnh", "Text over photo", "L16", "Center 2–4 short lines of Archivo Black uppercase text (white with optional gold highlight on the key phrase) directly over a 3-tier lower translucent dark fade (~82% text zone to ~92.5% bottom) with a 7.5% bottom safe margin. Use a question or hook, no ribbon, badge or BREAKING NEWS."],
 } as const;
 export type Treatment = keyof typeof treatments;
 export const isTreatment = (value: unknown): value is Treatment => typeof value === "string" && Object.hasOwn(treatments, value);

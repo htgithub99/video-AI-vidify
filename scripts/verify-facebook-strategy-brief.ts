@@ -170,9 +170,9 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
             if (documentary) assert.ok(slot.allowedPairs.every(p=>!/:SIGN|:MATCHUP/.test(p)),context);
           }
           if (pairs.has("L05:CLEAN")) assert.ok(text.includes(triptychShots[audience.topic]) && text.includes("RIGHT.png"),context);
-          if (pairs.has("L16:OVERLAY")) assert.ok(text.includes("L16 requires OVERLAY") && text.includes("bold italic white"),context);
+          if (pairs.has("L16:OVERLAY")) assert.ok(text.includes("L16 requires OVERLAY") && text.includes("Archivo Black uppercase text"),context);
           if (pairs.has("L12:NEWS")) assert.ok(text.includes("slanted red ribbon") && text.includes("only for genuine breaking news"),context);
-          if (pairs.has("L02:QUESTION")) assert.ok(text.includes("warm ivory paper") && text.includes("Montserrat Bold black text"),context);
+          if (pairs.has("L02:QUESTION")) assert.ok(text.includes("warm ivory paper") && text.includes("Archivo Black uppercase black text"),context);
 
 
           assert.equal(text.includes("CUSTOM_RULE"), result.allowWeb, context);

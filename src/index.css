@@ -1254,8 +1254,8 @@ body,
   overflow-x: hidden !important;
 }
 [data-sonner-toaster],
-[data-sonner-toaster] *,
-ol[data-sonner-toaster] {
+ol[data-sonner-toaster],
+[data-sonner-toaster] *:not([data-sonner-toast]):not([data-button]):not([data-cancel]) {
   background: transparent !important;
   box-shadow: none !important;
   border: none !important;

@@ -73,6 +73,68 @@ const formatShortDayMonth = (iso: string | null): string => {
   return FB_VIA_UI.shortDayLabel(FB_VIA_UI.pad2(parsed.getDate()), FB_VIA_UI.pad2(parsed.getMonth() + 1));
 };
 
+const DUE_SCAN_NOTIFIED_STORAGE_KEY = "fb_strategy_due_scan_notified_v1";
+const dueScanNotifiedByPage = new Map<string, Set<string>>();
+
+const readPersistedDueScanMap = (): Record<string, string[]> => {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(DUE_SCAN_NOTIFIED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, string[]>)
+      : {};
+  } catch {
+    return {};
+  }
+};
+
+const persistDueScanSet = (pageKey: string, tokens: readonly string[]): void => {
+  if (typeof window === "undefined") return;
+  try {
+    const current = readPersistedDueScanMap();
+    const next: Record<string, string[]> = { ...current };
+    if (tokens.length > 0) {
+      next[pageKey] = [...tokens];
+    } else {
+      delete next[pageKey];
+    }
+    window.sessionStorage.setItem(DUE_SCAN_NOTIFIED_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors in private sessions.
+  }
+};
+
+const hasNewlyDueCheckpointPosts = (pageKey: string, currentTokens: readonly string[]): boolean => {
+  let notifiedSet = dueScanNotifiedByPage.get(pageKey);
+  if (!notifiedSet) {
+    const persisted = readPersistedDueScanMap()[pageKey];
+    notifiedSet = new Set(Array.isArray(persisted) ? persisted.filter((v): v is string => typeof v === "string") : []);
+    dueScanNotifiedByPage.set(pageKey, notifiedSet);
+  }
+
+  if (currentTokens.length === 0) {
+    if (notifiedSet.size > 0) {
+      notifiedSet.clear();
+      persistDueScanSet(pageKey, []);
+    }
+    return false;
+  }
+
+  const activeSet = new Set(currentTokens);
+  const hasNewToken = currentTokens.some((token) => !notifiedSet.has(token));
+  const retained = [...notifiedSet].filter((token) => activeSet.has(token));
+  const merged = Array.from(new Set([...retained, ...currentTokens]));
+
+  if (merged.length !== notifiedSet.size || hasNewToken) {
+    dueScanNotifiedByPage.set(pageKey, new Set(merged));
+    persistDueScanSet(pageKey, merged);
+  }
+
+  return hasNewToken;
+};
+
 export function FacebookBatchMetricsScanModal({
   shortcut,en,now,
   scope,
@@ -1141,21 +1203,26 @@ export function FacebookStrategyTab({
 
   const isEn = currentLang === FB_VIA_UI.LANG_EN;
   const report = useMemo(() => analyzeFacebookPageStrategy(page, posts, nowTick, currentLang), [page, posts, nowTick, currentLang]);
-  // Remind the user when posts reach a scan checkpoint (1h/6h/24h/72h/7d). Scanning itself stays manual.
-  const dueScanCount = useMemo(() => scanGroups(posts, nowTick).due.length, [posts, nowTick]);
-  const dueNotifiedRef = useRef<{ key: string; count: number }>({ key: "", count: 0 });
+  // Remind the user once per newly-due checkpoint post (persisted across tab/Page switches in session).
+  const dueScanPosts = useMemo(() => scanGroups(posts, nowTick).due, [posts, nowTick]);
+  const dueScanCount = dueScanPosts.length;
   useEffect(() => {
-    const key = viaId + "::" + page.folderName;
-    const last = dueNotifiedRef.current;
-    const already = last.key === key && last.count >= dueScanCount;
-    dueNotifiedRef.current = { key, count: dueScanCount };
-    if (!dueScanCount || already) return;
-    toast.info(
-      isEn ? `${dueScanCount} post(s) reached a scan checkpoint (24h/72h). Scan now for accurate analysis.`
-        : `Có ${dueScanCount} bài đã đến mốc quét số liệu (24h/72h). Hãy quét để phân tích chính xác.`,
-      { action: { label: isEn ? "Scan" : "Quét", onClick: () => { setShortcut("due"); setScanModalOpen(true); } } },
-    );
-  }, [dueScanCount, viaId, page.folderName, isEn]);
+    if (loading) return;
+    const key = `${viaId}::${page.folderName}`;
+    const currentTokens = dueScanPosts.map((item) => `${item.folderName}@${item.metrics.fetchedAt || "unscanned"}`);
+    if (!hasNewlyDueCheckpointPosts(key, currentTokens)) return;
+    toast.info(FB_VIA_UI.withCountToken(t.dueScanToastTitle, dueScanCount), {
+      id: `due-scan-${key}`,
+      description: t.dueScanToastDesc,
+      action: {
+        label: t.dueScanToastAction,
+        onClick: () => {
+          setShortcut("due");
+          setScanModalOpen(true);
+        },
+      },
+    });
+  }, [dueScanCount, dueScanPosts, loading, page.folderName, t.dueScanToastAction, t.dueScanToastDesc, t.dueScanToastTitle, viaId]);
 
   useEffect(() => {
     setNowTick(Date.now());
@@ -1564,15 +1631,15 @@ export function FacebookStrategyTab({
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
-              title={isEn ? "Posts at a 1h/6h/24h/72h/7d checkpoint. Click to scan them." : "Bài đã đến mốc 1h/6h/24h/72h/7d. Nhấn để quét."}
+              title={t.dueScanToolbarTitle}
               disabled={syncingAll}
               onClick={() => {
                 setShortcut("due");
                 setScanModalOpen(true);
               }}
-              className={PS.BTN}>
-              <Clock className={cn(PS.ICON_3_5, "text-amber-500")} />
-              <span className={S.TRUNCATE}>{isEn ? `${dueScanCount} due to scan` : `${dueScanCount} bài đến mốc quét`}</span>
+              className={SS.BTN_DUE_SCAN}>
+              <Clock className={cn(PS.ICON_3_5, "text-amber-400")} />
+              <span className={S.TRUNCATE}>{FB_VIA_UI.withCountToken(t.dueScanToolbarBtn, dueScanCount)}</span>
             </Button>
           )}
           <Button

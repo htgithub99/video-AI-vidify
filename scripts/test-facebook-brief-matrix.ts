@@ -59,7 +59,7 @@ for (const [topic, name, niche, subject] of pages) {
     if (posts.length) assert.match(text, /learn why they worked/, where);
     assert.match(text, /use ONLY Wikimedia Commons and Google Images/, where + " image sources");
     assert.match(text, /Prefer color photos/, where + " color preference");
-    assert.match(text, /Colour photos only: never use black-and-white/, where + " colour photos only");
+    assert.match(text, /Colour photos only: never leave black-and-white/, where + " colour photos only");
     assert.match(text, /Series for this Page:/, where + " series");
     assert.match(text, /Link ladder: rung \d\/\d/, where + " ladder");
     if (group === "news") assert.match(text, /No fan-story invitations/, where);
