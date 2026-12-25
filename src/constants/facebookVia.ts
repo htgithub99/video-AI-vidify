@@ -330,7 +330,7 @@ export const FB_VIA_BROWSER = {
   CDP_RUNTIME_EVALUATE: "Runtime.evaluate",
   CDP_METRICS_SETTLE_MS: 3600,
   CDP_EVAL_DOM_EXPR:
-    "JSON.stringify({ url: location.href, html: Array.from(document.querySelectorAll('meta,link[rel=\"canonical\"],script')).map((el) => el.tagName === 'SCRIPT' ? (/reaction_count|comment_count|share_count|total_count|subscription_target_id/.test(el.textContent || '') ? el.outerHTML : '') : el.outerHTML).filter(Boolean).join('\\n'), text: document.body ? document.body.innerText : '' })",
+    "JSON.stringify({ url: location.href, html: Array.from(document.querySelectorAll('meta,link[rel=\"canonical\"],script')).map((el) => el.tagName === 'SCRIPT' ? (/reaction_count|comment_count|share_count|total_count|subscription_target_id|comment_rendering_instance|likers|unified_reactors/.test(el.textContent || '') ? el.outerHTML : '') : el.outerHTML).filter(Boolean).join('\\n'), text: document.body ? document.body.innerText : '', primaryArticleText: (document.querySelector('[role=\"main\"] [role=\"article\"], [role=\"article\"]') || { innerText: '' }).innerText || '', reelAriaText: Array.from(document.querySelectorAll('[role=\"main\"] [aria-label], [aria-label]')).map((el) => el.getAttribute('aria-label') || '').filter((v) => /\\b(?:reactions?|likes?|comments?|shares?|lượt thích|cảm xúc|bình luận|lượt chia sẻ)\\b/i.test(v)).join('\\n') })",
   PUBLIC_FETCH_TIMEOUT_MS: 12000,
   PUBLIC_FETCH_UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   PUBLIC_FETCH_ACCEPT: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -343,7 +343,7 @@ export const FB_VIA_BROWSER = {
     "Upgrade-Insecure-Requests": "1",
   } as const,
   FB_ALLOWED_HOST_SUFFIXES: ["facebook.com", "fb.watch", "fb.com"] as const,
-  HEADLESS_SCANNER_FLAGS: ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-blink-features=AutomationControlled", "--window-size=1280,900"] as const,
+  HEADLESS_SCANNER_FLAGS: ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--no-session-restore", "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--disable-blink-features=AutomationControlled", "--window-size=1280,900"] as const,
   GRAPH_API_BASE_URL: "https://graph.facebook.com/v21.0",
   CDP_NET_SET_COOKIE: "Network.setCookie",
   CDP_NET_GET_COOKIES: "Network.getCookies",

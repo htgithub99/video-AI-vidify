@@ -126,6 +126,7 @@ const JSON_REACTION_PATTERNS: readonly RegExp[] = [
   /"reactors"\s*:\s*\{\s*"count"\s*:\s*(\d+)/i,
   /"likers"\s*:\s*\{\s*"count"\s*:\s*(\d+)/i,
   /"i18n_reaction_count"\s*:\s*"([\d.,]+\s*(?:K|M|B|N|Tr)?)"/i,
+  /"reaction_count_reduced"\s*:\s*"([\d.,]+\s*(?:K|M|B|N|Tr)?)"/i,
 ];
 
 const JSON_COMMENT_PATTERNS: readonly RegExp[] = [
@@ -134,6 +135,7 @@ const JSON_COMMENT_PATTERNS: readonly RegExp[] = [
   /"comment_count"\s*:\s*\{\s*"total_count"\s*:\s*(\d+)/i,
   /"comments"\s*:\s*\{\s*"total_count"\s*:\s*(\d+)/i,
   /"i18n_comment_count"\s*:\s*"([\d.,]+\s*(?:K|M|B|N|Tr)?)"/i,
+  /"comment_count_reduced"\s*:\s*"([\d.,]+\s*(?:K|M|B|N|Tr)?)"/i,
 ];
 
 const JSON_SHARE_PATTERNS: readonly RegExp[] = [
@@ -141,6 +143,7 @@ const JSON_SHARE_PATTERNS: readonly RegExp[] = [
   /"reshares"\s*:\s*\{\s*"count"\s*:\s*(\d+)/i,
   /"global_share_count"\s*:\s*(\d+)/i,
   /"i18n_share_count"\s*:\s*"([\d.,]+\s*(?:K|M|B|N|Tr)?)"/i,
+  /"share_count_reduced"\s*:\s*"([\d.,]+\s*(?:K|M|B|N|Tr)?)"/i,
 ];
 
 const JSON_REACH_PATTERNS: readonly RegExp[] = [
@@ -157,27 +160,47 @@ const JSON_LINK_CLICK_PATTERNS: readonly RegExp[] = [
   /"link_click_count"\s*:\s*(\d+)/i,
 ];
 
+const COMPACT_METRIC_TOKEN = String.raw`([\d.,]+(?:[ \t\u00a0]*(?:K|M|B|N|Tr)\b)?)`;
+
 const TEXT_REACTION_PATTERNS: readonly RegExp[] = [
-  /(?:^|[\n·•,|])\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:reactions?|likes?|lượt thích|cảm xúc)\b/i,
-  /(?:All reactions|Tất cả cảm xúc)\s*[:·\n]\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)/i,
+  new RegExp(
+    String.raw`(?:^|[\n·•|])\s*(?:Like,\s*|Thích,\s*)?${COMPACT_METRIC_TOKEN}\s+(?:reactions?|likes?|lượt thích|cảm xúc)\s*(?=$|[\n·•|])`,
+    "i",
+  ),
+  new RegExp(
+    String.raw`(?:All reactions|Tất cả cảm xúc)[ \t\u00a0]*[:·\n][ \t\u00a0\n]*${COMPACT_METRIC_TOKEN}`,
+    "i",
+  ),
 ];
 
 const TEXT_COMMENT_PATTERNS: readonly RegExp[] = [
-  /(?:^|[\n·•,|])\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:comments?|bình luận)\b/i,
+  new RegExp(
+    String.raw`(?:^|[\n·•|])\s*(?:Comment,\s*|Bình luận,\s*)?${COMPACT_METRIC_TOKEN}\s+(?:comments?|bình luận)\s*(?=$|[\n·•|])`,
+    "i",
+  ),
 ];
 
 const TEXT_SHARE_PATTERNS: readonly RegExp[] = [
-  /(?:^|[\n·•,|])\s*([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:shares?|lượt chia sẻ)\b/i,
+  new RegExp(
+    String.raw`(?:^|[\n·•|])\s*(?:Share,\s*|Chia sẻ,\s*)?${COMPACT_METRIC_TOKEN}\s+(?:shares?|lượt chia sẻ)\s*(?=$|[\n·•|])`,
+    "i",
+  ),
 ];
 
 const TEXT_REACH_PATTERNS: readonly RegExp[] = [
-  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:people reached|accounts reached|người tiếp cận|lượt tiếp cận)\b/i,
-  /(?:Post reach|Accounts reached|People reached|Số người tiếp cận|Lượt tiếp cận bài viết)\s*[:·\n\s]+([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)/i,
+  new RegExp(
+    String.raw`\b${COMPACT_METRIC_TOKEN}\s+(?:people reached|accounts reached|người tiếp cận|lượt tiếp cận)\b`,
+    "i",
+  ),
+  new RegExp(
+    String.raw`(?:Post reach|Accounts reached|People reached|Số người tiếp cận|Lượt tiếp cận bài viết)\s*[:·\n\s]+${COMPACT_METRIC_TOKEN}`,
+    "i",
+  ),
 ];
 
 const TEXT_LINK_CLICK_PATTERNS: readonly RegExp[] = [
-  /\b([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)\s+(?:link clicks?|lượt nhấp vào liên kết)\b/i,
-  /(?:Link clicks|Lượt nhấp vào liên kết)\s*[:·\n\s]+([\d.,]+(?:\s*(?:K|M|B|N|Tr))?)/i,
+  new RegExp(String.raw`\b${COMPACT_METRIC_TOKEN}\s+(?:link clicks?|lượt nhấp vào liên kết)\b`, "i"),
+  new RegExp(String.raw`(?:Link clicks|Lượt nhấp vào liên kết)\s*[:·\n\s]+${COMPACT_METRIC_TOKEN}`, "i"),
 ];
 
 function extractMetaUrlFromHtml(html: string): string {
@@ -189,9 +212,10 @@ function extractMetaUrlFromHtml(html: string): string {
 }
 
 function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
-  if (!html.includes("subscription_target_id") && !html.includes("ZmVlZGJhY2s6")) {
-    return html;
-  }
+  const hasRelayMarkers =
+    html.includes("subscription_target_id") ||
+    html.includes("ZmVlZGJhY2s6") ||
+    /"target_group"\s*:|\/groups\/\d+\/permalink\//i.test(html);
 
   const metaUrl = extractMetaUrlFromHtml(html);
   const urlCandidates = [metaUrl, resolvedUrl].filter(Boolean);
@@ -214,6 +238,10 @@ function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
         break;
       }
     }
+  }
+
+  if (!hasRelayMarkers && !targetSubscriptionId) {
+    return html;
   }
 
   if (!targetSubscriptionId) {
@@ -245,14 +273,14 @@ function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
 
   const truncateAtForeignPost = (windowText: string, leadOffset: number): string => {
     const afterAnchor = windowText.slice(leadOffset);
-    const subRegex = /"subscription_target_id"\s*:\s*"(\d+)"/g;
-    let match = subRegex.exec(afterAnchor);
+    const foreignRegex = /"(?:subscription_target_id|post_id)"\s*:\s*"(\d+)"/g;
+    let match = foreignRegex.exec(afterAnchor);
     while (match) {
       if (targetSubscriptionId && match[1] !== targetSubscriptionId) {
         const cutPos = Math.max(0, leadOffset + match.index - 80);
         return windowText.slice(0, cutPos);
       }
-      match = subRegex.exec(afterAnchor);
+      match = foreignRegex.exec(afterAnchor);
     }
     return windowText;
   };
@@ -265,10 +293,28 @@ function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
       const hitIdx = html.indexOf(subNeedle, fromIdx);
       if (hitIdx < 0) break;
       const start = Math.max(0, hitIdx - 140);
-      const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 2600));
+      const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 3200));
       slices.push(truncateAtForeignPost(rawWindow, hitIdx - start + subNeedle.length));
       fromIdx = hitIdx + subNeedle.length;
     }
+
+    // Support Reel / video Relay blocks keyed by shareable_url (/reel/<id>) or video_id.
+    const reelAnchorNeedles = [
+      `\\/reel\\/${targetSubscriptionId}`,
+      `/reel/${targetSubscriptionId}`,
+      `"video_id":"${targetSubscriptionId}"`,
+    ];
+    reelAnchorNeedles.forEach((needle) => {
+      let idx = 0;
+      while (true) {
+        const hitIdx = html.indexOf(needle, idx);
+        if (hitIdx < 0) break;
+        const start = Math.max(0, hitIdx - 320);
+        const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 1800));
+        slices.push(truncateAtForeignPost(rawWindow, hitIdx - start + needle.length));
+        idx = hitIdx + needle.length;
+      }
+    });
   }
 
   feedbackIdsB64.forEach((b64) => {
@@ -278,13 +324,53 @@ function extractTargetRelayJsonScope(html: string, resolvedUrl = ""): string {
       const hitIdx = html.indexOf(idNeedle, fromIdx);
       if (hitIdx < 0) break;
       const start = Math.max(0, hitIdx - 120);
-      const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 950));
+      const rawWindow = html.slice(start, Math.min(html.length, hitIdx + 1200));
       slices.push(truncateAtForeignPost(rawWindow, hitIdx - start + idNeedle.length));
       fromIdx = hitIdx + idNeedle.length;
     }
   });
 
-  return slices.length > 0 ? slices.join("\n") : html;
+  if (slices.length > 0) {
+    return slices.join("\n");
+  }
+
+  // Never fall back to unscoped multi-post HTML when Relay markers or a known target post ID exist,
+  // otherwise "Related posts" / "Recent posts" blocks below the target post pollute comment/reaction counts.
+  return hasRelayMarkers || Boolean(targetSubscriptionId) ? "" : html;
+}
+
+const FOREIGN_FEED_SECTION_BOUNDARY =
+  /(?:^|\n)\s*(?:Recent posts|Related posts|Bài viết gần đây|Bài viết liên quan|Titles are generated by AI from Meta|More posts|Explore more|(?:See more|Xem thêm|More) from [^\n]+)\s*(?:\n|$)/i;
+
+const UFI_ACTION_BAR_BOUNDARY = /\n\s*(?:Like|Thích)\s*\n\s*(?:Comment|Bình luận)(?:\s*\n|$)/i;
+
+function isolatePrimaryPostVisibleText(rawVisibleText: string): {
+  scopedText: string;
+  hasCompleteUfiActionBar: boolean;
+} {
+  const normalized = String(rawVisibleText || "").replace(/\r\n/g, "\n");
+  if (!normalized.trim()) {
+    return { scopedText: "", hasCompleteUfiActionBar: false };
+  }
+  const foreignBoundaryMatch = FOREIGN_FEED_SECTION_BOUNDARY.exec(normalized);
+  const beforeForeign = foreignBoundaryMatch
+    ? normalized.slice(0, foreignBoundaryMatch.index)
+    : normalized;
+
+  const actionBarMatch = UFI_ACTION_BAR_BOUNDARY.exec(beforeForeign);
+  if (!actionBarMatch) {
+    return { scopedText: beforeForeign, hasCompleteUfiActionBar: false };
+  }
+
+  // Keep only the lines above the primary post's Like/Comment action bar so rendered user
+  // comment bodies and any lower feed cards cannot be misparsed as post engagement counts.
+  const beforeActionBar = beforeForeign.slice(0, actionBarMatch.index);
+  const nonEmptyLines = beforeActionBar
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const ufiTailWindow = nonEmptyLines.slice(-8).join("\n");
+  return { scopedText: ufiTailWindow, hasCompleteUfiActionBar: true };
 }
 
 const round1 = (value: number): number => Math.round(value * 10) / 10;
@@ -332,7 +418,7 @@ function parseRelayPostDeepInsights(
   const creationHit =
     /"creation_time"\s*:\s*(\d{10})\b/.exec(scopedHtml) ||
     /"publish_time"\s*:\s*(\d{10})\b/.exec(scopedHtml) ||
-    /"creation_time"\s*:\s*(\d{10})\b/.exec(fullHtml);
+    (scopedHtml.length > 0 ? /"creation_time"\s*:\s*(\d{10})\b/.exec(fullHtml) : null);
   if (creationHit?.[1]) {
     const unixMs = Number(creationHit[1]) * 1000;
     if (Number.isFinite(unixMs) && unixMs > 946684800000) {
@@ -365,7 +451,7 @@ function parseRelayPostDeepInsights(
     base.reactionBreakdown = breakdown;
   }
 
-  const detectSource = scopedHtml.length > 200 ? scopedHtml : fullHtml;
+  const detectSource = scopedHtml.length > 0 ? (scopedHtml.length > 200 ? scopedHtml : fullHtml) : "";
   const attachmentType: FacebookDetectedAttachmentType = /StoryAttachmentAlbumStyleRenderer|CollageAttachment/i.test(detectSource)
     ? "multi_photo"
     : /"__typename"\s*:\s*"Video"|StoryAttachmentVideoStyleRenderer/i.test(detectSource)
@@ -417,16 +503,32 @@ export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText =
   const jsonReach = pickBestPatternValue(scopedJsonHtml, JSON_REACH_PATTERNS);
   const jsonClicks = pickBestPatternValue(scopedJsonHtml, JSON_LINK_CLICK_PATTERNS);
 
-  const hasStructuredRelayCounts = jsonReactions.matched || jsonComments.matched || jsonShares.matched;
-  const fallbackTextSource = hasStructuredRelayCounts
-    ? String(rawVisibleText || "")
-    : [rawVisibleText, decodeHtmlMetaContent(html)].filter(Boolean).join("\n");
+  const { scopedText: isolatedVisibleText, hasCompleteUfiActionBar } =
+    isolatePrimaryPostVisibleText(rawVisibleText);
+  const metaContentText = decodeHtmlMetaContent(html);
+  const fallbackTextSource = [isolatedVisibleText, metaContentText].filter(Boolean).join("\n");
 
-  const textReactions = jsonReactions.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_REACTION_PATTERNS);
-  const textComments = jsonComments.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_COMMENT_PATTERNS);
-  const textShares = jsonShares.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_SHARE_PATTERNS);
-  const textReach = jsonReach.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_REACH_PATTERNS);
-  const textClicks = jsonClicks.matched ? { value: 0, matched: false } : pickBestPatternValue(fallbackTextSource, TEXT_LINK_CLICK_PATTERNS);
+  const textReactions = jsonReactions.matched
+    ? { value: 0, matched: false }
+    : pickBestPatternValue(fallbackTextSource, TEXT_REACTION_PATTERNS);
+  const textComments = jsonComments.matched
+    ? { value: 0, matched: false }
+    : pickBestPatternValue(fallbackTextSource, TEXT_COMMENT_PATTERNS);
+  const textShares = jsonShares.matched
+    ? { value: 0, matched: false }
+    : pickBestPatternValue(fallbackTextSource, TEXT_SHARE_PATTERNS);
+  const textReach = jsonReach.matched
+    ? { value: 0, matched: false }
+    : pickBestPatternValue(fallbackTextSource, TEXT_REACH_PATTERNS);
+  const textClicks = jsonClicks.matched
+    ? { value: 0, matched: false }
+    : pickBestPatternValue(fallbackTextSource, TEXT_LINK_CLICK_PATTERNS);
+
+  // When the primary post's Like/Comment UFI action bar is rendered in DOM, Facebook hides
+  // zero-valued reaction/comment/share summary labels; treat omitted summary lines as confirmed 0.
+  const reactionsMatched = jsonReactions.matched || textReactions.matched || hasCompleteUfiActionBar;
+  const commentsMatched = jsonComments.matched || textComments.matched || hasCompleteUfiActionBar;
+  const sharesMatched = jsonShares.matched || textShares.matched || hasCompleteUfiActionBar;
 
   const reactions = jsonReactions.matched ? jsonReactions.value : textReactions.value;
   const comments = jsonComments.matched ? jsonComments.value : textComments.value;
@@ -435,12 +537,9 @@ export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText =
   const linkClicks = jsonClicks.matched ? jsonClicks.value : textClicks.value;
 
   const matchedAny = [
-    jsonReactions.matched,
-    textReactions.matched,
-    jsonComments.matched,
-    textComments.matched,
-    jsonShares.matched,
-    textShares.matched,
+    reactionsMatched,
+    commentsMatched,
+    sharesMatched,
     jsonReach.matched,
     textReach.matched,
     jsonClicks.matched,
@@ -451,11 +550,22 @@ export function parseFacebookEngagementPayload(rawHtml: string, rawVisibleText =
     ? parseRelayPostDeepInsights(scopedJsonHtml, html, { reactions, comments, shares })
     : undefined;
 
-  const missing:FacebookPostMetrics["missing"]=[];
-  if(!jsonReactions.matched&&!textReactions.matched) missing.push("reactions");
-  if(!jsonComments.matched&&!textComments.matched) missing.push("comments");
-  if(!jsonShares.matched&&!textShares.matched) missing.push("shares");
-  return { missing, reachKnown:jsonReach.matched || textReach.matched, clicksKnown:jsonClicks.matched || textClicks.matched, reach, reactions, comments, shares, linkClicks, matchedAny, ...(insights ? { insights } : {}) };
+  const missing: FacebookPostMetrics["missing"] = [];
+  if (!reactionsMatched) missing.push("reactions");
+  if (!commentsMatched) missing.push("comments");
+  if (!sharesMatched) missing.push("shares");
+  return {
+    missing,
+    reachKnown: jsonReach.matched || textReach.matched,
+    clicksKnown: jsonClicks.matched || textClicks.matched,
+    reach,
+    reactions,
+    comments,
+    shares,
+    linkClicks,
+    matchedAny,
+    ...(insights ? { insights } : {}),
+  };
 }
 
 interface GraphApiReactionSummaryNode {
@@ -715,10 +825,19 @@ export async function fetchFacebookPostMetricsByUrl(
   }
 
   const isolatedSnapshot = await evaluateUrlInIsolatedPublicBrowser(normalizedUrl);
-  if (isolatedSnapshot && (isolatedSnapshot.html || isolatedSnapshot.text)) {
+  if (
+    isolatedSnapshot &&
+    (isolatedSnapshot.html ||
+      isolatedSnapshot.primaryArticleText ||
+      isolatedSnapshot.reelAriaText ||
+      isolatedSnapshot.text)
+  ) {
+    const scopedDomText =
+      [isolatedSnapshot.primaryArticleText, isolatedSnapshot.reelAriaText].filter(Boolean).join("\n") ||
+      isolatedSnapshot.text;
     const parsedIsolated = parseFacebookEngagementPayload(
       isolatedSnapshot.html,
-      isolatedSnapshot.text,
+      scopedDomText,
       isolatedSnapshot.finalUrl,
     );
     if (parsedIsolated.matchedAny) {

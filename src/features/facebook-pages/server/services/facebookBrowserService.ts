@@ -480,8 +480,15 @@ export async function closeAllFacebookViaBrowsers(): Promise<void> {
   await Promise.all(Array.from(openSessions.keys()).map((id) => closeFacebookViaBrowser(id)));
 }
 const scannerQueue: { current: Promise<unknown> } = { current: Promise.resolve() };
-export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<{ html: string; text: string; finalUrl: string } | null> {
-  const runTask = async (): Promise<{ html: string; text: string; finalUrl: string } | null> => {
+export interface IsolatedBrowserSnapshot {
+  html: string;
+  text: string;
+  primaryArticleText: string;
+  reelAriaText: string;
+  finalUrl: string;
+}
+export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<IsolatedBrowserSnapshot | null> {
+  const runTask = async (): Promise<IsolatedBrowserSnapshot | null> => {
     let executablePath = "";
     try {
       executablePath = resolveBrowserExecutable();
@@ -520,17 +527,34 @@ export function evaluateUrlInIsolatedPublicBrowser(targetUrl: string): Promise<{
         const sessionId = attached.sessionId || null;
         if (!sessionId) return null;
         await delayAsync(FB_VIA_BROWSER.CDP_METRICS_SETTLE_MS);
-        const evaluated = (await send(
-          FB_VIA_BROWSER.CDP_RUNTIME_EVALUATE,
-          { expression: FB_VIA_BROWSER.CDP_EVAL_DOM_EXPR, returnByValue: true },
-          sessionId,
-        )) as { result?: { value?: unknown } };
-        const rawJson = typeof evaluated?.result?.value === "string" ? evaluated.result.value : "";
-        const parsed = rawJson ? parseJson<{ url?: string; html?: string; text?: string }>(rawJson) : null;
+        const readSnapshot = async () => {
+          const evaluated = (await send(
+            FB_VIA_BROWSER.CDP_RUNTIME_EVALUATE,
+            { expression: FB_VIA_BROWSER.CDP_EVAL_DOM_EXPR, returnByValue: true },
+            sessionId,
+          )) as { result?: { value?: unknown } };
+          const rawJson = typeof evaluated?.result?.value === "string" ? evaluated.result.value : "";
+          return rawJson
+            ? parseJson<{
+                url?: string;
+                html?: string;
+                text?: string;
+                primaryArticleText?: string;
+                reelAriaText?: string;
+              }>(rawJson)
+            : null;
+        };
+        let parsed = await readSnapshot();
+        for (let extraWait = 0; extraWait < 2 && parsed?.url && /\/share\/[prv]\//i.test(parsed.url); extraWait++) {
+          await delayAsync(900);
+          parsed = await readSnapshot();
+        }
         if (!parsed) return null;
         return {
           html: String(parsed.html || ""),
           text: String(parsed.text || ""),
+          primaryArticleText: String(parsed.primaryArticleText || ""),
+          reelAriaText: String(parsed.reelAriaText || ""),
           finalUrl: String(parsed.url || targetUrl),
         };
       });
