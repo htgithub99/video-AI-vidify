@@ -2753,7 +2753,7 @@ export const FB_VIA_TEXTS = {
     commentReplyAddSeparatorBtn: "Thêm câu",
     commentReplyAddSeparatorTitle: "Chèn dòng ngăn cách --- để dán tiếp bình luận khác (hỗ trợ bình luận nhiều dòng)",
     commentReplySeparatorHint: "Mỗi bình luận (kể cả nhiều dòng) cách nhau bằng dòng --- · Nhấn Ctrl + Enter để tạo nhanh",
-    commentReplyClearInputBtn: "Xóa ô nhập",
+    commentReplyClearInputBtn: "Xóa dữ liệu trả lời đã lưu của bài này",
     commentReplyInputPlaceholder:
       "Dán bình luận vào đây (hỗ trợ bình luận dài 2–3 dòng)...\n\nNếu dán nhiều bình luận cùng lúc, ngăn cách mỗi bình luận bằng dòng --- hoặc bấm nút \"+ Thêm câu\" ở trên.",
     commentReplyGenerateBtn: "Tạo câu trả lời",
@@ -3547,7 +3547,7 @@ export const FB_VIA_TEXTS = {
     commentReplyAddSeparatorBtn: "Add comment",
     commentReplyAddSeparatorTitle: "Insert --- separator line to paste another comment (supports multi-line comments)",
     commentReplySeparatorHint: "Separate multiple comments (including multi-line ones) with --- · Press Ctrl + Enter to generate",
-    commentReplyClearInputBtn: "Clear input",
+    commentReplyClearInputBtn: "Clear saved comments & replies for this post",
     commentReplyInputPlaceholder:
       "Paste a fan comment here (multi-line comments stay intact)...\n\nTo paste multiple comments at once, separate each one with --- or click \"+ Add comment\" above.",
     commentReplyGenerateBtn: "Generate replies",
@@ -3583,6 +3583,10 @@ export const FB_VIA_TEXTS = {
 } as const;
 export const FB_COMMENT_REPLY_CONSTANTS = {
   MUTATION_KEY: ["facebook-pages", "comment-replies"] as const,
+  CLEAR_MUTATION_KEY: ["facebook-pages", "comment-replies-clear"] as const,
+  DRAFT_STORAGE_KEY: "vidify:facebook:comment-reply-drafts:v1",
+  OPEN_MODAL_STORAGE_KEY: "vidify:facebook:comment-reply-open:v1",
+  MAX_STORED_DRAFTS: 80,
   ALLOWED_TONES: ["auto", "engage", "concise", "link"] as const,
   DEFAULT_TONE: "auto" as const,
   FAST_TEXT_MODELS: [

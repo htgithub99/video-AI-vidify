@@ -230,6 +230,7 @@ export interface FacebookPost {
   notes: string;
   metrics: FacebookPostMetrics;
   linkHijackPlan?: FacebookPostLinkHijackPlan | null;
+  commentReplySession?: FacebookPostCommentReplySession | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -249,6 +250,7 @@ export interface FacebookPostPatch {
   blogPublishedAt?: string;
   blogUrl?: string;
   blogNote?: string;
+  commentReplySession?: FacebookPostCommentReplySession | null;
 }
 export interface FacebookPageMetaPatch {
   followersCount?: number;
@@ -559,6 +561,12 @@ export interface FacebookCommentReplyItem {
   fanComment: string;
   replies: FacebookCommentReplyOption[];
 }
+export interface FacebookPostCommentReplySession {
+  commentsText: string;
+  tone: FacebookCommentReplyTone;
+  items: FacebookCommentReplyItem[];
+  updatedAt: string;
+}
 export interface FacebookGenerateCommentReplyInput {
   commentsText: string;
   tone?: FacebookCommentReplyTone;
@@ -567,4 +575,6 @@ export interface FacebookGenerateCommentReplyResult {
   items: FacebookCommentReplyItem[];
   provider: string;
   model: string;
+  session?: FacebookPostCommentReplySession;
+  post?: FacebookPost;
 }

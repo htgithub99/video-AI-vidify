@@ -40,13 +40,21 @@ import type {
   FacebookPost,
 } from "../../../types/facebookVia.js";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
-import { useGenerateCommentReplies } from "../hooks/useGenerateCommentReplies.js";
+import {
+  useClearCommentReplySession,
+  useGenerateCommentReplies,
+} from "../hooks/useGenerateCommentReplies.js";
 import {
   FAN_COMMENT_DELIMITER,
   MAX_BATCH_FAN_COMMENTS,
   buildCommentReplyPrompt,
   splitPastedFanComments,
 } from "../lib/commentReplyBrief.js";
+import {
+  hydrateCommentReplyDraft,
+  removeCommentReplyDraft,
+  writeCommentReplyDraft,
+} from "../lib/commentReplyDraftStorage.js";
 import { isLink } from "../lib/marketingAnalytics.js";
 import { facebookPostAssetUrl } from "../services/facebookViaApi.js";
 
@@ -58,6 +66,7 @@ export interface FacebookCommentReplyModalProps {
   topic?: string;
   currentLang: Lang;
   t: FbViaTextSet;
+  onPostUpdated?: (updated: FacebookPost) => void;
   onClose: () => void;
 }
 
@@ -115,8 +124,10 @@ export function FacebookCommentReplyModal({
   topic,
   currentLang,
   t,
+  onPostUpdated,
   onClose,
 }: FacebookCommentReplyModalProps) {
+  const [hydratedPostId, setHydratedPostId] = useState<string | null>(null);
   const [commentsInput, setCommentsInput] = useState("");
   const [tone, setTone] = useState<FacebookCommentReplyTone>(
     FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE,
@@ -136,6 +147,7 @@ export function FacebookCommentReplyModal({
   );
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const activePostIdRef = useRef<string | null>(post?.id ?? null);
+  const hasPersistedSessionRef = useRef<boolean>(Boolean(post?.commentReplySession));
   activePostIdRef.current = post?.id ?? null;
 
   const { copiedKey, copyText } = useClipboardFeedback({
@@ -143,6 +155,7 @@ export function FacebookCommentReplyModal({
     language: currentLang,
   });
   const replyMutation = useGenerateCommentReplies();
+  const clearSessionMutation = useClearCommentReplySession();
   const resetMutation = replyMutation.reset;
   const isGenerating = replyMutation.isPending;
 
@@ -168,23 +181,60 @@ export function FacebookCommentReplyModal({
   }, [post]);
 
   useEffect(() => {
-    setCommentsInput("");
-    setItems([]);
+    if (!post) {
+      if (hydratedPostId !== null) {
+        setHydratedPostId(null);
+      }
+      setErrorMessage("");
+      setPreviewImageUrl(null);
+      resetMutation();
+      return;
+    }
+    if (hydratedPostId === post.id) return;
+
+    const restored = hydrateCommentReplyDraft(post, hasWebLink);
+    setCommentsInput(restored.commentsInput);
+    setTone(restored.tone);
+    setAppliedTone(restored.appliedTone);
+    setItems(restored.items);
+    setCopiedCardIndices(new Set(restored.copiedIndices));
+    setCollapsedCardIndices(new Set(restored.collapsedIndices));
+    setPostContextExpanded(restored.postContextExpanded);
     setErrorMessage("");
-    setPostContextExpanded(false);
     setPreviewImageUrl(null);
-    setCollapsedCardIndices(new Set());
-    setCopiedCardIndices(new Set());
-    setTone(FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE);
-    setAppliedTone(FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE);
     resetMutation();
-  }, [post?.id, resetMutation]);
+    hasPersistedSessionRef.current = Boolean(post.commentReplySession);
+    setHydratedPostId(post.id);
+  }, [post, hasWebLink, hydratedPostId, resetMutation]);
 
   useEffect(() => {
     if (!hasWebLink && tone === "link") {
       setTone(FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE);
     }
   }, [hasWebLink, tone]);
+
+  useEffect(() => {
+    if (!post || hydratedPostId !== post.id) return;
+    writeCommentReplyDraft(post.viaId, post.id, {
+      commentsInput,
+      tone,
+      appliedTone,
+      items,
+      copiedIndices: Array.from(copiedCardIndices),
+      collapsedIndices: Array.from(collapsedCardIndices),
+      postContextExpanded,
+    });
+  }, [
+    post,
+    hydratedPostId,
+    commentsInput,
+    tone,
+    appliedTone,
+    items,
+    copiedCardIndices,
+    collapsedCardIndices,
+    postContextExpanded,
+  ]);
 
   const detectedComments = useMemo(
     () => splitPastedFanComments(commentsInput),
@@ -288,6 +338,28 @@ export function FacebookCommentReplyModal({
     [copyText, t.commentReplyCopiedToast],
   );
 
+  const handleClearSavedSession = useCallback(() => {
+    if (!post || isGenerating) return;
+    setCommentsInput("");
+    setItems([]);
+    setCopiedCardIndices(new Set());
+    setCollapsedCardIndices(new Set());
+    setErrorMessage("");
+    removeCommentReplyDraft(post.viaId, post.id);
+    if (post.commentReplySession || hasPersistedSessionRef.current) {
+      hasPersistedSessionRef.current = false;
+      clearSessionMutation.mutate(
+        { viaId: post.viaId, postId: post.id },
+        {
+          onSuccess: (updatedPost) => {
+            onPostUpdated?.(updatedPost);
+          },
+        },
+      );
+    }
+    textareaRef.current?.focus();
+  }, [post, isGenerating, clearSessionMutation, onPostUpdated]);
+
   const executeGeneration = async (requestedTone: FacebookCommentReplyTone) => {
     if (!post || isGenerating) return;
     if (detectedComments.length === 0) {
@@ -301,16 +373,31 @@ export function FacebookCommentReplyModal({
         : requestedTone;
 
     const targetPostId = post.id;
+    const targetViaId = post.viaId;
+    const submittedComments = commentsInput;
     setErrorMessage("");
     try {
       const response = await replyMutation.mutateAsync({
-        viaId: post.viaId,
+        viaId: targetViaId,
         postId: targetPostId,
         input: {
-          commentsText: commentsInput,
+          commentsText: submittedComments,
           tone: effectiveTone,
         },
       });
+      writeCommentReplyDraft(targetViaId, targetPostId, {
+        commentsInput: submittedComments,
+        tone: effectiveTone,
+        appliedTone: effectiveTone,
+        items: response.items,
+        copiedIndices: [],
+        collapsedIndices: [],
+        postContextExpanded,
+      });
+      if (response.post) {
+        onPostUpdated?.(response.post);
+      }
+      hasPersistedSessionRef.current = true;
       if (activePostIdRef.current !== targetPostId) return;
       setItems(response.items);
       setAppliedTone(effectiveTone);
@@ -606,7 +693,7 @@ export function FacebookCommentReplyModal({
                     <span className={S.TRUNCATE}>{t.commentReplyAddSeparatorBtn}</span>
                   </Button>
 
-                  {commentsInput.trim().length > 0 && (
+                  {(commentsInput.trim().length > 0 || items.length > 0) && (
                     <Button
                       variant={FB_VIA_UI.UNSTYLED}
                       type={FB_VIA_UI.TYPE_BUTTON}
@@ -614,11 +701,7 @@ export function FacebookCommentReplyModal({
                       aria-label={t.commentReplyClearInputBtn}
                       disabled={isGenerating}
                       onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        setCommentsInput("");
-                        setErrorMessage("");
-                        textareaRef.current?.focus();
-                      }}
+                      onClick={handleClearSavedSession}
                       className="btn-icon-tiny box-border inline-flex !h-7 !w-7 !min-h-[28px] !max-h-[28px] !min-w-[28px] items-center justify-center rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] text-[var(--studio-text-secondary)] cursor-pointer disabled:opacity-40">
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     </Button>

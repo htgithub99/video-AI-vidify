@@ -1,5 +1,10 @@
 import { readyPageCaption } from "../lib/pageCaption.js";
 import { pageAudience } from "../lib/pageAudience.js";
+import {
+  readOpenCommentReplyModal,
+  removeCommentReplyDraft,
+  writeOpenCommentReplyModal,
+} from "../lib/commentReplyDraftStorage.js";
 import { actualLayout, layouts, layoutsEn, isTreatment, treatments, variantFor } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -886,7 +891,9 @@ export function FacebookPostPanel({
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
   const [deletingPosts, setDeletingPosts] = useState(false);
   const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
-  const [replyTargetPost, setReplyTargetPost] = useState<FacebookPost | null>(null);
+  const [replyTargetPost, setReplyTargetPost] = useState<FacebookPost | null>(
+    () => readOpenCommentReplyModal(viaId, pageFolder)?.postSnapshot ?? null,
+  );
   const [reordering, setReordering] = useState(false);
   const [reorderEpoch, setReorderEpoch] = useState(0);
   const [loadedKey, setLoadedKey] = useState(() => (initialCached ? targetKey : ""));
@@ -903,6 +910,17 @@ export function FacebookPostPanel({
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(0);
   const mounted = useRef(false);
+  const handleOpenReplyModal = useCallback(
+    (target: FacebookPost) => {
+      setReplyTargetPost(target);
+      writeOpenCommentReplyModal(viaId, pageFolder, target);
+    },
+    [viaId, pageFolder],
+  );
+  const handleCloseReplyModal = useCallback(() => {
+    setReplyTargetPost(null);
+    writeOpenCommentReplyModal(viaId, pageFolder, null);
+  }, [viaId, pageFolder]);
   const closeCalendar = useCallback(() => setCalendarOpen(false), []);
   const handlePreviewImage = useCallback(
     (url: string, galleryUrls?: readonly string[]) => {
@@ -1014,13 +1032,24 @@ export function FacebookPostPanel({
     setDeleteTargets([]);
     setOldCleanupOpen(false);
     setReorderTarget(null);
-    setReplyTargetPost(null);
-  }, [targetKey]);
+    setReplyTargetPost(readOpenCommentReplyModal(viaId, pageFolder)?.postSnapshot ?? null);
+  }, [pageFolder, targetKey, viaId]);
   useEffect(() => {
     if (!allItemsSummary.length && loading) return;
     const validSet = new Set(allItemsSummary.map((item) => item.folderName));
     setCheckedFolders((current) => (current.every((name) => validSet.has(name)) ? current : current.filter((name) => validSet.has(name))));
-  }, [allItemsSummary, loading]);
+    if (!loading && loadedKey === targetKey) {
+      setReplyTargetPost((current) => {
+        if (!current) return null;
+        if (!validSet.has(current.folderName)) {
+          writeOpenCommentReplyModal(viaId, pageFolder, null);
+          return null;
+        }
+        const freshPost = items.find((item) => item.id === current.id);
+        return freshPost && freshPost !== current ? freshPost : current;
+      });
+    }
+  }, [allItemsSummary, items, loadedKey, loading, pageFolder, targetKey, viaId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -1069,10 +1098,14 @@ export function FacebookPostPanel({
     (updated: FacebookPost) => {
       updateCachedPagePostItem(updated);
       setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      setReplyTargetPost((current) => (current?.id === updated.id ? updated : current));
+      setReplyTargetPost((current) => {
+        if (current?.id !== updated.id) return current;
+        writeOpenCommentReplyModal(viaId, pageFolder, updated);
+        return updated;
+      });
       void load(true);
     },
-    [load],
+    [load, pageFolder, viaId],
   );
   const summaryByFolder = useMemo(() => new Map(allItemsSummary.map((item) => [item.folderName, item] as const)), [allItemsSummary]);
   const checkedSet = useMemo(() => new Set(checkedFolders), [checkedFolders]);
@@ -1170,8 +1203,17 @@ export function FacebookPostPanel({
         await load(true);
         onCountsChanged?.();
         if (mounted.current) {
+          folderNames.forEach((folder) => {
+            removeCommentReplyDraft(viaId, `${pageFolder}::${folder}`);
+          });
           setCheckedFolders((current) => current.filter((name) => !removedSet.has(name)));
-          setReplyTargetPost((current) => (current && removedSet.has(current.folderName) ? null : current));
+          setReplyTargetPost((current) => {
+            if (current && removedSet.has(current.folderName)) {
+              writeOpenCommentReplyModal(viaId, pageFolder, null);
+              return null;
+            }
+            return current;
+          });
           setDeleteTargets([]);
           setOldCleanupOpen(false);
           if (result.deletedCount !== removedSet.size) toast.warning(t.deletePartial + " " + result.deletedCount + "/" + removedSet.size);
@@ -1412,7 +1454,7 @@ export function FacebookPostPanel({
                 reordering={reordering}
                 onToggleCheck={toggleCheckFolder}
                 onOpenReorder={openReorderSingle}
-                onOpenReplyModal={setReplyTargetPost}
+                onOpenReplyModal={handleOpenReplyModal}
                 onOpenInWebTab={onOpenInWebTab}
                 onDeleteSingle={openDeleteSingle}
                 onUpdated={handlePostUpdated}
@@ -1434,7 +1476,8 @@ export function FacebookPostPanel({
         topic={selectedPage ? pageAudience(selectedPage, items).topic : undefined}
         currentLang={currentLang}
         t={t}
-        onClose={() => setReplyTargetPost(null)}
+        onPostUpdated={handlePostUpdated}
+        onClose={handleCloseReplyModal}
       />
       <Modal
         isOpen={Boolean(syncCutoffLabel)}

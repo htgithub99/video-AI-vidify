@@ -11,7 +11,7 @@ import { pageAudience } from "../../lib/pageAudience.js";
 import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
-import { FB_STRATEGY_CONSTANTS, FB_DEFAULT_WEB_WRITING_RULES, FB_VIA_BROWSER, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_ERRORS, FB_VIA_PAGINATION, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
+import { FB_COMMENT_REPLY_CONSTANTS, FB_STRATEGY_CONSTANTS, FB_DEFAULT_WEB_WRITING_RULES, FB_VIA_BROWSER, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_ERRORS, FB_VIA_PAGINATION, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import { getPagination } from "../../../../lib/pagination.js";
 import { getPythonCommand, getStaticResourcePath } from "../../../../server/utils/paths.js";
@@ -74,7 +74,7 @@ import {
 import { executePostCommentReplyGeneration } from "./facebookCommentReplyService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
 import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
-import { defaultPageScheduleConfig, isFacebookPostSubfolder, normalizeBlogStatus, normalizeDiskImageText, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
+import { defaultPageScheduleConfig, isFacebookPostSubfolder, normalizeBlogStatus, normalizeDiskCommentReplySession, normalizeDiskImageText, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
 import {
   createFacebookViaId,
   decryptFacebookAccount,
@@ -621,6 +621,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
   const dirty = !existing || !existing.scheduledAt || (status === FB_VIA_UI.STATUS_POSTED && !existing.postedAt);
   const hasExplicitDiskImageText = Boolean(existing && Object.hasOwn(existing, "imageText"));
   const resolvedImageText = normalizeDiskImageText(existing?.imageText) || entry.imageText;
+  const normalizedReplySession = normalizeDiskCommentReplySession(existing?.commentReplySession);
   const meta: DiskPostJson = {
     schemaVersion: 1,
     order: entry.order,
@@ -642,6 +643,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     notes: existing?.notes || "",
     metrics: normalizePostMetrics(existing?.metrics),
     ...(existing?.linkHijackPlan ? { linkHijackPlan: existing.linkHijackPlan } : {}),
+    ...(normalizedReplySession ? { commentReplySession: normalizedReplySession } : {}),
     blog: { publishedAt: existing?.blog?.publishedAt, markedAt: existing?.blog?.markedAt, status: preservedDiskBlogStatus, title: entry.blogTitle, slug: entry.blogSlug, metaDescription: entry.blogMeta, url: entry.blogUrl, note: entry.blogNote },
     ...(existing?.postDeleted ? { postDeleted: true } : {}),
     ...(existing?.blogDeleted ? { blogDeleted: true } : {}),
@@ -652,6 +654,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
 };
 const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost, meta: DiskPostJson): FacebookPost => {
   const blogRemoved = meta.blogDeleted === true;
+  const normalizedReplySession = normalizeDiskCommentReplySession(meta.commentReplySession);
   return {
     id: pagePostId(pageFolder, entry.folderName),
     order: entry.order,
@@ -689,6 +692,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     notes: meta.notes,
     metrics: normalizePostMetrics(meta.metrics),
     ...(meta.linkHijackPlan ? { linkHijackPlan: meta.linkHijackPlan } : {}),
+    ...(normalizedReplySession ? { commentReplySession: normalizedReplySession } : {}),
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
   };
@@ -1121,7 +1125,8 @@ export async function updatePostInFolder(pageFolderPath:string,viaId:string,pars
       patch.metrics !== undefined ||
       patch.blogStatus !== undefined ||
       patch.blogUrl !== undefined ||
-      patch.blogNote !== undefined;
+      patch.blogNote !== undefined ||
+      patch.commentReplySession !== undefined;
     const isOnlyStatusUnchangedPosted = current.status === FB_VIA_UI.STATUS_POSTED && nextStatus === FB_VIA_UI.STATUS_POSTED;
     if (isOnlyStatusUnchangedPosted && (isUpdatingLockedFbFields || !hasUnlockedPatchFields)) {
       throw new Error(FB_VIA_ERRORS.POST_LOCKED_WHEN_POSTED);
@@ -1163,6 +1168,12 @@ export async function updatePostInFolder(pageFolderPath:string,viaId:string,pars
             source: patch.metrics.source ?? FB_VIA_UI.METRICS_SOURCE_MANUAL,
           })
         : currentMetrics;
+    const nextCommentReplySession =
+      patch.commentReplySession === undefined
+        ? normalizeDiskCommentReplySession(current.commentReplySession)
+        : patch.commentReplySession === null
+          ? undefined
+          : normalizeDiskCommentReplySession(patch.commentReplySession);
     const nextMeta: DiskPostJson = {
       ...current,
       status: nextStatus,
@@ -1175,6 +1186,11 @@ export async function updatePostInFolder(pageFolderPath:string,viaId:string,pars
       blog: { ...current.blog, ...stamp, status: nextBlogStatus, url: nextBlogUrl, note: nextBlogNote },
       updatedAt: now,
     };
+    if (nextCommentReplySession) {
+      nextMeta.commentReplySession = nextCommentReplySession;
+    } else {
+      delete nextMeta.commentReplySession;
+    }
     await writePostJsonFile(entry.folderPath, nextMeta);
     return toFacebookPostDto(viaId, parsedId.pageFolder, entry, nextMeta);
   });
@@ -1460,7 +1476,7 @@ export async function generateFacebookPostCommentReplies(
   const audience = pageAudience(page, facebookPosts);
   const hasWebLink = isLink(targetPost) || Boolean(targetPost.blogUrl.trim());
 
-  return executePostCommentReplyGeneration({
+  const generated = await executePostCommentReplyGeneration({
     pageName: page.name,
     pageNiche: page.niche,
     pageBio: page.bio,
@@ -1469,6 +1485,53 @@ export async function generateFacebookPostCommentReplies(
     hasWebLink,
     rawInput,
   });
+
+  const requestedTone = rawInput?.tone;
+  const resolvedTone =
+    requestedTone &&
+    (FB_COMMENT_REPLY_CONSTANTS.ALLOWED_TONES as readonly string[]).includes(requestedTone)
+      ? requestedTone === "link" && !hasWebLink
+        ? FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE
+        : requestedTone
+      : FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE;
+  const nowIso = new Date().toISOString();
+  const session: import("../../../../types/facebookVia.js").FacebookPostCommentReplySession = {
+    commentsText: String(rawInput?.commentsText || ""),
+    tone: resolvedTone,
+    items: generated.items,
+    updatedAt: nowIso,
+  };
+
+  let persistedPost: FacebookPost | undefined;
+  try {
+    await withPagePostsLock(pageFolderPath, async () => {
+      const [branding, scannedList] = await Promise.all([
+        scanBranding(pageFolderPath),
+        scanPosts(pageFolderPath),
+      ]);
+      const idx = scannedList.findIndex((item) => item.folderName === parsedId.postFolder);
+      const latestEntry = idx >= 0 ? scannedList[idx] : await scanPost(postsRoot, parsedId.postFolder, targetPost.order);
+      if (latestEntry.postDeleted) return;
+      const schedule = branding?.schedule || defaultPageScheduleConfig();
+      const { meta } = toDiskPostJson(latestEntry, schedule, Math.max(0, idx), nowIso);
+      const nextMeta: DiskPostJson = {
+        ...latestEntry.diskMeta,
+        ...meta,
+        commentReplySession: session,
+        updatedAt: nowIso,
+      };
+      await writePostJsonFile(latestEntry.folderPath, nextMeta);
+      persistedPost = toFacebookPostDto(viaId, parsedId.pageFolder, latestEntry, nextMeta);
+    });
+  } catch {
+    // Non-fatal: return generated replies even if background disk write encounters a transient lock.
+  }
+
+  return {
+    ...generated,
+    session,
+    ...(persistedPost ? { post: persistedPost } : {}),
+  };
 }
 export async function runFacebookPostLinkHijackPlan(
   viaId: string,

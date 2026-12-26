@@ -2,7 +2,7 @@ import {commentSignals} from "../../lib/commentSignals.js";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import fs from "fs";
 import path from "path";
-import { emptyFacebookPostMetrics, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
+import { emptyFacebookPostMetrics, FB_COMMENT_REPLY_CONSTANTS, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import type {
   FacebookDetectedAttachmentType,
@@ -91,6 +91,7 @@ export interface DiskPostJson {
   notes: string;
   metrics?: Partial<FacebookPostMetrics>;
   linkHijackPlan?: FacebookPostLinkHijackPlan | null;
+  commentReplySession?: import("../../../../types/facebookVia.js").FacebookPostCommentReplySession | null;
   blog: DiskPostBlogMeta;
   postDeleted?: boolean;
   blogDeleted?: boolean;
@@ -454,6 +455,45 @@ export const normalizeDiskImageText = (raw: unknown): string => {
       .join(" ");
   }
   return "";
+};
+const ALLOWED_REPLY_TONES = new Set<string>(FB_COMMENT_REPLY_CONSTANTS.ALLOWED_TONES);
+export const normalizeDiskCommentReplySession = (
+  raw: unknown,
+): import("../../../../types/facebookVia.js").FacebookPostCommentReplySession | undefined => {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const rec = raw as Record<string, unknown>;
+  const commentsText = typeof rec.commentsText === "string" ? rec.commentsText : "";
+  const rawTone = typeof rec.tone === "string" ? rec.tone : FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE;
+  const tone: import("../../../../types/facebookVia.js").FacebookCommentReplyTone =
+    ALLOWED_REPLY_TONES.has(rawTone)
+      ? (rawTone as import("../../../../types/facebookVia.js").FacebookCommentReplyTone)
+      : FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE;
+  const items = Array.isArray(rec.items)
+    ? rec.items
+        .map((entry) => {
+          if (!entry || typeof entry !== "object") return null;
+          const itemRec = entry as Record<string, unknown>;
+          const fanComment = typeof itemRec.fanComment === "string" ? itemRec.fanComment.trim() : "";
+          if (!fanComment || !Array.isArray(itemRec.replies)) return null;
+          const replies = itemRec.replies
+            .map((opt) => {
+              if (!opt || typeof opt !== "object") return null;
+              const optRec = opt as Record<string, unknown>;
+              const replyEn = typeof optRec.replyEn === "string" ? optRec.replyEn.trim() : "";
+              const meaningVi = typeof optRec.meaningVi === "string" ? optRec.meaningVi.trim() : "";
+              return replyEn ? { replyEn, meaningVi } : null;
+            })
+            .filter((opt): opt is { replyEn: string; meaningVi: string } => Boolean(opt));
+          return replies.length > 0 ? { fanComment, replies } : null;
+        })
+        .filter((item): item is import("../../../../types/facebookVia.js").FacebookCommentReplyItem => Boolean(item))
+    : [];
+  if (!commentsText.trim() && items.length === 0) return undefined;
+  const updatedAt =
+    typeof rec.updatedAt === "string" && rec.updatedAt.trim()
+      ? rec.updatedAt.trim()
+      : new Date().toISOString();
+  return { commentsText, tone, items, updatedAt };
 };
 const extractBlogField = (raw: string, labelPattern: RegExp): string => {
   const line = raw.split(/\r?\n/).find((entry) => labelPattern.test(entry));

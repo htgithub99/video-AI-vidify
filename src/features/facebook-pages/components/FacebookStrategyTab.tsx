@@ -2,6 +2,10 @@ import { LinkTime, LinkTimeTrigger } from "./ScanEvidence.js";
 import { scanGroups, uniqueTargets, dueAt, movement, scanKey, type ScanFilter } from "../lib/smartScan.js";
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
 import { FacebookCommentReplyModal } from "./FacebookCommentReplyModal.js";
+import {
+  readOpenCommentReplyModal,
+  writeOpenCommentReplyModal,
+} from "../lib/commentReplyDraftStorage.js";
 import { strategyBrief } from "../lib/strategyBrief.js";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import { growthModes } from "../lib/pageAnalysisOptions.js";
@@ -29,7 +33,7 @@ import type { FacebookBatchFetchMetricsInput, FacebookBatchFetchMetricsResult, F
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { type AiPlanFreshnessLabels, analyzeFacebookPageStrategy, describeMetricsScannedAgo, describePostPublishedTime, filterPeriodPostsForScanModal, hasTrackedPostMetrics, resolveDefaultMetricsScanRange, type FacebookPageStrategyReport } from "../lib/facebookPageStrategyEngine.js";
 import { requestFacebookViaApi } from "../services/facebookViaApi";
-import { loadDevelopment, getCachedStrategyBundle, setCachedStrategyBundle } from "../services/facebookPagePrefetch.js";
+import { loadDevelopment, getCachedStrategyBundle, setCachedStrategyBundle, updateCachedPagePostItem } from "../services/facebookPagePrefetch.js";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 
 type StrategySubview =
@@ -1089,7 +1093,9 @@ export function FacebookStrategyTab({
   const previousDevelopment: PageDevelopment = {recoveryStart: recoveryStart || undefined,phase:1,summary:"",history:[],checkpoints:[],mode:briefMode,startDate:launchStart || undefined};
   const [optionsPage,setOptionsPage] = useState("");
   const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
-  const [replyModalPostId, setReplyModalPostId] = useState<string | null>(null);
+  const [replyModalPostId, setReplyModalPostId] = useState<string | null>(
+    () => readOpenCommentReplyModal(viaId, page.folderName)?.postId ?? null,
+  );
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [scanningFollowers, setScanningFollowers] = useState(false);
   const [followerLinkModalOpen, setFollowerLinkModalOpen] = useState(false);
@@ -1264,10 +1270,22 @@ export function FacebookStrategyTab({
   };
 
   const handlePostUpdated = useCallback((updated: FacebookPost) => {
+    updateCachedPagePostItem(updated);
     const cached=getCachedStrategyBundle(updated.viaId,updated.pageFolder);
     if(cached) setCachedStrategyBundle(updated.viaId,updated.pageFolder,{...cached,posts:cached.posts.map(p=>p.id===updated.id?updated:p)});
     setPosts((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-  }, []);
+    if (replyModalPostId === updated.id) {
+      writeOpenCommentReplyModal(updated.viaId, updated.pageFolder, updated);
+    }
+  }, [replyModalPostId]);
+
+  useEffect(() => {
+    if (loading || !replyModalPostId) return;
+    if (!posts.some((item) => item.id === replyModalPostId)) {
+      setReplyModalPostId(null);
+      writeOpenCommentReplyModal(viaId, page.folderName, null);
+    }
+  }, [loading, page.folderName, posts, replyModalPostId, viaId]);
 
   const filteredSyncPosts = useMemo(() => {
     const sorted = [...posts].sort((a, b) => b.order - a.order);
@@ -1632,7 +1650,10 @@ export function FacebookStrategyTab({
                       t={t}
                       onPostUpdated={handlePostUpdated}
                       onOpenHijackModal={(target) => setHijackModalPostId(target.id)}
-                      onOpenReplyModal={(target) => setReplyModalPostId(target.id)}
+                      onOpenReplyModal={(target) => {
+                        setReplyModalPostId(target.id);
+                        writeOpenCommentReplyModal(viaId, page.folderName, target);
+                      }}
                     />
                   );
                 })}
@@ -2108,7 +2129,11 @@ export function FacebookStrategyTab({
         topic={pageAudience(page, posts).topic}
         currentLang={currentLang}
         t={t}
-        onClose={() => setReplyModalPostId(null)}
+        onPostUpdated={handlePostUpdated}
+        onClose={() => {
+          setReplyModalPostId(null);
+          writeOpenCommentReplyModal(viaId, page.folderName, null);
+        }}
       />
     </div>
   );
