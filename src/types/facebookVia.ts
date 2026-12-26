@@ -219,6 +219,7 @@ export interface FacebookPost {
   blogNote: string;
   blogAssets: FacebookPostAsset[];
   contentKind: FacebookPostContentKind;
+  imageText?: string;
   isAiImage?: boolean;
   imageSourceMode?: FacebookAiImageSourceMode;
   assets: FacebookPostAsset[];

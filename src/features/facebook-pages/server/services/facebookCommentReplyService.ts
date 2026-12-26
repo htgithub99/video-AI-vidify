@@ -1,4 +1,6 @@
+import { GoogleGenAI } from "@google/genai";
 import { FB_COMMENT_REPLY_CONSTANTS, FB_VIA_ERRORS } from "../../../../constants/facebookVia.js";
+import { SOURCE_TEXT_AISTUDIO_BUILD } from "../../../../constants/sourceText.js";
 import { parseAiJson } from "../../../../lib/aiJson.js";
 import { normalizeJsonWhitespace } from "../../../../lib/jsonStringify.js";
 import { resolveApiKeys } from "../../../../server/services/apiKeyResolver.js";
@@ -87,27 +89,72 @@ export interface ExecutePostCommentReplyParams {
   rawInput?: FacebookGenerateCommentReplyInput;
 }
 
+// Pure text-only comment reply generator using stored post metadata (`caption`, `imageText`, `comment`, `notes`).
 export async function executePostCommentReplyGeneration(
   params: ExecutePostCommentReplyParams,
 ): Promise<FacebookGenerateCommentReplyResult> {
   const { fanComments, tone } = validateCommentReplyRequest(params.rawInput);
+  const effectiveTone: FacebookCommentReplyTone =
+    tone === "link" && !params.hasWebLink ? FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE : tone;
+  const effectiveImageText = String(params.targetPost.imageText || "").trim();
+
   const prompt = buildCommentReplyPrompt({
     pageName: params.pageName,
     pageNiche: params.pageNiche,
     pageBio: params.pageBio,
     topic: params.topic,
     postOrder: params.targetPost.order,
+    layoutId: params.targetPost.layoutId,
+    imageStyle: params.targetPost.imageStyle,
+    imageText: effectiveImageText,
     caption: params.targetPost.caption,
     firstComment: params.targetPost.comment,
     notes: params.targetPost.notes,
     blogTitle: params.targetPost.blogTitle,
     hasWebLink: params.hasWebLink,
     fanComments,
-    tone,
+    tone: effectiveTone,
   });
 
-  // Fast lane (~1-2s): try low-latency JSON providers (Groq / Cerebras) first when available.
   const keys = await resolveApiKeys().catch(() => null);
+
+  // Fast pure-text lane (~1s): Gemini Flash-Lite text-only (no image upload, strict mode obedience & fluent Vietnamese).
+  if (keys?.geminiKey) {
+    const clientAi = new GoogleGenAI({
+      apiKey: keys.geminiKey,
+      httpOptions: { headers: { "User-Agent": SOURCE_TEXT_AISTUDIO_BUILD } },
+    });
+
+    for (const model of FB_COMMENT_REPLY_CONSTANTS.FAST_TEXT_MODELS) {
+      try {
+        const res = await clientAi.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: FB_COMMENT_REPLY_CONSTANTS.RESPONSE_MIME_JSON,
+            maxOutputTokens: FB_COMMENT_REPLY_CONSTANTS.MAX_OUTPUT_TOKENS,
+            temperature: FB_COMMENT_REPLY_CONSTANTS.TEMPERATURE,
+          },
+        });
+        const items = normalizeCommentReplyItems(
+          extractReplyJsonPayload(String(res?.text || "")),
+          fanComments,
+          effectiveTone,
+        );
+        if (items.length === fanComments.length) {
+          return {
+            items,
+            provider: "google",
+            model,
+          };
+        }
+      } catch {
+        // Rotate immediately to the next fast text model.
+      }
+    }
+  }
+
+  // Secondary fast text fallback: Groq / Cerebras when Gemini key is absent or rate-limited.
   if (keys && (keys.groqKey || keys.cerebrasKey)) {
     const fastResult = await generateWithFreeProviders(
       {
@@ -128,8 +175,9 @@ export async function executePostCommentReplyGeneration(
       const fastItems = normalizeCommentReplyItems(
         extractReplyJsonPayload(String(fastResult.response.text)),
         fanComments,
+        effectiveTone,
       );
-      if (fastItems.length === fanComments.length) {
+      if (fastItems.length > 0) {
         return {
           items: fastItems,
           provider: String(
@@ -142,7 +190,7 @@ export async function executePostCommentReplyGeneration(
     }
   }
 
-  // Fallback lane: Gemini rotation with generous output token budget so thinking models never truncate JSON.
+  // Final fallback lane: standard router rotation.
   let response: { text?: string; aiMetadata?: { provider?: string; model?: string } };
   try {
     response = await generateContentWithRetry({
@@ -161,7 +209,7 @@ export async function executePostCommentReplyGeneration(
   }
 
   const parsedPayload = extractReplyJsonPayload(String(response?.text || ""));
-  const items = normalizeCommentReplyItems(parsedPayload, fanComments);
+  const items = normalizeCommentReplyItems(parsedPayload, fanComments, effectiveTone);
   if (items.length === 0) {
     throw new Error(FB_VIA_ERRORS.COMMENT_REPLY_AI_FAILED);
   }

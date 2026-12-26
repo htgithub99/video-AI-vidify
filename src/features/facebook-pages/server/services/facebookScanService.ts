@@ -80,6 +80,7 @@ export interface DiskPostJson {
   schemaVersion: number;
   order: number;
   contentKind: FacebookPostContentKind;
+  imageText?: string;
   isAiImage?: boolean;
   imageSourceMode?: import("../../../../types/facebookVia.js").FacebookAiImageSourceMode;
   mediaFile: string;
@@ -121,6 +122,7 @@ export interface ScannedPost {
   folderPath: string;
   caption: string;
   comment: string;
+  imageText: string;
   blogTitle: string;
   blogSlug: string;
   blogMeta: string;
@@ -438,9 +440,20 @@ const extractBracketSection = (raw: string, headerPattern: RegExp): string => {
   const startIndex = lines.findIndex((line) => headerPattern.test(line.trim()));
   if (startIndex === -1) return "";
   const rest = lines.slice(startIndex + 1);
-  const endIndex = rest.findIndex((line) => /^\[[A-Z0-9 #]+\]\s*$/i.test(line.trim()));
+  const endIndex = rest.findIndex((line) => /^\[[A-Z0-9_ #]+\]\s*$/i.test(line.trim()));
   const body = endIndex === -1 ? rest : rest.slice(0, endIndex);
   return body.join(FB_VIA_SCAN.NEWLINE_SPLIT).trim();
+};
+export const normalizeDiskImageText = (raw: unknown): string => {
+  if (typeof raw === "string") return raw.trim();
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(" ");
+  }
+  return "";
 };
 const extractBlogField = (raw: string, labelPattern: RegExp): string => {
   const line = raw.split(/\r?\n/).find((entry) => labelPattern.test(entry));
@@ -524,6 +537,7 @@ export async function scanPost(postsRootPath: string, postFolderName: string, fa
     folderPath,
     caption: extractBracketSection(captionRaw, /^\[CAPTION\]\s*$/i),
     comment: extractBracketSection(captionRaw, /^\[COMMENT[^\]]*\]\s*$/i),
+    imageText: normalizeDiskImageText(diskMeta?.imageText) || extractBracketSection(captionRaw, /^\[IMAGE_TEXT\]\s*$/i),
     blogTitle: resolvedBlogTitle,
     blogSlug: resolvedBlogSlug,
     blogMeta: resolvedBlogMeta,

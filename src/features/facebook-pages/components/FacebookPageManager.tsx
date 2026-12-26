@@ -1044,6 +1044,7 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                     pageFolder={selectedPageFolder}
                     pageName={selectedPage?.name || selectedPageFolder}
                     pageUsername={selectedPage?.username}
+                    selectedPage={selectedPage ?? undefined}
                     pageNiche={selectedPage?.niche}
                     pageBio={selectedPage?.bio}
                     avatarUrl={selectedAvatarUrl}

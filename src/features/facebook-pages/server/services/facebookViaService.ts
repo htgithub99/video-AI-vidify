@@ -74,7 +74,7 @@ import {
 import { executePostCommentReplyGeneration } from "./facebookCommentReplyService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
 import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
-import { defaultPageScheduleConfig, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
+import { defaultPageScheduleConfig, isFacebookPostSubfolder, normalizeBlogStatus, normalizeDiskImageText, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
 import {
   createFacebookViaId,
   decryptFacebookAccount,
@@ -619,10 +619,13 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
         ? FB_VIA_SCAN.BLOG_READY
         : entry.blogStatus;
   const dirty = !existing || !existing.scheduledAt || (status === FB_VIA_UI.STATUS_POSTED && !existing.postedAt);
+  const hasExplicitDiskImageText = Boolean(existing && Object.hasOwn(existing, "imageText"));
+  const resolvedImageText = normalizeDiskImageText(existing?.imageText) || entry.imageText;
   const meta: DiskPostJson = {
     schemaVersion: 1,
     order: entry.order,
     contentKind: entry.contentKind,
+    ...(hasExplicitDiskImageText || resolvedImageText ? { imageText: resolvedImageText } : {}),
     ...(resolvedIsAiImage !== undefined ? { isAiImage: resolvedIsAiImage } : {}),
     mediaFile: primaryMedia,
     publishedWithoutImage: existing?.publishedWithoutImage,
@@ -664,6 +667,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     ...(isLinkPointer(meta.linkPointer) ? { linkPointer: meta.linkPointer } : {}),
     caption: entry.caption,
     comment: entry.comment,
+    imageText: normalizeDiskImageText(meta.imageText) || entry.imageText,
     blogTitle: blogRemoved ? "" : entry.blogTitle || meta.blog.title || "",
     blogSlug: blogRemoved ? "" : entry.blogSlug || meta.blog.slug || "",
     blogMeta: blogRemoved ? "" : entry.blogMeta || meta.blog.metaDescription || "",

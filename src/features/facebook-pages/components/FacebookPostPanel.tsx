@@ -1,4 +1,5 @@
 import { readyPageCaption } from "../lib/pageCaption.js";
+import { pageAudience } from "../lib/pageAudience.js";
 import { actualLayout, layouts, layoutsEn, isTreatment, treatments, variantFor } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ import { FB_POST_STYLES as PS, FB_VIA_PAGINATION, FB_VIA_ROUTES, FB_VIA_SCAN, FB
 import { useClipboardFeedback } from "../../../hooks/useClipboardFeedback.js";
 import type { Lang } from "../../../lib/lang.js";
 import { cn } from "../../../lib/utils.js";
-import type { FacebookDeletePostsResult, FacebookFetchPostMetricsResult, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostMetrics, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
+import type { FacebookDeletePostsResult, FacebookFetchPostMetricsResult, FacebookPage, FacebookPageScheduleConfig, FacebookPaginatedPostsResult, FacebookPost, FacebookPostAsset, FacebookPostMetrics, FacebookPostPatch, FacebookPostStatus, FacebookPostSummaryOption, FacebookReorderPostResult, FacebookSyncOverdueResult } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { facebookPostAssetUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import {
@@ -841,6 +842,7 @@ export function FacebookPostPanel({
   pageFolder,
   pageName,
   pageUsername,
+  selectedPage,
   pageNiche,
   pageBio,
   avatarUrl,
@@ -854,6 +856,7 @@ export function FacebookPostPanel({
   pageFolder: string;
   pageName: string;
   pageUsername?: string;
+  selectedPage?: FacebookPage;
   pageNiche?: string;
   pageBio?: string;
   avatarUrl: string;
@@ -1011,6 +1014,7 @@ export function FacebookPostPanel({
     setDeleteTargets([]);
     setOldCleanupOpen(false);
     setReorderTarget(null);
+    setReplyTargetPost(null);
   }, [targetKey]);
   useEffect(() => {
     if (!allItemsSummary.length && loading) return;
@@ -1065,6 +1069,7 @@ export function FacebookPostPanel({
     (updated: FacebookPost) => {
       updateCachedPagePostItem(updated);
       setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setReplyTargetPost((current) => (current?.id === updated.id ? updated : current));
       void load(true);
     },
     [load],
@@ -1166,6 +1171,7 @@ export function FacebookPostPanel({
         onCountsChanged?.();
         if (mounted.current) {
           setCheckedFolders((current) => current.filter((name) => !removedSet.has(name)));
+          setReplyTargetPost((current) => (current && removedSet.has(current.folderName) ? null : current));
           setDeleteTargets([]);
           setOldCleanupOpen(false);
           if (result.deletedCount !== removedSet.size) toast.warning(t.deletePartial + " " + result.deletedCount + "/" + removedSet.size);
@@ -1425,6 +1431,7 @@ export function FacebookPostPanel({
         pageName={pageName}
         pageNiche={pageNiche}
         pageBio={pageBio}
+        topic={selectedPage ? pageAudience(selectedPage, items).topic : undefined}
         currentLang={currentLang}
         t={t}
         onClose={() => setReplyTargetPost(null)}
