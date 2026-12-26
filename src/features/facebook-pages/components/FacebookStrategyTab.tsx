@@ -1627,34 +1627,21 @@ export function FacebookStrategyTab({
             </>
           )}
 
-          {dueScanCount > 0 && (
-            <Button
-              variant={FB_VIA_UI.UNSTYLED}
-              type={FB_VIA_UI.TYPE_BUTTON}
-              title={t.dueScanToolbarTitle}
-              disabled={syncingAll}
-              onClick={() => {
-                setShortcut("due");
-                setScanModalOpen(true);
-              }}
-              className={SS.BTN_DUE_SCAN}>
-              <Clock className={cn(PS.ICON_3_5, "text-amber-400")} />
-              <span className={S.TRUNCATE}>{FB_VIA_UI.withCountToken(t.dueScanToolbarBtn, dueScanCount)}</span>
-            </Button>
-          )}
           <Button
             variant={FB_VIA_UI.UNSTYLED}
             type={FB_VIA_UI.TYPE_BUTTON}
-            title={t.fetchAllMetricsTitle}
+            title={dueScanCount > 0 ? `${t.fetchAllMetricsTitle}\n${t.dueScanToolbarTitle}` : t.fetchAllMetricsTitle}
             disabled={syncingAll}
             onClick={() => {
-              setShortcut(undefined);
+              // Posts at a checkpoint open pre-filtered; the modal still lets the user pick any group.
+              setShortcut(dueScanCount > 0 ? "due" : undefined);
               setScanModalOpen(true);
             }}
             className={cn(PS.BTN, scanModalOpen && S.BTN_ACTIVE)}>
             {syncingAll ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>
               {report.linkedUrlPostsCount > 0 ? `${t.fetchAllMetricsBtn} (${report.linkedUrlPostsCount})` : t.fetchAllMetricsBtn}
+              {dueScanCount > 0 && <span className={SS.DUE_SCAN_COUNT}>{dueScanCount}</span>}
             </span>
           </Button>
 

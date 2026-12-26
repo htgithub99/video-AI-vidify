@@ -15,7 +15,8 @@ const post = (order: number, status: FacebookPost["status"], scheduledAt?: strin
 const allPairs = Object.values(formats).flatMap(x => x[2]);
 assert.ok(new Set(allPairs).size >= 16);
 assert.ok(allPairs.every(x => /^L\d\d:[A-Z_]+$/.test(x)));
-assert.ok(allowedPairs("Q", false, false).every(x => !x.endsWith(":CLEAN")));
+assert.deepEqual(allowedPairs("Q", false, false).filter(x => x.endsWith(":CLEAN")), ["L05:CLEAN"]);
+assert.ok(allowedPairs("Q", true, false).every(x => !x.endsWith(":CLEAN")));
 assert.ok(allowedPairs("N", true, false).every(x => !/:SIGN|:MATCHUP/.test(x)));
 
 const roles = dailyRoles("nfl", "launch", "2026-12-21", "2026-12-10", [], now, { quota: 0, proof: 0, all: { measured: 0 } } as never, 0);

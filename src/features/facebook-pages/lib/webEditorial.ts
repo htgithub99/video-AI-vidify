@@ -52,14 +52,22 @@ export function webStyle(code: unknown, text: string, page = "", lang: "vi" | "e
   return selected ? selected[1] + " — " + selected[2] : "Tổng hợp — Trả lời câu hỏi chính → bối cảnh → bằng chứng → diễn biến tiếp.";
 }
 
+// A Page's saved rules are often a copy of an older default: keep only the lines the default does not already say.
+const legacyLines = [/giải đáp ngay tình tiết bỏ lửng/i];
+const norm = (l: string) => l.replace(/^[\s–\-•*]+/, "").replace(/\s+/g, " ").trim().toLowerCase();
+function savedExtra(saved?: string) {
+  const known = new Set(FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT.split("\n").map(norm).filter(Boolean));
+  return (saved || "").split("\n").filter(l => norm(l) && !known.has(norm(l)) && !legacyLines.some(r => r.test(l))).join("\n").trim();
+}
+
 export function webRules(saved?: string) {
   return [
     "Quy cách web bắt buộc, ưu tiên hơn mẫu tham khảo và gợi ý dàn ý.",
     FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT,
-    saved?.trim() && saved.trim() !== FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT.trim() ? "Quy cách đã lưu trên Page\n" + saved.trim() : "",
+    savedExtra(saved) ? "Quy cách đã lưu trên Page (bổ sung)\n" + savedExtra(saved) : "",
     "Chọn cấu trúc theo câu hỏi trong caption. Trả lời ngay ở phần mở, bổ sung chi tiết có nguồn thay vì lặp caption. Thể thao tách diễn biến khỏi nhận định. Chân dung trở lại chi tiết mở đầu. Chính sách ghi rõ giai đoạn và ngày hiệu lực. Chỉ dùng video biểu diễn đúng bản gốc đã đối chiếu.",
-    "Viết tiếng Anh Mỹ. Mỗi đoạn một câu, cách một dòng trống. Không tự chèn mã quảng cáo. Ảnh bìa và ít nhất 3 ảnh trong bài đều là ảnh thật có nguồn, quyền sử dụng và chú thích. Áp dụng REAL_HD cho từng ảnh bìa và ảnh trong bài. Phục dựng HD bằng AI một lượt trên từng ảnh đã dàn xong, giữ nguyên khuôn mặt, biểu cảm và chi tiết gốc, xuất 1280×720. Không vẽ lại hay tạo ảnh thay thế.",
-    "Mỗi tin chỉ xác minh một lần bằng một nguồn đáng tin cậy, ưu tiên nguồn chính thức. Dùng lại nguồn đã đọc cho Facebook và blog, ghi URL trực tiếp và ngày, không tìm nguồn thứ hai. Bỏ chi tiết nguồn không đề cập. Nếu không có nguồn phù hợp, chọn nội dung không phụ thuộc tin mới. Phân biệt tin, bình luận và giả định. Không bịa lời thoại, URL hoặc thêm chi tiết để đủ từ.",
+    "Viết tiếng Anh Mỹ. Mỗi đoạn một câu, cách một dòng trống. Không tự chèn mã quảng cáo. Ảnh bìa và ít nhất 3 ảnh trong bài đều là ảnh thật kèm chú thích ngắn, tìm trên Wikimedia Commons hoặc Google Images như ảnh Facebook. Áp dụng REAL_HD cho từng ảnh bìa và ảnh trong bài. Phục dựng HD bằng AI một lượt trên từng ảnh đã dàn xong, giữ nguyên khuôn mặt, biểu cảm và chi tiết gốc, xuất 1280×720. Không vẽ lại hay tạo ảnh thay thế.",
+    "Tìm tin bằng Google và xác minh bằng một kết quả đáng tin cậy, ưu tiên thông báo chính thức hoặc báo lớn; tin qua đời, bệnh nặng, ly hôn hoặc bị bắt cần hai báo lớn khớp nhau. Dùng lại nguồn đã đọc cho Facebook và blog, ghi URL trực tiếp và ngày. Bỏ chi tiết nguồn không đề cập. Nếu không có nguồn phù hợp, chọn nội dung không phụ thuộc tin mới. Phân biệt tin, bình luận và giả định. Không bịa lời thoại, URL hoặc thêm chi tiết để đủ từ.",
   ].filter(Boolean).join("\n");
 }
 

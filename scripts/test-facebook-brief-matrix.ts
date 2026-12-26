@@ -4,7 +4,9 @@ import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.
 import { dailyRoles, linkRole } from "../src/features/facebook-pages/lib/pagePlanRules.js";
 import { engagementBait } from "../src/features/facebook-pages/lib/engagementBait.js";
 import { baitMotives } from "../src/features/facebook-pages/lib/samplePlaybook.js";
+import { extraPostTime, occasionsAround } from "../src/features/facebook-pages/lib/hotTopics.js";
 import { layoutPrefs, topicGroup, topicProfiles } from "../src/features/facebook-pages/lib/topicProfiles.js";
+import { coldPage } from "../src/features/facebook-pages/lib/pagePlanRules.js";
 import type { FacebookPage, FacebookPost, PageGrowthMode } from "../src/types/facebookVia.js";
 
 const H = 3600000, D = 24 * H;
@@ -43,7 +45,7 @@ assert.ok(engagementBait(BAIT));
 assert.ok(!engagementBait("Dolly Parton wrote Jolene and I Will Always Love You on the same day in 1972."));
 assert.deepEqual(new Set(baitMotives(BAIT)), new Set(["mass_mention", "collective_goal", "affirmation"]));
 
-let briefs = 0;
+let briefs = 0, groupBriefs = 0;
 const nightSlots = new Map<string, number>();
 for (const [topic, name, niche, subject] of pages) {
   const page = { name, niche, folderName: name, folderPath: "D:/SEO FACEBOOK/pages/" + name, viaId: "v" } as unknown as FacebookPage;
@@ -58,10 +60,29 @@ for (const [topic, name, niche, subject] of pages) {
     assert.doesNotMatch(text, /Never imitate/, where + " learns motives instead");
     if (posts.length) assert.match(text, /learn why they worked/, where);
     assert.match(text, /use ONLY Wikimedia Commons and Google Images/, where + " image sources");
-    assert.match(text, /Prefer color photos/, where + " color preference");
+    assert.match(text, /including the archival side of an L13/, where + " colourise incl. L13");
+    assert.match(text, /do not re-pose, turn or redraw faces/, where + " no face re-posing");
     assert.match(text, /Colour photos only: never leave black-and-white/, where + " colour photos only");
     assert.match(text, /Series for this Page:/, where + " series");
+    assert.doesNotMatch(text, /\b1 posts? (are|have)\b|\b1 posted posts\b/, where + " plural");
+    if (text.includes("Recent and contrasting")) assert.match(text, /learn the subject and motive only, never reuse their wording/, where + " examples note");
+    assert.ok(!text.split("\n").some(l => l.startsWith(name + " · ") && l.includes(niche)), where + " niche not repeated in audience line");
+    if (/\nL05 · /.test(text) && text.includes("L05 shot order")) assert.match(text, /a Q on L05:CLEAN uses three photos of its one named subject/, where);
+    assert.match(text, /Shared renderer: build every layout with the app's own renderer[\s\S]*render-facebook-post-layout\.ps1 -LayoutId/, where + " shared renderer");
     assert.match(text, /Link ladder: rung \d\/\d/, where + " ladder");
+    // Writing standard, topic-true caption lengths and mature references in every mode.
+    assert.match(text, /WRITING STANDARD \(every slot, every mode\)/, where + " writing standard");
+    assert.match(text, /PAGE PROFILE \(read before planning[\s\S]*- What it covers: [\s\S]*- Fit test for each slot/, where + " page profile");
+    assert.match(text, /For Q, C and V slots that question is the first line of the caption/, where);
+    assert.match(text, /Banned filler, even where the Page bio uses it: .*still shine/, where + " cliches");
+    assert.match(text, /For E slots the question is optional/, where + " E question optional");
+    if (group !== "news") assert.match(text, /Q and C center one named [^\n]*own bond with them[^\n]*Several names belong only in V slots/, where + " one star per question");
+    assert.match(text, /never repeat a story or event this Page used in the last 14 days, but do return to the stars readers love most/, where + " star loyalty");
+    assert.doesNotMatch(text, /\.\. /, where + " double period");
+    assert.ok(text.includes("standalone story " + profile.story.join("–")), where + " story length " + profile.story.join("–"));
+    assert.doesNotMatch(text, /Do not seek a second source|tình tiết bỏ lửng|fresh news item from the last 6 hours/, where + " old rules");
+    const standLine = text.split("\n").find(l => l.startsWith("Page standouts"));
+    if (standLine) for (const m of standLine.matchAll(/"ageHours":(\d+)/g)) assert.ok(Number(m[1]) >= 24, where + " young standout " + m[1]);
     if (group === "news") assert.match(text, /No fan-story invitations/, where);
     const choices = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0];
     const slots = choices.slots as { role: string; time: string; allowedPairs: string[]; playbook: string; remake?: unknown }[];
@@ -78,15 +99,84 @@ for (const [topic, name, niche, subject] of pages) {
         assert.ok(preferred.some(e => s.allowedPairs[0] === e || s.allowedPairs[0].startsWith(e + ":")), where + " preferred first " + s.allowedPairs[0]);
     }
     if (!roles.some(r => r === "Q" || r === "C")) assert.doesNotMatch(text, /Q and C must show the complete question/, where);
+    // Group layouts (L17 name grid, L18 group then-and-now): optional for S/G/J, never first on a new Page, never for news or general Pages.
+    for (const sl of slots) {
+      const grp = sl.allowedPairs.filter(p => p.startsWith("L17") || p.startsWith("L18"));
+      if (group === "news" || group === "general") assert.equal(grp.length, 0, where + " no group layout " + sl.role);
+      else if (sl.role === "S") assert.ok(sl.allowedPairs.includes("L18:INFO") && sl.allowedPairs.includes("L17:INFO"), where + " S group layouts");
+      else if (sl.role === "J") assert.ok(sl.allowedPairs.includes("L18:INFO"), where + " J group then-and-now");
+      if (!["S", "G", "J"].includes(sl.role)) assert.equal(grp.length, 0, where + " group layout on " + sl.role);
+      if (!posts.length && grp.length) assert.ok(!grp.includes(sl.allowedPairs[0]), where + " group layout not first");
+    }
+    if (/\nL17 · Six-portrait name grid/.test(text)) assert.match(text, /L17\/L18 group layouts: real photos only[\s\S]*L17: six cells in reading order/, where + " L17 notes");
+    if (/\nL18 · Group then and now/.test(text)) assert.match(text, /L18: four people; top row archival/, where + " L18 notes");
+    if (!/\nL1[78] · /.test(text)) assert.doesNotMatch(text, /L17\/L18 group layouts/, where + " no stray group notes");
+    else groupBriefs++;
+    for (const q of slots.filter(x => x.role === "Q")) {
+      if (group === "news") assert.ok(!q.allowedPairs.includes("L05:CLEAN"), where + " news Q keeps text");
+      else {
+        assert.ok(q.allowedPairs.includes("L05:CLEAN") && q.allowedPairs[0] !== "L05:CLEAN", where + " Q clean triptych as alternate " + q.allowedPairs);
+        assert.match(text, /except a Q on L05:CLEAN: three big photos of the same named person, no text on the image/, where);
+        assert.match(text, /\nL05 · Angled triptych/, where + " L05 geometry listed");
+      }
+    }
     if (roles.some(r => r === "I" || r === "J")) assert.match(text, /Full story: <URL>/, where + " link formula");
     if (mode === "launch" && !profile.launchLinkDays.length) assert.ok(!roles.some(r => r === "I" || r === "J"), where + " launch link");
-    if (!roles.some(r => ["N", "I", "J"].includes(r))) assert.match(text, /No slot needs current news/, where);
+    assert.match(text, /TIMELY CHECK \(about 5 minutes/, where + " timely check");
+    assert.match(text, /Tribute and death rules: confirm with two reliable sources/, where + " tribute rules");
+    assert.match(text, /add ONE extra post at \d\d:\d\d VN|replace the latest unpublished non-link slot/, where + " hot slot");
+    if (!roles.some(r => ["N", "I", "J"].includes(r))) assert.match(text, /No slot is a news slot today/, where);
     if (mode === "auto" && !posts.length) assert.equal(roles.length, 2, where + " auto sparse");
     if (mode === "launch") assert.ok(!slots.some(s => s.remake), where + " no remake during launch");
     if (choices.suggestedTimesVN.includes("00:30")) nightSlots.set(group, (nightSlots.get(group) ?? 0) + 1);
   }
 }
 assert.equal(briefs, 364);
+assert.ok(groupBriefs > 50, "group layouts offered in " + groupBriefs + " briefs");
+console.log("group layout briefs", groupBriefs);
+
+// Cold Page: near-zero reactions make at least half of the non-link slots easy to answer, in every mode and topic.
+const coldNow = Date.parse("2026-12-25T20:00:00+07:00");
+const coldPosts = (folder: string) => Array.from({ length: 6 }, (_, i) => ({ order: i + 1, viaId: "v", pageFolder: folder, folderName: String(i + 1).padStart(3, "0"), status: "posted",
+  postedAt: new Date(coldNow - (i + 1) * 14 * H).toISOString(), caption: "A real story about a real person number " + i, comment: "", notes: "", role: i % 2 ? "S" : "E",
+  layoutId: "L01", imageStyle: "CLEAN", imageSourceMode: "REAL_HD", metrics: { reactions: i % 3, comments: 0, shares: 0, reach: 0, missing: [], fetchedAt: new Date(coldNow - H).toISOString() } } as unknown as FacebookPost));
+assert.ok(coldPage(coldPosts("x"), coldNow));
+assert.ok(!coldPage(history("x", "y"), now));
+let coldBriefs = 0;
+for (const [topic, name, niche] of pages) for (const mode of modes) {
+  const page = { name, niche, folderName: name, folderPath: "D:/SEO FACEBOOK/pages/" + name, viaId: "v" } as unknown as FacebookPage;
+  const { text } = strategyBrief({ page, posts: coldPosts(name), blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
+  const where = topic + "/" + mode + "/cold";
+  assert.match(text, /COLD PAGE/, where);
+  const slots = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0].slots as { role: string }[];
+  const nonLink = slots.filter(s => s.role !== "I" && s.role !== "J");
+  const easy = nonLink.filter(s => ["Q", "C", "V"].includes(s.role)).length;
+  assert.ok(easy >= Math.ceil(nonLink.length / 2), where + " easy " + easy + "/" + nonLink.length + " " + slots.map(s => s.role).join(""));
+  coldBriefs++;
+}
+assert.equal(coldBriefs, 91);
+
+// Calendar: fixed and floating US occasions, and one Christmas brief per topic group with its own angle.
+const names = (d: string) => occasionsAround(d).filter(o => o.offset === 0).map(o => o.name);
+assert.deepEqual(names("2026-12-25"), ["Christmas Day"]);
+assert.deepEqual(names("2026-11-26"), ["Thanksgiving"]);
+assert.deepEqual(names("2026-05-10"), ["Mother's Day"]);
+assert.deepEqual(names("2026-04-05"), ["Easter"]);
+assert.deepEqual(names("2026-03-03"), []);
+const xmasNow = Date.parse("2026-12-24T20:00:00+07:00");
+const angles: Record<string, RegExp> = { nfl: /game played on that day/, country: /story behind a classic song/, film: /classic film for the occasion/, news: /no forced greeting/, general: /seasonal tip/ };
+for (const [topic, name, niche] of pages.filter(([t]) => t in angles)) {
+  const page = { name, niche, folderName: name, folderPath: "D:/SEO FACEBOOK/pages/" + name, viaId: "v" } as unknown as FacebookPage;
+  for (const mode of ["launch", "growth", "recovery", "link_push"] as PageGrowthMode[]) {
+    const { text } = strategyBrief({ page, posts: [], blogs: [], rules: "", now: xmasNow, options: { mode, targetDate: "2026-12-25" } });
+    assert.match(text, /Christmas Day \(2026-12-25, the target date\)/, topic + "/" + mode + " christmas");
+    assert.match(text, angles[topic], topic + "/" + mode + " angle");
+    assert.ok(text.includes(niche), topic + " watch list");
+  }
+}
+// Extra time-critical post: first free time, or none when the day is full.
+assert.equal(extraPostTime("2026-12-26", xmasNow, [], ["07:30", "18:00"]), "09:00");
+assert.equal(extraPostTime("2026-12-26", xmasNow, Array.from({ length: 12 }, (_, i) => 420 + i * 90), []), undefined);
 assert.ok((nightSlots.get("sports") ?? 0) > 0, "sports night slot");
 assert.deepEqual([...nightSlots.keys()], ["sports"]);
 
@@ -104,4 +194,63 @@ assert.equal(launchDay("nfl", 1).length, 3);
 assert.ok(!launchDay("country", 6).some(linkRole) && launchDay("country", 10).some(linkRole));
 assert.ok(![6, 8, 10, 12].some(d => launchDay("film", d).some(linkRole) || launchDay("news", d).some(linkRole)));
 
-console.log(`PASS ${briefs} briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources`);
+// Real-Page shapes: a relationship Page gets its own voice, the bio is theme only, the watch list ends cleanly,
+// early link modes say they override the launch wait, and an empty scan queue does not ask for a scan.
+import { webRules } from "../src/features/facebook-pages/lib/webEditorial.js";
+const realPages = [
+  { name: "Timeless Starlight Stories", rel: true, niche: "Enduring celebrity marriages, family ties, and lifelong real-life friendships behind the spotlight. Kurt Russell & Goldie Hawn, Tom Hanks & Rita Wilson, Michael J. Fox & Tracy Pollan, Pierce Brosnan & Keely Shaye Smith, Denzel & Pauletta Washington, Paul Newman & Joanne Woodward and other beloved stars. Independent fan storytelling in American English.", bio: "Real-life Hollywood love stories, lifelong friendships, and the quiet loyalty that outlasted the spotlight." },
+  { name: "Silver Screen Keepsakes", rel: false, niche: "Classic Hollywood and 1970s–1990s film legends. Behind-the-scenes stories, quiet acts of kindness, enduring careers, and viewer memories. Keanu Reeves, Tom Selleck, Sam Elliott, Kevin Costner, Clint Eastwood, Robin Williams, Patrick Swayze, Harrison Ford, Sandra Bullock, Betty White and other iconic actors. Independent fan storytelling in American English.", bio: "Behind the classic roles, timeless film memories, and the real-life grace of Hollywood's most unforgettable legends." },
+];
+let real = 0;
+for (const rp of realPages) for (const topic of ["film", "celebrity", "entertainment"]) for (const mode of modes) {
+  const page = { name: rp.name, username: rp.name.replace(/ /g, "").toLowerCase(), category: "Digital creator", followersCount: 700, niche: rp.niche, bio: rp.bio, folderName: rp.name, folderPath: "D:/SEO FACEBOOK/pages/" + rp.name, viaId: "v", topic } as unknown as FacebookPage;
+  const { text } = strategyBrief({ page, posts: coldPosts(rp.name), blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
+  const where = rp.name + "/" + topic + "/" + mode;
+  real++;
+  const prof = text.slice(text.indexOf("PAGE PROFILE"), text.indexOf("- Fit test"));
+  if (!real) console.log(prof);
+  assert.match(prof, new RegExp("@" + rp.name.replace(/ /g, "").toLowerCase()), where + " handle");
+  assert.match(prof, rp.rel ? /Core subjects: Kurt Russell & Goldie Hawn; Tom Hanks & Rita Wilson;.*Paul Newman & Joanne Woodward\./ : /Core subjects: Keanu Reeves; Tom Selleck;.*Betty White\. .*era \(1970s–1990s\)/, where + " subjects");
+  assert.equal(/- Focus: the relationship itself/.test(prof), rp.rel, where + " focus");
+  assert.match(prof, /Return most often to the ones readers react to most, with a new story each time/, where + " star loyalty in profile");
+  assert.equal(/Q and C center one named couple or pair of friends/.test(text), rp.rel, where + " couple question");
+  if (rp.rel) assert.match(text, /Page voice: a friend who loves real love and friendship stories/, where + " relationship voice");
+  else assert.doesNotMatch(text, /loves real love and friendship stories/, where + " backstage voice");
+  assert.match(text, /theme only; do not copy its wording/, where);
+  assert.doesNotMatch(text, /\.\. /, where + " double period");
+  const watch = text.match(/People and subjects this Page covers: (.*?)\. Also check/)![1];
+  assert.doesNotMatch(watch, /Independent( fan)?$/, where + " truncated watch list: " + watch.slice(-40));
+  const cover = text.split("\n").find(l => l.startsWith("Data coverage"));
+  if (cover && /Below 75%/.test(cover)) assert.equal(/Gaps:/.test(cover), /for due posts/.test(cover), where + " scan ask only with gaps: " + cover);
+  const limit = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).budget.limit as number;
+  if (["traffic", "link_push"].includes(mode) && limit > 0) assert.match(text, /on day \d+ of its 14-day launch/, where + " early link override");
+  if (mode === "auto" || mode === "launch") assert.doesNotMatch(text, /of its 14-day launch, when this topic/, where);
+}
+assert.equal(real, 42);
+import { FB_DEFAULT_WEB_WRITING_RULES } from "../src/constants/facebookVia.js";
+const oldSaved = FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT.replace(/trả lời ngay điều caption FB và comment hứa hẹn/, "giải đáp ngay tình tiết bỏ lửng từ Caption FB");
+assert.ok(oldSaved.includes("bỏ lửng"));
+assert.doesNotMatch(webRules(oldSaved), /Quy cách đã lưu/, "old default copy adds nothing");
+assert.doesNotMatch(webRules(oldSaved), /bỏ lửng/, "legacy saved rule dropped");
+assert.match(webRules(oldSaved + "\n– Thêm FAQ cuối bài"), /Quy cách đã lưu trên Page \(bổ sung\)\n– Thêm FAQ cuối bài$/m, "custom saved rule kept");
+assert.doesNotMatch(webRules(), /quyền sử dụng/, "blog images follow the Facebook source rule");
+
+// Brand-new Pages: empty, Vietnamese or name-free descriptions still give a usable profile in every mode.
+const fresh = [
+  { name: "Golden Era Reels", niche: "", bio: "", check: (t: string) => /not written yet[^\n]*Page name;[^\n]*propose a one-line niche/.test(t) && !/strongest posts/.test(t.slice(t.indexOf("PAGE PROFILE"), t.indexOf("- Fit test"))) },
+  { name: "Mãi Mãi Bên Nhau", niche: "Những cặp đôi vợ chồng nổi tiếng Hollywood gắn bó lâu năm, thập niên 1980–2000. Kurt Russell & Goldie Hawn, Tom Hanks & Rita Wilson, Michael J. Fox & Tracy Pollan.", bio: "", check: (t: string) => /- Focus: the relationship itself/.test(t) && /loves real love and friendship stories/.test(t) && /Core subjects: Kurt Russell & Goldie Hawn/.test(t) && /era \(thập niên 1980–2000\)/.test(t) },
+  { name: "Country Roads Daily", niche: "Classic country music from the 1960s–1980s and the stories behind the songs.", bio: "Old songs, real stories.", check: (t: string) => /No named subjects in the description/.test(t) && /- Era: keep subjects within 1960s–1980s/.test(t) },
+];
+let freshBriefs = 0;
+for (const f of fresh) for (const mode of modes) {
+  const page = { name: f.name, niche: f.niche, bio: f.bio, folderName: f.name, folderPath: "D:/SEO FACEBOOK/pages/" + f.name, viaId: "v", followersCount: 0 } as unknown as FacebookPage;
+  const { text } = strategyBrief({ page, posts: [], blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
+  const where = f.name + "/" + mode + "/fresh";
+  freshBriefs++;
+  assert.match(text, /PAGE PROFILE[\s\S]*new Page, no followers yet[\s\S]*- Fit test/, where);
+  assert.ok(f.check(text), where + " profile: " + text.slice(text.indexOf("PAGE PROFILE"), text.indexOf("- Fit test")));
+  assert.match(text, /WRITING STANDARD/, where);
+}
+assert.equal(freshBriefs, 21);
+
+console.log(`PASS ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources`);

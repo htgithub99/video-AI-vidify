@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LayoutPreview } from "../src/features/facebook-pages/components/PhotoLayouts.js";
-import { attachLayoutSuggestions, actualLayout, layoutBrief, layoutHistory, layoutIds, layoutPreviewPath, treatments, variants, variantFor, linkLayouts, recommendLayouts } from "../src/features/facebook-pages/lib/photoLayouts.js";
+import { attachLayoutSuggestions, actualLayout, groupLayouts, layoutStyles, layoutBrief, layoutHistory, layoutIds, layoutPreviewPath, treatments, variants, variantFor, linkLayouts, recommendLayouts } from "../src/features/facebook-pages/lib/photoLayouts.js";
 import { normalizeAiMarketingSlots } from "../src/features/facebook-pages/server/services/facebookAiMarketingService.js";
 import { analyzeFacebookPageStrategy } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
 import { emptyFacebookPostMetrics } from "../src/constants/facebookVia.js";
@@ -34,7 +34,16 @@ const data = Array.from(
       metrics: { ...emptyFacebookPostMetrics(), fetchedAt: new Date(now).toISOString(), reach: 100, reactions: 10, web: i < 10 ? { clicks: i < 5 ? 12 : 0, impressions: 100 } : undefined },
     }) as FacebookPost,
 );
-assert.equal(layoutIds.length, 16);
+assert.equal(layoutIds.length, 18);
+// Group layouts: 6 and 8 labeled real photos, INFO only, one post file, never picked by blind rotation.
+assert.equal(layoutBrief("L17", 3, "en").sources, 6);
+assert.equal(layoutBrief("L18", 3, "en").sources, 8);
+assert.equal(layoutBrief("L17").files, 1);
+assert.deepEqual(layoutStyles("L17", false), ["INFO"]);
+assert.deepEqual(layoutStyles("L18", true), ["INFO"]);
+assert.ok(linkLayouts.includes("L18") && groupLayouts.every(id => layoutIds.includes(id)));
+for (let off = 0; off < 40; off++) for (const link of [true, false])
+  assert.ok(!recommendLayouts([], link, off, new Set()).choices.some(id => groupLayouts.includes(id)), "rotation never offers group layouts " + off);
 const converted = { ...data[10], layoutId: "L16", imageStyle: "OVERLAY", isAiImage: true, publishedWithoutImage: true, assets: [{ mediaType: "image" }] } as FacebookPost;
 const overlay = { ...converted, folderName: "fresh", publishedWithoutImage: undefined };
 const comparison = analyzeFacebookPageStrategy(page, [converted, overlay], now);
@@ -44,7 +53,7 @@ assert.equal(comparison.postWeaponsByFolder[converted.folderName].shortTag, "Bà
 assert.equal(actualLayout({ ...data[0], layoutId: "L16", imageStyle: "OVERLAY" }), "L16");
 assert.equal(Object.keys(treatments).length, 8);
 const assets = new Set([...layoutIds, ...Object.values(variants), ...Object.values(treatments).map(t => t[2])]);
-assert.equal(assets.size, 22);
+assert.equal(assets.size, 24);
 for (const asset of assets) {
   const png = readFileSync(new URL("../public" + layoutPreviewPath(asset), import.meta.url));
   assert.equal(png.toString("ascii", 1, 4), "PNG");
@@ -78,7 +87,7 @@ assert.ok(report.nextDaySlots.some((s) => s.isLinkSlot && s.layoutChoices?.[0] =
 assert.ok(report.nextDaySlots.some((s) => !s.isLinkSlot && s.layoutChoices?.[0] === "L02"));
 for (const [i, id] of layoutIds.entries()) {
   const brief = layoutBrief(id, 5);
-  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 1][i]);
+  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 1, 6, 8][i]);
   assert.equal(brief.files, id === "L10" ? 5 : 1);
   assert.ok(renderToStaticMarkup(createElement(LayoutPreview, { id })).includes(brief.name));
   const [slot] = normalizeAiMarketingSlots([{ slotNumber: 1, layoutId: "bad", photoCountSuggestion: 5 }], [{ ...spec, slotNumber: 1, isLinkSlot: false, layoutChoices: [id] }]);
@@ -114,7 +123,7 @@ assert.equal(modes[0].layoutId, "L16");
 assert.equal(modes[0].weaponCode, "W4_PHOTO_OVERLAY");
 assert.equal(modes[0].photoCountSuggestion, 1);
 assert.equal(modes[3].layoutId, "L03");
-console.log("16 layouts, previews, attribution, ranking, rotation and AI constraints passed");
+console.log("18 layouts, previews, attribution, ranking, rotation and AI constraints passed");
 
 const photo = { ...data[0], layoutId: undefined, caption: "Test  caption" } as FacebookPost;
 const proposal = { sampleEnglishCaption: "Test caption", layoutId: "L06" } as const;

@@ -19,6 +19,8 @@ export const layouts = {
   L14: ["Ảnh nhỏ lồng góc", "AAB", "Ảnh phụ hình tròn viền trắng mảnh ở góc trống, tránh mặt và vùng chữ."],
   L15: ["Tư liệu báo chí", "A", "Giữ bối cảnh gốc, ghi nguồn và thời điểm đã kiểm chứng trong chú thích."],
   L16: ["Chữ trên ảnh", "A", "Ảnh tràn khung, tối dần phía dưới. Chữ trắng in hoa, đậm nghiêng, căn giữa 2–4 dòng, không dải tin."],
+  L17: ["Lưới 6 chân dung có tên", "ABC/DEF", "Sáu chân dung thật 2 hàng × 3 cột. Mỗi ô ghi tên, vai hoặc vị trí, năm hay tuổi đã kiểm chứng. Dải tiêu đề tối ở đáy."],
+  L18: ["Xưa và nay cả nhóm", "ABCD/EFGH", "Hàng trên 4 ảnh xưa, hàng dưới 4 ảnh nay cùng thứ tự người. Mỗi ô ghi tên và tuổi hoặc năm. Dải tiêu đề giữa hai hàng."],
 } as const;
 export type LayoutId = keyof typeof layouts;
 export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
@@ -38,18 +40,20 @@ export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
   L14: ["Corner picture-in-picture", "AAB", "Place a thin white circular inset in a free corner clear of faces and text."],
   L15: ["Press archive photo", "A", "Preserve original framing and credit verified source and date in the caption."],
   L16: ["Text over photo", "A", "One full-bleed photo with a soft black fade at the bottom. Keep faces above the text."],
+  L17: ["Six-portrait name grid", "ABC/DEF", "Six real head-and-shoulders portraits in 2 rows × 3 columns with thin dark seams, eyes at a similar height. Each cell carries the person's name, their role or position and a verified year range or age over a soft dark fade. A dark headline band (1–2 lines) fills the bottom fifth."],
+  L18: ["Group then and now", "ABCD/EFGH", "Top row: four archival photos from the same work, team or era; bottom row: four recent photos of the same people in the same order. A year tag on each row, the name and age (or year) under every face, and a dark headline band between the rows, e.g. <TITLE> · <N> YEARS LATER."],
 };
 export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
 export const treatments = {
   CLEAN: ["Không chữ", "Clean photo", "L05", "Let related photos tell the story. No labels or decorative bars."],
-  QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote in Archivo Black uppercase (white with optional gold highlight on the key phrase), centered between 60px safe margins over a 3-tier translucent dark fade with ~7.5% bottom margin. Use Page accents."],
-  NEWS: ["Tin tức", "News", "L12", "On a 3-tier translucent dark fade, place a slanted red ribbon at left at 75% height with two red slashes and a short white underline. Center a two-line Archivo Black white uppercase headline at 85–91% height with a 7.5% bottom safe margin. Use BREAKING NEWS only for genuine breaking news."],
+  QUOTE: ["Trích dẫn", "Quote", "L11", "Verified quote in Archivo Black uppercase (white with optional gold highlight on the key phrase), centered between 60px safe margins over a smooth dark fade that starts well above the text, reaches about 90% darkness just above the first line and about 96% at the bottom, so every line sits on clean dark with ~7.5% bottom margin. Use Page accents."],
+  NEWS: ["Tin tức", "News", "L12", "On a smooth dark fade that starts well above the text, reaches about 90% darkness just above the first line and about 96% at the bottom, so every line sits on clean dark, place a slanted red ribbon at left at 75% height with two red slashes and a short white underline. Center a two-line Archivo Black white uppercase headline at 85–91% height with a 7.5% bottom safe margin. Use BREAKING NEWS only for genuine breaking news."],
   QUESTION: ["Câu hỏi nền giấy", "Paper question", "QUESTION", "Photo above (70%), compact warm ivory paper panel in the bottom 30%. Center Archivo Black uppercase black text with the final key phrase in red and safe 6.5% bottom margin."],
-  SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "A smiling fan facing the camera, both hands gripping the side edges of a warm ivory paper sign across the lower torso. Keep the face clear. Tall handwritten uppercase black marker, final key phrase in red. Never fabricate an endorsement."],
-  MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact VS centered over the lower translucent dark fade."],
-  INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels over a translucent dark fade. On L09 use A–I only, no statistics."],
-  OVERLAY: ["Chữ trên ảnh", "Text over photo", "L16", "Center 2–4 short lines of Archivo Black uppercase text (white with optional gold highlight on the key phrase) directly over a 3-tier lower translucent dark fade (~82% text zone to ~92.5% bottom) with a 7.5% bottom safe margin. Use a question or hook, no ribbon, badge or BREAKING NEWS."],
+  SIGN: ["Cầm bảng", "Holding a sign", "SIGN", "A smiling fan facing the camera, both hands gripping the side edges of a warm ivory paper sign across the lower torso. Keep the face clear. Archivo Black uppercase lettering in black ink like L16, final key phrase in red, centred on the sign. Never fabricate an endorsement."],
+  MATCHUP: ["Đối đầu", "Matchup", "MATCHUP", "Rivals facing inward, team colors, compact Archivo Black VS centered over the same smooth dark fade used for text over photos."],
+  INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels in Archivo Black over the same smooth dark fade. On L09 use A–I only, no statistics. On L17 and L18 label every face with name plus verified role, years or age, and keep the headline band short."],
+  OVERLAY: ["Chữ trên ảnh", "Text over photo", "L16", "Center 2–4 short lines of Archivo Black uppercase text (white with optional gold highlight on the key phrase) directly over a smooth dark fade that starts well above the text, reaches about 90% darkness just above the first line and about 96% at the bottom, so every line sits on clean dark with a 7.5% bottom safe margin. Use a question or hook, no ribbon, badge or BREAKING NEWS."],
 } as const;
 export type Treatment = keyof typeof treatments;
 export const isTreatment = (value: unknown): value is Treatment => typeof value === "string" && Object.hasOwn(treatments, value);
@@ -59,7 +63,7 @@ const styleOptions: Record<LayoutId, readonly Treatment[]> = {
   L03: ["CLEAN"], L04: ["CLEAN", "MATCHUP"], L05: ["CLEAN"], L06: ["CLEAN"],
   L07: ["CLEAN"], L08: ["CLEAN"], L09: ["INFO"], L10: ["CLEAN"],
   L11: ["QUOTE"], L12: ["NEWS"], L13: ["CLEAN"], L14: ["CLEAN", "INFO"],
-  L15: ["CLEAN"], L16: ["OVERLAY"],
+  L15: ["CLEAN"], L16: ["OVERLAY"], L17: ["INFO"], L18: ["INFO"],
 };
 export function layoutStyles(id: LayoutId, documentary: boolean) {
   return styleOptions[id].filter(style => !documentary || !["SIGN", "MATCHUP"].includes(style));
@@ -70,6 +74,8 @@ export function variantFor(id: LayoutId, variant: unknown) {
 }
 export const layoutPreviewPath = (id: LayoutId | Treatment | "RIGHT" | "BOTTOM") => `/facebook/layout-previews/${id}.png`;
 export const layoutGuidePath = "/facebook/layout-previews/layout-guide.png";
+// One renderer draws every layout (fonts, fades, seams, spacing), so production images match the previews exactly.
+export const layoutRendererBrief = "Shared renderer: build every layout with the app's own renderer so fonts, dark fades, seams and line spacing match the previews exactly. In the Dựng Phim AI project folder (the folder that serves the layout previews) run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-facebook-post-layout.ps1 -LayoutId <ID> -ImageStyle <STYLE> -Photos <photo paths in panel order> -OutputPath <post folder>/media.png. Add -Lines (one on-image line per item) and -HighlightLines (gold lines) for text treatments; -LayoutVariant RIGHT or BOTTOM for L05/L06; -Title, -StatValues and -StatLabels for INFO on L02/L14; -Title and -Subtitle for MATCHUP; -CellNames, -CellRoles and -CellNotes for L17; -CellNames, -CellNotes and -RowLabels for L18; -SignBox x,y,width,height (the blank sign on the final canvas) for SIGN; -FocusX/-FocusY (0–1 per photo) to keep faces in frame. For L10 pass the post folder as -OutputPath (it writes media_01.png onward). Then run the single AI restoration pass on the rendered file with text and layout regions locked. Only if PowerShell or the project folder is unavailable, reproduce the preview and inline geometry by hand.";
 export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
   const dict = lang === "en" ? layoutsEn : layouts;
   const [name, grid, instruction] = dict[id];
@@ -134,9 +140,11 @@ export function layoutHistory(posts: readonly FacebookPost[], now = Date.now()) 
   });
 }
 export type LayoutHistory = ReturnType<typeof layoutHistory>;
-export const linkLayouts: LayoutId[] = ["L03", "L05", "L06", "L13", "L14"];
+export const linkLayouts: LayoutId[] = ["L03", "L05", "L06", "L13", "L14", "L18"];
+// Group layouts need 6–8 matched photos of named people: planned only where a slot allows them, never by blind rotation.
+export const groupLayouts: readonly LayoutId[] = ["L17", "L18"];
 export function recommendLayouts(history: LayoutHistory, link: boolean, offset: number, used: Set<LayoutId>) {
-  const pool = link ? linkLayouts : layoutIds;
+  const pool = (link ? linkLayouts : layoutIds).filter((id) => !groupLayouts.includes(id));
   const rotating = [...pool.slice(offset % pool.length), ...pool.slice(0, offset % pool.length)].filter((id) => !used.has(id));
   const ranked = history.filter((h) => !used.has(h.id) && (link ? layoutBrief(h.id).sources > 1 && h.id !== "L10" && h.ctrN >= 5 : h.rateN >= 5)).sort((a, b) => (link ? b.ctr! - a.ctr! : b.rate! - a.rate!));
   const best = ranked[0];

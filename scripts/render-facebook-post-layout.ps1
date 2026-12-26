@@ -1,16 +1,16 @@
 # Standardized 1080x1350 (4:5) Facebook post layout renderer.
 # Mirrors generate-layout-preview-pngs.ps1 at exact 2.5x scale (432x540 -> 1080x1350)
-# across L01-L16, variants (RIGHT, BOTTOM), and treatments (CLEAN, QUOTE, NEWS, QUESTION, MATCHUP, INFO, OVERLAY).
+# across L01-L18, variants (RIGHT, BOTTOM), and all 8 treatments (CLEAN, QUOTE, NEWS, QUESTION, SIGN, MATCHUP, INFO, OVERLAY).
 using namespace System.Drawing
 using namespace System.Drawing.Drawing2D
 using namespace System.Drawing.Imaging
 
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('L01','L02','L03','L04','L05','L06','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16')]
+  [ValidateSet('L01','L02','L03','L04','L05','L06','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','L17','L18')]
   [string]$LayoutId,
 
-  [ValidateSet('CLEAN','QUOTE','NEWS','QUESTION','MATCHUP','INFO','OVERLAY')]
+  [ValidateSet('CLEAN','QUOTE','NEWS','QUESTION','SIGN','MATCHUP','INFO','OVERLAY')]
   [string]$ImageStyle = '',
 
   [ValidateSet('','DEFAULT','RIGHT','BOTTOM')]
@@ -30,6 +30,12 @@ param(
   [string]$Subtitle = '',
   [string[]]$StatValues = @(),
   [string[]]$StatLabels = @(),
+  # SIGN: the blank sign's rectangle on the final 1080x1350 canvas as x,y,width,height.
+  [double[]]$SignBox = @(),
+  [string[]]$CellNames = @(),
+  [string[]]$CellRoles = @(),
+  [string[]]$CellNotes = @(),
+  [string[]]$RowLabels = @(),
   [double[]]$FocusX = @(),
   [double[]]$FocusY = @(),
 
@@ -45,10 +51,11 @@ $defaultStyles = @{
   L05 = 'CLEAN'; L06 = 'CLEAN'; L07 = 'CLEAN'; L08 = 'CLEAN'
   L09 = 'INFO';  L10 = 'CLEAN'; L11 = 'QUOTE'; L12 = 'NEWS'
   L13 = 'CLEAN'; L14 = 'CLEAN'; L15 = 'CLEAN'; L16 = 'OVERLAY'
+  L17 = 'INFO';  L18 = 'INFO'
 }
 $allowedStyles = @{
   L01 = @('CLEAN','QUESTION')
-  L02 = @('CLEAN','QUESTION','INFO')
+  L02 = @('CLEAN','QUESTION','SIGN','INFO')
   L03 = @('CLEAN')
   L04 = @('CLEAN','MATCHUP')
   L05 = @('CLEAN')
@@ -63,10 +70,13 @@ $allowedStyles = @{
   L14 = @('CLEAN','INFO')
   L15 = @('CLEAN')
   L16 = @('OVERLAY')
+  L17 = @('INFO')
+  L18 = @('INFO')
 }
 $requiredPhotos = @{
   L01 = 1; L02 = 1; L03 = 2; L04 = 2; L05 = 3; L06 = 3; L07 = 4; L08 = 5
   L09 = 9; L11 = 1; L12 = 1; L13 = 2; L14 = 2; L15 = 1; L16 = 1
+  L17 = 6; L18 = 8
 }
 
 if ([string]::IsNullOrWhiteSpace($ImageStyle)) {
@@ -85,6 +95,13 @@ if ($LayoutId -eq 'L10') {
   if ($Photos.Count -lt $need) {
     throw "Layout '$LayoutId' requires $need photo(s), but only $($Photos.Count) provided."
   }
+}
+
+# Group layouts label every face; refuse to render unlabeled or mismatched cells.
+if ($LayoutId -eq 'L17' -and $CellNames.Count -lt 6) { throw "L17 requires 6 -CellNames (received $($CellNames.Count))." }
+if ($LayoutId -eq 'L18') {
+  if ($CellNames.Count -ne 4 -and $CellNames.Count -ne 8) { throw "L18 requires 4 (or 8) -CellNames (received $($CellNames.Count))." }
+  if ($RowLabels.Count -ne 2) { throw "L18 requires 2 -RowLabels, e.g. '1989','2026'." }
 }
 
 foreach ($p in $Photos) {
@@ -188,27 +205,23 @@ function Draw-CoverImage([Graphics]$gfx, [string]$photoPath, [float]$x, [float]$
   }
 }
 
-# Exact 2.5x of 3-tier editorial Add-TranslucentFade:
-# Tier 1 (startY..fullY): 0% entry curving via smoothstep to breathable midAlpha (~82%).
-# Tier 2 (fullY..anchorY): gentle glide behind text zone (~82% -> ~89%) keeping natural depth.
-# Tier 3 (anchorY..1350): grounded bottom anchor settling to botAlpha (~92.5%) with zero side gaps.
-function Add-TranslucentBottomFade([Graphics]$gfx, [int]$startY = 800, [int]$fullY = 1025, [int]$midAlpha = 210, [int]$botAlpha = 236) {
+# Shared text scrim, exact 2.5x of Add-TranslucentFade in generate-layout-preview-pngs.ps1.
+# fullY is the top of the text block. The fade starts 1.5 text-zone heights above it, reaches ~90% darkness
+# 0.3 zone heights above the first line and deepens to ~96% at the bottom, so every line sits on clean dark
+# while the photo melts in above. startY/midAlpha/botAlpha are kept for older calls; startY only extends it.
+function Add-TranslucentBottomFade([Graphics]$gfx, [int]$startY = 800, [int]$fullY = 1025, [int]$midAlpha = 230, [int]$botAlpha = 245) {
   $prev = $gfx.SmoothingMode
   $gfx.SmoothingMode = 'None'
-  $anchorY = [Math]::Min(1300, [int][Math]::Round($fullY + (1350 - $fullY) * 0.65))
-  $anchorAlpha = [int][Math]::Round($midAlpha + ($botAlpha - $midAlpha) * 0.72)
-  for ($y = $startY; $y -lt 1350; $y++) {
-    if ($y -lt $fullY) {
-      $t = ($y - $startY) / [double][Math]::Max(1, ($fullY - $startY))
-      $s = ($t * $t) * (3.0 - 2.0 * $t)
-      $a = [int][Math]::Round($midAlpha * $s)
-    } elseif ($y -lt $anchorY) {
-      $t = ($y - $fullY) / [double][Math]::Max(1, ($anchorY - $fullY))
-      $s = ($t * $t) * (3.0 - 2.0 * $t)
-      $a = [int][Math]::Round($midAlpha + ($anchorAlpha - $midAlpha) * $s)
+  $zone = 1350 - $fullY
+  $solidY = [int][Math]::Round($fullY - 0.30 * $zone)
+  $begin = [int][Math]::Max(0, [Math]::Min($startY, [Math]::Round($solidY - 1.20 * $zone)))
+  for ($y = $begin; $y -lt 1350; $y++) {
+    if ($y -lt $solidY) {
+      $t = ($y - $begin) / [double][Math]::Max(1, ($solidY - $begin))
+      $a = [int][Math]::Round(230 * ($t * $t) * (3.0 - 2.0 * $t))
     } else {
-      $t = ($y - $anchorY) / [double][Math]::Max(1, (1350 - $anchorY))
-      $a = [int][Math]::Round($anchorAlpha + ($botAlpha - $anchorAlpha) * $t)
+      $t = ($y - $solidY) / [double][Math]::Max(1, (1350 - $solidY))
+      $a = [int][Math]::Round(230 + (245 - 230) * $t)
     }
     $br = [SolidBrush]::new([Color]::FromArgb($a, 0, 0, 0))
     $gfx.FillRectangle($br, -2, $y, 1084, 1)
@@ -251,7 +264,8 @@ function Get-UniformBlockSize([Graphics]$gfx, [string[]]$blockLines, [float]$bas
 }
 
 # Exact 2.5x of Add-LineText from generate-layout-preview-pngs.ps1.
-function Add-CenteredLine([Graphics]$gfx, [string]$str, [float]$y, [float]$size, [Brush]$brush, [float]$x = 540.0, [float]$maxWidth = 990.0, [double]$tracking = 0.035, [switch]$Italic, $family = $face) {
+# Every layout letters in Archivo Black with 1% tracking, the L16 lettering, unless a call passes another family.
+function Add-CenteredLine([Graphics]$gfx, [string]$str, [float]$y, [float]$size, [Brush]$brush, [float]$x = 540.0, [float]$maxWidth = 990.0, [double]$tracking = 0.01, [switch]$Italic, $family = $archivoFace) {
   if ([string]::IsNullOrWhiteSpace($str)) { return }
   $glyphs = [GraphicsPath]::new()
   $fmt = [StringFormat]::GenericTypographic
@@ -315,6 +329,35 @@ function Add-NewsRibbon1080([Graphics]$gfx, [string]$label, [double]$ribbonTopY 
     Add-CenteredLine -gfx $gfx -str $ribbonStr -y ($rTop + 32.5) -size 35.0 -brush ([Brushes]::White) -x 260.0 -maxWidth 340.0 -tracking 0.02 -family $archivoFace
   } finally {
     $ink.Dispose()
+  }
+}
+
+# Soft dark fade at the bottom of one grid cell so its labels stay readable (L17/L18).
+function Add-CellFade([Graphics]$gfx, [float]$x, [float]$y, [float]$w, [float]$h, [int]$maxAlpha = 215) {
+  $prev = $gfx.SmoothingMode
+  $gfx.SmoothingMode = 'None'
+  for ($k = 0; $k -lt [int]$h; $k++) {
+    $t = $k / [double][Math]::Max(1, $h)
+    $a = [int][Math]::Round($maxAlpha * (($t * $t) * (3.0 - 2.0 * $t)))
+    $br = [SolidBrush]::new([Color]::FromArgb($a, 0, 0, 0))
+    $gfx.FillRectangle($br, $x, $y + $k, $w, 1)
+    $br.Dispose()
+  }
+  $gfx.SmoothingMode = $prev
+}
+
+# Headline band text for group layouts: up to 2 lines centred on centerY, last line gold unless -HighlightLines says otherwise.
+function Add-BandLines([Graphics]$gfx, [string[]]$bandLines, [float]$centerY, [float]$bandHeight) {
+  $active = @($bandLines | Select-Object -First 2)
+  if ($active.Count -eq 0) { throw 'L17/L18 require a headline: pass -Lines or -Text (1-2 lines).' }
+  $base = if ($active.Count -eq 1) { [Math]::Min(80.0, $bandHeight * 0.38) } else { [Math]::Min(62.5, $bandHeight * 0.27) }
+  $size = Get-UniformBlockSize -gfx $gfx -blockLines $active -baseSize $base -maxWidth 980.0 -tracking 0.01 -family $archivoFace
+  $step = $size * 1.24
+  $first = $centerY - (($active.Count - 1) * $step / 2.0)
+  $hi = if ($HighlightLines.Count -gt 0) { $HighlightLines } else { @($active.Count) }
+  for ($i = 0; $i -lt $active.Count; $i++) {
+    $br = if ($hi -contains ($i + 1)) { $gold } else { [Brushes]::White }
+    Add-CenteredLine -gfx $gfx -str $active[$i] -y ($first + $i * $step) -size $size -brush $br -x 540.0 -maxWidth 980.0 -tracking 0.01 -family $archivoFace
   }
 }
 
@@ -483,8 +526,57 @@ try {
         $ty = 450.0 * [Math]::Floor($i / 3)
         Draw-CoverImage $g $Photos[$i] $tx $ty 360.0 450.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
         $g.FillEllipse([Brushes]::Black, $tx + 12.5, $ty + 365.0, 70.0, 70.0)
-        Add-CenteredLine -gfx $g -str ([string][char](65 + $i)) -y ($ty + 400.0) -size 42.5 -brush ([Brushes]::White) -x ($tx + 47.5) -maxWidth 60.0 -family $face
+        Add-CenteredLine -gfx $g -str ([string][char](65 + $i)) -y ($ty + 400.0) -size 42.5 -brush ([Brushes]::White) -x ($tx + 47.5) -maxWidth 60.0 -family $archivoFace
       }
+    }
+    'L17' {
+      # 2 rows x 3 portraits (360x540 each) above a 270px headline band; exact 2.5x of the L17 preview.
+      $seam = [SolidBrush]::new([Color]::FromArgb(18, 18, 20))
+      try {
+        $g.FillRectangle($seam, 0, 0, 1080, 1350)
+        for ($i = 0; $i -lt 6; $i++) {
+          $cx = 360.0 * ($i % 3); $cy = 540.0 * [Math]::Floor($i / 3)
+          Draw-CoverImage $g $Photos[$i] ($cx + 2.5) ($cy + 2.5) 355.0 535.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
+          Add-CellFade $g ($cx + 2.5) ($cy + 300.0) 355.0 237.5
+          Add-CenteredLine -gfx $g -str $CellNames[$i] -y ($cy + 420.0) -size 40.0 -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 330.0 -tracking 0.01 -family $archivoFace
+          if ($CellRoles.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellRoles[$i] -y ($cy + 467.5) -size 25.0 -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 330.0 -family $archivoFace }
+          if ($CellNotes.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 507.5) -size 32.5 -brush $gold -x ($cx + 180.0) -maxWidth 330.0 -tracking 0.01 -family $archivoFace }
+        }
+        $g.FillRectangle($seam, 0, 1080, 1080, 270)
+        Add-BandLines $g $resolvedLines 1215.0 255.0
+      } finally { $seam.Dispose() }
+    }
+    'L18' {
+      # Top row archival, bottom row recent (4 x 270px cells each), 280px band between; exact 2.5x of the L18 preview.
+      $seam = [SolidBrush]::new([Color]::FromArgb(18, 18, 20))
+      try {
+        $g.FillRectangle($seam, 0, 0, 1080, 1350)
+        for ($i = 0; $i -lt 8; $i++) {
+          $row = [int][Math]::Floor($i / 4); $col = $i % 4
+          $cx = 270.0 * $col; $cy = if ($row -eq 0) { 0.0 } else { 815.0 }
+          Draw-CoverImage $g $Photos[$i] ($cx + 2.5) ($cy + 2.5) 265.0 530.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
+          Add-CellFade $g ($cx + 2.5) ($cy + 320.0) 265.0 212.5
+          $name = if ($CellNames.Count -eq 8) { $CellNames[$i] } else { $CellNames[$col] }
+          Add-CenteredLine -gfx $g -str $name -y ($cy + 430.0) -size 30.0 -brush ([Brushes]::White) -x ($cx + 135.0) -maxWidth 245.0 -tracking 0.01 -family $archivoFace
+          if ($CellNotes.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 477.5) -size 40.0 -brush $gold -x ($cx + 135.0) -maxWidth 245.0 -tracking 0.01 -family $archivoFace }
+        }
+        foreach ($r in 0..1) {
+          $ty = if ($r -eq 0) { 17.5 } else { 832.5 }
+          $g.FillRectangle($seam, 17.5, $ty, 140.0, 55.0)
+          Add-CenteredLine -gfx $g -str $RowLabels[$r] -y ($ty + 27.5) -size 35.0 -brush $gold -x 87.5 -maxWidth 125.0 -tracking 0.01 -family $archivoFace
+        }
+        # Band matches the L18 preview: title in large gold, the gap line ("N YEARS LATER") smaller in white.
+        # Leading follows L11/L16: centre-to-centre step = 1.24 x size, averaged over the two sizes (0.62 x (65 + 45)).
+        $band = @($resolvedLines | Select-Object -First 2)
+        if ($band.Count -eq 0) { throw 'L17/L18 require a headline: pass -Lines or -Text (1-2 lines).' }
+        $hi = if ($HighlightLines.Count -gt 0) { $HighlightLines } else { @(1) }
+        if ($band.Count -eq 1) {
+          Add-CenteredLine -gfx $g -str $band[0] -y 675.0 -size 65.0 -brush $(if ($hi -contains 1) { $gold } else { [Brushes]::White }) -x 540.0 -maxWidth 980.0 -tracking 0.01 -family $archivoFace
+        } else {
+          Add-CenteredLine -gfx $g -str $band[0] -y 644.6 -size 65.0 -brush $(if ($hi -contains 1) { $gold } else { [Brushes]::White }) -x 540.0 -maxWidth 980.0 -tracking 0.01 -family $archivoFace
+          Add-CenteredLine -gfx $g -str $band[1] -y 712.8 -size 45.0 -brush $(if ($hi -contains 2) { $gold } else { [Brushes]::White }) -x 540.0 -maxWidth 980.0 -tracking 0.01 -family $archivoFace
+        }
+      } finally { $seam.Dispose() }
     }
     'L14' {
       Draw-CoverImage $g $Photos[0] 0 0 1080 1350 (Get-FocusValue $FocusX 0 0.5) (Get-FocusValue $FocusY 0 0.12)
@@ -512,6 +604,26 @@ try {
   # Step 2: Render ImageStyle graphic overlays & typography.
   switch ($ImageStyle) {
     'CLEAN' { }
+
+    'SIGN' {
+      # Lettering on a real or AI-generated blank sign: Archivo Black ink like L16, final line red (QUESTION colours),
+      # one uniform size that fills 92% of the sign width and 80% of its height, 1.24x leading, centred in the sign.
+      if ($SignBox.Count -ne 4) { throw 'SIGN requires -SignBox x,y,width,height of the blank sign on the 1080x1350 canvas.' }
+      if ($resolvedLines.Count -eq 0) { throw 'SIGN requires -Lines or -Text.' }
+      $n = [Math]::Min($resolvedLines.Count, 4)
+      $active = @($resolvedLines[0..($n - 1)])
+      $sx = [double]$SignBox[0]; $sy = [double]$SignBox[1]; $sw = [double]$SignBox[2]; $sh = [double]$SignBox[3]
+      $size = Get-UniformBlockSize -gfx $g -blockLines $active -baseSize 100.0 -maxWidth ([float]($sw * 0.92)) -tracking 0.01 -family $archivoFace
+      $maxByHeight = ($sh * 0.80) / ((($n - 1) * 1.24) + 0.74)
+      if ($size -gt $maxByHeight) { $size = [float]$maxByHeight }
+      $step = $size * 1.24
+      $first = ($sy + $sh / 2.0) - (($n - 1) * $step / 2.0)
+      $hi = if ($HighlightLines.Count -gt 0) { $HighlightLines } else { @($n) }
+      for ($i = 0; $i -lt $n; $i++) {
+        $br = if ($hi -contains ($i + 1)) { $accentRed } else { $ink }
+        Add-CenteredLine -gfx $g -str $active[$i] -y ($first + $i * $step) -size $size -brush $br -x ([float]($sx + $sw / 2.0)) -maxWidth ([float]($sw * 0.92)) -tracking 0.01 -family $archivoFace
+      }
+    }
 
     'QUESTION' {
       $g.FillRectangle($ivory, 0, $qPanelTop, 1080, $qPanelH)
@@ -548,7 +660,7 @@ try {
       $barY = [float]([Math]::Round($headerY / 2.5) * 2.5)
       $g.FillRectangle([Brushes]::Crimson, 170.0, $barY, 295.0, 5.0)
       $g.FillRectangle([Brushes]::Crimson, 615.0, $barY, 295.0, 5.0)
-      Add-CenteredLine -gfx $g -str ([string][char]0x201D) -y $headerY -size 140.0 -brush ([Brushes]::Crimson) -x 540.0 -maxWidth 100.0 -family $face
+      Add-CenteredLine -gfx $g -str ([string][char]0x201D) -y $headerY -size 140.0 -brush ([Brushes]::Crimson) -x 540.0 -maxWidth 100.0 -family $archivoFace
 
       for ($i = 0; $i -lt $n; $i++) {
         $br = if ($hi -contains ($i + 1)) { $gold } else { [Brushes]::White }
@@ -614,28 +726,28 @@ try {
       } else {
         ''
       }
-      Add-CenteredLine -gfx $g -str $vsLabel -y 1055.0 -size 155.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $face
+      Add-CenteredLine -gfx $g -str $vsLabel -y 1055.0 -size 155.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
       if (-not [string]::IsNullOrWhiteSpace($sub)) {
-        Add-CenteredLine -gfx $g -str $sub -y 1220.0 -size 95.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $face
+        Add-CenteredLine -gfx $g -str $sub -y 1220.0 -size 95.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
       }
     }
 
     'INFO' {
-      if ($LayoutId -ne 'L09') {
+      if ($LayoutId -notin @('L09','L17','L18')) {
         if ($StatValues.Count -eq 0 -or $StatValues.Count -ne $StatLabels.Count) {
           throw 'INFO style on L02/L14 requires matching -StatValues and -StatLabels arrays.'
         }
         Add-TranslucentBottomFade $g 740 960 212 236
         if (-not [string]::IsNullOrWhiteSpace($Title)) {
-          Add-CenteredLine -gfx $g -str $Title -y 985.0 -size 75.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $face
+          Add-CenteredLine -gfx $g -str $Title -y 985.0 -size 75.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
         }
         $cols = $StatValues.Count
         $colW = 1080.0 / $cols
         $maxColW = $colW - 40.0
         for ($i = 0; $i -lt $cols; $i++) {
           $cx = ($colW / 2.0) + ($colW * $i)
-          Add-CenteredLine -gfx $g -str $StatValues[$i] -y 1135.0 -size 115.0 -brush ([Brushes]::White) -x $cx -maxWidth ([Math]::Min(317.5, $maxColW)) -family $face
-          Add-CenteredLine -gfx $g -str $StatLabels[$i] -y 1235.0 -size 47.5 -brush ([Brushes]::White) -x $cx -maxWidth ([Math]::Min(320.0, $maxColW)) -family $face
+          Add-CenteredLine -gfx $g -str $StatValues[$i] -y 1135.0 -size 115.0 -brush ([Brushes]::White) -x $cx -maxWidth ([Math]::Min(317.5, $maxColW)) -family $archivoFace
+          Add-CenteredLine -gfx $g -str $StatLabels[$i] -y 1235.0 -size 47.5 -brush ([Brushes]::White) -x $cx -maxWidth ([Math]::Min(320.0, $maxColW)) -family $archivoFace
         }
       }
     }

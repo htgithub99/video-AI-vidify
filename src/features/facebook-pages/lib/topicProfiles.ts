@@ -70,9 +70,9 @@ export const layoutPrefs: Record<TopicGroup, LayoutPrefs> = {
   entertainment: { prefer: { Q: ["L01", "L16"], C: ["L16", "L02"], V: ["L09", "L04"], E: ["L01", "L03"], S: ["L13", "L10", "L06"], N: ["L12", "L15"], G: ["L14"], I: ["L06", "L14"], J: ["L13", "L06"] },
     avoid: ["L02:SIGN"] },
   news: { prefer: { Q: ["L16", "L01"], V: ["L16"], E: ["L01"], S: ["L06", "L15"], N: ["L12", "L15"], G: ["L14"], I: ["L14", "L12"], J: ["L06"] },
-    avoid: ["L02:SIGN", "L04:MATCHUP"] },
+    avoid: ["L02:SIGN", "L04:MATCHUP", "L17", "L18"] },
   general: { prefer: { Q: ["L01", "L02"], C: ["L02"], V: ["L04"], E: ["L01"], S: ["L03", "L06"], N: ["L12"], G: ["L14"], I: ["L14", "L03"], J: ["L03"] },
-    avoid: [] },
+    avoid: ["L17", "L18"] },
 };
 const shareFriendly = ["L05", "L06", "L10", "L13"];
 const matches = (pair: string, entry: string) => pair === entry || pair.startsWith(entry + ":");

@@ -39,27 +39,23 @@ function Add-Photo([int]$i,[int]$x=0,[int]$y=0,[int]$w=432,[int]$h=540,[double]$
  $cw=$w/$scale;$ch=$h/$scale
  $g.DrawImage($src,[Rectangle]::new($x,$y,$w,$h),[int]($xs[$c]+3+($sw-$cw)/2),[int]($ys[$r]+3+($sh-$ch)*$top),[int]$cw,[int]$ch,[GraphicsUnit]::Pixel)
 }
-# 3-tier editorial translucent dark scrim:
-# Tier 1 (startY..fullY): invisible 0% entry curving via smoothstep to breathable midAlpha (~82%).
-# Tier 2 (fullY..anchorY): gentle glide behind text zone (~82% -> ~89%) preserving subtle background depth.
-# Tier 3 (anchorY..540): grounded bottom anchor settling to botAlpha (~92.5%) with zero side gaps.
-function Add-TranslucentFade([int]$startY=320,[int]$fullY=410,[int]$midAlpha=210,[int]$botAlpha=236) {
+# Shared text scrim (same curve as render-facebook-post-layout.ps1, which draws it at 2.5x).
+# fullY is the top of the text block. The fade starts 1.5 text-zone heights above it, reaches ~90% darkness
+# 0.3 zone heights above the first line and deepens to ~96% at the bottom, so every line sits on clean dark
+# while the photo melts in above. startY/midAlpha/botAlpha are kept for older calls; startY only extends it.
+function Add-TranslucentFade([int]$startY=320,[int]$fullY=410,[int]$midAlpha=230,[int]$botAlpha=245) {
  $prevSmooth=$g.SmoothingMode
  $g.SmoothingMode='None'
- $anchorY=[Math]::Min(520,[int][Math]::Round($fullY+(540-$fullY)*0.65))
- $anchorAlpha=[int][Math]::Round($midAlpha+($botAlpha-$midAlpha)*0.72)
- for ($y=$startY; $y -lt 540; $y++) {
-   if ($y -lt $fullY) {
-     $t=($y-$startY)/[double][Math]::Max(1,($fullY-$startY))
-     $s=($t*$t)*(3.0-2.0*$t)
-     $a=[int][Math]::Round($midAlpha*$s)
-   } elseif ($y -lt $anchorY) {
-     $t=($y-$fullY)/[double][Math]::Max(1,($anchorY-$fullY))
-     $s=($t*$t)*(3.0-2.0*$t)
-     $a=[int][Math]::Round($midAlpha+($anchorAlpha-$midAlpha)*$s)
+ $zone=540-$fullY
+ $solidY=[int][Math]::Round($fullY-0.30*$zone)
+ $begin=[int][Math]::Max(0,[Math]::Min($startY,[Math]::Round($solidY-1.20*$zone)))
+ for ($y=$begin; $y -lt 540; $y++) {
+   if ($y -lt $solidY) {
+     $t=($y-$begin)/[double][Math]::Max(1,($solidY-$begin))
+     $a=[int][Math]::Round(230*($t*$t)*(3.0-2.0*$t))
    } else {
-     $t=($y-$anchorY)/[double][Math]::Max(1,(540-$anchorY))
-     $a=[int][Math]::Round($anchorAlpha+($botAlpha-$anchorAlpha)*$t)
+     $t=($y-$solidY)/[double][Math]::Max(1,(540-$solidY))
+     $a=[int][Math]::Round(230+(245-230)*$t)
    }
    $br=[SolidBrush]::new([Color]::FromArgb($a,0,0,0))
    $g.FillRectangle($br,-1,$y,434,1)
@@ -68,7 +64,8 @@ function Add-TranslucentFade([int]$startY=320,[int]$fullY=410,[int]$midAlpha=210
  $g.SmoothingMode=$prevSmooth
 }
 # Center using the visible glyphs. Limit width so long headlines keep safe margins.
-function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.035,[switch]$Italic,$family=$face){
+# Every layout letters in Archivo Black with 1% tracking, the L16 lettering, unless a call passes another family.
+function Add-LineText([string]$str,$y,$size,$brush=$white,$x=216,$maxWidth=396,$tracking=.01,[switch]$Italic,$family=$archivoFace){
  $glyphs=[GraphicsPath]::new()
  $fmt=[StringFormat]::GenericTypographic
  $style=if($family.Name -match 'Archivo|Impact'){[FontStyle]::Regular}else{[FontStyle]::Bold}
@@ -225,6 +222,44 @@ for($i=0;$i -lt $oLines.Count;$i++){
 $gold.Dispose()
 Save-Card L16
 
+# Soft dark fade at the bottom of one grid cell (L17/L18 labels).
+function Add-CellFade([double]$x,[double]$y,[double]$w,[double]$h,[int]$maxAlpha=215){
+ $prev=$g.SmoothingMode;$g.SmoothingMode='None'
+ for($k=0;$k -lt [int]$h;$k++){$t=$k/[double][Math]::Max(1,$h);$a=[int][Math]::Round($maxAlpha*(($t*$t)*(3.0-2.0*$t)));$br=[SolidBrush]::new([Color]::FromArgb($a,0,0,0));$g.FillRectangle($br,[float]$x,[float]($y+$k),[float]$w,1);$br.Dispose()}
+ $g.SmoothingMode=$prev
+}
+# L17:INFO six labeled portraits above a headline band (render script draws the same at 2.5x).
+Start-Card
+$seam=[SolidBrush]::new([Color]::FromArgb(18,18,20));$gold=[SolidBrush]::new([Color]::FromArgb(255,212,42))
+$g.FillRectangle($seam,0,0,432,540)
+$names=@('ROSE MILLER','JUNE HOLT','KAY MASON','LILY GRANT','MAE COLE','ANNA REID')
+$roles=@('LEAD VOCALS','GUITAR','PIANO','HARMONY','BASS','FIDDLE')
+$notes=@('1929-2003','AGE 71','AGE 68','1946-2017','AGE 75','AGE 62')
+foreach($i in 0..5){$x=144*($i%3);$y=216*[Math]::Floor($i/3);Add-Photo ($i+1) ($x+1) ($y+1) 142 214;Add-CellFade ($x+1) ($y+120) 142 95
+ Add-LineText $names[$i] ($y+168) 16 $white ($x+72) 132 .01 -family $archivoFace
+ Add-LineText $roles[$i] ($y+187) 10 $white ($x+72) 132
+ Add-LineText $notes[$i] ($y+203) 13 $gold ($x+72) 132 .01 -family $archivoFace}
+$g.FillRectangle($seam,0,432,432,108)
+Add-LineText 'SIX VOICES, ONE STAGE' 471.12 24 $white 216 392 .01 -family $archivoFace
+Add-LineText 'THE 1974 COUNTRY TOUR' 500.88 24 $gold 216 392 .01 -family $archivoFace
+$seam.Dispose();$gold.Dispose()
+Save-Card L17
+
+# L18:INFO group then and now: archival row, headline band, recent row.
+Start-Card
+$seam=[SolidBrush]::new([Color]::FromArgb(18,18,20));$gold=[SolidBrush]::new([Color]::FromArgb(255,212,42))
+$g.FillRectangle($seam,0,0,432,540)
+$names=@('ROSE','JUNE','KAY','LILY');$then=@('24','31','28','22');$now=@('76','83','80','74')
+foreach($i in 0..7){$r=[Math]::Floor($i/4);$c=$i%4;$x=108*$c;$y=if($r -eq 0){0}else{326}
+ Add-Photo (@(1,2,3,4,5,6,7,8)[$i]) ($x+1) ($y+1) 106 212;Add-CellFade ($x+1) ($y+128) 106 85
+ Add-LineText $names[$c] ($y+172) 12 $white ($x+54) 98 .01 -family $archivoFace
+ Add-LineText (@($then,$now)[$r][$c]) ($y+191) 16 $gold ($x+54) 98 .01 -family $archivoFace}
+foreach($r in 0..1){$ty=if($r -eq 0){7}else{333};$g.FillRectangle($seam,7,$ty,56,22);Add-LineText (@('1974','2026')[$r]) ($ty+11) 14 $gold 35 50 .01 -family $archivoFace}
+Add-LineText 'THE 1974 COUNTRY TOUR' 257.84 26 $gold 216 392 .01 -family $archivoFace
+Add-LineText '52 YEARS LATER' 285.12 18 $white 216 392 .01 -family $archivoFace
+$seam.Dispose();$gold.Dispose()
+Save-Card L18
+
 # Preserve the original marker strokes on both paper samples.
 function Save-PaperCard($id,$source) {
   $sample=[Image]::FromFile("$root/sources/$source")
@@ -255,7 +290,17 @@ for($i=0;$i -lt $pLines.Count;$i++){
 }
 $ivory.Dispose();$ink.Dispose();$accent.Dispose()
 Save-Card QUESTION
-Save-PaperCard SIGN 'held-sign.png'
+# SIGN: blank sign photo lettered in Archivo Black like L16 (render script: -SignBox 180,627.5,722.5,550).
+Start-Card
+$blank=[Image]::FromFile("$root/sources/blank-sign.png");$g.DrawImage($blank,[Rectangle]::new(0,0,432,540));$blank.Dispose()
+$sLines=@('YOUR FIRST','COUNTRY','CONCERT?')
+$sSize=Get-PreviewUniformSize $sLines 40.0 265.9 .01 $archivoFace
+$sMax=(220*0.80)/((($sLines.Count-1)*1.24)+0.74);if($sSize -gt $sMax){$sSize=$sMax}
+$sStep=$sSize*1.24;$sFirst=361.0-(($sLines.Count-1)*$sStep/2.0)
+$ink=[SolidBrush]::new([Color]::FromArgb(20,20,20));$accent=[SolidBrush]::new([Color]::FromArgb(204,24,30))
+for($i=0;$i -lt $sLines.Count;$i++){$br=if($i -eq ($sLines.Count-1)){$accent}else{$ink};Add-LineText $sLines[$i] ($sFirst+$i*$sStep) $sSize $br 216.5 265.9}
+$ink.Dispose();$accent.Dispose()
+Save-Card SIGN
 Start-Card;Add-Photo 13 0 0 216 540;Add-Photo 11 216 0 216 540;Add-TranslucentFade 304 398 212 236;Add-LineText 'VS' 422 62 $white 216 384;Add-LineText 'SUNDAY NIGHT' 488 38 $white 216 384;Save-Card MATCHUP
 Start-Card;Add-Photo 12;Add-TranslucentFade 296 384 212 236;Add-LineText 'GAME STATS' 394 30 $white 216 384
 foreach($i in 0..2){$x=72+144*$i;Add-LineText @(312,24,3)[$i] 454 46 $white $x 127;Add-LineText @('YARDS','PASSES','TD')[$i] 494 19 $white $x 128}
@@ -264,7 +309,7 @@ $music.Dispose();$sports.Dispose()
 $editorial.Dispose()
 
 # Portable visual guide for assistants without access to the local app.
-$ids = @('L01','L02','L03','L04','L05','RIGHT','L06','BOTTOM','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','QUESTION','SIGN','MATCHUP','INFO')
+$ids = @('L01','L02','L03','L04','L05','RIGHT','L06','BOTTOM','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','L17','L18','QUESTION','SIGN','MATCHUP','INFO')
 $sheet = [Bitmap]::new(1680,1544)
 $canvas = [Graphics]::FromImage($sheet)
 $canvas.Clear([Color]::FromArgb(30,30,34))

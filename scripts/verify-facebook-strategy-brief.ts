@@ -24,7 +24,7 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   assert.ok(result.text.includes('"additional":'+(mode==="link_push"?3:["growth","traffic"].includes(mode)?2:1)),mode);
   assert.ok(result.text.includes("08:00"));
   assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
-  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "Compose the complete final layout first", "status draft", "media.png", "Verify each news story using one reliable source only", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
+  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "Compose the complete final layout first", "status draft", "media.png", "Find news with a Google search", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
   assert.ok(!result.text.includes("SECRET"));
   if (!result.allowWeb) {
     assert.doesNotMatch(result.text, /For every link post|hybrid link|blog workflow|Link blog chỉ|after a successful blog upload|for link slots|Never publish\./i);
@@ -105,7 +105,7 @@ assert.ok(withBlog.allowWeb && withBlog.text.includes("CUSTOM_RULE") && withBlog
 const linkWithBlog = strategyBrief({ ...input, posts: [...cohort, target], target, previous: { mode: "traffic" } as PageDevelopment });
 assert.ok(linkWithBlog.allowWeb && linkWithBlog.text.includes("https://example.org/story") && linkWithBlog.text.includes("blog/featured_cover.jpg") && !linkWithBlog.text.includes("In each new folder"));
 for (const { text } of [withBlog, linkWithBlog]) {
-  for (const token of ["one AI restoration and color pass per final image", "1280×720", "Phục dựng HD bằng AI một lượt", "Chưa làm nét bằng AI", "không tìm nguồn thứ hai", "Do not seek a second source", "Reuse the single verified source across Facebook and blog"]) assert.ok(text.includes(token), token);
+  for (const token of ["one AI restoration and color pass per final image", "1280×720", "Phục dựng HD bằng AI một lượt", "Chưa làm nét bằng AI", "hai báo lớn khớp nhau", "two major outlets in the results must agree", "Reuse the single verified source across Facebook and blog"]) assert.ok(text.includes(token), token);
   assert.doesNotMatch(text, /free of AI processing|Không dùng ảnh AI|Check original sources|check original dated sources first|Open the exact dated article|liệt kê điều cần kiểm chứng/i);
 }
 assert.ok(!link.includes("CUSTOM_RULE") && !link.includes("blog/article.md"));
@@ -161,12 +161,12 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
           assert.equal(selected.slots.length, selected.additional, context);
           const pairs = new Set(selected.slots.flatMap(s=>s.allowedPairs));
           assert.deepEqual(selected.slots.map(s=>s.time), selected.suggestedTimesVN,context);
-          assert.ok(text.includes("For EACH slot") && text.includes("Montserrat Bold (700)"),context);
+          assert.ok(text.includes("For EACH slot") && text.includes("Archivo Black uppercase, the L16 font"),context);
           for (const slot of selected.slots) {
             assert.ok(slot.allowedPairs.length,context);
             assert.ok(slot.topicAnchorRule && slot.topicAnchorRule.length > 20, context);
             assert.ok(Array.isArray(slot.anchorCandidates), context);
-            if (["Q","C","V"].includes(slot.role)) assert.ok(slot.allowedPairs.every(p=>!p.endsWith(":CLEAN")),context);
+            if (["Q","C","V"].includes(slot.role)) assert.ok(slot.allowedPairs.every(p=>!p.endsWith(":CLEAN") || (slot.role==="Q" && p==="L05:CLEAN")),context);
             if (documentary) assert.ok(slot.allowedPairs.every(p=>!/:SIGN|:MATCHUP/.test(p)),context);
           }
           if (pairs.has("L05:CLEAN")) assert.ok(text.includes(triptychShots[audience.topic]) && text.includes("RIGHT.png"),context);
@@ -217,7 +217,7 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
     if (!["politics", "news"].includes(niche)) {
     for (const detail of ["Preserve identity, age", "extend only the surrounding background", "camera-realistic AI scene", "Do not default to REAL_HD", "zero source photos"]) assert.ok(text.includes(detail), detail);
     }
-    for (const rule of ["imageStyle", "layoutVariant", "layout-guide.png", "head-and-shoulders", "skin texture", "Montserrat Bold (700)"]) assert.ok(text.includes(rule),rule);
+    for (const rule of ["imageStyle", "layoutVariant", "layout-guide.png", "head-and-shoulders", "skin texture", "Archivo Black uppercase, the L16 font"]) assert.ok(text.includes(rule),rule);
     assert.doesNotMatch(text, /6–8 px white gutter|sharpening for each original/);
     if (niche === "NFL") assert.ok(text.includes("America/Chicago") && text.includes("match team colors") && text.includes("Chiefs: red, gold and white"));
     if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /SIGN\.png|MATCHUP\.png/);

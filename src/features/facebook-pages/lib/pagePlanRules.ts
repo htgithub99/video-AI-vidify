@@ -10,15 +10,16 @@ import { topicProfile } from "./topicProfiles.js";
 
 type Pair = `${LayoutId}:${Treatment}`;
 export const formats = {
-  Q: ["Direct question about a person or situation", "comments", ["L01:QUESTION","L02:QUESTION","L16:OVERLAY"]],
+  // L05:CLEAN: the reference Pages' winning shape (three big photos of one star, no text, one-line caption).
+  Q: ["Direct question about a person or situation", "comments", ["L01:QUESTION","L02:QUESTION","L16:OVERLAY","L05:CLEAN"]],
   C: ["Community memory or fan experience", "comments", ["L02:SIGN","L02:QUESTION","L16:OVERLAY"]],
   V: ["Compare, predict or choose. Score predictions require OVERLAY. Use nine real options for L09.", "comments", ["L04:MATCHUP","L09:INFO","L16:OVERLAY"]],
   E: ["One human moment, 20–60 words", "reactions", ["L01:CLEAN","L02:CLEAN","L03:CLEAN","L13:CLEAN","L11:QUOTE"]],
-  S: ["Standalone story with a turning point", "shares", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L07:CLEAN","L08:CLEAN","L10:CLEAN","L13:CLEAN"]],
+  S: ["Standalone story with a turning point", "shares", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L07:CLEAN","L08:CLEAN","L10:CLEAN","L13:CLEAN","L18:INFO","L17:INFO"]],
   N: ["Verified development or sourced statement", "shares", ["L12:NEWS","L11:QUOTE","L15:CLEAN","L05:CLEAN","L06:CLEAN"]],
-  G: ["Explain one verified detail", "shares", ["L14:INFO","L14:CLEAN","L02:INFO","L06:CLEAN"]],
+  G: ["Explain one verified detail", "shares", ["L14:INFO","L14:CLEAN","L02:INFO","L06:CLEAN","L17:INFO"]],
   I: ["Article explaining a decision or consequence. NEWS only for real news.", "clicks", ["L14:INFO","L14:CLEAN","L06:CLEAN","L12:NEWS","L16:OVERLAY"]],
-  J: ["Article adding context to a turning point or verified timeline", "clicks", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L13:CLEAN"]],
+  J: ["Article adding context to a turning point or verified timeline", "clicks", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L13:CLEAN","L18:INFO"]],
 } as const satisfies Record<string, readonly [string,string,readonly Pair[]]>;
 export type Role = keyof typeof formats;
 export const linkRole = (r: Role) => r === "I" || r === "J";
@@ -80,6 +81,13 @@ function automatic(posts: readonly FacebookPost[], now: number, base: ReturnType
   return "steady";
 }
 
+/** A Page whose recent measured posts barely react: median reactions + comments under 5 at the latest scan (3+ posts, 14 days). */
+export function coldPage(posts: readonly FacebookPost[], now: number) {
+  const recent = period(posts, 14, now).filter(p => p.status === "posted" && p.metrics && !p.metrics.missing?.includes("reactions") && p.metrics.fetchedAt);
+  if (recent.length < 3) return false;
+  return (median(recent.map(p => (p.metrics.reactions || 0) + (p.metrics.comments || 0))) ?? 0) < 5;
+}
+
 // Turn the best non-discussion slot into a link: S/G first, otherwise the last story-like slot.
 function toLink(roles: Role[]) {
   let i = roles.findIndex(r=>r==="S" || r==="G");
@@ -130,12 +138,23 @@ export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, sta
       asked = true;
     }
   }
+  if (coldPage(posts, now)) {
+    // Cold Page: at least half of the non-link posts should be easy to answer.
+    const nonLink = roles.filter(r => !linkRole(r));
+    const easy = () => roles.filter(r => discussion(r)).length;
+    const need = Math.ceil(nonLink.length / 2);
+    for (let i = roles.length - 1; i >= 0 && easy() < need; i--) {
+      if (linkRole(roles[i]) || discussion(roles[i])) continue;
+      roles[i] = profile.questionEveryDays > 1 ? "C" : roles.includes("Q") ? "V" : "Q";
+    }
+  }
   return {active, cycleDay:active==="recovery" || active==="launch" ? index+1 : undefined, roles};
 }
 
 export function allowedPairs(role:Role, documentary:boolean, albumTaken:boolean) {
   return formats[role][2].filter(pair=>{
     const [id,style] = pair.split(":") as [LayoutId,Treatment];
+    if (role==="Q" && id==="L05" && documentary) return false; // news questions keep the question on the image
     return !(albumTaken && id==="L10") && layoutStyles(id,documentary).includes(style);
   });
 }

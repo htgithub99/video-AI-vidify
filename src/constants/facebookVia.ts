@@ -56,7 +56,7 @@ export const FB_DEFAULT_WEB_WRITING_RULES = {
     "– Nên tách mỗi đoạn 1 câu, vì hệ thống sẽ tự nhận diện đủ 70 từ chèn 1 ads, đừng để đoạn dài quá, team cứ tách nhỏ thoải mái",
     "– Bài viết cố gắng dài hơn (700–950 từ) và xuống dòng rõ ràng để tăng số lượng ads",
     "– Mỗi bài nên có nhiều hình thật HD (tối thiểu 4 hình 1280×720 kèm chú thích ngắn) cho tương tác tốt hơn",
-    "– Khớp 100% Tiêu đề + Ảnh mở đầu với bài Facebook; 3 câu đầu tiên (Above-the-fold) phải giải đáp ngay tình tiết bỏ lửng từ Caption FB để giữ khách ở lại quá 3 giây (tránh bị Facebook đánh giá thoát trang nhanh làm bóp Reach domain)",
+    "– Khớp 100% Tiêu đề + Ảnh mở đầu với bài Facebook; 3 câu đầu tiên (Above-the-fold) phải trả lời ngay điều caption FB và comment hứa hẹn để giữ khách ở lại quá 3 giây (tránh bị Facebook đánh giá thoát trang nhanh làm bóp Reach domain)",
     "– Không đặt quảng cáo hay pop-up che kín màn hình đầu tiên trên điện thoại; chèn thêm gợi ý bài đọc tiếp (Read Next) cùng chủ đề để tăng số trang đọc mỗi phiên",
     "- Các bài content kh đc 18+, chứa các n-word, phân biệt chủng tộc dễ bị gg quét",
   ].join("\n"),
@@ -1808,8 +1808,7 @@ export const FB_STRATEGY_STYLES = {
   AI_IMG_MODE_COLOR: "inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/18 border border-amber-400/40 text-[10px] font-extrabold text-amber-200 shrink-0",
   BTN_AI_ANALYZE:
     "fb-action-btn box-border inline-flex items-center justify-center gap-1.5 rounded-xl border border-transparent bg-[var(--studio-primary)] text-[var(--studio-on-primary)] px-3.5 text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed !min-h-[40px] !h-10 !max-h-[40px] whitespace-nowrap overflow-hidden",
-  BTN_DUE_SCAN:
-    "fb-action-btn box-border inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3.5 text-xs font-extrabold text-amber-400 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed !min-h-[40px] !h-10 !max-h-[40px] whitespace-nowrap overflow-hidden",
+  DUE_SCAN_COUNT: "ml-1 text-amber-400 font-extrabold tabular-nums",
   PLAN_CARD:
     "h-full min-h-0 max-h-[480px] lg:max-h-none rounded-2xl border border-slate-800/95 bg-slate-900/90 p-3.5 flex flex-col justify-between gap-2.5 shadow-md hover:border-purple-500/45 transition-all overflow-hidden",
   PLAN_CARD_LINK:
@@ -2419,7 +2418,6 @@ export const FB_VIA_TEXTS = {
     dueScanToastTitle: "{count} bài đến mốc quét số liệu",
     dueScanToastDesc: "Đã đến mốc đo 24h/72h — quét ngay để cập nhật phân tích.",
     dueScanToastAction: "Quét ngay",
-    dueScanToolbarBtn: "{count} bài đến mốc quét",
     dueScanToolbarTitle: "Bài đã đến mốc đo 1h/6h/24h/72h/7d. Nhấn để quét ngay.",
     fetchMetricsSuccessGraph: "Đã lấy số liệu qua Meta Graph API",
     fetchMetricsSuccessCdp: "Đã quét số liệu qua Chrome ẩn riêng",
@@ -3162,7 +3160,6 @@ export const FB_VIA_TEXTS = {
     dueScanToastTitle: "{count} post(s) due for metrics scan",
     dueScanToastDesc: "24h/72h checkpoint reached — scan now to update analytics.",
     dueScanToastAction: "Scan now",
-    dueScanToolbarBtn: "{count} due to scan",
     dueScanToolbarTitle: "Posts at a 1h/6h/24h/72h/7d checkpoint. Click to scan now.",
     fetchMetricsSuccessGraph: "Fetched stats via Meta Graph API",
     fetchMetricsSuccessCdp: "Scanned stats via isolated Chrome",
