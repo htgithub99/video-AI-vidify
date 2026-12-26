@@ -1,4 +1,5 @@
 import { projectPaginatedFacebookPosts } from "../../lib/paginatedPostsQuery.js";
+import { isLinkPointer } from "../../lib/linkPointer.js";
 import {uniqueTargets,scanKey} from "../../lib/smartScan.js";
 import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -625,6 +626,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     ...(isFacebookPostRole(existing?.role) ? { role: existing.role } : {}),
     imageStyle: existing?.imageStyle,
     layoutVariant: existing?.layoutVariant,
+    ...(isLinkPointer(existing?.linkPointer) ? { linkPointer: existing.linkPointer } : {}),
     imageSourceMode: existing?.imageSourceMode,
     status,
     scheduledAt,
@@ -655,6 +657,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     ...(isFacebookPostRole(meta.role) ? { role: meta.role } : {}),
     imageStyle: meta.imageStyle,
     layoutVariant: meta.layoutVariant,
+    ...(isLinkPointer(meta.linkPointer) ? { linkPointer: meta.linkPointer } : {}),
     caption: entry.caption,
     comment: entry.comment,
     blogTitle: blogRemoved ? "" : entry.blogTitle || meta.blog.title || "",

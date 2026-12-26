@@ -227,7 +227,8 @@ export function resolveLinkSlotCommentPair(
 
   const urlHit = /https?:\/\/[^\s"'<>[\]]+/i.exec(rawLinkCandidate)?.[0]?.replace(/[.,;:!?)]+$/, "") || "";
   const openableLinkUrl = urlHit && !urlHit.includes("...") && !urlHit.includes("…") && !urlHit.includes("<") ? urlHit : "";
-  const normalizedLinkComment = urlHit || fallbackDomain;
+  // The text around the URL is what earns the click: keep it, never reduce the comment to a bare URL.
+  const normalizedLinkComment = urlHit ? rawLinkCandidate.replace(/\bread\s+more\s*:\s*/i, "Full story: ") : fallbackDomain;
   const cleanSeed = rawSeedCandidate.replace(/https?:\/\/\S+/gi, "").replace(/\bread\s+more\s*:/gi, "").trim();
   // Mass mentions (@followers/@everyone) are engagement bait; strip them instead of adding them.
   const withoutMentions = cleanSeed.replace(/@(?:followers|everyone|highlight)\b\s*/gi, "").trim();
@@ -1478,12 +1479,12 @@ export function analyzeFacebookPageStrategy(
     const wordRange = captionRange(strategy,launch,context);
     const format = engagement ? (context ? "Một câu bối cảnh rồi hỏi." : "Hỏi nhanh ngay dòng đầu.")
       : golden ? "Kể 5–7 đoạn, mở bằng khoảnh khắc cụ thể, kết bằng lý do đọc tiếp."
-      : isLinkSlot ? "Đưa giá trị chính lên đầu, để link trong bình luận." : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
+      : isLinkSlot ? (isEn ? "Lead with the key fact, end with one honest pointer naming the extra the article adds; link in the comment." : "Đưa giá trị chính lên đầu, kết bằng một câu dẫn trung thực nêu đúng phần bài web có thêm; link trong bình luận.") : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
     return {wordRange,targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:new Date(targetDate+"T"+timeVn+":00+07:00").toISOString().slice(11,16)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
       imageSourceMode:"REAL_HD",visualSpec:"",
       captionSpec: wordRange.join("–") + (isEn ? " words. " : " từ. ") + format + " " + editorialGoals[launch ? "launch" : development.mode === "launch" ? "auto" : development.mode],
-      comment1Spec: isLinkSlot ? timingAdvice : engagement ? "Nêu một góc nhìn cụ thể, không lặp câu hỏi, không bịa trải nghiệm cá nhân." : isEn?"Invite discussion without a link.":"Gợi thảo luận tự nhiên, không link.",
+      comment1Spec: isLinkSlot ? timingAdvice + (isEn ? " · 1 new sourced detail + concrete reading benefit + \"Full story: <URL>\"; pin it." : " · 1 chi tiết mới có nguồn + lợi ích đọc cụ thể + \"Full story: <URL>\"; ghim bình luận.") : engagement ? "Nêu một góc nhìn cụ thể, không lặp câu hỏi, không bịa trải nghiệm cá nhân." : isEn?"Invite discussion without a link.":"Gợi thảo luận tự nhiên, không link.",
       rationale:policy.reason};
   });
 
@@ -1641,7 +1642,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
           `- **Quy trình 2 Bình luận chống bóp Reach:** ${slot.firstCommentDirection}`,
           `- **Bước 1 — Phút 0 (Bình luận mở bát bằng một câu hỏi thật, không @followers, giữ bài ở dạng 0-Link):**`,
           linkComments.minuteZeroSeedComment,
-          `- **Bước 2 — Sau 10–15 phút có tương tác đầu: 1 chi tiết mới + lời hứa giá trị cụ thể + "Full story: <URL>" (không rút gọn/chuyển hướng link):**`,
+          `- **Bước 2 — Sau 10–15 phút có tương tác đầu: 1 chi tiết mới + lời hứa giá trị cụ thể + "Full story: <URL>" (không rút gọn/chuyển hướng link), đăng xong ghim bình luận này:**`,
           linkComments.delayedLinkComment,
         ]
       : [

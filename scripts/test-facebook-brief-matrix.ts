@@ -1,6 +1,8 @@
 // Matrix regression for the "copy kế hoạch" brief: 13 topics x 7 growth modes x new/history Page x 2 dates.
 import assert from "node:assert/strict";
 import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
+import { pointerKind, pointerTest, clickRate24h } from "../src/features/facebook-pages/lib/linkPointer.js";
+import { CAPTION_LINK_BAIT_REGEX, META_DEMOTION_PHRASE_REGEX, resolveLinkSlotCommentPair } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
 import { dailyRoles, linkRole } from "../src/features/facebook-pages/lib/pagePlanRules.js";
 import { engagementBait } from "../src/features/facebook-pages/lib/engagementBait.js";
 import { baitMotives } from "../src/features/facebook-pages/lib/samplePlaybook.js";
@@ -121,6 +123,13 @@ for (const [topic, name, niche, subject] of pages) {
       }
     }
     if (roles.some(r => r === "I" || r === "J")) assert.match(text, /Full story: <URL>/, where + " link formula");
+    if (roles.some(r => r === "I" || r === "J")) {
+      assert.match(text, /end the caption with one honest pointer that names that specific extra/, where + " click pointer");
+      assert.match(text, /pin it as soon as it is posted/, where + " pin link comment");
+      assert.match(text, /Link pointer test \(24h link clicks per reach\): detail \d+ posts?, median [^;]+; visual \d+ posts?, median .+Today's first link post uses a (?:detail|visual) pointer/, where + " click test");
+      assert.match(text, /linkPointer \(\\"detail\\" or \\"visual\\"|linkPointer \("detail" or "visual"/, where + " post.json linkPointer");
+      assert.match(text, /bare pointers such as read more below, check the comments or link below/, where + " bare pointer banned");
+    }
     if (mode === "launch" && !profile.launchLinkDays.length) assert.ok(!roles.some(r => r === "I" || r === "J"), where + " launch link");
     assert.match(text, /TIMELY CHECK \(about 5 minutes/, where + " timely check");
     assert.match(text, /Tribute and death rules: confirm with two reliable sources/, where + " tribute rules");
@@ -254,3 +263,45 @@ for (const f of fresh) for (const mode of modes) {
 assert.equal(freshBriefs, 21);
 
 console.log(`PASS ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources`);
+
+// The honest pointer example must not look like bait to any of our own checks.
+{
+  const pointer = "The full timeline and four more photos from that night are in the first comment.";
+  assert.ok(!CAPTION_LINK_BAIT_REGEX.test(pointer) && !META_DEMOTION_PHRASE_REGEX.test(pointer) && !engagementBait(pointer), "honest pointer passes audits");
+  assert.ok(CAPTION_LINK_BAIT_REGEX.test("Full story in the comments 👇👇"), "bare pointer still flagged");
+  const pair = resolveLinkSlotCommentPair({ sampleFirstComment: "Which song came first?", sampleSecondComment: "She wrote it on hotel paper in 1974. The article has the original lyric sheet. Read more: https://example.com/jolene-story" });
+  assert.match(pair.delayedLinkComment, /hotel paper in 1974.*Full story: https:\/\/example\.com\/jolene-story/, "link comment keeps its hook");
+  assert.equal(pair.openableLinkUrl, "https://example.com/jolene-story");
+}
+
+// Link pointer test: saved kind wins, older captions are read, 24h clicks per reach decide.
+{
+  assert.equal(pointerKind({ caption: "Her 1974 session. Four more photos from that night are in the first comment." }), "visual");
+  assert.equal(pointerKind({ caption: "She wrote it in one night. Why she cut the last verse is in the first comment." }), "detail");
+  assert.equal(pointerKind({ caption: "A quiet night in Nashville." }), undefined);
+  assert.equal(pointerKind({ caption: "Photos in the first comment.", linkPointer: "detail" }), "detail");
+  const now = Date.parse("2026-12-26T12:00:00Z");
+  let order = 0;
+  const linkPost = (kind: "detail" | "visual", clicksAt24: number, reachAt24: number, daysAgo: number) => {
+    const posted = new Date(now - daysAgo * 86400000).toISOString();
+    const at = new Date(Date.parse(posted) + 24 * 3600000).toISOString();
+    return { order: ++order, status: "posted", postedAt: posted, scheduledAt: posted, caption: "Story.", comment: "Full story: https://example.com/a", linkPointer: kind, blogUrl: "https://example.com/a",
+      metrics: { reach: reachAt24 * 2, reactions: 1, comments: 1, shares: 0, linkClicks: clicksAt24 * 2, fetchedAt: now.toString(), source: null, web: { linkedAt: posted },
+        history: [{ at, reach: reachAt24, linkClicks: clicksAt24, reactions: 1, comments: 1, shares: 0 }] } } as unknown as FacebookPost;
+  };
+  const young = linkPost("visual", 50, 100, 0.5);
+  assert.equal(clickRate24h(young, now), undefined, "younger than 24h is not measured");
+  assert.equal(clickRate24h(linkPost("detail", 20, 1000, 3), now), 0.02);
+  const even = [linkPost("detail", 20, 1000, 9), linkPost("visual", 21, 1000, 8)];
+  const t1 = pointerTest(even, now);
+  assert.equal(t1.winner, undefined, "too few posts");
+  assert.equal(t1.next, "detail", "alternate after a visual post");
+  const many = [1, 2, 3].flatMap((i) => [linkPost("detail", 10, 1000, 20 - i * 2), linkPost("visual", 30, 1000, 19 - i * 2)]);
+  const t2 = pointerTest(many, now);
+  assert.equal(t2.winner, "visual", "visual clearly ahead");
+  assert.equal(t2.next, "visual", "winner used again unless it ran twice in a row");
+  const t3 = pointerTest([...many, linkPost("visual", 30, 1000, 1)], now);
+  assert.equal(t3.next, "detail", "after two winners in a row recheck the other kind");
+  const close = [1, 2, 3].flatMap((i) => [linkPost("detail", 20, 1000, 20 - i * 2), linkPost("visual", 22, 1000, 19 - i * 2)]);
+  assert.equal(pointerTest(close, now).winner, undefined, "a lead under 20% is no winner");
+}

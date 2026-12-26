@@ -10,6 +10,7 @@ import {
   layoutBrief,
   layoutHistory,
   layoutGuidePath,
+  layoutIds,
   layoutPreviewPath,
   layouts,
   layoutsEn,
@@ -34,11 +35,13 @@ const TREATMENT_DESCRIPTIONS_VI: Record<Treatment, string> = {
   OVERLAY: "Chữ trắng đậm nghiêng, căn giữa trên vùng tối dần ở chân ảnh, không dải tin.",
 };
 
+const LAYOUT_COUNT = layoutIds.length;
+
 const PHOTO_LAYOUT_TEXTS = {
   vi: {
-    btn: "16 bố cục",
+    btn: `${LAYOUT_COUNT} bố cục`,
     stylesTab: "8 kiểu trình bày",
-    modalTitle: "16 bố cục ảnh & Hiệu quả Page",
+    modalTitle: `${LAYOUT_COUNT} bố cục ảnh & Hiệu quả Page`,
     modalSub: "Thống kê 90 ngày (mốc đo 24h ±4h, xếp hạng khi ≥ 5 bài) · Nhấn vào ảnh mẫu để phóng to",
     filterAll: "Tất cả",
     filterLink: "Ưu tiên link",
@@ -64,9 +67,9 @@ const PHOTO_LAYOUT_TEXTS = {
     locale: "vi-VN",
   },
   en: {
-    btn: "16 layouts",
+    btn: `${LAYOUT_COUNT} layouts`,
     stylesTab: "8 visual styles",
-    modalTitle: "16 Photo Layouts & Page Performance",
+    modalTitle: `${LAYOUT_COUNT} Photo Layouts & Page Performance`,
     modalSub: "90-day stats (24h ±4h checkpoint, ranked at ≥ 5 posts) · Click any sample photo to zoom",
     filterAll: "All",
     filterLink: "Link priority",

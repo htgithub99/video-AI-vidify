@@ -76,6 +76,7 @@ export interface DiskPostJson {
   role?: import("../../../../types/facebookVia.js").FacebookPostRole;
   imageStyle?: import("../../lib/photoLayouts.js").Treatment;
   layoutVariant?: "RIGHT" | "BOTTOM";
+  linkPointer?: import("../../../../types/facebookVia.js").LinkPointer;
   schemaVersion: number;
   order: number;
   contentKind: FacebookPostContentKind;

@@ -189,6 +189,7 @@ export interface FacebookPostMetrics {
   source: FacebookPostMetricsSource | null;
   insights?: FacebookPostMetricsInsights;
 }
+export type LinkPointer = "detail" | "visual";
 export interface FacebookPost {
   aiLayoutSuggestion?: LayoutId;
   layoutId?: LayoutId | null;
@@ -197,6 +198,8 @@ export interface FacebookPost {
   publishedWithoutImage?: boolean;
   imageStyle?: import("../features/facebook-pages/lib/photoLayouts.js").Treatment;
   layoutVariant?: "RIGHT" | "BOTTOM";
+  /** Kind of extra the link caption's pointer promises; compared on 24h clicks per reach. */
+  linkPointer?: LinkPointer;
   id: string;
   order: number;
   viaId: string;
