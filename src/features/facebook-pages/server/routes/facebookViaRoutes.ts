@@ -9,6 +9,7 @@ import {
   fetchAllFacebookPagePostMetrics,
   fetchAndSaveFacebookPageFollowers,
   fetchFacebookPagePostMetrics,
+  generateFacebookPostCommentReplies,
   getFacebookPageAds,
   getFacebookPageAiMarketingPlan,
   getFacebookPageAiMarketingPlanStatus,
@@ -266,6 +267,10 @@ router.post(
 router.post(
   FB_VIA_ROUTES.POST_LINK_HIJACK_BY_ID,
   handle((req) => runFacebookPostLinkHijackPlan(req.params.id, req.params.postId, req.body)),
+);
+router.post(
+  FB_VIA_ROUTES.POST_REPLY_COMMENTS_BY_ID,
+  handle((req) => generateFacebookPostCommentReplies(req.params.id, req.params.postId, req.body)),
 );
 router.get(FB_VIA_ROUTES.ASSETS_BY_ID, (req: ExpressRequest, res: ExpressResponse) => {
   const page = String(req.query.page || "");

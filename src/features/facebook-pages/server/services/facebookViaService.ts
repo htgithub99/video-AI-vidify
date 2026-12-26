@@ -6,7 +6,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { analysisFailure, isAnalysisFailure } from "../../lib/analysisFailure.js";
 import { blogLink } from "../../lib/linkDraft.js";
 import { publicationStamp } from "../../lib/linkAccounting.js";
-import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
+import { cleanWeb, isLink, samples } from "../../lib/marketingAnalytics.js";
+import { pageAudience } from "../../lib/pageAudience.js";
 import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
@@ -25,6 +26,8 @@ import type {
   FacebookFetchPageFollowersResult,
   FacebookFetchPostMetricsResult,
   FacebookAnalysisProgress,
+  FacebookGenerateCommentReplyInput,
+  FacebookGenerateCommentReplyResult,
   FacebookGeneratePostLinkHijackInput,
   FacebookGeneratePostLinkHijackResult,
   FacebookPage,
@@ -68,6 +71,7 @@ import {
   getLinkAnalysis,
   readSavedFacebookAiMarketingPlan,
 } from "./facebookAiMarketingService.js";
+import { executePostCommentReplyGeneration } from "./facebookCommentReplyService.js";
 import { checkFacebookViaSessionOpen, closeFacebookViaBrowser, openFacebookViaBrowser } from "./facebookBrowserService.js";
 import { fetchFacebookPageFollowers, fetchFacebookPostMetricsByUrl } from "./facebookPostMetricsFetcher.js";
 import { defaultPageScheduleConfig, isFacebookPostSubfolder, normalizeBlogStatus, normalizePostMetrics, resolveExistingSubdir, resolvePagePostsRoot, resolvePagesRootPath, scanBranding, scanPageAds, scanPageFolderNames, scanPages, scanPost, scanPosts, writePageMetaJsonFile, writePostJsonFile, type DiskPostBlogStatus, type DiskPostJson, type ScannedPage, type ScannedPost } from "./facebookScanService.js";
@@ -1425,6 +1429,42 @@ export async function fetchFacebookPagePostMetrics(viaId: string, postId: string
     post: toFacebookPostDto(viaId, parsedId.pageFolder, latest, nextMeta),
     source: fetched.source,
   };
+}
+export async function generateFacebookPostCommentReplies(
+  viaId: string,
+  postId: string,
+  rawInput?: FacebookGenerateCommentReplyInput,
+): Promise<FacebookGenerateCommentReplyResult> {
+  const parsedId = parsePagePostId(postId);
+  if (!parsedId) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+  const pagesRoot = await resolveViaPagesRoot(viaId);
+  const pageFolderPath = containedPath(pagesRoot, parsedId.pageFolder);
+  const postsRoot = await resolvePagePostsRoot(pageFolderPath);
+  const postFolderPath = containedPath(postsRoot, parsedId.postFolder);
+  const stat = await fs.promises.stat(postFolderPath).catch(() => null);
+  if (!stat || !stat.isDirectory()) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+
+  const [pages, facebookPosts] = await Promise.all([
+    listFacebookViaPages(viaId),
+    listFacebookPagePosts(viaId, parsedId.pageFolder, FB_VIA_SCAN.SCOPE_POST),
+  ]);
+  const page = pages.find((item) => item.folderName === parsedId.pageFolder);
+  if (!page) throw new Error(FB_VIA_ERRORS.INVALID_PATH);
+  const targetPost = facebookPosts.find((item) => item.folderName === parsedId.postFolder);
+  if (!targetPost) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
+
+  const audience = pageAudience(page, facebookPosts);
+  const hasWebLink = isLink(targetPost) || Boolean(targetPost.blogUrl.trim());
+
+  return executePostCommentReplyGeneration({
+    pageName: page.name,
+    pageNiche: page.niche,
+    pageBio: page.bio,
+    topic: audience.topic,
+    targetPost,
+    hasWebLink,
+    rawInput,
+  });
 }
 export async function runFacebookPostLinkHijackPlan(
   viaId: string,

@@ -2,7 +2,7 @@ import { readyPageCaption } from "../lib/pageCaption.js";
 import { actualLayout, layouts, layoutsEn, isTreatment, treatments, variantFor } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, MessageSquareReply, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -29,6 +29,7 @@ import { FacebookCollapsibleChips } from "./FacebookCollapsibleChips.js";
 import { FacebookDatePopover } from "./FacebookDatePopover";
 import { FacebookPaginationBar } from "./FacebookPaginationBar.js";
 import { FacebookOldItemsCleanupModal, FacebookSelectedPostsDeleteModal, filterOldPostCandidates } from "./FacebookPostDeleteModals.js";
+import { FacebookCommentReplyModal } from "./FacebookCommentReplyModal.js";
 import { FacebookPostReorderModal } from "./FacebookPostReorderModal.js";
 const hasPostWebArticle = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
 const hasScannedPostMetrics = (metrics: FacebookPostMetrics): boolean =>
@@ -178,6 +179,7 @@ const PostCard = ({
   reordering,
   onToggleCheck,
   onOpenReorder,
+  onOpenReplyModal,
   onOpenInWebTab,
   onDeleteSingle,
   onUpdated,
@@ -193,6 +195,7 @@ const PostCard = ({
   reordering: boolean;
   onToggleCheck: (folderName: string) => void;
   onOpenReorder: (post: FacebookPost) => void;
+  onOpenReplyModal: (post: FacebookPost) => void;
   onOpenInWebTab?: (post: FacebookPost) => void;
   onDeleteSingle: (post: FacebookPost) => void;
   onUpdated: (updated: FacebookPost) => void;
@@ -505,6 +508,16 @@ const PostCard = ({
                 <BookOpen className={PS.ICON_3_5} />
               </Button>
             )}
+            <Button
+              variant={FB_VIA_UI.UNSTYLED}
+              type={FB_VIA_UI.TYPE_BUTTON}
+              title={t.commentReplyOpenTitle}
+              aria-label={t.commentReplyOpenTitle}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onOpenReplyModal(post)}
+              className={cn(PS.CARD_HEADER_ICON_BTN, isPosted && PS.POSTED_INTERACTIVE)}>
+              <MessageSquareReply className={PS.ICON_3_5} />
+            </Button>
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
@@ -828,6 +841,8 @@ export function FacebookPostPanel({
   pageFolder,
   pageName,
   pageUsername,
+  pageNiche,
+  pageBio,
   avatarUrl,
   schedule,
   currentLang,
@@ -839,6 +854,8 @@ export function FacebookPostPanel({
   pageFolder: string;
   pageName: string;
   pageUsername?: string;
+  pageNiche?: string;
+  pageBio?: string;
   avatarUrl: string;
   schedule?: FacebookPageScheduleConfig;
   currentLang: Lang;
@@ -866,6 +883,7 @@ export function FacebookPostPanel({
   const [oldCleanupOpen, setOldCleanupOpen] = useState(false);
   const [deletingPosts, setDeletingPosts] = useState(false);
   const [reorderTarget, setReorderTarget] = useState<FacebookPostSummaryOption | null>(null);
+  const [replyTargetPost, setReplyTargetPost] = useState<FacebookPost | null>(null);
   const [reordering, setReordering] = useState(false);
   const [reorderEpoch, setReorderEpoch] = useState(0);
   const [loadedKey, setLoadedKey] = useState(() => (initialCached ? targetKey : ""));
@@ -1388,6 +1406,7 @@ export function FacebookPostPanel({
                 reordering={reordering}
                 onToggleCheck={toggleCheckFolder}
                 onOpenReorder={openReorderSingle}
+                onOpenReplyModal={setReplyTargetPost}
                 onOpenInWebTab={onOpenInWebTab}
                 onDeleteSingle={openDeleteSingle}
                 onUpdated={handlePostUpdated}
@@ -1401,6 +1420,15 @@ export function FacebookPostPanel({
       <FacebookSelectedPostsDeleteModal targets={deleteTargets} scope={FB_VIA_SCAN.SCOPE_POST} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setDeleteTargets([])} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookOldItemsCleanupModal isOpen={oldCleanupOpen} scope={FB_VIA_SCAN.SCOPE_POST} allItems={allItemsSummary} todayKey={todayKey} deleting={deletingPosts} t={t} onClose={() => !deletingPosts && setOldCleanupOpen(false)} onConfirm={(folders, hard) => void executeDeleteFolders(folders, hard)} />
       <FacebookPostReorderModal target={reorderTarget} allSlots={allItemsSummary} schedule={schedule} reordering={reordering} t={t} onClose={() => !reordering && setReorderTarget(null)} onConfirm={(sourceFolder, targetOrder) => void executeReorderPost(sourceFolder, targetOrder)} />
+      <FacebookCommentReplyModal
+        post={replyTargetPost}
+        pageName={pageName}
+        pageNiche={pageNiche}
+        pageBio={pageBio}
+        currentLang={currentLang}
+        t={t}
+        onClose={() => setReplyTargetPost(null)}
+      />
       <Modal
         isOpen={Boolean(syncCutoffLabel)}
         onClose={closeSyncOverdueModal}

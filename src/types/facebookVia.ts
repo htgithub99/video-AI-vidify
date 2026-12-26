@@ -549,3 +549,21 @@ export interface FacebookWebWritingRulesInput {
   intro?: string;
   rulesText: string;
 }
+export type FacebookCommentReplyTone = "auto" | "engage" | "concise" | "link";
+export interface FacebookCommentReplyOption {
+  replyEn: string;
+  meaningVi: string;
+}
+export interface FacebookCommentReplyItem {
+  fanComment: string;
+  replies: FacebookCommentReplyOption[];
+}
+export interface FacebookGenerateCommentReplyInput {
+  commentsText: string;
+  tone?: FacebookCommentReplyTone;
+}
+export interface FacebookGenerateCommentReplyResult {
+  items: FacebookCommentReplyItem[];
+  provider: string;
+  model: string;
+}

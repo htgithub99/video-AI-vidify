@@ -1,6 +1,7 @@
 import { LinkTime, LinkTimeTrigger } from "./ScanEvidence.js";
 import { scanGroups, uniqueTargets, dueAt, movement, scanKey, type ScanFilter } from "../lib/smartScan.js";
 import { FacebookAnalysisOptionsModal } from "./FacebookAnalysisOptionsModal.js";
+import { FacebookCommentReplyModal } from "./FacebookCommentReplyModal.js";
 import { strategyBrief } from "../lib/strategyBrief.js";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import { growthModes } from "../lib/pageAnalysisOptions.js";
@@ -12,7 +13,7 @@ import { vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { decision, isLink, stageLimit } from "../lib/marketingAnalytics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Activity, AlertTriangle, ArrowUpRight, BarChart3, Check, CheckCircle2, Clock, Copy, ExternalLink, Eye, FileText, Filter, Flame, Heart, HelpCircle, Image as ImageIcon, KeyRound, Link2, Lock, MessageCircle, RefreshCw, Rocket, Share2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, TrendingUp, Unlock, Users, X, type LucideIcon } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, BarChart3, Check, CheckCircle2, Clock, Copy, ExternalLink, Eye, FileText, Filter, Flame, Heart, HelpCircle, Image as ImageIcon, KeyRound, Link2, Lock, MessageCircle, MessageSquareReply, RefreshCw, Rocket, Share2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, TrendingUp, Unlock, Users, X, type LucideIcon } from "lucide-react";
 import { localizeCommentSignal } from "../lib/commentSignals.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { Button } from "../../../components/ui/Button.js";
@@ -860,6 +861,7 @@ function PostSyncCompactRow({
   t,
   onPostUpdated,
   onOpenHijackModal,
+  onOpenReplyModal,
 }: {
   post: FacebookPost;
   en: boolean;
@@ -870,6 +872,7 @@ function PostSyncCompactRow({
   t: FbViaTextSet;
   onPostUpdated: (updated: FacebookPost) => void;
   onOpenHijackModal: (target: FacebookPost) => void;
+  onOpenReplyModal: (target: FacebookPost) => void;
 }) {
   const [urlDraft, setUrlDraft] = useState(post.postUrl);
   const [saving, setSaving] = useState(false);
@@ -1070,6 +1073,16 @@ function PostSyncCompactRow({
           ) : (
             <span className={SS.SYNC_EMPTY_PILL_40}>{t.strategyNoMetricsYet}</span>
           )}
+          <Button
+            variant={FB_VIA_UI.UNSTYLED}
+            type={FB_VIA_UI.TYPE_BUTTON}
+            title={t.commentReplyOpenTitle}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onOpenReplyModal(post)}
+            className={SS.SYNC_HIJACK_BTN}>
+            <MessageSquareReply className={PS.ICON_3_5} />
+            <span>{t.commentReplyBtn}</span>
+          </Button>
           {isZeroLinkCandidate && (
             <Button
               variant={FB_VIA_UI.UNSTYLED}
@@ -1138,6 +1151,7 @@ export function FacebookStrategyTab({
   const previousDevelopment: PageDevelopment = {recoveryStart: recoveryStart || undefined,phase:1,summary:"",history:[],checkpoints:[],mode:briefMode,startDate:launchStart || undefined};
   const [optionsPage,setOptionsPage] = useState("");
   const [hijackModalPostId, setHijackModalPostId] = useState<string | null>(null);
+  const [replyModalPostId, setReplyModalPostId] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [scanningFollowers, setScanningFollowers] = useState(false);
   const [followerLinkModalOpen, setFollowerLinkModalOpen] = useState(false);
@@ -1699,6 +1713,7 @@ export function FacebookStrategyTab({
                       t={t}
                       onPostUpdated={handlePostUpdated}
                       onOpenHijackModal={(target) => setHijackModalPostId(target.id)}
+                      onOpenReplyModal={(target) => setReplyModalPostId(target.id)}
                     />
                   );
                 })}
@@ -2165,6 +2180,16 @@ export function FacebookStrategyTab({
         onCopyText={copyText}
         onPostUpdated={handlePostUpdated}
         onClose={() => setHijackModalPostId(null)}
+      />
+      <FacebookCommentReplyModal
+        post={posts.find((item) => item.id === replyModalPostId) ?? null}
+        pageName={page.name}
+        pageNiche={page.niche}
+        pageBio={page.bio}
+        topic={pageAudience(page, posts).topic}
+        currentLang={currentLang}
+        t={t}
+        onClose={() => setReplyModalPostId(null)}
       />
     </div>
   );
