@@ -188,7 +188,8 @@ export function audienceBrief(a: PageAudience) {
   const evidence = a.themes.map(t => t.name + " (" + t.measured + " bài) · " + [t.reactions, t.comments, t.shares].join(" / "));
   return [
     a.focus + " · " + a.label, a.reference,
-    "Độc giả dự kiến · " + a.audience,
+    // Skipped when the caller already shows the readers (PAGE PROFILE).
+    ...(a.audience ? ["Độc giả dự kiến · " + a.audience] : []),
     a.angle, "Hình ảnh · " + a.visual, "Nguồn gợi ý · " + a.sources,
     "Dữ liệu 30 ngày · " + a.measuredCount + " bài đã đo.",
     ...(evidence.length ? ["Trung vị cảm xúc / bình luận / chia sẻ theo chủ đề hoặc hashtag", ...evidence] : []),

@@ -83,7 +83,7 @@ export function extraPostTime(date: string, now: number, busy: readonly number[]
   return undefined;
 }
 
-export function timelyBrief(opts: { topic?: string; date: string; now: number; niche?: string; mode: string; busy: readonly number[]; planned: readonly string[]; noExtra?: boolean }) {
+export function timelyBrief(opts: { topic?: string; date: string; now: number; niche?: string; mode: string; busy: readonly number[]; planned: readonly string[]; noExtra?: boolean; profile?: boolean }) {
   const g = topicGroup(opts.topic);
   const occasions = occasionsAround(opts.date);
   const month = Number(opts.date.slice(5, 7));
@@ -93,7 +93,7 @@ export function timelyBrief(opts: { topic?: string; date: string; now: number; n
   const cut = niche.length <= 320 ? niche : niche.slice(0, Math.max(niche.slice(0, 320).lastIndexOf(". "), niche.slice(0, 320).lastIndexOf(", ")));
   const watch = cut.replace(/[.,;\s]+$/, "");
   const lines = [
-    "TIMELY CHECK (about 5 minutes, before writing any slot): search the last " + (g === "news" ? "6–24" : "24–48") + " hours for " + scanTargets[g] + (watch ? ". People and subjects this Page covers: " + watch : "")
+    "TIMELY CHECK (about 5 minutes, before writing any slot): search the last " + (g === "news" ? "6–24" : "24–48") + " hours for " + scanTargets[g] + (opts.profile ? ". Watch the people and subjects in PAGE PROFILE (Core subjects first)" : watch ? ". People and subjects this Page covers: " + watch : "")
       + ". Also check \"on this day\" for the target date: birthdays, death anniversaries, wedding anniversaries or famous releases of those people (round-number anniversaries first). Record privately what you found or \"none\". Use an item only if this Page's audience would genuinely care; skip gossip, rumours and anything unconfirmed.",
     occasions.length ? "Occasions near " + opts.date + ": " + occasions.map(o => o.name + " (" + o.date + (o.offset === 0 ? ", the target date" : "") + ")").join("; ")
       + ". When one falls on the target date, give one non-link slot (prefer S or E, keep its role and layout options) an angle tied to it: " + occasionAngle[g] + ". Keep it true and specific; no generic greeting post, no holiday asks for likes or shares." : "",

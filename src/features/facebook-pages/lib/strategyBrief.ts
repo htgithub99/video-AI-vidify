@@ -165,7 +165,7 @@ export function strategyBrief(input: Input) {
     "Vietnam time at copy: " + localTime + ".",
     "Snapshot UTC " + new Date(now).toISOString() + " · schedule in Asia/Ho_Chi_Minh (UTC+7). Recheck current time before recommending action.",
     pageProfileBrief(page, audience.topic, audience.audience, posts.filter(p => p.status === "posted").length),
-    audienceBrief({ ...audience, focus: page.name }), // the niche itself is already in PAGE PROFILE
+    audienceBrief({ ...audience, focus: page.name, audience: "" }), // niche and readers are already in PAGE PROFILE
     topicIdentityRule(audience.topic),
     "Question angles, vary across posts: " + JSON.stringify(audience.questions),
     "Compare only like-aged groups of at least five. Smaller samples are hypotheses. Separate facts from tone and topic estimates. Do not infer CTR from engagement.",
@@ -289,7 +289,7 @@ export function strategyBrief(input: Input) {
     const choices = [{dailyTotal:booked.count+additional, additional, maxNewLinks:availableLinks, suggestedEngagement,
       suggestedStories:additional-suggestedEngagement-availableLinks, suggestedTimesVN, linkPostTimesVN, slots: slots.map(slot=>({
         ...slot,
-        topicAnchorRule: topicIdentityRule(audience.topic),
+        topicAnchorRule: "Follow the Page identity rule above.",
         anchorCandidates,
         pageCandidates:candidatesFor(slot),
         playbook: slotPlaybook(slot.role, audience.topic),
@@ -297,7 +297,7 @@ export function strategyBrief(input: Input) {
       }))}];
     if (!additional) {
       return {text:["No additional posts. Do not create, upload or publish anything new. Explain in Vietnamese that the date is full or no suitable slot remains.",
-        timelyBrief({ topic: audience.topic, date, now, niche: page.niche, mode: activeMode, busy: booked.busy, planned: [], noExtra: true })
+        timelyBrief({ topic: audience.topic, date, now, niche: page.niche, mode: activeMode, busy: booked.busy, planned: [], noExtra: true, profile: true })
           + "\nOn a full day the only allowed change is this: when the timely check finds a time-critical item, rewrite the latest unpublished non-link draft for it (same folder, time and layout options); never touch posted or scheduled-with-link posts.",
         craftBrief({ topic: audience.topic, bio: page.bio, niche: page.niche, cold: coldPage(posts, now) }),
         JSON.stringify({page:page.name,date,activeMode,booked:booked.booked,busyMinutesFromMidnight:booked.busy,choices})].join("\n\n"),startDate,recoveryStart,allowWeb:false};
@@ -313,7 +313,7 @@ export function strategyBrief(input: Input) {
       planningAdvice(activeMode, schedule.phase, availableLinks, true),
       sampleGuide(audience.topic),
       topicProfileBrief(audience.topic),
-      timelyBrief({ topic: audience.topic, date, now, niche: page.niche, mode: activeMode, busy: booked.busy, planned: suggestedTimesVN }),
+      timelyBrief({ topic: audience.topic, date, now, niche: page.niche, mode: activeMode, busy: booked.busy, planned: suggestedTimesVN, profile: true }),
       craftBrief({ topic: audience.topic, bio: page.bio, niche: page.niche, cold: coldPage(posts, now) }),
       playbookRule,
       layoutModeRule[activeMode] ?? "",
@@ -379,7 +379,7 @@ export function strategyBrief(input: Input) {
             " Restoration and background extension do not count toward this limit.",
       "Choose the image mode first, then a compatible layout. Give ID, reason, source count, output count and safe crop. Numbers in parentheses count real source photos. Output one file except L10. " +
         (documentary || !generatedFits ? "" : "For generated scenes use a single composition and zero source photos. ") +
-        "For image files use full bleed 4:5 1080×1350, no stretching, outer frames or cut faces. Avoid repeated layouts. Only L10 is an album of 3–5 separate files. " + (albumTaken ? "No further album on the selected date." : "Max one album per day."),
+        "For image files use full bleed 4:5 1080×1350, no stretching, outer frames or cut faces. Avoid repeated layouts. " + (albumTaken ? "No further album on the selected date." : "Max one album per day."),
       "Pick exactly one imageStyle from the brackets on the chosen layout. Preserve its geometry and seams over general style advice.",
       layoutIds.flatMap(id => {
         const styles = relevant(id);
@@ -389,7 +389,7 @@ export function strategyBrief(input: Input) {
       usedLayout("L05") && "L05: layoutVariant RIGHT uses RIGHT.png with hero on right. Omit layoutVariant for a left hero.",
       (usedLayout("L17") || usedLayout("L18")) && "L17/L18 group layouts: real photos only (never AI portraits of real people), one person per cell, same crop height and eye line across a row. Every label is verified: names as credited, role or position in that work, ages computed from verified birth dates on the post date; a death year only when two major outlets confirm it. If you cannot find every photo within the search time, choose another allowed layout instead of leaving a cell empty or repeating a face.",
       usedLayout("L17") && "L17: six cells in reading order; each label is NAME (line 1), role or position (line 2), years or age (line 3, gold). The headline band says what links the six people in 1–2 short lines, never a death or claim not verified.",
-      usedLayout("L18") && "L18: four people; top row archival photos from the same work, season or era (colourise black-and-white ones), bottom row recent photos of the same people in the same order. Row tags carry the two years; each cell shows the name and the age at that year; the band between the rows names the work and the gap, e.g. \"<TITLE> · <N> YEARS LATER\".",
+      usedLayout("L18") && "L18: four people as in the layout entry (colourise black-and-white archival photos). Row tags carry the two years; each cell shows the name and the age at that year; the band between the rows names the work and the gap, e.g. \"<TITLE> · <N> YEARS LATER\".",
       usedLayout("L06") && "L06 defaults top, optional BOTTOM (L06).",
       usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for short questions, 5–14 words.",
       usedStyles.has("SIGN") && "SIGN: a genuine photo of a blank sign or a photorealistic AI fan scene holding a blank sign (AI label), lettered afterwards by the shared renderer with -SignBox. Use 5–14 words.",

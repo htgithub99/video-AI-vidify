@@ -54,7 +54,7 @@ for (const [topic, name, niche, subject] of pages) {
       const block = text.split("\n\n").find(s => s.startsWith("TIMELY CHECK"));
       assert.ok(block, where + " timely block");
       assert.ok(block!.includes(g === "news" ? "last 6–24 hours" : "last 24–48 hours"), where + " window");
-      assert.ok(block!.includes(niche), where + " watch list");
+      assert.ok(block!.includes("Watch the people and subjects in PAGE PROFILE") && text.includes(niche), where + " watch list");
       assert.match(block!, /on this day/, where + " on this day");
       assert.match(block!, /Tribute and death rules/, where);
       const craft = text.split("\n\n").find(s => s.startsWith("WRITING STANDARD"));

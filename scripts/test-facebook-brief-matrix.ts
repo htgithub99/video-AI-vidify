@@ -81,6 +81,15 @@ for (const [topic, name, niche, subject] of pages) {
     if (group !== "news") assert.match(text, /Q and C center one named [^\n]*own bond with them[^\n]*Several names belong only in V slots/, where + " one star per question");
     assert.match(text, /never repeat a story or event this Page used in the last 14 days, but do return to the stars readers love most/, where + " star loyalty");
     assert.doesNotMatch(text, /\.\. /, where + " double period");
+    // New quality rules appear exactly once per plan (no duplicated requirements).
+    const once = (re: RegExp, name: string) => assert.equal((text.match(new RegExp(re.source, "g")) || []).length, 1, where + " once: " + name);
+    once(/Every slot, news or not: check each name, year, title, role and event against a reliable source/, "fact check");
+    once(/quotation marks only when a source gives them verbatim/, "verbatim quotes");
+    once(/Never feature the same person or couple in two posts on the same day/, "same-day person");
+    once(/start the comment with the key, one choice per line/, "choice key");
+    once(/show each person at the time of the work, year or event the caption names/, "photo era");
+    once(/use the same kind of photo in every cell/, "grid consistency");
+    once(/Match lighting, color and era across panels/, "panel match");
     assert.ok(text.includes("standalone story " + profile.story.join("–")), where + " story length " + profile.story.join("–"));
     assert.doesNotMatch(text, /Do not seek a second source|tình tiết bỏ lửng|fresh news item from the last 6 hours/, where + " old rules");
     const standLine = text.split("\n").find(l => l.startsWith("Page standouts"));
@@ -111,7 +120,7 @@ for (const [topic, name, niche, subject] of pages) {
       if (!posts.length && grp.length) assert.ok(!grp.includes(sl.allowedPairs[0]), where + " group layout not first");
     }
     if (/\nL17 · Six-portrait name grid/.test(text)) assert.match(text, /L17\/L18 group layouts: real photos only[\s\S]*L17: six cells in reading order/, where + " L17 notes");
-    if (/\nL18 · Group then and now/.test(text)) assert.match(text, /L18: four people; top row archival/, where + " L18 notes");
+    if (/\nL18 · Group then and now/.test(text)) assert.match(text, /L18: four people as in the layout entry \(colourise black-and-white archival photos\)\. Row tags/, where + " L18 notes");
     if (!/\nL1[78] · /.test(text)) assert.doesNotMatch(text, /L17\/L18 group layouts/, where + " no stray group notes");
     else groupBriefs++;
     for (const q of slots.filter(x => x.role === "Q")) {
@@ -211,6 +220,7 @@ const realPages = [
   { name: "Silver Screen Keepsakes", rel: false, niche: "Classic Hollywood and 1970s–1990s film legends. Behind-the-scenes stories, quiet acts of kindness, enduring careers, and viewer memories. Keanu Reeves, Tom Selleck, Sam Elliott, Kevin Costner, Clint Eastwood, Robin Williams, Patrick Swayze, Harrison Ford, Sandra Bullock, Betty White and other iconic actors. Independent fan storytelling in American English.", bio: "Behind the classic roles, timeless film memories, and the real-life grace of Hollywood's most unforgettable legends." },
 ];
 let real = 0;
+const clean = (v: string) => v.replace(/\s+/g, " ").trim();
 for (const rp of realPages) for (const topic of ["film", "celebrity", "entertainment"]) for (const mode of modes) {
   const page = { name: rp.name, username: rp.name.replace(/ /g, "").toLowerCase(), category: "Digital creator", followersCount: 700, niche: rp.niche, bio: rp.bio, folderName: rp.name, folderPath: "D:/SEO FACEBOOK/pages/" + rp.name, viaId: "v", topic } as unknown as FacebookPage;
   const { text } = strategyBrief({ page, posts: coldPosts(rp.name), blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
@@ -221,14 +231,21 @@ for (const rp of realPages) for (const topic of ["film", "celebrity", "entertain
   assert.match(prof, new RegExp("@" + rp.name.replace(/ /g, "").toLowerCase()), where + " handle");
   assert.match(prof, rp.rel ? /Core subjects: Kurt Russell & Goldie Hawn; Tom Hanks & Rita Wilson;.*Paul Newman & Joanne Woodward\./ : /Core subjects: Keanu Reeves; Tom Selleck;.*Betty White\. .*era \(1970s–1990s\)/, where + " subjects");
   assert.equal(/- Focus: the relationship itself/.test(prof), rp.rel, where + " focus");
+  assert.equal((prof.match(rp.rel ? /Tom Hanks & Rita Wilson/g : /Tom Selleck/g) || []).length, 1, where + " names listed once");
+  const covers = prof.split("\n").find(l => l.startsWith("- What it covers: "))!;
+  assert.match(covers, rp.rel ? /^- What it covers: Enduring celebrity marriages.*spotlight\. Independent fan storytelling/ : /^- What it covers: Classic Hollywood and 1970s–1990s film legends\. Behind-the-scenes stories/, where + " covers: " + covers);
+  assert.doesNotMatch(covers, rp.rel ? /Goldie Hawn/ : /Keanu Reeves/, where + " covers without the name list");
+  assert.equal(text.split(clean(rp.bio).slice(0, 40)).length - 1, 1, where + " bio once");
   assert.match(prof, /Return most often to the ones readers react to most, with a new story each time/, where + " star loyalty in profile");
   assert.equal(/Q and C center one named couple or pair of friends/.test(text), rp.rel, where + " couple question");
   if (rp.rel) assert.match(text, /Page voice: a friend who loves real love and friendship stories/, where + " relationship voice");
   else assert.doesNotMatch(text, /loves real love and friendship stories/, where + " backstage voice");
   assert.match(text, /theme only; do not copy its wording/, where);
   assert.doesNotMatch(text, /\.\. /, where + " double period");
-  const watch = text.match(/People and subjects this Page covers: (.*?)\. Also check/)![1];
-  assert.doesNotMatch(watch, /Independent( fan)?$/, where + " truncated watch list: " + watch.slice(-40));
+  assert.match(text, /TIMELY CHECK[^\n]*Watch the people and subjects in PAGE PROFILE \(Core subjects first\)\. Also check/, where + " timely watch points to the profile");
+  assert.doesNotMatch(text, /People and subjects this Page covers/, where + " niche not repeated in timely check");
+  assert.equal((text.match(/Expected readers: |Độc giả dự kiến · /g) || []).length, 1, where + " readers once");
+  assert.equal((text.match(/Page identity rule: /g) || []).length, 1, where + " identity rule once");
   const cover = text.split("\n").find(l => l.startsWith("Data coverage"));
   if (cover && /Below 75%/.test(cover)) assert.equal(/Gaps:/.test(cover), /for due posts/.test(cover), where + " scan ask only with gaps: " + cover);
   const limit = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).budget.limit as number;
