@@ -40,23 +40,23 @@ function Add-Photo([int]$i,[int]$x=0,[int]$y=0,[int]$w=432,[int]$h=540,[double]$
  $g.DrawImage($src,[Rectangle]::new($x,$y,$w,$h),[int]($xs[$c]+3+($sw-$cw)/2),[int]($ys[$r]+3+($sh-$ch)*$top),[int]$cw,[int]$ch,[GraphicsUnit]::Pixel)
 }
 # Shared text scrim (same curve as render-facebook-post-layout.ps1, which draws it at 2.5x).
-# fullY is the top of the text block. The fade starts 1.5 text-zone heights above it, reaches ~90% darkness
-# 0.3 zone heights above the first line and deepens to ~96% at the bottom, so every line sits on clean dark
-# while the photo melts in above. startY/midAlpha/botAlpha are kept for older calls; startY only extends it.
+# fullY is the top of the text block (zone = 540 - fullY). Below solidY (0.06 zone above the text) it darkens
+# from 88% to 96%; above it the shadow fades out softly as 225 * exp(-(d / 0.36 zone)^1.4), with no visible edge.
+# startY/midAlpha/botAlpha are kept for older calls.
 function Add-TranslucentFade([int]$startY=320,[int]$fullY=410,[int]$midAlpha=230,[int]$botAlpha=245) {
  $prevSmooth=$g.SmoothingMode
  $g.SmoothingMode='None'
- $zone=540-$fullY
- $solidY=[int][Math]::Round($fullY-0.30*$zone)
- $begin=[int][Math]::Max(0,[Math]::Min($startY,[Math]::Round($solidY-1.20*$zone)))
- for ($y=$begin; $y -lt 540; $y++) {
-   if ($y -lt $solidY) {
-     $t=($y-$begin)/[double][Math]::Max(1,($solidY-$begin))
-     $a=[int][Math]::Round(230*($t*$t)*(3.0-2.0*$t))
+ $zone=[double](540-$fullY)
+ $solidY=$fullY-0.06*$zone
+ $sigma=[Math]::Max(1.0,0.36*$zone)
+ for ($y=0; $y -lt 540; $y++) {
+   if ($y -ge $solidY) {
+     $t=($y-$solidY)/[Math]::Max(1.0,(540-$solidY))
+     $a=[int][Math]::Round(225+(245-225)*$t)
    } else {
-     $t=($y-$solidY)/[double][Math]::Max(1,(540-$solidY))
-     $a=[int][Math]::Round(230+(245-230)*$t)
+     $a=[int][Math]::Round(225*[Math]::Exp(-[Math]::Pow(($solidY-$y)/$sigma,1.4)))
    }
+   if ($a -lt 1) { continue }
    $br=[SolidBrush]::new([Color]::FromArgb($a,0,0,0))
    $g.FillRectangle($br,-1,$y,434,1)
    $br.Dispose()

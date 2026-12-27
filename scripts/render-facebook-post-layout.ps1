@@ -206,23 +206,24 @@ function Draw-CoverImage([Graphics]$gfx, [string]$photoPath, [float]$x, [float]$
 }
 
 # Shared text scrim, exact 2.5x of Add-TranslucentFade in generate-layout-preview-pngs.ps1.
-# fullY is the top of the text block. The fade starts 1.5 text-zone heights above it, reaches ~90% darkness
-# 0.3 zone heights above the first line and deepens to ~96% at the bottom, so every line sits on clean dark
-# while the photo melts in above. startY/midAlpha/botAlpha are kept for older calls; startY only extends it.
+# fullY is the top of the text block (zone = 1350 - fullY). Like a natural shadow: below
+# solidY (0.06 zone above the text) it darkens from 88% to 96% at the bottom; above it the shadow
+# fades out softly as 225 * exp(-(d / 0.36 zone)^1.4), so there is no visible top edge and faces,
+# shoulders and props above the text stay clear. startY/midAlpha/botAlpha are kept for older calls.
 function Add-TranslucentBottomFade([Graphics]$gfx, [int]$startY = 800, [int]$fullY = 1025, [int]$midAlpha = 230, [int]$botAlpha = 245) {
   $prev = $gfx.SmoothingMode
   $gfx.SmoothingMode = 'None'
-  $zone = 1350 - $fullY
-  $solidY = [int][Math]::Round($fullY - 0.30 * $zone)
-  $begin = [int][Math]::Max(0, [Math]::Min($startY, [Math]::Round($solidY - 1.20 * $zone)))
-  for ($y = $begin; $y -lt 1350; $y++) {
-    if ($y -lt $solidY) {
-      $t = ($y - $begin) / [double][Math]::Max(1, ($solidY - $begin))
-      $a = [int][Math]::Round(230 * ($t * $t) * (3.0 - 2.0 * $t))
+  $zone = [double](1350 - $fullY)
+  $solidY = $fullY - 0.06 * $zone
+  $sigma = [Math]::Max(1.0, 0.36 * $zone)
+  for ($y = 0; $y -lt 1350; $y++) {
+    if ($y -ge $solidY) {
+      $t = ($y - $solidY) / [Math]::Max(1.0, (1350 - $solidY))
+      $a = [int][Math]::Round(225 + (245 - 225) * $t)
     } else {
-      $t = ($y - $solidY) / [double][Math]::Max(1, (1350 - $solidY))
-      $a = [int][Math]::Round(230 + (245 - 230) * $t)
+      $a = [int][Math]::Round(225 * [Math]::Exp(-[Math]::Pow(($solidY - $y) / $sigma, 1.4)))
     }
+    if ($a -lt 1) { continue }
     $br = [SolidBrush]::new([Color]::FromArgb($a, 0, 0, 0))
     $gfx.FillRectangle($br, -2, $y, 1084, 1)
     $br.Dispose()
