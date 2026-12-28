@@ -1419,7 +1419,11 @@ export async function saveScannedMetrics(pageFolderPath:string, entry:ScannedPos
       (latest.diskMeta?.postUrl!==entry.diskMeta?.postUrl && scanKey(meta.postUrl)!==scanKey(fetched.normalizedUrl)) ||
       (old.fetchedAt && Date.parse(old.fetchedAt)>Date.parse(fresh.fetchedAt!))) throw new Error("Bài đã thay đổi, hãy quét lại");
     const metrics:FacebookPostMetrics={
-      ...fresh,source:fetched.source,web:old.web,history:samples({...fresh,source:fetched.source,history:samples(old)}),
+      ...fresh,
+      ...(old.views && old.views > 0 ? { views: old.views } : {}),
+      source:fetched.source,
+      web:old.web,
+      history:samples({...fresh,source:fetched.source,history:samples(old)}),
       // The previous observation remains in history, not in the new sample.
       insights:mergePostMetricsInsights(old.insights,fresh.insights),
     };

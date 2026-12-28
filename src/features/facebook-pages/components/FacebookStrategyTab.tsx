@@ -985,31 +985,39 @@ function PostSyncCompactRow({
         </div>
 
         <div className={SS.SYNC_METRICS_COL}>
-          {hasStats ? (
+          {hasStats || (post.metrics.views ?? 0) > 0 ? (
             <div className={SS.SYNC_METRICS_GROUP_40}>
-              <span className="inline-flex items-center gap-1 text-pink-500" title={t.metricReactions}>
-                <Heart className={PS.ICON_3} />
-                <span className="text-[var(--studio-text)]">
-                  {post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-purple-500" title={t.metricComments}>
-                <MessageCircle className={PS.ICON_3} />
-                <span className="text-[var(--studio-text)]">
-                  {post.metrics.missing?.includes("comments") ? "—" : post.metrics.comments.toLocaleString("en-US")}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-cyan-500" title={t.metricShares}>
-                <Share2 className={PS.ICON_3} />
-                <span className="text-[var(--studio-text)]">
-                  {post.metrics.missing?.includes("shares") ? "—" : post.metrics.shares.toLocaleString("en-US")}
-                </span>
-              </span>
-              {post.metrics.reach > 0 && (
-                <span className="inline-flex items-center gap-1 text-emerald-500" title={t.metricReach}>
+              {(post.metrics.views || post.metrics.reach) > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 text-emerald-500"
+                  title={post.metrics.views ? t.postViews : t.metricReach}>
                   <Eye className={PS.ICON_3} />
-                  <span className="text-[var(--studio-text)]">{post.metrics.reach.toLocaleString("en-US")}</span>
+                  <span className="text-[var(--studio-text)]">
+                    {(post.metrics.views || post.metrics.reach).toLocaleString("en-US")}
+                  </span>
                 </span>
+              )}
+              {hasStats && (
+                <>
+                  <span className="inline-flex items-center gap-1 text-pink-500" title={t.metricReactions}>
+                    <Heart className={PS.ICON_3} />
+                    <span className="text-[var(--studio-text)]">
+                      {post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-purple-500" title={t.metricComments}>
+                    <MessageCircle className={PS.ICON_3} />
+                    <span className="text-[var(--studio-text)]">
+                      {post.metrics.missing?.includes("comments") ? "—" : post.metrics.comments.toLocaleString("en-US")}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-cyan-500" title={t.metricShares}>
+                    <Share2 className={PS.ICON_3} />
+                    <span className="text-[var(--studio-text)]">
+                      {post.metrics.missing?.includes("shares") ? "—" : post.metrics.shares.toLocaleString("en-US")}
+                    </span>
+                  </span>
+                </>
               )}
             </div>
           ) : (

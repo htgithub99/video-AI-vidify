@@ -8,7 +8,7 @@ import {
 import { actualLayout, layouts, layoutsEn, isTreatment, treatments, variantFor } from "../lib/photoLayouts.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, MessageSquareReply, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, BookOpen, Calendar, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Copy, Eye, FileText, Film, Globe, Heart, Image as ImageIcon, LayoutGrid, Link2, MessageCircle, MessageSquareReply, RefreshCw, Share2, SlidersHorizontal, Sparkles, Trash2, Users, X } from "lucide-react";
 import { ImagePreviewModal, type ImagePreviewState } from "../../../components/common/ImagePreviewModal.js";
 import { LoadingIcon } from "../../../components/common/LoadingIcon.js";
 import { StudioVideoPlayer } from "../../../components/common/StudioPlayer.js";
@@ -40,6 +40,21 @@ import { FacebookPostReorderModal } from "./FacebookPostReorderModal.js";
 const hasPostWebArticle = (post: FacebookPost): boolean => Boolean(post.blogBody.trim() || post.blogAssets.length > 0 || post.blogTitle.trim() || post.blogSlug.trim() || post.blogUrl.trim());
 const hasScannedPostMetrics = (metrics: FacebookPostMetrics): boolean =>
   Boolean(metrics.fetchedAt || metrics.reactions > 0 || metrics.comments > 0 || metrics.shares > 0);
+const parseViewsDigits = (raw: string): number => {
+  const digits = raw.replace(/[^\d]/g, "");
+  if (!digits) return 0;
+  const parsed = Number(digits.slice(0, 10));
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+};
+const formatViewsInput = (raw: string | number | undefined): string => {
+  const numeric =
+    typeof raw === "number"
+      ? Number.isFinite(raw) && raw > 0
+        ? Math.round(raw)
+        : 0
+      : parseViewsDigits(String(raw || ""));
+  return numeric > 0 ? numeric.toLocaleString(FB_VIA_UI.LOCALE_EN) : "";
+};
 const getLocalDateKey = (date = new Date()): string => FB_VIA_UI.dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
 const formatDateKeyLabel = (dateKey: string): string => {
   const parts = dateKey.split(FB_VIA_UI.HYPHEN).map(Number);
@@ -211,7 +226,7 @@ const PostCard = ({
   const [scheduledAt, setScheduledAt] = useState(() => toInputDateTime(post.scheduledAt));
   const [postedAt, setPostedAt] = useState(() => toInputDateTime(post.postedAt));
   const [postUrl, setPostUrl] = useState(post.postUrl);
-  const [views, setViews] = useState(post.metrics.views ? String(post.metrics.views) : "");
+  const [views, setViews] = useState(() => formatViewsInput(post.metrics.views));
   const [notes, setNotes] = useState(post.notes);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -231,7 +246,7 @@ const PostCard = ({
     setPostedAt(toInputDateTime(post.postedAt));
     setPostUrl(post.postUrl);
     setNotes(post.notes);
-    setViews(post.metrics.views ? String(post.metrics.views) : "");
+    setViews(formatViewsInput(post.metrics.views));
   }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes, post.metrics.views]);
   useEffect(() => {
     setSelectedFile((current) => (current && post.assets.some((asset) => asset.fileName === current) ? current : resolvePrimaryAsset(post)?.fileName || ""));
@@ -271,7 +286,7 @@ const PostCard = ({
   const scheduledDisplay = hasDualDates ? formatShortDate(scheduledIso) : scheduledText;
   const postedDisplay = hasDualDates ? formatShortDate(postedIso) : postedText;
   const canExpand = expanded || isOverflowing;
-  const persistPatch = async (patch: FacebookPostPatch, showSavingState = true) => {
+  const persistPatch = async (patch: FacebookPostPatch, showSavingState = true, customToastMessage?: string) => {
     if (savingRef.current) return;
     savingRef.current = true;
     if (showSavingState) setSaving(true);
@@ -283,14 +298,16 @@ const PostCard = ({
       setPostedAt(toInputDateTime(updated.postedAt));
       setPostUrl(updated.postUrl);
       setNotes(updated.notes);
+      setViews(formatViewsInput(updated.metrics.views));
       onUpdated(updated);
-      toast.success(t.statusSaved);
+      toast.success(customToastMessage || t.statusSaved);
     } catch (error) {
       setStatus(post.status);
       setScheduledAt(toInputDateTime(post.scheduledAt));
       setPostedAt(toInputDateTime(post.postedAt));
       setPostUrl(post.postUrl);
       setNotes(post.notes);
+      setViews(formatViewsInput(post.metrics.views));
       toast.error(getErrorMessage(error, t.loadError));
     } finally {
       savingRef.current = false;
@@ -313,14 +330,25 @@ const PostCard = ({
     setPostedAt(toInputDateTime(resolvedPostedIso));
     void persistPatch(patchPayload, false);
   };
+  const savedViews = post.metrics.views && post.metrics.views > 0 ? post.metrics.views : 0;
+  const enteredViews = parseViewsDigits(views);
+  const viewsChanged = enteredViews !== savedViews;
+  const urlChanged = postUrl.trim() !== post.postUrl.trim();
+  const handleSaveViewsOnly = () => {
+    if (!isPosted || !viewsChanged) return;
+    void persistPatch({ metrics: { views: enteredViews } }, true, t.postViewsSavedToast);
+  };
   const handleSaveDetails = () => {
     if (isPosted) {
-      const enteredViews = Number(views.replace(/[^\d]/g, ""));
-      const viewsChanged = Number.isFinite(enteredViews) && enteredViews > 0 && enteredViews !== (post.metrics.views ?? 0);
-      void persistPatch({
-        postUrl: postUrl.trim(),
-        ...(viewsChanged ? { metrics: { views: enteredViews } } : {}),
-      });
+      const toastMsg = viewsChanged && !urlChanged ? t.postViewsSavedToast : t.statusSaved;
+      void persistPatch(
+        {
+          postUrl: postUrl.trim(),
+          ...(viewsChanged ? { metrics: { views: enteredViews } } : {}),
+        },
+        true,
+        toastMsg,
+      );
       return;
     }
     void persistPatch({
@@ -415,8 +443,30 @@ const PostCard = ({
   const displayPostTitle = FB_VIA_UI.postDisplayTitle(t.postUnitPrefix, post.order, post.folderName);
   const openableLivePostUrl = useMemo(() => resolveFirstHttpUrl(postUrl), [postUrl]);
   const hasSavedPostLink = Boolean(post.postUrl.trim());
-  const saveDetailsBtnLabel = saving ? t.working : isPosted ? (hasSavedPostLink ? t.updatePostLinkBtn : t.savePostLinkBtn) : t.saveStatus;
+  const saveDetailsBtnLabel = saving
+    ? t.working
+    : isPosted
+      ? viewsChanged && urlChanged
+        ? t.savePostLinkAndViewsBtn
+        : viewsChanged
+          ? t.savePostViewsBtn
+          : hasSavedPostLink
+            ? t.updatePostLinkBtn
+            : t.savePostLinkBtn
+      : t.saveStatus;
   const hasMetrics = hasScannedPostMetrics(post.metrics);
+  const hasSavedViews = savedViews > 0;
+  const activeViewsForRate = enteredViews > 0 ? enteredViews : savedViews;
+  const totalInteractions = post.metrics.reactions + post.metrics.comments + post.metrics.shares;
+  const liveEngagementText =
+    activeViewsForRate > 0 && totalInteractions > 0
+      ? FB_VIA_UI.withViewsRateTokens(
+          t.postViewsEngagementRate,
+          ((totalInteractions * 100) / activeViewsForRate).toFixed(1),
+          totalInteractions.toLocaleString(FB_VIA_UI.LOCALE_EN),
+          activeViewsForRate.toLocaleString(FB_VIA_UI.LOCALE_EN),
+        )
+      : "";
   return (
     <div className={cn(PS.CARD_BASE, isPosted ? PS.CARD_POSTED : PS.CARD_UNPOSTED, isChecked && PS.CARD_CHECKED_RING)}>
       <div className={PS.CARD_TOP}>
@@ -608,8 +658,16 @@ const PostCard = ({
                 </Button>
               )}
             </div>
-            {(hasMetrics || openableLivePostUrl) && (
+            {(hasMetrics || hasSavedViews || openableLivePostUrl) && (
               <div className={PS.CARD_METRICS_LINE}>
+                {hasSavedViews && (
+                  <span
+                    className={cn(PS.CARD_METRIC_VIEWS, isPosted && PS.POSTED_MUTED)}
+                    title={FB_VIA_UI.specChip(t.postViews, savedViews.toLocaleString(FB_VIA_UI.LOCALE_EN))}>
+                    <Eye className={PS.ICON_3} />
+                    <span>{savedViews.toLocaleString(FB_VIA_UI.LOCALE_EN)}</span>
+                  </span>
+                )}
                 {hasMetrics && (
                   <>
                     <span className={cn(PS.CARD_METRIC_LIKE, isPosted && PS.POSTED_MUTED)} title={FB_VIA_UI.specChip(t.metricReactions, post.metrics.reactions.toLocaleString(FB_VIA_UI.LOCALE_EN))}>
@@ -832,13 +890,81 @@ const PostCard = ({
             </div>
           </label>
           {isPosted && (
-            <label className={PS.MANAGE_FIELD} title={t.postViewsHint}>
-              <span>{t.postViews}</span>
-              <StudioInput inputMode="numeric" value={views} onChange={(event) => setViews(event.target.value)} placeholder="0" className={cn(PS.CONTROL, S.CONTROL_FLEX)} />
-            </label>
+            <div className={PS.MANAGE_FIELD}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={PS.MANAGE_LABEL_INLINE} title={t.postViewsHint}>
+                  <Eye className={PS.ICON_3} />
+                  <span>{t.postViews}</span>
+                </span>
+                <span
+                  className={cn(
+                    "text-[10.5px] font-semibold normal-case tracking-normal truncate",
+                    liveEngagementText ? "text-emerald-400" : "text-[var(--studio-text-muted)]",
+                  )}
+                  title={t.postViewsHint}>
+                  {liveEngagementText || t.postViewsSourceBadge}
+                </span>
+              </div>
+              <div className={PS.MANAGE_URL_ROW}>
+                <StudioInput
+                  inputMode="numeric"
+                  value={views}
+                  spellCheck={false}
+                  autoComplete={FB_VIA_UI.AUTO_COMPLETE_OFF}
+                  title={t.postViewsHint}
+                  placeholder={t.postViewsPlaceholder}
+                  onChange={(event) => setViews(formatViewsInput(event.target.value))}
+                  onKeyDown={(event) => {
+                    if (event.key === FB_VIA_UI.KEY_ENTER && viewsChanged) {
+                      event.preventDefault();
+                      void handleSaveViewsOnly();
+                    }
+                  }}
+                  className={cn(PS.CONTROL, S.CONTROL_FLEX, "font-mono font-bold")}
+                />
+                {views.length > 0 && (
+                  <Button
+                    variant={FB_VIA_UI.UNSTYLED}
+                    type={FB_VIA_UI.TYPE_BUTTON}
+                    title={t.postViewsClearTitle}
+                    aria-label={t.postViewsClearTitle}
+                    disabled={saving || fetchingMetrics}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setViews("");
+                      if (savedViews > 0) {
+                        void persistPatch({ metrics: { views: 0 } }, true, t.postViewsSavedToast);
+                      }
+                    }}
+                    className={PS.INLINE_ROW_ICON_BTN}>
+                    <X className={PS.ICON_3_5} />
+                  </Button>
+                )}
+                <Button
+                  variant={FB_VIA_UI.UNSTYLED}
+                  type={FB_VIA_UI.TYPE_BUTTON}
+                  title={viewsChanged ? t.savePostViewsBtn : t.postViewsHint}
+                  disabled={saving || fetchingMetrics || !viewsChanged}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void handleSaveViewsOnly()}
+                  className={cn(PS.BTN, "!px-3 shrink-0", viewsChanged && PS.BTN_PRIMARY)}>
+                  {saving ? (
+                    <LoadingIcon className={PS.ICON_3_5_SPIN} />
+                  ) : !viewsChanged && savedViews > 0 ? (
+                    <CheckCircle2 className={PS.ICON_3_5_COPIED} />
+                  ) : (
+                    <Check className={PS.ICON_3_5} />
+                  )}
+                  <span>{!viewsChanged && savedViews > 0 ? t.postViewsSavedBadge : t.postViewsQuickSaveBtn}</span>
+                </Button>
+              </div>
+            </div>
           )}
           <label className={PS.MANAGE_FIELD}>
-            <span>{t.postNotes}</span>
+            <span className={PS.MANAGE_LABEL_INLINE}>
+              <FileText className={PS.ICON_3} />
+              {t.postNotes}
+            </span>
             <StudioTextarea rows={3} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />
           </label>
           <div className={PS.MANAGE_FOOTER_BETWEEN}>
