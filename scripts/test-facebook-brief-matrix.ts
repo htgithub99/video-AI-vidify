@@ -180,7 +180,7 @@ for (const [topic, name, niche] of pages) for (const mode of modes) {
   const { text } = strategyBrief({ page, posts: coldPosts(name), blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
   const where = topic + "/" + mode + "/cold";
   assert.match(text, /COLD PAGE/, where);
-  const slots = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0].slots as { role: string; purpose: string; contentFormat: string; allowedPairs: string[]; series?: string; commentThemes?: string[] }[];
+  const slots = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0].slots as { role: string; time: string; purpose: string; contentFormat: string; allowedPairs: string[]; series?: string; commentThemes?: string[] }[];
   const nonLink = slots.filter(s => s.role !== "I" && s.role !== "J");
   // Date-bound formats always carry an undated fallback; no slot promises to feature replies;
   // a recap only with scanned comments; sports-only wording stays on sports Pages; the format leads the layout.
@@ -190,8 +190,13 @@ for (const [topic, name, niche] of pages) for (const mode of modes) {
     if (s.series && /^Fan stories recap/.test(s.series)) assert.ok(s.commentThemes?.length, where + " recap without comments");
     if (topicGroup(topic) !== "sports") assert.doesNotMatch(s.purpose, /Score predictions/, where);
     if (/^matchup /.test(s.contentFormat) && s.allowedPairs.some(p => p.startsWith("L04:"))) assert.match(s.allowedPairs[0], /^L04:/, where);
+    if (/^matchup /.test(s.contentFormat) && s.allowedPairs.some(p => p.startsWith("L04:"))) assert.ok(s.allowedPairs.every(p => p.startsWith("L04:")) && /exempt from the layout rotation/.test((s as { layoutRule?: string }).layoutRule ?? ""), where + " matchup needs both choices");
+    const usDay = (s as { usDay?: string; time?: string }).usDay, time = (s as { time?: string }).time ?? "";
+    if (time < "12:00") assert.match(usDay ?? "", /never call the target date's birthday/, where + " " + time); else assert.equal(usDay, undefined, where + " " + time);
   }
   assert.doesNotMatch(text, /will feature a few|We'll feature/i, where);
+  if (text.includes("MATCHUP: -Title")) assert.match(text, /-Subtitle is required/, where + " matchup subtitle");
+  if (text.includes("MATCHUP: -Title")) assert.match(text, topicGroup(topic) === "sports" ? /MATCHUP: -Title is only the short centre word: pass -Title "VS"/ : /MATCHUP: -Title is only the short centre word: pass -Title "OR"/, where + " matchup word");
   const easy = nonLink.filter(s => ["Q", "C", "V"].includes(s.role)).length;
   assert.ok(easy >= Math.ceil(nonLink.length / 2), where + " easy " + easy + "/" + nonLink.length + " " + slots.map(s => s.role).join(""));
   coldBriefs++;

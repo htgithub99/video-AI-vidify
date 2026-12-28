@@ -28,6 +28,9 @@ param(
   [string]$RibbonText = 'BREAKING NEWS',
   [string]$Title = '',
   [string]$Subtitle = '',
+  # MATCHUP: the name of each side, printed above the centre word over its own photo.
+  [string]$LeftLabel = '',
+  [string]$RightLabel = '',
   [string[]]$StatValues = @(),
   [string[]]$StatLabels = @(),
   # SIGN: the blank sign's rectangle on the final 1080x1350 canvas as x,y,width,height.
@@ -905,8 +908,20 @@ try {
     }
 
     'MATCHUP' {
-      Add-TranslucentBottomFade $g 760 995 212 236
-      $vsLabel = if (-not [string]::IsNullOrWhiteSpace($Title)) { $Title } else { 'VS' }
+      $vsLabel = if (-not [string]::IsNullOrWhiteSpace($Title)) { $Title.Trim() } else { 'VS' }
+      # The centre word is a short marker (VS, OR, 1 OR 2); names belong in -LeftLabel/-RightLabel over each photo.
+      if ($vsLabel.Length -gt 6) { throw "MATCHUP -Title '$vsLabel' is the short centre word (VS or similar, at most 6 characters): put the two names in -LeftLabel and -RightLabel." }
+      $hasLabels = -not [string]::IsNullOrWhiteSpace($LeftLabel) -or -not [string]::IsNullOrWhiteSpace($RightLabel)
+      if ($hasLabels) {
+        Add-TranslucentBottomFade $g 720 960 212 236
+        foreach ($side in @(@($LeftLabel, 270.0), @($RightLabel, 810.0))) {
+          if ([string]::IsNullOrWhiteSpace($side[0])) { continue }
+          $labelSize = Get-LabelSize $g $side[0] 44.0 480.0 'MATCHUP side label' 18
+          Add-CenteredLine -gfx $g -str $side[0] -y 1020.0 -size $labelSize -brush $gold -x $side[1] -maxWidth 480.0 -tracking 0.01 -family $archivoFace
+        }
+      } else {
+        Add-TranslucentBottomFade $g 800 1040 212 236
+      }
       $sub = if (-not [string]::IsNullOrWhiteSpace($Subtitle)) {
         $Subtitle
       } elseif ($resolvedLines.Count -gt 0) {
@@ -914,9 +929,10 @@ try {
       } else {
         ''
       }
-      Add-CenteredLine -gfx $g -str $vsLabel -y 1055.0 -size 155.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
+      if ([string]::IsNullOrWhiteSpace($sub)) { throw "MATCHUP needs -Subtitle: a short question or hook under the centre word (at most 24 characters), e.g. -Subtitle 'PICK ONE'." }
+      Add-CenteredLine -gfx $g -str $vsLabel -y 1120.0 -size 110.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
       if (-not [string]::IsNullOrWhiteSpace($sub)) {
-        Add-CenteredLine -gfx $g -str $sub -y 1220.0 -size 95.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
+        Add-CenteredLine -gfx $g -str $sub -y 1225.0 -size (Get-LabelSize $g $sub 60.0 960.0 'MATCHUP -Subtitle' 26) -brush ([Brushes]::White) -x 540.0 -maxWidth 960.0 -family $archivoFace
       }
     }
 

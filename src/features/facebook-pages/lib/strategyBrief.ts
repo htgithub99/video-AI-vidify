@@ -282,6 +282,14 @@ export function strategyBrief(input: Input) {
     // The format decides which layout shows it best: two choices on L04, many on L09, a career on L20.
     const formatLayout: Partial<Record<ContentFormat, string>> = { matchup: "L04", vote: "L09", career_timeline: "L20" };
     for (const s of slots) s.allowedPairs = rankPairs(s.allowedPairs, s.role, audience.topic, activeMode, { winners, linkWinners, recent: recentLayouts }) as typeof s.allowedPairs;
+    // The format decides which layout shows it best; a this-or-that needs both choices on the image, so it keeps
+    // only its two-photo layout when the slot has one (before the layout menu is built from these pairs).
+    slots.forEach((s, i) => {
+      const f = slotFormats[i]; const lead = formatLayout[f];
+      if (!lead) return;
+      const led = s.allowedPairs.filter(p => p.startsWith(lead + ":"));
+      s.allowedPairs = (f === "matchup" && led.length ? led : [...led, ...s.allowedPairs.filter(p => !p.startsWith(lead + ":"))]) as typeof s.allowedPairs;
+    });
     // A generated scene needs a single-composition layout on a non-link slot.
     const generatedFits = slots.some(s => !linkRole(s.role) && s.allowedPairs.some(pair => layoutBrief(pair.split(":")[0] as LayoutId).sources === 1));
     const linkPostTimesVN = slots.filter(s=>linkRole(s.role)).map(s=>s.time);
@@ -309,7 +317,9 @@ export function strategyBrief(input: Input) {
       suggestedStories:additional-suggestedEngagement-availableLinks, suggestedTimesVN, linkPostTimesVN, slots: slots.map(slot=>({
         ...slot,
         purpose: group === "sports" ? slot.purpose : slot.purpose.replace(" Score predictions require OVERLAY.", ""),
-        allowedPairs: (() => { const lead = formatLayout[slotFormats[slots.indexOf(slot)]]; return lead ? [...slot.allowedPairs.filter(p => p.startsWith(lead + ":")), ...slot.allowedPairs.filter(p => !p.startsWith(lead + ":"))] : slot.allowedPairs; })(),
+        ...(slotFormats[slots.indexOf(slot)] === "matchup" && slot.allowedPairs.some(p => p.startsWith("L04:")) ? { layoutRule: "Both choices must be on the image, so use L04 even if it ran in the last days (exempt from the layout rotation rule)." } : {}),
+        // US readers are 11–12 hours behind: before 12:00 VN the target date has not started in the US yet.
+        ...(slot.time < "12:00" ? { usDay: "In the US this slot posts on the evening before the target date (Eastern is VN minus 12 hours): never call the target date's birthday, anniversary or event 'today'; say 'tomorrow' or name the day, or keep a date-bound story for a slot at 12:00 VN or later." } : {}),
         topicAnchorRule: "Follow the Page identity rule above.",
         contentFormat: formatText(slots.indexOf(slot)),
         anchorCandidates,
@@ -438,6 +448,7 @@ export function strategyBrief(input: Input) {
       usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for short questions, 5–14 words.",
       usedStyles.has("SIGN") && "SIGN: a genuine photo of a blank sign or a photorealistic AI fan scene holding a blank sign (AI label), lettered afterwards by the shared renderer with -SignBox. Use 5–14 words.",
       usedStyles.has("QUESTION") && "QUESTION: use 6–16 words.",
+      usedStyles.has("MATCHUP") && "MATCHUP: -Title is only the short centre word: " + (group === "sports" ? "pass -Title \"VS\"" : "pass -Title \"OR\" (a friendly choice, not a fight)") + " (at most 6 characters); name each side with -LeftLabel and -RightLabel (one line each, at most about 18 characters: surnames or the short name fans use); -Subtitle is required (the renderer rejects a MATCHUP without it): a short question or hook in the spirit of the caption question, at most 24 characters, e.g. PICK ONE or WHO WINS THIS ONE?. Both photos the same kind and crop (head-and-shoulders portraits from the same era, eyes level, facing inward), with no event text, logos or posters behind the subjects. The renderer rejects longer labels.",
       usedStyles.has("HEADLINE") && "HEADLINE: one sentence of 12–22 words in 3–4 lines that tells the whole story (never a question or a teaser that holds back the answer); pass the names and one or two key phrases with -HighlightWords so they print in gold.",
       "Keep insets clear of text. Every layout and treatment letters in Archivo Black uppercase, the L16 font (1% tracking); keep the treatment's colours and sizes. Preserve existing lettering. Never add text to CLEAN.",
       (Object.keys(treatments) as Treatment[]).filter(key => usedStyles.has(key)).map(key => {
