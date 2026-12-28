@@ -21,7 +21,9 @@ const blog = { ...target, blogStatus: "uploaded", blogTitle: "Country song", blo
 const input = { page, posts: [target, { ...target, pageFolder: "other", caption: "SECRET" }], blogs: [blog, { ...blog, viaId: "x", blogTitle: "SECRET" }, { ...blog, blogUrl: "https://www.facebook.com/SECRET" }], rules: "CUSTOM_RULE", now };
 for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   const result = strategyBrief({ ...input, options: { mode, targetDate: "2026-12-20" } });
-  assert.ok(result.text.includes('"additional":'+(mode==="link_push"?3:["growth","traffic"].includes(mode)?2:1)),mode);
+  // Manual launch ramps from three posts a day, so it can add more than one post.
+  if (mode === "launch") assert.match(result.text, /"additional":[2-3]/, mode);
+  else assert.ok(result.text.includes('"additional":'+(mode==="link_push"?3:["growth","traffic"].includes(mode)?2:1)),mode);
   assert.ok(result.text.includes("08:00"));
   assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
   for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "Compose the complete final layout first", "status draft", "media.png", "Find news with a Google search", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
@@ -100,7 +102,7 @@ assert.match(exhausted.text,/No new placement available/);
 assert.doesNotMatch(exhausted.text,/One controlled trial|blog\/article.md|CUSTOM_RULE/);
 const countryLaunch = strategyBrief({...input, posts:[], options:{targetDate:tomorrow, mode:"launch"}});
 assert.match(countryLaunch.text,/America\/Chicago/);
-assert.deepEqual(readChoices(countryLaunch.text)[0].suggestedTimesVN,["08:30","20:00"]);
+assert.deepEqual(readChoices(countryLaunch.text)[0].suggestedTimesVN,["07:30","20:00","22:30"]);
 assert.ok(withBlog.allowWeb && withBlog.text.includes("CUSTOM_RULE") && withBlog.text.includes("blog/article.md"));
 const linkWithBlog = strategyBrief({ ...input, posts: [...cohort, target], target, previous: { mode: "traffic" } as PageDevelopment });
 assert.ok(linkWithBlog.allowWeb && linkWithBlog.text.includes("https://example.org/story") && linkWithBlog.text.includes("blog/featured_cover.jpg") && !linkWithBlog.text.includes("In each new folder"));

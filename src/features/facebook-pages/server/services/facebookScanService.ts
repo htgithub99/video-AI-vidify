@@ -77,6 +77,7 @@ export interface DiskPostJson {
   imageStyle?: import("../../lib/photoLayouts.js").Treatment;
   layoutVariant?: "RIGHT" | "BOTTOM";
   linkPointer?: import("../../../../types/facebookVia.js").LinkPointer;
+  contentFormat?: import("../../lib/contentFormats.js").ContentFormat;
   schemaVersion: number;
   order: number;
   contentKind: FacebookPostContentKind;
@@ -223,6 +224,7 @@ export const normalizePostMetrics = (raw?: Partial<FacebookPostMetrics> | null):
     comments: clampMetricInt(raw.comments),
     shares: clampMetricInt(raw.shares),
     linkClicks: clampMetricInt(raw.linkClicks),
+    ...(clampMetricInt(raw.views) > 0 ? { views: clampMetricInt(raw.views) } : {}),
     fetchedAt,
     source,
     ...(insights ? { insights } : {}),

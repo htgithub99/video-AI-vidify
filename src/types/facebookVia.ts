@@ -185,6 +185,8 @@ export interface FacebookPostMetrics {
   comments: number;
   shares: number;
   linkClicks: number;
+  /** Views entered by hand from Meta Business Suite (Content → Views). */
+  views?: number;
   fetchedAt: string | null;
   source: FacebookPostMetricsSource | null;
   insights?: FacebookPostMetricsInsights;
@@ -200,6 +202,8 @@ export interface FacebookPost {
   layoutVariant?: "RIGHT" | "BOTTOM";
   /** Kind of extra the link caption's pointer promises; compared on 24h clicks per reach. */
   linkPointer?: LinkPointer;
+  /** Kind of story the post tells (contentFormats.ts), used to keep the Page varied. */
+  contentFormat?: import("../features/facebook-pages/lib/contentFormats.js").ContentFormat;
   id: string;
   order: number;
   viaId: string;

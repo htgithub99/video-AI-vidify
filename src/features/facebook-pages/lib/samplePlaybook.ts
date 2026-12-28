@@ -37,7 +37,7 @@ type Recipe = { tactic: string; examples: Partial<Record<TopicGroup, string>> };
 const recipes: Record<Role, Recipe> = {
   Q: { tactic: "Replaces YES/AMEN: one easy, genuine question with a concrete answer space (either-or, a year, a place). No asks to type a word.",
     examples: { sports: "Kickoff or halftime show: which do you watch first?", music: "Jolene or 9 to 5: which did you hear first?", entertainment: "Which role made you a fan of him?", news: "Which change affects your week most?", general: "What did your family cook on Sundays?" } },
-  C: { tactic: "Replaces \"can we get 1,000 comments\": invite one specific memory; say the Page will feature a few in a later post, then actually do it.",
+  C: { tactic: "Replaces \"can we get 1,000 comments\": invite one specific memory with a concrete answer space (a year, a place, a person); no comment targets and no promise to feature replies.",
     examples: { sports: "Fan of the week: tell us the first game you saw live and who took you.", music: "Fan stories: the song tied to one moment in your life, and the year.", entertainment: "The first time you saw this film: where were you?", general: "A small family tradition you still keep." } },
   V: { tactic: "Two to nine real options on the image; ask for one pick plus one reason. Never vote by reaction.",
     examples: { sports: "Pick one quarterback for one drive, and why.", music: "Which live performance wins: 1974 or 1999?", entertainment: "Nine roles, one pick.", news: "Which of these three proposals should come first?" } },

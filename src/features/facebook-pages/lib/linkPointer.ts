@@ -25,6 +25,8 @@ export function clickRate24h(p: Post, now: number) {
   if (!Number.isFinite(start) || now - start < 20 * hour) return undefined;
   const s = checkpoint(p, 24, now, start);
   if (s && s.linkClicks != null && (s.reach ?? 0) > 0) return s.linkClicks / s.reach!;
+  // No measured reach: hand-entered Meta views stand in for it.
+  if (s && s.linkClicks != null && (p.metrics.views ?? 0) > 0) return s.linkClicks / p.metrics.views!;
   // Fall back to the stored totals only when they were read near the 24h mark.
   const age = (Date.parse(p.metrics.fetchedAt || "") - start) / hour;
   const c = clicks(p);

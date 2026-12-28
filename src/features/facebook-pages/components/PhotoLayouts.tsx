@@ -33,14 +33,16 @@ const TREATMENT_DESCRIPTIONS_VI: Record<Treatment, string> = {
   MATCHUP: "Hai đối thủ hướng vào giữa kèm màu đội và nhãn VS gọn.",
   INFO: "Số liệu đã kiểm chứng, nhãn ngắn gọn và phân cấp rõ ràng.",
   OVERLAY: "Chữ trắng đậm nghiêng, căn giữa trên vùng tối dần ở chân ảnh, không dải tin.",
+  HEADLINE: "Một câu kể trọn câu chuyện, 3–4 dòng chữ in hoa ở chân ảnh; tên người và từ khóa màu vàng, phần còn lại màu trắng.",
 };
 
 const LAYOUT_COUNT = layoutIds.length;
+const STYLE_COUNT = Object.keys(TREATMENT_DESCRIPTIONS_VI).length;
 
 const PHOTO_LAYOUT_TEXTS = {
   vi: {
     btn: `${LAYOUT_COUNT} bố cục`,
-    stylesTab: "8 kiểu trình bày",
+    stylesTab: `${STYLE_COUNT} kiểu trình bày`,
     modalTitle: `${LAYOUT_COUNT} bố cục ảnh & Hiệu quả Page`,
     modalSub: "Thống kê 90 ngày (mốc đo 24h ±4h, xếp hạng khi ≥ 5 bài) · Nhấn vào ảnh mẫu để phóng to",
     filterAll: "Tất cả",
@@ -68,7 +70,7 @@ const PHOTO_LAYOUT_TEXTS = {
   },
   en: {
     btn: `${LAYOUT_COUNT} layouts`,
-    stylesTab: "8 visual styles",
+    stylesTab: `${STYLE_COUNT} visual styles`,
     modalTitle: `${LAYOUT_COUNT} Photo Layouts & Page Performance`,
     modalSub: "90-day stats (24h ±4h checkpoint, ranked at ≥ 5 posts) · Click any sample photo to zoom",
     filterAll: "All",

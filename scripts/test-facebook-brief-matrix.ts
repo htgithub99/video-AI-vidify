@@ -1,6 +1,8 @@
 // Matrix regression for the "copy kế hoạch" brief: 13 topics x 7 growth modes x new/history Page x 2 dates.
 import assert from "node:assert/strict";
 import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
+import { normalizePostMetrics } from "../src/features/facebook-pages/server/services/facebookScanService.js";
+import { assignFormats } from "../src/features/facebook-pages/lib/contentFormats.js";
 import { pointerKind, pointerTest, clickRate24h } from "../src/features/facebook-pages/lib/linkPointer.js";
 import { CAPTION_LINK_BAIT_REGEX, META_DEMOTION_PHRASE_REGEX, resolveLinkSlotCommentPair } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
 import { dailyRoles, linkRole } from "../src/features/facebook-pages/lib/pagePlanRules.js";
@@ -90,6 +92,11 @@ for (const [topic, name, niche, subject] of pages) {
     once(/show each person at the time of the work, year or event the caption names/, "photo era");
     once(/use the same kind of photo in every cell/, "grid consistency");
     once(/Match lighting, color and era across panels/, "panel match");
+    once(/CORE-SUBJECT EVENTS \(last 14 days/, "core-subject events");
+    once(/starts a tribute series: one post a day for up to 10 days/, "tribute series");
+    once(/REASON TODAY AND TENSION/, "reason today");
+    once(/At most one exact date \(month and day\) per caption/, "one date");
+    once(/Timely check: …/, "timely note");
     assert.ok(text.includes("standalone story " + profile.story.join("–")), where + " story length " + profile.story.join("–"));
     assert.doesNotMatch(text, /Do not seek a second source|tình tiết bỏ lửng|fresh news item from the last 6 hours/, where + " old rules");
     const standLine = text.split("\n").find(l => l.startsWith("Page standouts"));
@@ -97,6 +104,13 @@ for (const [topic, name, niche, subject] of pages) {
     if (group === "news") assert.match(text, /No fan-story invitations/, where);
     const choices = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0];
     const slots = choices.slots as { role: string; time: string; allowedPairs: string[]; playbook: string; remake?: unknown }[];
+    {
+      const fmts = (choices.slots as { role: string; contentFormat: string }[]).map(x => x.contentFormat.split(" · ")[0]);
+      assert.equal(new Set(fmts).size, fmts.length, where + " one format per slot: " + fmts);
+      for (const [k, x] of (choices.slots as { role: string }[]).entries()) if (x.role === "I" || x.role === "J") assert.ok((["sports", "music", "entertainment"].includes(group) ? ["family", "tribute", "project_news"] : ["project_news", "tribute", "backstage", "anniversary"]).includes(fmts[k]), where + " link format " + fmts[k]);
+      if (group === "news") assert.ok(!fmts.some(f => ["fan_whatif", "matchup", "vote"].includes(f)), where + " news formats");
+    }
+    if (mode === "launch") assert.ok(slots.length >= 3 || posts.length > 0, where + " launch ramps to at least three posts: " + slots.length);
     const roles = slots.map(s => s.role);
     for (const s of slots) {
       assert.ok(s.playbook && s.playbook.length > 20, where + " playbook");
@@ -119,7 +133,7 @@ for (const [topic, name, niche, subject] of pages) {
       if (!["S", "G", "J"].includes(sl.role)) assert.equal(grp.length, 0, where + " group layout on " + sl.role);
       if (!posts.length && grp.length) assert.ok(!grp.includes(sl.allowedPairs[0]), where + " group layout not first");
     }
-    if (/\nL17 · Six-portrait name grid/.test(text)) assert.match(text, /L17\/L18 group layouts: real photos only[\s\S]*L17: six cells in reading order/, where + " L17 notes");
+    if (/\nL17 · Six-portrait name grid/.test(text)) assert.match(text, /Group layouts \(L17–L22\): real photos only[\s\S]*L17: six cells in reading order/, where + " L17 notes");
     if (/\nL18 · Group then and now/.test(text)) assert.match(text, /L18: four people as in the layout entry \(colourise black-and-white archival photos\)\. Row tags/, where + " L18 notes");
     if (!/\nL1[78] · /.test(text)) assert.doesNotMatch(text, /L17\/L18 group layouts/, where + " no stray group notes");
     else groupBriefs++;
@@ -166,8 +180,18 @@ for (const [topic, name, niche] of pages) for (const mode of modes) {
   const { text } = strategyBrief({ page, posts: coldPosts(name), blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
   const where = topic + "/" + mode + "/cold";
   assert.match(text, /COLD PAGE/, where);
-  const slots = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0].slots as { role: string }[];
+  const slots = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0].slots as { role: string; purpose: string; contentFormat: string; allowedPairs: string[]; series?: string; commentThemes?: string[] }[];
   const nonLink = slots.filter(s => s.role !== "I" && s.role !== "J");
+  // Date-bound formats always carry an undated fallback; no slot promises to feature replies;
+  // a recap only with scanned comments; sports-only wording stays on sports Pages; the format leads the layout.
+  for (const s of slots) {
+    if (/^(birthday|anniversary|tribute) /.test(s.contentFormat)) assert.match(s.contentFormat, /otherwise write the slot as (?!birthday|anniversary|tribute)\w+ · .+ and record "\w+"\.$/, where + " fallback " + s.contentFormat);
+    else assert.doesNotMatch(s.contentFormat, /otherwise write the slot as/, where);
+    if (s.series && /^Fan stories recap/.test(s.series)) assert.ok(s.commentThemes?.length, where + " recap without comments");
+    if (topicGroup(topic) !== "sports") assert.doesNotMatch(s.purpose, /Score predictions/, where);
+    if (/^matchup /.test(s.contentFormat) && s.allowedPairs.some(p => p.startsWith("L04:"))) assert.match(s.allowedPairs[0], /^L04:/, where);
+  }
+  assert.doesNotMatch(text, /will feature a few|We'll feature/i, where);
   const easy = nonLink.filter(s => ["Q", "C", "V"].includes(s.role)).length;
   assert.ok(easy >= Math.ceil(nonLink.length / 2), where + " easy " + easy + "/" + nonLink.length + " " + slots.map(s => s.role).join(""));
   coldBriefs++;
@@ -321,4 +345,34 @@ console.log(`PASS ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page
   assert.equal(t3.next, "detail", "after two winners in a row recheck the other kind");
   const close = [1, 2, 3].flatMap((i) => [linkPost("detail", 20, 1000, 20 - i * 2), linkPost("visual", 22, 1000, 19 - i * 2)]);
   assert.equal(pointerTest(close, now).winner, undefined, "a lead under 20% is no winner");
+}
+
+// Content formats rotate: least recently used first, never twice in a day.
+{
+  assert.deepEqual(assignFormats(["S", "S", "S"], "entertainment", []), ["family", "secret", "underdog"]);
+  assert.deepEqual(assignFormats(["S"], "entertainment", ["family", "secret", "family"]), ["underdog"]);
+  assert.deepEqual(assignFormats(["V", "Q"], "news", []), ["memory_question", "quote"]);
+  assert.deepEqual(assignFormats(["J"], "music", ["family"]), ["tribute"]);
+}
+
+// Hand-entered Meta views reach the plan and survive normalisation.
+{
+  const vPage = { name: "Silver Screen Keepsakes", niche: "Classic Hollywood film legends", folderName: "Silver Screen Keepsakes", folderPath: "D:/SEO FACEBOOK/pages/Silver Screen Keepsakes", viaId: "v" } as unknown as FacebookPage;
+  const base = coldPosts("Silver Screen Keepsakes");
+  const without = strategyBrief({ page: vPage, posts: base, blogs: [], rules: "", now: coldNow, options: { mode: "launch", targetDate: "2026-12-27" } }).text;
+  assert.match(without, /No hand-entered views yet/);
+  const withViews = base.map((p, i) => i === 0 ? { ...p, metrics: { ...p.metrics, views: 541 } } : p);
+  const text = strategyBrief({ page: vPage, posts: withViews, blogs: [], rules: "", now: coldNow, options: { mode: "launch", targetDate: "2026-12-27" } }).text;
+  assert.match(text, /Views entered from Meta \[post, views, interactions, interactions per 100 views, format, layout\]: \[\[\d+,541,/);
+  assert.equal(normalizePostMetrics({ views: 541 } as never).views, 541);
+  assert.equal(normalizePostMetrics({ views: 0 } as never).views, undefined);
+}
+
+// Posts from the last 3 days (even under 24 hours old, so absent from the examples) are listed to avoid repeats.
+{
+  const rPage = { name: "Silver Screen Keepsakes", niche: "Classic Hollywood film legends", folderName: "Silver Screen Keepsakes", folderPath: "D:/SEO FACEBOOK/pages/Silver Screen Keepsakes", viaId: "v" } as unknown as FacebookPage;
+  const base = coldPosts("Silver Screen Keepsakes");
+  const fresh = { ...base[0], order: 99, status: "posted", caption: "Which Keanu Reeves role first made you a lifelong fan?", postedAt: new Date(coldNow - 3600_000).toISOString(), scheduledAt: new Date(coldNow - 3600_000).toISOString() };
+  const text = strategyBrief({ page: rPage, posts: [...base, fresh] as typeof base, blogs: [], rules: "", now: coldNow, options: { mode: "auto", targetDate: "2026-12-27" } }).text;
+  assert.match(text, /Already drafted or posted in the last 3 days[^\n]*\[99,"posted","[^"]+","Which Keanu Reeves role/);
 }

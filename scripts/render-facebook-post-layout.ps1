@@ -7,10 +7,10 @@ using namespace System.Drawing.Imaging
 
 param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('L01','L02','L03','L04','L05','L06','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','L17','L18')]
+  [ValidateSet('L01','L02','L03','L04','L05','L06','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','L17','L18','L19','L20','L21','L22')]
   [string]$LayoutId,
 
-  [ValidateSet('CLEAN','QUOTE','NEWS','QUESTION','SIGN','MATCHUP','INFO','OVERLAY')]
+  [ValidateSet('CLEAN','QUOTE','NEWS','QUESTION','SIGN','MATCHUP','INFO','OVERLAY','HEADLINE')]
   [string]$ImageStyle = '',
 
   [ValidateSet('','DEFAULT','RIGHT','BOTTOM')]
@@ -36,6 +36,7 @@ param(
   [string[]]$CellRoles = @(),
   [string[]]$CellNotes = @(),
   [string[]]$RowLabels = @(),
+  [string[]]$HighlightWords = @(),
   [double[]]$FocusX = @(),
   [double[]]$FocusY = @(),
 
@@ -52,12 +53,13 @@ $defaultStyles = @{
   L09 = 'INFO';  L10 = 'CLEAN'; L11 = 'QUOTE'; L12 = 'NEWS'
   L13 = 'CLEAN'; L14 = 'CLEAN'; L15 = 'CLEAN'; L16 = 'OVERLAY'
   L17 = 'INFO';  L18 = 'INFO'
+  L19 = 'INFO'; L20 = 'INFO'; L21 = 'INFO'; L22 = 'INFO'
 }
 $allowedStyles = @{
-  L01 = @('CLEAN','QUESTION')
-  L02 = @('CLEAN','QUESTION','SIGN','INFO')
-  L03 = @('CLEAN')
-  L04 = @('CLEAN','MATCHUP')
+  L01 = @('CLEAN','QUESTION','HEADLINE')
+  L02 = @('CLEAN','QUESTION','SIGN','INFO','HEADLINE')
+  L03 = @('CLEAN','HEADLINE')
+  L04 = @('CLEAN','MATCHUP','HEADLINE')
   L05 = @('CLEAN')
   L06 = @('CLEAN')
   L07 = @('CLEAN')
@@ -66,17 +68,18 @@ $allowedStyles = @{
   L10 = @('CLEAN')
   L11 = @('QUOTE')
   L12 = @('NEWS')
-  L13 = @('CLEAN')
-  L14 = @('CLEAN','INFO')
+  L13 = @('CLEAN','HEADLINE')
+  L14 = @('CLEAN','INFO','HEADLINE')
   L15 = @('CLEAN')
   L16 = @('OVERLAY')
   L17 = @('INFO')
   L18 = @('INFO')
+  L19 = @('INFO'); L20 = @('INFO'); L21 = @('INFO'); L22 = @('INFO')
 }
 $requiredPhotos = @{
   L01 = 1; L02 = 1; L03 = 2; L04 = 2; L05 = 3; L06 = 3; L07 = 4; L08 = 5
   L09 = 9; L11 = 1; L12 = 1; L13 = 2; L14 = 2; L15 = 1; L16 = 1
-  L17 = 6; L18 = 8
+  L17 = 6; L18 = 8; L19 = 5; L20 = 9; L21 = 4; L22 = 12
 }
 
 if ([string]::IsNullOrWhiteSpace($ImageStyle)) {
@@ -99,6 +102,11 @@ if ($LayoutId -eq 'L10') {
 
 # Group layouts label every face; refuse to render unlabeled or mismatched cells.
 if ($LayoutId -eq 'L17' -and $CellNames.Count -lt 6) { throw "L17 requires 6 -CellNames (received $($CellNames.Count))." }
+if ($LayoutId -eq 'L19' -and ($CellNames.Count -ne 4 -or $CellNotes.Count -ne 4)) { throw 'L19 requires 4 -CellNames (titles) and 4 -CellNotes (years).' }
+if ($LayoutId -eq 'L20' -and ($CellNames.Count -ne 9 -or $CellNotes.Count -ne 9)) { throw 'L20 requires 9 -CellNames (titles) and 9 -CellNotes (years).' }
+if ($LayoutId -eq 'L21' -and ($CellNotes.Count -ne 4 -or $CellRoles.Count -ne 4)) { throw 'L21 requires 4 -CellNotes (ages) and 4 -CellRoles (years).' }
+if ($LayoutId -eq 'L22' -and ($CellNames.Count -ne 6 -or $CellRoles.Count -ne 6 -or $CellNotes.Count -ne 6)) { throw 'L22 requires 6 -CellNames, 6 -CellRoles (THEN) and 6 -CellNotes (NOW or RIP).' }
+if ($ImageStyle -eq 'HEADLINE' -and [string]::IsNullOrWhiteSpace(($Lines -join '') + $Text)) { throw 'HEADLINE requires -Lines or -Text.' }
 if ($LayoutId -eq 'L18') {
   if ($CellNames.Count -ne 4 -and $CellNames.Count -ne 8) { throw "L18 requires 4 (or 8) -CellNames (received $($CellNames.Count))." }
   if ($RowLabels.Count -ne 2) { throw "L18 requires 2 -RowLabels, e.g. '1989','2026'." }
@@ -302,6 +310,38 @@ function Add-CenteredLine([Graphics]$gfx, [string]$str, [float]$y, [float]$size,
   }
 }
 
+function Get-LabelWidth([Graphics]$gfx, [string]$str, [float]$size, [double]$tracking = 0.01, $family = $archivoFace) {
+  $glyphs = [GraphicsPath]::new()
+  $fmt = [StringFormat]::GenericTypographic
+  $fmt.FormatFlags = $fmt.FormatFlags -bor [StringFormatFlags]::MeasureTrailingSpaces
+  $style = if ($family.Name -match 'Archivo|Impact') { [FontStyle]::Regular } else { [FontStyle]::Bold }
+  $font = [Font]::new($family, $size, $style, [GraphicsUnit]::Pixel)
+  try {
+    $cursor = 0.0
+    foreach ($letter in $str.ToUpperInvariant().ToCharArray()) {
+      $ch = [string]$letter
+      $glyphs.AddString($ch, $family, [int]$style, $size, [PointF]::new([float]$cursor, 0.0), $fmt)
+      $cursor += $gfx.MeasureString($ch, $font, [PointF]::Empty, $fmt).Width + ($size * $tracking)
+    }
+    return [double]$glyphs.GetBounds().Width
+  } finally { $glyphs.Dispose(); $fmt.Dispose(); $font.Dispose() }
+}
+
+# Size for one cell label so it stays on one line: the standard size, or a little smaller for a longer label,
+# but never below 75% of it. A label that would need more is rejected so the caller passes a shorter form
+# instead of a tiny or wrapped label. Labels of the same row are checked before anything is drawn.
+function Get-LabelSize([Graphics]$gfx, [string]$label, [float]$size, [float]$maxWidth, [string]$what, [int]$maxChars, [double]$tracking = 0.01) {
+  if ([string]::IsNullOrWhiteSpace($label)) { return [float]$size }
+  $w = Get-LabelWidth $gfx $label.Trim() $size $tracking
+  $fit = if ($w -gt 0) { [Math]::Min(1.0, $maxWidth / $w) } else { 1.0 }
+  if ($fit -lt 0.75) { throw "$what '$($label.Trim())' is too long for one line at the standard size: use a shorter form of about $maxChars characters or fewer." }
+  return [float]($size * $fit)
+}
+function Assert-RowFits([Graphics]$gfx, [string[]]$labels, [float]$size, [float]$maxWidth, [string]$what, [int]$maxChars) {
+  foreach ($label in $labels) { [void](Get-LabelSize $gfx $label $size $maxWidth $what $maxChars) }
+}
+
+
 # Exact 2.5x of dynamic Add-NewsRibbon.
 function Add-NewsRibbon1080([Graphics]$gfx, [string]$label, [double]$ribbonTopY = 1065.0) {
   $ink = [SolidBrush]::new([Color]::FromArgb(207, 42, 37))
@@ -360,6 +400,52 @@ function Add-BandLines([Graphics]$gfx, [string[]]$bandLines, [float]$centerY, [f
     $br = if ($hi -contains ($i + 1)) { $gold } else { [Brushes]::White }
     Add-CenteredLine -gfx $gfx -str $active[$i] -y ($first + $i * $step) -size $size -brush $br -x 540.0 -maxWidth 980.0 -tracking 0.01 -family $archivoFace
   }
+}
+
+# One line where the characters of any -HighlightWords phrase print in gold and the rest in white.
+function Add-MixedLine([Graphics]$gfx, [string]$str, [float]$y, [float]$size, [string[]]$phrases, [float]$x = 540.0, [float]$maxWidth = 960.0, [double]$tracking = 0.01) {
+  if ([string]::IsNullOrWhiteSpace($str)) { return }
+  $upper = $str.ToUpperInvariant()
+  $mask = New-Object bool[] $upper.Length
+  foreach ($ph in $phrases) {
+    $p = ([string]$ph).Trim().ToUpperInvariant()
+    if ($p.Length -eq 0) { continue }
+    $at = $upper.IndexOf($p)
+    while ($at -ge 0) { for ($k = $at; $k -lt $at + $p.Length; $k++) { $mask[$k] = $true }; $at = $upper.IndexOf($p, $at + $p.Length) }
+  }
+  $white = [GraphicsPath]::new(); $goldPath = [GraphicsPath]::new(); $all = [GraphicsPath]::new()
+  $fmt = [StringFormat]::GenericTypographic
+  $font = [Font]::new($archivoFace, $size, [FontStyle]::Regular, [GraphicsUnit]::Pixel)
+  try {
+    $fmt.FormatFlags = $fmt.FormatFlags -bor [StringFormatFlags]::MeasureTrailingSpaces
+    $cursor = 0.0
+    for ($k = 0; $k -lt $upper.Length; $k++) {
+      $ch = [string]$upper[$k]
+      $target = if ($mask[$k]) { $goldPath } else { $white }
+      $target.AddString($ch, $archivoFace, [int][FontStyle]::Regular, $size, [PointF]::new([float]$cursor, 0.0), $fmt)
+      $all.AddString($ch, $archivoFace, [int][FontStyle]::Regular, $size, [PointF]::new([float]$cursor, 0.0), $fmt)
+      $cursor += $gfx.MeasureString($ch, $font, [PointF]::Empty, $fmt).Width + ($size * $tracking)
+    }
+    $box = $all.GetBounds()
+    if ($box.Width -le 0.01) { return }
+    $fit = [Math]::Min(1.0, $maxWidth / $box.Width)
+    $state = $gfx.Save()
+    $gfx.TranslateTransform($x, $y)
+    $gfx.ScaleTransform([float]$fit, [float]$fit)
+    $gfx.TranslateTransform(-$box.X - ($box.Width / 2.0), -$box.Y - ($box.Height / 2.0))
+    $gfx.FillPath([Brushes]::White, $white)
+    $gfx.FillPath($gold, $goldPath)
+    $gfx.Restore($state)
+  } finally { $white.Dispose(); $goldPath.Dispose(); $all.Dispose(); $fmt.Dispose(); $font.Dispose() }
+}
+
+function New-RoundRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
+  $path = [GraphicsPath]::new()
+  $d = $r * 2
+  $path.AddArc($x, $y, $d, $d, 180, 90); $path.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+  $path.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $path.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+  $path.CloseFigure()
+  return $path
 }
 
 function Save-PngAtomically([Bitmap]$bmp, [string]$targetPath) {
@@ -539,9 +625,9 @@ try {
           $cx = 360.0 * ($i % 3); $cy = 540.0 * [Math]::Floor($i / 3)
           Draw-CoverImage $g $Photos[$i] ($cx + 2.5) ($cy + 2.5) 355.0 535.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
           Add-CellFade $g ($cx + 2.5) ($cy + 300.0) 355.0 237.5
-          Add-CenteredLine -gfx $g -str $CellNames[$i] -y ($cy + 420.0) -size 40.0 -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 330.0 -tracking 0.01 -family $archivoFace
-          if ($CellRoles.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellRoles[$i] -y ($cy + 467.5) -size 25.0 -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 330.0 -family $archivoFace }
-          if ($CellNotes.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 507.5) -size 32.5 -brush $gold -x ($cx + 180.0) -maxWidth 330.0 -tracking 0.01 -family $archivoFace }
+          Add-CenteredLine -gfx $g -str $CellNames[$i] -y ($cy + 403.8) -size 40.0 -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 330.0 -tracking 0.01 -family $archivoFace
+          if ($CellRoles.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellRoles[$i] -y ($cy + 451.3) -size 25.0 -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 330.0 -family $archivoFace }
+          if ($CellNotes.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 491.3) -size 32.5 -brush $gold -x ($cx + 180.0) -maxWidth 330.0 -tracking 0.01 -family $archivoFace }
         }
         $g.FillRectangle($seam, 0, 1080, 1080, 270)
         Add-BandLines $g $resolvedLines 1215.0 255.0
@@ -558,8 +644,8 @@ try {
           Draw-CoverImage $g $Photos[$i] ($cx + 2.5) ($cy + 2.5) 265.0 530.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
           Add-CellFade $g ($cx + 2.5) ($cy + 320.0) 265.0 212.5
           $name = if ($CellNames.Count -eq 8) { $CellNames[$i] } else { $CellNames[$col] }
-          Add-CenteredLine -gfx $g -str $name -y ($cy + 430.0) -size 30.0 -brush ([Brushes]::White) -x ($cx + 135.0) -maxWidth 245.0 -tracking 0.01 -family $archivoFace
-          if ($CellNotes.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 477.5) -size 40.0 -brush $gold -x ($cx + 135.0) -maxWidth 245.0 -tracking 0.01 -family $archivoFace }
+          Add-CenteredLine -gfx $g -str $name -y ($cy + 436.2) -size 30.0 -brush ([Brushes]::White) -x ($cx + 135.0) -maxWidth 245.0 -tracking 0.01 -family $archivoFace
+          if ($CellNotes.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 483.7) -size 40.0 -brush $gold -x ($cx + 135.0) -maxWidth 245.0 -tracking 0.01 -family $archivoFace }
         }
         foreach ($r in 0..1) {
           $ty = if ($r -eq 0) { 17.5 } else { 832.5 }
@@ -578,6 +664,89 @@ try {
           Add-CenteredLine -gfx $g -str $band[1] -y 712.8 -size 45.0 -brush $(if ($hi -contains 2) { $gold } else { [Brushes]::White }) -x 540.0 -maxWidth 980.0 -tracking 0.01 -family $archivoFace
         }
       } finally { $seam.Dispose() }
+    }
+    'L19' {
+      # Centre portrait column (410px) with two role stills on each side (330 x 672.5), labelled title + year.
+      $seam = [SolidBrush]::new([Color]::FromArgb(18, 18, 20))
+      try {
+        $g.FillRectangle($seam, 0, 0, 1080, 1350)
+        Draw-CoverImage $g $Photos[0] 335.0 0.0 410.0 1350.0 (Get-FocusValue $FocusX 0 0.5) (Get-FocusValue $FocusY 0 0.12)
+        $cells = @(@(0.0, 0.0), @(0.0, 677.5), @(750.0, 0.0), @(750.0, 677.5))
+        Assert-RowFits $g $CellNames 36.0 300.0 'L19 -CellNames' 14
+        Assert-RowFits $g $CellNotes 34.0 300.0 'L19 -CellNotes' 14
+        for ($i = 0; $i -lt 4; $i++) {
+          $cx = $cells[$i][0]; $cy = $cells[$i][1]
+          Draw-CoverImage $g $Photos[$i + 1] $cx $cy 330.0 672.5 (Get-FocusValue $FocusX ($i + 1) 0.5) (Get-FocusValue $FocusY ($i + 1) 0.12)
+          Add-CellFade $g $cx ($cy + 420.0) 330.0 252.5 225
+          Add-CenteredLine -gfx $g -str $CellNames[$i] -y ($cy + 583.3) -size (Get-LabelSize $g $CellNames[$i] 36.0 300.0 'L19 -CellNames' 14) -brush ([Brushes]::White) -x ($cx + 165.0) -maxWidth 300.0 -tracking 0.01 -family $archivoFace
+          Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 625.8) -size (Get-LabelSize $g $CellNotes[$i] 34.0 300.0 'L19 -CellNotes' 14) -brush $gold -x ($cx + 165.0) -maxWidth 300.0 -tracking 0.01 -family $archivoFace
+        }
+      } finally { $seam.Dispose() }
+    }
+    'L20' {
+      # 3 x 3 role stills (355 x 445 inside 360 x 450 cells), labelled title, year (gold) and character.
+      $seam = [SolidBrush]::new([Color]::FromArgb(18, 18, 20))
+      try {
+        $g.FillRectangle($seam, 0, 0, 1080, 1350)
+        Assert-RowFits $g $CellNames 30.0 325.0 'L20 -CellNames' 19
+        Assert-RowFits $g $CellNotes 28.0 325.0 'L20 -CellNotes' 19
+        Assert-RowFits $g $CellRoles 22.0 325.0 'L20 -CellRoles' 25
+        for ($i = 0; $i -lt 9; $i++) {
+          $cx = 360.0 * ($i % 3); $cy = 450.0 * [Math]::Floor($i / 3)
+          Draw-CoverImage $g $Photos[$i] ($cx + 2.5) ($cy + 2.5) 355.0 445.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
+          Add-CellFade $g ($cx + 2.5) ($cy + 235.0) 355.0 212.5 225
+          Add-CenteredLine -gfx $g -str $CellNames[$i] -y ($cy + 339.9) -size (Get-LabelSize $g $CellNames[$i] 30.0 325.0 'L20 -CellNames' 19) -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 325.0 -tracking 0.01 -family $archivoFace
+          Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 372.9) -size (Get-LabelSize $g $CellNotes[$i] 28.0 325.0 'L20 -CellNotes' 19) -brush $gold -x ($cx + 180.0) -maxWidth 325.0 -tracking 0.01 -family $archivoFace
+          if ($CellRoles.Count -gt $i) { Add-CenteredLine -gfx $g -str $CellRoles[$i] -y ($cy + 404.9) -size (Get-LabelSize $g $CellRoles[$i] 22.0 325.0 'L20 -CellRoles' 25) -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 325.0 -family $archivoFace }
+        }
+      } finally { $seam.Dispose() }
+    }
+    'L21' {
+      # 2 x 2 portraits of one person; an AGE block top right and a gold year pill at the bottom of each cell.
+      $seam = [SolidBrush]::new([Color]::FromArgb(18, 18, 20))
+      $shade = [SolidBrush]::new([Color]::FromArgb(150, 0, 0, 0))
+      try {
+        $g.FillRectangle($seam, 0, 0, 1080, 1350)
+        for ($i = 0; $i -lt 4; $i++) {
+          $cx = 540.0 * ($i % 2); $cy = 675.0 * [Math]::Floor($i / 2)
+          Draw-CoverImage $g $Photos[$i] ($cx + 2.5) ($cy + 2.5) 535.0 670.0 (Get-FocusValue $FocusX $i 0.5) (Get-FocusValue $FocusY $i 0.12)
+          $box = New-RoundRect ($cx + 395.0) ($cy + 25.0) 115.0 110.0 18.0
+          $g.FillPath($shade, $box); $box.Dispose()
+          Add-CenteredLine -gfx $g -str 'AGE' -y ($cy + 50.0) -size 22.0 -brush ([Brushes]::White) -x ($cx + 452.5) -maxWidth 95.0 -tracking 0.02 -family $archivoFace
+          Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 97.5) -size 54.0 -brush ([Brushes]::White) -x ($cx + 452.5) -maxWidth 95.0 -tracking 0.01 -family $archivoFace
+          $pill = New-RoundRect ($cx + 177.5) ($cy + 577.5) 185.0 60.0 30.0
+          $g.FillPath($gold, $pill); $pill.Dispose()
+          Add-CenteredLine -gfx $g -str $CellRoles[$i] -y ($cy + 607.5) -size 36.0 -brush $ink -x ($cx + 270.0) -maxWidth 160.0 -tracking 0.01 -family $archivoFace
+        }
+      } finally { $seam.Dispose(); $shade.Dispose() }
+    }
+    'L22' {
+      # Title band (230px) above six then-now pairs in 3 columns x 2 rows (360 x 557.5 each).
+      $seam = [SolidBrush]::new([Color]::FromArgb(18, 18, 20))
+      $rip = [SolidBrush]::new([Color]::FromArgb(204, 24, 30))
+      try {
+        $g.FillRectangle($seam, 0, 0, 1080, 1350)
+        $band = @($resolvedLines | Select-Object -First 2)
+        if ($band.Count -eq 0) { throw 'L22 requires -Lines: the title with its year, then the THEN VS NOW line.' }
+        Add-CenteredLine -gfx $g -str $band[0] -y $(if ($band.Count -eq 1) { 115.0 } else { 82.5 }) -size 70.0 -brush $gold -x 540.0 -maxWidth 1000.0 -tracking 0.01 -family $archivoFace
+        if ($band.Count -gt 1) { Add-CenteredLine -gfx $g -str $band[1] -y 167.5 -size 45.0 -brush ([Brushes]::White) -x 540.0 -maxWidth 1000.0 -tracking 0.01 -family $archivoFace }
+        Assert-RowFits $g $CellNames 30.0 340.0 'L22 -CellNames' 20
+        Assert-RowFits $g $CellRoles 26.0 165.0 'L22 -CellRoles' 13
+        Assert-RowFits $g $CellNotes 26.0 165.0 'L22 -CellNotes' 13
+        for ($i = 0; $i -lt 6; $i++) {
+          $cx = 360.0 * ($i % 3); $cy = 235.0 + 557.5 * [Math]::Floor($i / 3)
+          foreach ($half in 0..1) {
+            $px = $cx + 2.5 + 177.5 * $half
+            Draw-CoverImage $g $Photos[$i * 2 + $half] $px ($cy + 2.5) 175.0 400.0 (Get-FocusValue $FocusX ($i * 2 + $half) 0.5) (Get-FocusValue $FocusY ($i * 2 + $half) 0.12)
+            $g.FillRectangle($gold, $px, ($cy + 2.5), 175.0, 45.0)
+            Add-CenteredLine -gfx $g -str $(if ($half -eq 0) { 'THEN' } else { 'NOW' }) -y ($cy + 25.0) -size 30.0 -brush $ink -x ($px + 87.5) -maxWidth 160.0 -tracking 0.02 -family $archivoFace
+          }
+          Add-CenteredLine -gfx $g -str $CellNames[$i] -y ($cy + 461.0) -size (Get-LabelSize $g $CellNames[$i] 30.0 340.0 'L22 -CellNames' 20) -brush ([Brushes]::White) -x ($cx + 180.0) -maxWidth 340.0 -tracking 0.01 -family $archivoFace
+          Add-CenteredLine -gfx $g -str $CellRoles[$i] -y ($cy + 508.5) -size (Get-LabelSize $g $CellRoles[$i] 26.0 165.0 'L22 -CellRoles' 13) -brush $gold -x ($cx + 90.0) -maxWidth 165.0 -tracking 0.01 -family $archivoFace
+          $nowBrush = if ($CellNotes[$i] -match '^\s*RIP') { $rip } else { $gold }
+          Add-CenteredLine -gfx $g -str $CellNotes[$i] -y ($cy + 508.5) -size (Get-LabelSize $g $CellNotes[$i] 26.0 165.0 'L22 -CellNotes' 13) -brush $nowBrush -x ($cx + 270.0) -maxWidth 165.0 -tracking 0.01 -family $archivoFace
+        }
+      } finally { $seam.Dispose(); $rip.Dispose() }
     }
     'L14' {
       Draw-CoverImage $g $Photos[0] 0 0 1080 1350 (Get-FocusValue $FocusX 0 0.5) (Get-FocusValue $FocusY 0 0.12)
@@ -693,6 +862,24 @@ try {
       }
     }
 
+    'HEADLINE' {
+      if ($resolvedLines.Count -eq 0) { throw 'HEADLINE requires -Lines or -Text.' }
+      $n = [Math]::Min($resolvedLines.Count, 4)
+      $activeLines = @($resolvedLines[0..($n - 1)])
+      $baseSize = if ($n -le 2) { 72.5 } elseif ($n -eq 3) { 67.5 } else { 58.0 }
+      $size = Get-UniformBlockSize -gfx $g -blockLines $activeLines -baseSize $baseSize -maxWidth 960.0 -tracking 0.01 -family $archivoFace
+      $step = $size * 1.24
+      $halfCap = $size * 0.37
+      $bottomSafe = if ($n -le 2) { 105.0 } else { 95.0 }
+      $lastY = 1350.0 - $bottomSafe - $halfCap
+      $firstY = $lastY - (($n - 1) * $step)
+      $topEdge = $firstY - $halfCap
+      Add-TranslucentBottomFade $g 0 ([int]([Math]::Round($topEdge / 2.5) * 2.5)) 210 236
+      for ($i = 0; $i -lt $n; $i++) {
+        Add-MixedLine -gfx $g -str $activeLines[$i] -y ($firstY + $i * $step) -size $size -phrases $HighlightWords -x 540.0 -maxWidth 960.0
+      }
+    }
+
     'OVERLAY' {
       if ($resolvedLines.Count -eq 0) { throw 'L16:OVERLAY requires -Lines or -Text.' }
       $n = [Math]::Min($resolvedLines.Count, 4)
@@ -734,7 +921,7 @@ try {
     }
 
     'INFO' {
-      if ($LayoutId -notin @('L09','L17','L18')) {
+      if ($LayoutId -notin @('L09','L17','L18','L19','L20','L21','L22')) {
         if ($StatValues.Count -eq 0 -or $StatValues.Count -ne $StatLabels.Count) {
           throw 'INFO style on L02/L14 requires matching -StatValues and -StatLabels arrays.'
         }

@@ -1,4 +1,5 @@
 import { assignSlots, coldPage, dailyRoles, discussion, linkRole, sampleGuide } from "./pagePlanRules.js";
+import { assignFormats, formatFallbacks, formatLabel, isContentFormat, type ContentFormat } from "./contentFormats.js";
 import { pointerBrief } from "./linkPointer.js";
 import { layoutModeRule, rankPairs, topicGroup, topicProfile, topicProfileBrief } from "./topicProfiles.js";
 import { ladderLinks, linkLadder } from "./marketingAnalytics.js";
@@ -258,10 +259,28 @@ export function strategyBrief(input: Input) {
     const remake = remakeCandidate(posts, date, activeMode, now);
     const notes = new Map<number, Record<string, unknown>>();
     const pick = (roles: string[]) => slots.findIndex((s, i) => roles.includes(s.role) && !notes.has(i));
-    if (fanInvite) { const i = pick(["C", "Q"]); if (i >= 0) notes.set(i, { series: "Fan stories invitation (" + profile.series.find(([n]) => /fan/i.test(n))?.[0] + "): ask for one specific memory and say the Page will feature a few. Write \"series: Fan stories\" in notes." }); }
-    if (inviteSource) { const i = pick(["S", "E", "C"]); if (i >= 0) notes.set(i, { series: "Fan stories recap of post " + inviteSource.order + ": paraphrase recurring themes from its comments without names or verbatim quotes.",
-      commentThemes: (inviteSource.metrics.insights?.sampleComments ?? []).slice(0, 6).map(t => t.slice(0, 140)) }); }
+    if (fanInvite) { const i = pick(["C", "Q"]); if (i >= 0) notes.set(i, { series: "Fan stories invitation (" + profile.series.find(([n]) => /fan/i.test(n))?.[0] + "): ask for one specific memory (no promise to feature replies: a recap runs only once the comments are scanned). Write \"series: Fan stories\" in notes." }); }
+    // A recap needs the readers' own comments; without scanned comment text there is nothing to paraphrase.
+    const recapThemes = (inviteSource?.metrics.insights?.sampleComments ?? []).filter(t => t.trim()).slice(0, 6).map(t => t.slice(0, 140));
+    const recapSlot = inviteSource && recapThemes.length ? pick(["S", "E", "C"]) : -1;
+    if (inviteSource && recapSlot >= 0) notes.set(recapSlot, { series: "Fan stories recap of post " + inviteSource.order + ": paraphrase recurring themes from its comments without names or verbatim quotes.",
+      commentThemes: recapThemes });
     if (remake) { const i = pick(activeMode === "traffic" || activeMode === "link_push" ? ["J", "I", "S"] : ["S", "E", "G"]); if (i >= 0) notes.set(i, { remake: { ...remake, rule: "Same proven motive and layout family; new photos, angle and wording. Write \"Remake of post " + remake.post + "\" in notes." } }); }
+    // Content formats: one per slot, least recently used first (contentFormats.ts).
+    const formatOf = (p: FacebookPost) => isContentFormat(p.contentFormat) ? [p.contentFormat] : [];
+    const recentFormats = posts.filter(p => { const at = p.status === "posted" ? published(p) : Date.parse(p.scheduledAt || ""); return at >= dayStart - 3 * day && at < dayStart; })
+      .sort((a, b) => (published(a) || 0) - (published(b) || 0)).flatMap(formatOf);
+    const slotFormats = assignFormats(slots.map(s => s.role), group, recentFormats, onDate.flatMap(formatOf));
+    // The recap slot tells the readers' memories, whatever format it would otherwise get.
+    if (recapSlot >= 0) slotFormats[recapSlot] = "memory_question";
+    const fallbacks = formatFallbacks(slots.map(s => s.role), group, slotFormats);
+    const formatText = (i: number) => {
+      const f = slotFormats[i]; const fb = fallbacks[i];
+      const base = i === recapSlot ? formatLabel(f) + " Here: the Fan stories recap below, built from the readers' memories." : formatLabel(f);
+      return fb ? base + " Only when this is true and verified for the target date (or, for a tribute, a confirmed death within 10 days); otherwise write the slot as " + formatLabel(fb) + " and record \"" + fb + "\"." : base;
+    };
+    // The format decides which layout shows it best: two choices on L04, many on L09, a career on L20.
+    const formatLayout: Partial<Record<ContentFormat, string>> = { matchup: "L04", vote: "L09", career_timeline: "L20" };
     for (const s of slots) s.allowedPairs = rankPairs(s.allowedPairs, s.role, audience.topic, activeMode, { winners, linkWinners, recent: recentLayouts }) as typeof s.allowedPairs;
     // A generated scene needs a single-composition layout on a non-link slot.
     const generatedFits = slots.some(s => !linkRole(s.role) && s.allowedPairs.some(pair => layoutBrief(pair.split(":")[0] as LayoutId).sources === 1));
@@ -289,7 +308,10 @@ export function strategyBrief(input: Input) {
     const choices = [{dailyTotal:booked.count+additional, additional, maxNewLinks:availableLinks, suggestedEngagement,
       suggestedStories:additional-suggestedEngagement-availableLinks, suggestedTimesVN, linkPostTimesVN, slots: slots.map(slot=>({
         ...slot,
+        purpose: group === "sports" ? slot.purpose : slot.purpose.replace(" Score predictions require OVERLAY.", ""),
+        allowedPairs: (() => { const lead = formatLayout[slotFormats[slots.indexOf(slot)]]; return lead ? [...slot.allowedPairs.filter(p => p.startsWith(lead + ":")), ...slot.allowedPairs.filter(p => !p.startsWith(lead + ":"))] : slot.allowedPairs; })(),
         topicAnchorRule: "Follow the Page identity rule above.",
+        contentFormat: formatText(slots.indexOf(slot)),
         anchorCandidates,
         pageCandidates:candidatesFor(slot),
         playbook: slotPlaybook(slot.role, audience.topic),
@@ -324,7 +346,7 @@ export function strategyBrief(input: Input) {
       ladderNote(base, date, audience.topic, modeKey, budget.limit, startDate || firstPostDate(posts)),
       availableLinks ? linkFormula : "",
       "For EACH slot use a strong Page post ID, observed metric and age privately only when a valid same-Page reference exists. Keep the proven topic or audience motive, change the event, angle, wording and imagery. Compare recent drafts and avoid reusing a story. Prioritize the supplied Page candidates for the slot metric. If the Page has fewer than five measured comparable posts, or no valid same-Page candidate, label the transfer as a hypothesis and state what will be measured at 24h/72h. Never invent IDs, metrics or references. Keep click evidence separate from interaction evidence.",
-      "Each slot lists allowedPairs as layoutId:imageStyle plus topicAnchorRule and anchorCandidates. Before writing that slot, choose one concrete subject connected to the Page from the supplied evidence or a verified current subject. State the named subject privately and keep it as the primary subject in the caption, comment and image. Never replace it with a generic memory, mood or audience question. Choose exactly one pair inside that slot. allowedPairs are in priority order for this topic, role and mode (the Page's measured winners first); take the first pair the available photos support. Avoid repeating a recent pair if equally suitable. Explain the choice privately. Do not combine options across slots." + (slots.some(s=>s.role==="Q"||s.role==="C") ? " Q and C must show the complete question on the image" + (slots.some(s=>s.role==="Q"&&s.allowedPairs.includes("L05:CLEAN"))
+      "Each slot lists allowedPairs as layoutId:imageStyle plus topicAnchorRule, anchorCandidates and a contentFormat. Write the post in that format (it keeps the Page varied: never the same format twice in a day); when the timely check gives a slot a tribute, verified-update or anniversary angle, switch that slot to the matching format and record the one you used. Before writing that slot, choose one concrete subject connected to the Page from the supplied evidence or a verified current subject. State the named subject privately and keep it as the primary subject in the caption, comment and image. Never replace it with a generic memory, mood or audience question. Choose exactly one pair inside that slot. allowedPairs are in priority order for this topic, role and mode (the Page's measured winners first); take the first pair the available photos support. Avoid repeating a recent pair if equally suitable. Explain the choice privately. Do not combine options across slots." + (slots.some(s=>s.role==="Q"||s.role==="C") ? " Q and C must show the complete question on the image" + (slots.some(s=>s.role==="Q"&&s.allowedPairs.includes("L05:CLEAN"))
         ? ", except a Q on L05:CLEAN: three big photos of the same named person, no text on the image, and the question (5–12 words, about that person) as the first line of a short caption. Until this Page has 24h comment data for both, alternate the text-on-image option and L05:CLEAN across days and compare comments at 24h."
         : ".") : "") + (slots.some(s=>s.role==="V") ? " For V show the actual choices." : "") + " Add context in the caption and a distinct detail in the comment. Never repeat the same question.",
       "If a confirmed news item is unavailable, choose a sourced evergreen subject within the slot. If a proposed article has no extra value, keep the story standalone with the same compatible pair and no URL.",
@@ -334,7 +356,25 @@ export function strategyBrief(input: Input) {
         "Highest raw totals are hypotheses only. Without matched data do not claim an advantage. Comparisons = [post, median] at the same age and link type. Contrast reaction leaders with typicalPost when available. Inspect opening, emotion, audience motive, first comment and known visual format. Never infer unseen images or credit hashtags alone.",
         "In the diagnosis cite post IDs, evidence and uncertainty. For each slot identify its own transferable feature and what changes. Do not copy bait, comment quotas, forced replies or mass mentions. Vary remaining angles. Respect the assigned roles. Judge click potential separately.",
       ].join("\n") : "No positive Page signal yet. Test distinct audience motives and measure at 24h/72h. Do not claim a winning format.",
-      "Already drafted (avoid repeats): " + JSON.stringify(posts.filter(p => p.status === "draft" && p.caption).sort((a,b)=>b.order-a.order).slice(0,8).map(p=>[p.order,p.caption.slice(0,110)])),
+      (() => {
+        // Hand-entered Meta views: interactions per view compares posts fairly while reach is not scanned.
+        const viewed = recent.filter(p => (p.metrics.views ?? 0) > 0).map(p => {
+          const n = p.metrics.reactions + p.metrics.comments + p.metrics.shares;
+          return [p.order, p.metrics.views!, n, Math.round(1000 * n / p.metrics.views!) / 10, p.contentFormat ?? null, actualLayout(p) ?? null] as const;
+        }).sort((a, b) => b[3] - a[3]).slice(0, 10);
+        return viewed.length
+          ? "Views entered from Meta [post, views, interactions, interactions per 100 views, format, layout]: " + JSON.stringify(viewed) + ". Rank formats and layouts by interactions per view, then by views: high views with a low rate earn reach, a high rate earns loyalty."
+          : "No hand-entered views yet: in the Vietnamese summary ask the user to enter each posted post's 24h views from Meta Business Suite (Lượt xem field in the post panel).";
+      })(),
+      // Drafts plus everything posted or scheduled in the last 3 days: posts under 24 hours old are not in the
+      // examples above, so without this list a new plan could repeat today's subject or question.
+      (() => {
+        const at = (p: FacebookPost) => published(p) || Date.parse(p.scheduledAt || "") || 0;
+        const vn = (t: number) => t ? new Date(t + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ") : "";
+        const list = posts.filter(p => p.caption && (p.status === "draft" || (at(p) && now - at(p) <= 3 * day)))
+          .sort((a, b) => b.order - a.order).slice(0, 12).map(p => [p.order, p.status, vn(at(p)), p.caption.slice(0, 110)]);
+        return list.length ? "Already drafted or posted in the last 3 days (avoid repeating their subjects, stories and questions) [post, status, VN time, caption]: " + JSON.stringify(list) : "";
+      })(),
       ...(launch ? [schedule.summary] : []),
       ...(activeMode === "traffic" || push ? [] : [modeAdvice[activeMode]]),
       "Aim for " + preferredGap + " minutes apart. trialZone is a US audience hypothesis, not measured geography. Favor comparable Page data. All times below are VN.",
@@ -348,7 +388,7 @@ export function strategyBrief(input: Input) {
       newsSlots ? "For N, I and J slots use the best item from the timely check; if it found none, search Google News for this Page's subjects over the last " + audience.hours + " hours. Use an item only when it can drive meaningful comments, shares or reactions, and add a link only when the slot permits one and the article adds real value; otherwise use a sourced evergreen subject." : "No slot is a news slot today: after the timely check, skip broader news research and use a sourced evergreen subject unless the check found something worth covering.",
       "Vary subjects and motivations across the day. Check scheduled posts. Never repackage one event as multiple similar questions.",
       "Give a short diagnosis, 7/30-day priorities, then for each new post: date, time, objective, angle, final concise caption, an authentic question where appropriate, first comment, photo count, layout ID and production instructions. Optimize meaningful comments, shares and reactions without engagement bait. Vary openings. No URLs in captions.",
-      allowWeb ? "Rank candidates by reader demand, verifiable extra value and actual clicks when available. Consider " + articleAngles[audience.topic] + ". Keep simple opinions and reactions on Facebook. For every link post, give the key fact in the caption (never withhold the answer) and one natural question on the image or in the caption. A link post earns its click only by promising something the caption does not show: end the caption with one honest pointer that names that specific extra (a detail, number, timeline, photos or clip the article has), e.g. \"The full timeline and four more photos from that night are in the first comment.\" Never a bare \"link below\", \"check the comments\" or 👇 chain, and never promise what the article lacks. The delayed link comment is 1–2 sentences: one new sourced detail from the article, the concrete reading benefit, then \"Full story: <direct URL>\"; give its VN time and pin it as soon as it is posted. Choose the pointer kind with the link pointer test below. No URL in the caption, no generic CTA or engagement bait." : "",
+      allowWeb ? "Rank candidates by reader demand, verifiable extra value and actual clicks when available. Consider " + articleAngles[audience.topic] + ". Keep simple opinions and reactions on Facebook. For every link post, tell the slot's family, tribute or verified-update story in full on Facebook with 2–5 real photos (the article adds the full timeline, more photos and sourced quotes), give the key fact in the caption (never withhold the answer) and one natural question on the image or in the caption. A link post earns its click only by promising something the caption does not show: end the caption with one honest pointer that names that specific extra (a detail, number, timeline, photos or clip the article has), e.g. \"The full timeline and four more photos from that night are in the first comment.\" Never a bare \"link below\", \"check the comments\" or 👇 chain, and never promise what the article lacks. The delayed link comment is 1–2 sentences: one new sourced detail from the article, the concrete reading benefit, then \"Full story: <direct URL>\"; give its VN time and pin it as soon as it is posted. Choose the pointer kind with the link pointer test below. No URL in the caption, no generic CTA or engagement bait." : "",
       allowWeb ? pointerBrief(posts, now) : "",
       "Caption body word targets excluding hashtags. " +
         (documentary ? "Use context before questions. " : "With an on-image question add 5–25 words of context. ") +
@@ -356,7 +396,7 @@ export function strategyBrief(input: Input) {
         words("Engagement", true) +
         ", standalone story " +
         topicProfile(audience.topic).story.join("–") +
-        (allowWeb ? ", hybrid link " + words("Hybrid") : "") +
+        (allowWeb ? ", link post story 120–280 (the whole story on Facebook, the article adds to it)" : "") +
         (audience.golden ? ", optional recording or stage story " + words("Golden Storytelling") + " in 5–7 paragraphs" : "") +
         ". Prefer " +
         (documentary || preferContext(posts, now) ? "context" : "short questions") +
@@ -387,13 +427,18 @@ export function strategyBrief(input: Input) {
       }).join("\n"),
       usedLayout("L05") && "L05 shot order (hero / upper / lower): " + triptychShots[audience.topic] + " (a Q on L05:CLEAN uses three photos of its one named subject instead). Use three different photos; if unavailable choose another layout.",
       usedLayout("L05") && "L05: layoutVariant RIGHT uses RIGHT.png with hero on right. Omit layoutVariant for a left hero.",
-      (usedLayout("L17") || usedLayout("L18")) && "L17/L18 group layouts: real photos only (never AI portraits of real people), one person per cell, same crop height and eye line across a row. Every label is verified: names as credited, role or position in that work, ages computed from verified birth dates on the post date; a death year only when two major outlets confirm it. If you cannot find every photo within the search time, choose another allowed layout instead of leaving a cell empty or repeating a face.",
+      (["L17","L18","L19","L20","L21","L22"] as const).some(id => usedLayout(id)) && "Group layouts (L17–L22): real photos only (never AI portraits of real people), one person per cell, same crop height and eye line across a row. Every label is verified: names as credited, role or position in that work, ages computed from verified birth dates on the post date; a death year only when two major outlets confirm it. If you cannot find every photo within the search time, choose another allowed layout instead of leaving a cell empty or repeating a face.",
       usedLayout("L17") && "L17: six cells in reading order; each label is NAME (line 1), role or position (line 2), years or age (line 3, gold). The headline band says what links the six people in 1–2 short lines, never a death or claim not verified.",
       usedLayout("L18") && "L18: four people as in the layout entry (colourise black-and-white archival photos). Row tags carry the two years; each cell shows the name and the age at that year; the band between the rows names the work and the gap, e.g. \"<TITLE> · <N> YEARS LATER\".",
+      usedLayout("L19") && "L19: photo 1 is the centre portrait, photos 2–5 the role stills (top-left, bottom-left, top-right, bottom-right); -CellNames the four titles (short known form, at most 14 characters), -CellNotes the four years.",
+      usedLayout("L20") && "L20: nine role stills in year order; -CellNames nine titles, -CellNotes nine years, -CellRoles nine character names. Every label prints on one line: titles in their short known form of at most 19 characters, character names at most 25 characters (the renderer rejects longer labels).",
+      usedLayout("L21") && "L21: four portraits of one person from youngest to now; -CellNotes the four ages (from the verified birth date), -CellRoles the four years.",
+      usedLayout("L22") && "L22: twelve photos as six then-now pairs; -CellNames six names, -CellRoles six \"THEN: <age>\", -CellNotes six \"NOW: <age>\" or \"RIP <year> (<age>)\"; -Lines the title with its year, then \"THEN VS NOW – <N> YEARS LATER\". Every label prints on one line: each person's billed name of at most 20 characters, ages as \"THEN: 29\", \"NOW: 91\" or \"RIP 2021 (91)\" (the renderer rejects longer labels).",
       usedLayout("L06") && "L06 defaults top, optional BOTTOM (L06).",
       usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for short questions, 5–14 words.",
       usedStyles.has("SIGN") && "SIGN: a genuine photo of a blank sign or a photorealistic AI fan scene holding a blank sign (AI label), lettered afterwards by the shared renderer with -SignBox. Use 5–14 words.",
       usedStyles.has("QUESTION") && "QUESTION: use 6–16 words.",
+      usedStyles.has("HEADLINE") && "HEADLINE: one sentence of 12–22 words in 3–4 lines that tells the whole story (never a question or a teaser that holds back the answer); pass the names and one or two key phrases with -HighlightWords so they print in gold.",
       "Keep insets clear of text. Every layout and treatment letters in Archivo Black uppercase, the L16 font (1% tracking); keep the treatment's colours and sizes. Preserve existing lettering. Never add text to CLEAN.",
       (Object.keys(treatments) as Treatment[]).filter(key => usedStyles.has(key)).map(key => {
         const [, , ref, rule] = treatments[key];

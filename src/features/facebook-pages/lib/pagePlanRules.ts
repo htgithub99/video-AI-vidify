@@ -13,13 +13,13 @@ export const formats = {
   // L05:CLEAN: the reference Pages' winning shape (three big photos of one star, no text, one-line caption).
   Q: ["Direct question about a person or situation", "comments", ["L01:QUESTION","L02:QUESTION","L16:OVERLAY","L05:CLEAN"]],
   C: ["Community memory or fan experience", "comments", ["L02:SIGN","L02:QUESTION","L16:OVERLAY"]],
-  V: ["Compare, predict or choose. Score predictions require OVERLAY. Use nine real options for L09.", "comments", ["L04:MATCHUP","L09:INFO","L16:OVERLAY"]],
-  E: ["One human moment, 20–60 words", "reactions", ["L01:CLEAN","L02:CLEAN","L03:CLEAN","L13:CLEAN","L11:QUOTE"]],
-  S: ["Standalone story with a turning point", "shares", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L07:CLEAN","L08:CLEAN","L10:CLEAN","L13:CLEAN","L18:INFO","L17:INFO"]],
-  N: ["Verified development or sourced statement", "shares", ["L12:NEWS","L11:QUOTE","L15:CLEAN","L05:CLEAN","L06:CLEAN"]],
-  G: ["Explain one verified detail", "shares", ["L14:INFO","L14:CLEAN","L02:INFO","L06:CLEAN","L17:INFO"]],
+  V: ["Compare, predict or choose. Score predictions require OVERLAY. Use nine real options for L09.", "comments", ["L04:MATCHUP","L09:INFO","L20:INFO","L16:OVERLAY"]],
+  E: ["One human moment, 20–60 words", "reactions", ["L01:HEADLINE","L21:INFO","L01:CLEAN","L02:CLEAN","L03:CLEAN","L13:CLEAN","L11:QUOTE"]],
+  S: ["Standalone story with a turning point", "shares", ["L03:HEADLINE","L01:HEADLINE","L03:CLEAN","L05:CLEAN","L06:CLEAN","L07:CLEAN","L08:CLEAN","L10:CLEAN","L13:CLEAN","L19:INFO","L22:INFO","L18:INFO","L17:INFO","L21:INFO"]],
+  N: ["Verified development or sourced statement", "shares", ["L04:HEADLINE","L12:NEWS","L11:QUOTE","L15:CLEAN","L05:CLEAN","L06:CLEAN"]],
+  G: ["Explain one verified detail", "shares", ["L14:INFO","L14:CLEAN","L02:INFO","L06:CLEAN","L19:INFO","L20:INFO","L17:INFO"]],
   I: ["Article explaining a decision or consequence. NEWS only for real news.", "clicks", ["L14:INFO","L14:CLEAN","L06:CLEAN","L12:NEWS","L16:OVERLAY"]],
-  J: ["Article adding context to a turning point or verified timeline", "clicks", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L13:CLEAN","L18:INFO"]],
+  J: ["Article adding context to a turning point or verified timeline", "clicks", ["L03:CLEAN","L05:CLEAN","L06:CLEAN","L13:CLEAN","L22:INFO","L19:INFO","L18:INFO"]],
 } as const satisfies Record<string, readonly [string,string,readonly Pair[]]>;
 export type Role = keyof typeof formats;
 export const linkRole = (r: Role) => r === "I" || r === "J";
@@ -96,6 +96,22 @@ function toLink(roles: Role[]) {
   if (i >= 0) roles[i] = roles[i]==="S" || roles[i]==="E" ? "J" : "I";
 }
 
+// Extra launch posts per topic column, in order of preference.
+const launchFill: readonly (readonly Role[])[] = [["S","V","E","G","Q"],["S","E","C","G","Q"],["S","E","V","C","G"],["N","G","E","S","Q"],["S","G","E","C","Q"]];
+/** Launch volume: 3 posts on days 1–3, then 4, held at 3 while the newest posts fall well behind the ones before. */
+export function launchVolume(dayNumber: number, posts: readonly FacebookPost[], now: number) {
+  if (dayNumber <= 3) return 3;
+  const score = (p: FacebookPost) => {
+    if (p.metrics.views && p.metrics.views > 0) return p.metrics.views;
+    const s = checkpoint(p, 24, now);
+    return s ? s.reactions + s.comments + s.shares : undefined;
+  };
+  const window = (from: number, to: number) => posts.filter(p => p.status === "posted" && published(p) >= now - from * day && published(p) < now - to * day)
+    .map(score).filter((v): v is number => v != null);
+  const recent = window(4, 1), before = window(7, 4);
+  return recent.length >= 3 && before.length >= 3 && median(recent) < 0.7 * median(before) ? 3 : 4;
+}
+
 export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, start: string | undefined,
   posts: readonly FacebookPost[], now: number, base: ReturnType<typeof decision>, remaining: number) {
   const col = groups[topic] ?? 4;
@@ -126,7 +142,11 @@ export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, sta
     const linkDay = mode !== "auto" && profile.launchLinkDays.includes(index+1);
     for (const [i,r] of roles.entries()) if (linkRole(r) && !linkDay) roles[i] = r === "I" ? "G" : "S";
     if (linkDay && !roles.some(linkRole)) toLink(roles);
-    if (mode !== "auto" && roles.length < profile.launchTotal) roles.push(roles.includes("E") ? "S" : "E");
+    // Manual launch ramps up: more posts give Facebook more chances to test the Page with new people.
+    if (mode !== "auto") {
+      const target = launchVolume(index + 1, posts, now);
+      while (roles.length < target) roles.push(launchFill[col].find(r => !roles.includes(r)) ?? "S");
+    }
   }
   if (profile.questionEveryDays > 1) {
     // Music Pages: question posts underperform stories, so cap direct questions.

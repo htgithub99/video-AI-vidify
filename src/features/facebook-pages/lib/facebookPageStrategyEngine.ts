@@ -310,7 +310,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildCaptionSpec: (subject) =>
       `1 câu hỏi ký ức / cảm xúc ngắn gọn như người thật hỏi (6–14 từ) về ${subject}, chữ thường (không dùng chữ in đậm Unicode), không lặp nguyên câu bài trước.`,
     buildCommentSpec: (subject) =>
-      `Share one specific memory of ${subject}: the year and where you were. We'll feature a few in this week's fan stories.`,
+      `Share one specific memory of ${subject}: the year and where you were.`,
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_W3,

@@ -31,7 +31,8 @@ const bondQuestions = "\"How did you two meet?\", \"How many years have you been
 const clean = (s: string) => s.replace(/\s+/g, " ").trim().replace(/[.!\s]+$/, "");
 
 export const cliches = ["still shine", "quiet loyalty", "grace under pressure", "radiate", "stood the test of time", "never wavered",
-  "Hollywood's warmest", "one of the most enduring", "a true legend", "forever in our hearts", "what inspires you most", "favorite moment"];
+  "Hollywood's warmest", "one of the most enduring", "a true legend", "forever in our hearts", "what inspires you most", "favorite moment",
+  "still resonates", "still warms", "to this day", "forever etched", "a reminder that", "proof that"];
 
 // Reference Pages win by putting one loved person on screen and asking about the reader's own bond with them.
 const star: Record<TopicGroup, string> = {
@@ -46,8 +47,9 @@ export function craftBrief(opts: { topic?: string; bio?: string; niche?: string;
   return [
     "WRITING STANDARD (every slot, every mode). Page voice: " + (rel ? bondVoice : voice[g]) + (bio ? ". Stay consistent with the theme of the Public bio in PAGE PROFILE (theme only; do not copy its wording)" : "")
       + ". Never invent personal memories, family anecdotes or feelings for the Page or for real people. Every slot, news or not: check each name, year, title, role and event against a reliable source (an official bio, a major outlet or Wikipedia backed by one) before writing, and drop what you cannot confirm; put words in quotation marks only when a source gives them verbatim, otherwise paraphrase without quotes.",
+    "REASON TODAY AND TENSION (every slot): note privately why this story is worth posting today (a news item, a round-number anniversary, a birthday, the season or a holiday, a Core-subject event from the timely check, or a subject fans are discussing now) and use that reason in the caption; only when the timely check found nothing for the slot may it be an undated story, and the notes say so. Each post turns on one tension (a loss, a secret now public, a rejection, a risk, an unlikely resemblance, someone underestimated) and the closing question is about that tension.",
     "Line 1 (under 12 words) is a moment, a conflict or an image that makes a scroller stop; never open with a date, \"In 19xx\", \"On <date>\", a list of names or credits. Examples of the shape: "
-      + (rel ? bondHooks : hooks[g]).map(h => "\"" + h + "\"").join(" / ") + ". Then 2–4 short sentences: what happened, the turning point, one true detail most fans do not know. Short paragraphs, one idea each.",
+      + (rel ? bondHooks : hooks[g]).map(h => "\"" + h + "\"").join(" / ") + ". Then 2–4 short sentences: what happened, the turning point, one true detail most fans do not know. Short paragraphs, one idea each. At most one exact date (month and day) per caption, years are fine; at most one other figure; no list of credits.",
     "End with a question a reader can answer in 1–5 words that touches their own life, e.g. " + (rel ? bondQuestions : questions[g])
       + ". For Q, C and V slots that question is the first line of the caption (and on the image when the layout carries text); never leave the caption as a statement. For E slots the question is optional: end on the moment when a question would feel forced, and never ask for reactions.",
     "Skip trivia that has already gone viral many times unless you add a detail most fans have not seen; never repeat a story or event this Page used in the last 14 days, but do return to the stars readers love most with a new story: fans follow a person, not a topic. Never feature the same person or couple in two posts on the same day for this Page, not even as one choice in a V or grid; check the day's existing drafts. Banned filler, even where the Page bio uses it: "

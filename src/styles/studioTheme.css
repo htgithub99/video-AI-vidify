@@ -499,7 +499,7 @@
 :root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where([class*="bg-black/"], [class*="drop-shadow-"]):where(:not([data-variant="danger"]):not(.fb-action-btn-danger):not([class*="rose"]))[data-allow-hover="true"]:hover:not(:disabled) {
   color: #e8b954 !important;
 }
-:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):is(:active, [aria-pressed="true"], [aria-expanded="true"], .fb-action-btn-active):not(:disabled) {
+:root:is(.light, .dark) button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):is(:active:not(:disabled), [aria-pressed="true"], [aria-expanded="true"], .fb-action-btn-active) {
   color: var(--studio-accent-strong) !important;
 }
 :root.dark button.studio-button[data-icon-only="true"]:where(:not(.studio-media-tile):not([class*="border-dashed"])):where(
@@ -673,17 +673,17 @@
   white-space: nowrap;
   min-width: 0;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active {
   background: var(--studio-primary) !important;
   background-image: none !important;
   color: var(--studio-on-primary) !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) :is(span, svg:not(.fb-copied-icon)) {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active :is(span, svg:not(.fb-copied-icon)) {
   color: var(--studio-on-primary) !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active:not(:disabled) .fb-cal-dot {
+:root:is(.light, .dark) button.studio-button.fb-action-btn:not(.fb-action-btn-danger):not([data-icon-only="true"]).fb-action-btn-active .fb-cal-dot {
   background: var(--studio-on-primary) !important;
 }
 :root:is(.light, .dark) :is(.fb-action-btn-active, [aria-pressed="true"]) .fb-alert-count-pill {
@@ -802,7 +802,7 @@
   box-shadow: none !important;
   color: var(--studio-text) !important;
 }
-:root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn.fb-chip-toggle-active:not(:disabled) {
+:root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn.fb-chip-toggle-active {
   color: var(--studio-accent) !important;
 }
 :root:is(.light, .dark) button.studio-button.fb-chip-toggle-btn:active:not(:disabled) {

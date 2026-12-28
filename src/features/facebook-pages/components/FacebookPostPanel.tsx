@@ -211,6 +211,7 @@ const PostCard = ({
   const [scheduledAt, setScheduledAt] = useState(() => toInputDateTime(post.scheduledAt));
   const [postedAt, setPostedAt] = useState(() => toInputDateTime(post.postedAt));
   const [postUrl, setPostUrl] = useState(post.postUrl);
+  const [views, setViews] = useState(post.metrics.views ? String(post.metrics.views) : "");
   const [notes, setNotes] = useState(post.notes);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -230,7 +231,8 @@ const PostCard = ({
     setPostedAt(toInputDateTime(post.postedAt));
     setPostUrl(post.postUrl);
     setNotes(post.notes);
-  }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes]);
+    setViews(post.metrics.views ? String(post.metrics.views) : "");
+  }, [post.status, post.scheduledAt, post.postedAt, post.postUrl, post.notes, post.metrics.views]);
   useEffect(() => {
     setSelectedFile((current) => (current && post.assets.some((asset) => asset.fileName === current) ? current : resolvePrimaryAsset(post)?.fileName || ""));
   }, [post]);
@@ -313,8 +315,11 @@ const PostCard = ({
   };
   const handleSaveDetails = () => {
     if (isPosted) {
+      const enteredViews = Number(views.replace(/[^\d]/g, ""));
+      const viewsChanged = Number.isFinite(enteredViews) && enteredViews > 0 && enteredViews !== (post.metrics.views ?? 0);
       void persistPatch({
         postUrl: postUrl.trim(),
+        ...(viewsChanged ? { metrics: { views: enteredViews } } : {}),
       });
       return;
     }
@@ -826,6 +831,12 @@ const PostCard = ({
               )}
             </div>
           </label>
+          {isPosted && (
+            <label className={PS.MANAGE_FIELD} title={t.postViewsHint}>
+              <span>{t.postViews}</span>
+              <StudioInput inputMode="numeric" value={views} onChange={(event) => setViews(event.target.value)} placeholder="0" className={cn(PS.CONTROL, S.CONTROL_FLEX)} />
+            </label>
+          )}
           <label className={PS.MANAGE_FIELD}>
             <span>{t.postNotes}</span>
             <StudioTextarea rows={3} value={notes} disabled={isPosted} readOnly={isPosted} onChange={(event) => !isPosted && setNotes(event.target.value)} className={cn(PS.CONTROL, isPosted && PS.CONTROL_READONLY)} />

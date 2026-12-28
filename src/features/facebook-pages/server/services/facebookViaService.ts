@@ -1,5 +1,6 @@
 import { projectPaginatedFacebookPosts } from "../../lib/paginatedPostsQuery.js";
 import { isLinkPointer } from "../../lib/linkPointer.js";
+import { isContentFormat } from "../../lib/contentFormats.js";
 import {uniqueTargets,scanKey} from "../../lib/smartScan.js";
 import { attachLayoutSuggestions } from "../../lib/photoLayouts.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -635,6 +636,7 @@ const toDiskPostJson = (entry: ScannedPost, schedule: FacebookPageScheduleConfig
     imageStyle: existing?.imageStyle,
     layoutVariant: existing?.layoutVariant,
     ...(isLinkPointer(existing?.linkPointer) ? { linkPointer: existing.linkPointer } : {}),
+    ...(isContentFormat(existing?.contentFormat) ? { contentFormat: existing.contentFormat } : {}),
     imageSourceMode: existing?.imageSourceMode,
     status,
     scheduledAt,
@@ -668,6 +670,7 @@ const toFacebookPostDto = (viaId: string, pageFolder: string, entry: ScannedPost
     imageStyle: meta.imageStyle,
     layoutVariant: meta.layoutVariant,
     ...(isLinkPointer(meta.linkPointer) ? { linkPointer: meta.linkPointer } : {}),
+    ...(isContentFormat(meta.contentFormat) ? { contentFormat: meta.contentFormat } : {}),
     caption: entry.caption,
     comment: entry.comment,
     imageText: normalizeDiskImageText(meta.imageText) || entry.imageText,
@@ -1158,8 +1161,12 @@ export async function updatePostInFolder(pageFolderPath:string,viaId:string,pars
       if (!(at >= start && at <= Date.now())) throw new Error("Giờ gắn link không hợp lệ");
       nextWeb.delay = Math.round((at-start)/60000);
     }
+    // Hand-entered views change nothing else: keep the scan's source and time.
+    const viewsOnly = patch.metrics !== undefined && Object.keys(patch.metrics).every(k => k === "views");
     const nextMetrics: FacebookPostMetrics =
-      patch.metrics !== undefined
+      viewsOnly
+        ? normalizePostMetrics({ ...currentMetrics, views: patch.metrics!.views })
+        : patch.metrics !== undefined
         ? normalizePostMetrics({
             ...currentMetrics,
             ...patch.metrics,

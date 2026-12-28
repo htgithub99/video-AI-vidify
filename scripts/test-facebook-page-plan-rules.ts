@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
-import { allowedPairs, dailyRoles, formats } from "../src/features/facebook-pages/lib/pagePlanRules.js";
+import { allowedPairs, dailyRoles, formats, launchVolume } from "../src/features/facebook-pages/lib/pagePlanRules.js";
 import { commitments } from "../src/features/facebook-pages/lib/postingWindows.js";
 import type { FacebookPage, FacebookPost } from "../src/types/facebookVia.js";
 
@@ -24,12 +24,13 @@ assert.ok(roles.roles.length >= 2 && roles.roles.length <= 5);
 
 const drafts = [post(35, "draft", "2026-12-21T08:30:00+07:00"), post(36, "draft", "2026-12-21T20:00:00+07:00")];
 const brief = strategyBrief({ page, posts: drafts, blogs: [], rules: "", now, options: { mode: "launch", targetDate: "2026-12-21" } });
-// Sports launch days carry three posts (topic profile), so two drafts leave one slot.
+// Launch days 1–3 carry three posts, so two drafts leave one slot.
 assert.match(brief.text, /"dailyTotal":3,"additional":1/);
 const musicPage = { ...page, name: "Country Radio Keepsakes", niche: "Classic country music", folderName: "Country Radio Keepsakes" } as FacebookPage;
 const musicDrafts = drafts.map(p => ({ ...p, pageFolder: musicPage.folderName }));
 const musicBrief = strategyBrief({ page: musicPage, posts: musicDrafts, blogs: [], rules: "", now, options: { mode: "launch", targetDate: "2026-12-21" } });
-assert.match(musicBrief.text, /No additional posts/);
+// Every manual launch now ramps from three posts a day, so two drafts leave room for more.
+assert.match(musicBrief.text, /"dailyTotal":[34],"additional":[12]/);
 
 const held = post(40, "draft", "2026-12-21T08:30:00+07:00", "[LINK_BLOG]");
 assert.equal(commitments([held], "2026-12-21").links, 1);
@@ -46,3 +47,19 @@ console.log("PASS: page plan rules regression");
 
 
 
+
+// Launch volume: 3 posts on days 1–3, 4 after, held at 3 when the newest posts fall 30% behind.
+{
+  const t = Date.parse("2026-12-28T12:00:00+07:00");
+  const mk = (daysAgo: number, r: number) => ({ order: 1, status: "posted", caption: "x", postedAt: new Date(t - daysAgo * 86400000).toISOString(),
+    metrics: { reactions: r, comments: 0, shares: 0, reach: 0, linkClicks: 0, fetchedAt: null, source: null,
+      history: [{ at: new Date(t - daysAgo * 86400000 + 24 * 3600000).toISOString(), reactions: r, comments: 0, shares: 0 }] } }) as unknown as FacebookPost;
+  assert.equal(launchVolume(2, [], t), 3);
+  assert.equal(launchVolume(5, [], t), 4);
+  const steady = [6.5, 6, 5.5, 3.5, 3, 2.5, 2, 1.5].map(d => mk(d, 20));
+  assert.equal(launchVolume(8, steady, t), 4, "steady results keep four");
+  const falling = [6.5, 6, 5.5, 4.5].map(d => mk(d, 20)).concat([3.5, 3, 2.5, 2, 1.5].map(d => mk(d, 5)));
+  assert.equal(launchVolume(8, falling, t), 3, "a 30% drop holds three");
+  const views = falling.map(p => ({ ...p, metrics: { ...p.metrics, views: 500 } }));
+  assert.equal(launchVolume(8, views, t), 4, "hand-entered views win over reactions");
+}
