@@ -26,7 +26,7 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   else assert.ok(result.text.includes('"additional":'+(mode==="link_push"?3:["growth","traffic"].includes(mode)?2:1)),mode);
   assert.ok(result.text.includes("08:00"));
   assert.equal(result.text.includes("CUSTOM_RULE"), result.allowWeb);
-  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "Compose the complete final layout first", "status draft", "media.png", "Find news with a Google search", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
+  for (const token of ["MANDATORY PRODUCTION", "D:/SEO FACEBOOK/pages/country", "post.json", "[CAPTION]", "[COMMENT]", "only then compose the layout with the renderer", "status draft", "media.png", "Find news with a Google search", "24h/72h KPIs"]) assert.ok(result.text.includes(token), token);
   assert.ok(!result.text.includes("SECRET"));
   if (!result.allowWeb) {
     assert.doesNotMatch(result.text, /For every link post|hybrid link|blog workflow|Link blog chỉ|after a successful blog upload|for link slots|Never publish\./i);
@@ -213,7 +213,7 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
 
 
     assert.ok(text.includes("4:5") && text.includes("1080×1350") && text.includes("suggestedTimesVN"));
-    for (const rule of ["All Facebook and blog images must look like photographs", "No illustration, painting, CGI", "Compose the complete final layout first", "one AI restoration and color pass", "Chưa làm nét bằng AI", '"isAiImage": true', "Ảnh thật + AI phục dựng HD"]) assert.ok(text.includes(rule), rule);
+    for (const rule of ["All Facebook and blog images must look like photographs", "No illustration, painting, CGI", "only then compose the layout with the renderer", "one AI restoration and color pass", "Chưa làm nét bằng AI", '"isAiImage": true', "Ảnh thật + AI phục dựng HD"]) assert.ok(text.includes(rule), rule);
     assert.equal(text.includes("3–5 source photos · 3–5 separate files"),selectedPairs.has("L10:CLEAN"));
     assert.ok(text.includes("Only when REAL_HD is selected"));
     if (!["politics", "news"].includes(niche)) {

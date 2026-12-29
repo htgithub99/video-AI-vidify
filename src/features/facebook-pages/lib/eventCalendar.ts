@@ -114,6 +114,7 @@ Ian McKellen|1939-05-25|-|2`,
 Shania Twain|1965-08-28|-|3
 Toby Keith|1961-07-08|2024-02-05|3
 Alan Jackson|1958-10-17|-|3
+Carl Dean|1942-07-20|2025-03-03|2|Dolly Parton
 Vince Gill|1957-04-12|-|2
 Reba McEntire|1955-03-28|-|3
 George Strait|1952-05-18|-|3
@@ -226,6 +227,40 @@ const other: CalendarEvent[] = ([
   ["Paul Newman & Joanne Woodward", "wedding", "1958-01-29", "screen", 3],
   ["Denzel & Pauletta Washington", "wedding", "1983-06-25", "screen", 3],
   ["Kevin Bacon & Kyra Sedgwick", "wedding", "1988-09-04", "screen", 2],
+  ["Tom Selleck & Jillie Mack", "wedding", "1987-08-07", "screen", 3],
+  ["Ted Danson & Mary Steenburgen", "wedding", "1995-10-07", "screen", 3],
+  ["Sam Elliott & Katharine Ross", "wedding", "1984-05-01", "screen", 3],
+  ["Michael & Shakira Caine", "wedding", "1973-01-08", "screen", 2],
+  ["Ron & Cheryl Howard", "wedding", "1975-06-07", "screen", 2],
+  ["Johnny Cash & June Carter Cash", "wedding", "1968-03-01", "country", 3],
+  ["Tim McGraw & Faith Hill", "wedding", "1996-10-06", "country", 3],
+  ["Garth Brooks & Trisha Yearwood", "wedding", "2005-12-10", "country", 3],
+  ["Vince Gill & Amy Grant", "wedding", "2000-03-10", "country", 2],
+  ["Dolly Parton & Carl Dean", "wedding", "1966-05-30", "country", 3, ["Dolly Parton"]],
+  ...([
+    // US cinema or television openings. Tags are the stars whose Pages care every five years.
+    ["It's a Wonderful Life", "1946-12-20", 3, "James Stewart;Donna Reed"], ["The Godfather", "1972-03-24", 3, "Al Pacino;Marlon Brando;Robert Duvall;Diane Keaton"],
+    ["Jaws", "1975-06-20", 3, "Richard Dreyfuss"], ["Rocky", "1976-11-21", 3, "Sylvester Stallone"], ["Star Wars", "1977-05-25", 3, "Harrison Ford;Mark Hamill;Carrie Fisher"],
+    ["Grease", "1978-06-16", 3, "John Travolta;Olivia Newton-John"], ["Raiders of the Lost Ark", "1981-06-12", 3, "Harrison Ford"], ["E.T. the Extra-Terrestrial", "1982-06-11", 3, "Drew Barrymore"],
+    ["Ghostbusters", "1984-06-08", 2, "Bill Murray;Dan Aykroyd"], ["The Breakfast Club", "1985-02-15", 2, "Molly Ringwald"], ["Back to the Future", "1985-07-03", 3, "Michael J. Fox;Christopher Lloyd"],
+    ["Top Gun", "1986-05-16", 3, "Tom Cruise;Val Kilmer"], ["Ferris Bueller's Day Off", "1986-06-11", 2, "Matthew Broderick"], ["Dirty Dancing", "1987-08-21", 3, "Patrick Swayze;Jennifer Grey"],
+    ["Field of Dreams", "1989-04-21", 2, "Kevin Costner"], ["Pretty Woman", "1990-03-23", 3, "Julia Roberts;Richard Gere"], ["Ghost", "1990-07-13", 3, "Patrick Swayze;Demi Moore;Whoopi Goldberg"],
+    ["Home Alone", "1990-11-16", 3, "Macaulay Culkin;Catherine O'Hara;Joe Pesci"], ["A League of Their Own", "1992-07-01", 2, "Tom Hanks;Geena Davis"], ["The Bodyguard", "1992-11-25", 2, "Kevin Costner;Whitney Houston"],
+    ["Jurassic Park", "1993-06-11", 2, "Jeff Goldblum;Sam Neill"], ["Sleepless in Seattle", "1993-06-25", 2, "Tom Hanks;Meg Ryan"], ["Mrs. Doubtfire", "1993-11-24", 3, "Robin Williams;Sally Field"],
+    ["Tombstone", "1993-12-25", 2, "Kurt Russell;Val Kilmer;Sam Elliott"], ["Forrest Gump", "1994-07-06", 3, "Tom Hanks;Sally Field;Robin Wright"], ["The Shawshank Redemption", "1994-09-23", 2, "Morgan Freeman;Tim Robbins"],
+    ["Apollo 13", "1995-06-30", 2, "Tom Hanks;Kevin Bacon"], ["Titanic", "1997-12-19", 3, "Leonardo DiCaprio;Kate Winslet"], ["The Notebook", "2004-06-25", 2, "James Garner;Gena Rowlands"],
+    ["Cheers", "1982-09-30", 2, "Ted Danson"], ["The Golden Girls", "1985-09-14", 3, "Betty White;Bea Arthur;Rue McClanahan;Estelle Getty"], ["Friends", "1994-09-22", 2, "Jennifer Aniston;Matthew Perry"],
+  ] as [string, string, 1 | 2 | 3, string][]).map(([title, date, weight, stars]) => [title, "release", date, "screen", weight, stars.split(";")] as [string, EventKind, string, CalendarPool, 1 | 2 | 3, string[]]),
+  ["At Folsom Prison", "release", "1968-05-06", "country", 3, ["Johnny Cash"]],
+  ["No Fences", "release", "1990-08-27", "country", 2, ["Garth Brooks"]],
+  ["Come On Over", "release", "1997-11-04", "country", 2, ["Shania Twain"]],
+  ["Abbey Road", "release", "1969-09-26", "music", 3, ["The Beatles"]],
+  ["The Dark Side of the Moon", "release", "1973-03-01", "music", 2, ["Pink Floyd"]],
+  ["Rumours", "release", "1977-02-04", "music", 3, ["Fleetwood Mac"]],
+  ["Back in Black", "release", "1980-07-25", "music", 2, ["AC/DC"]],
+  ["Born in the U.S.A.", "release", "1984-06-04", "music", 3, ["Bruce Springsteen"]],
+  ["Purple Rain", "release", "1984-06-25", "music", 2, ["Prince"]],
+  ["The Joshua Tree", "release", "1987-03-09", "music", 2, ["U2"]],
   ["Dolly Parton opens Dollywood", "milestone", "1986-05-03", "country", 2, ["Dolly Parton"]],
   ["Metallica release Kill 'Em All", "release", "1983-07-25", "music", 2, ["Metallica"]],
   ["Metallica release Ride the Lightning", "release", "1984-07-27", "music", 2, ["Metallica"]],

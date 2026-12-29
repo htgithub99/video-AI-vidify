@@ -309,8 +309,8 @@ $music.Dispose();$sports.Dispose()
 $editorial.Dispose()
 
 # Portable visual guide for assistants without access to the local app.
-$ids = @('L01','L02','L03','L04','L05','RIGHT','L06','BOTTOM','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','L17','L18','QUESTION','SIGN','MATCHUP','INFO')
-$sheet = [Bitmap]::new(1680,1544)
+$ids = @('L01','L02','L03','L04','L05','RIGHT','L06','BOTTOM','L07','L08','L09','L10','L11','L12','L13','L14','L15','L16','L17','L18','L19','L20','L21','L22','QUESTION','SIGN','MATCHUP','INFO','HEADLINE','L23','BIRTHDAY','HEAVENLY','MEMORIAL','WEDDING','ANNIVERSARY')
+$sheet = [Bitmap]::new(1680,2310)
 $canvas = [Graphics]::FromImage($sheet)
 $canvas.Clear([Color]::FromArgb(30,30,34))
 $canvas.InterpolationMode='HighQualityBicubic'

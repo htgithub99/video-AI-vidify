@@ -56,6 +56,25 @@ export function checkPost(caption, post = {}) {
   if (/would have (been|turned)|has died|heavenly|remembered/i.test(String(post.notes || "")) && /happy\b[^.!?\n]{0,30}birthday/i.test(top)
     && (/happy\s+\d+(st|nd|rd|th)\s+birthday/i.test(top) || !/heaven|\blate\b|\bmiss(ed|ing)?\b|remember|would have|without (him|her|you)|\blost\b|\bgone\b/i.test(top)))
     add("wish-to-deceased", "Người này đã mất: chúc được, nhưng dòng 1 hoặc 2 phải cho biết điều đó (heavenly, we miss you, would have turned) và không ghi tuổi như còn sống.");
+  const style = String(post.imageStyle || ""), layout = String(post.layoutId || "");
+  const eventLook = { birthday: ["BIRTHDAY", "HEAVENLY"], tribute: ["MEMORIAL"], anniversary: ["WEDDING", "ANNIVERSARY", "MEMORIAL"] }[format];
+  if (eventLook && style && layout !== "L23" && !eventLook.includes(style)) add("event-style", "Bài " + ({ birthday: "sinh nhật", tribute: "tưởng nhớ", anniversary: "kỷ niệm" }[format]) + " nên dùng mẫu riêng (" + eventLook.join("/") + (format === "anniversary" ? "" : " hoặc L23") + "), đang dùng " + layout + ":" + style + ".");
+  if (style === "BIRTHDAY" && /heavenly|would have (been|turned)|has died|we (still )?miss you/i.test(body)) add("living-card", "Caption nói người này đã mất nhưng ảnh dùng mẫu BIRTHDAY của người còn sống. Đổi sang HEAVENLY.");
+  // Every photo is written down with its work and year, so a wrong film or decade is visible at a glance.
+  if (post.contentKind !== "video" && post.imageSourceMode && post.imageSourceMode !== "AI_GENERATED") {
+    const photos = /Photos:\s*(1\)[\s\S]*?)(?:\n|$|·\s*[A-Z][a-z]+(?: [a-z]+)?:)/.exec(String(post.notes || ""))?.[1] ?? "";
+    const cells = photos.split(/\s*;?\s*\d+\)\s*/).filter(Boolean);
+    if (!cells.length) add("no-photo-list", "Notes chưa ghi từng ảnh là ai, phim hay sự kiện nào, năm nào (Photos: 1) …).");
+    const undatedCells = cells.map((c, i) => /\b(18|19|20)\d\d/.test(c) ? 0 : i + 1).filter(Boolean);
+    if (undatedCells.length) add("photo-undated", "Ảnh " + undatedCells.join(", ") + " chưa ghi năm chụp hoặc năm phim.");
+    const need = { L03: 2, L04: 2, L05: 3, L06: 3, L07: 4, L08: 5, L09: 9, L13: 2, L14: 2, L17: 6, L18: 8, L19: 5, L20: 9, L21: 4, L22: 12, L23: 4 }[layout] ?? 1;
+    if (cells.length && cells.length < need) add("photo-count", layout + " cần " + need + " ảnh, notes mới ghi " + cells.length + ".");
+    const years = (s) => (s.match(/\b(?:19|20)\d\d\b/g) || []).map(Number);
+    const said = years(body), had = years(cells.join(" "));
+    if (!eventWords[format] && said.length && had.length && !said.some((y) => had.some((h) => Math.abs(h - y) <= 3))) add("photo-era", "Caption nói năm " + [...new Set(said)].join(", ") + " nhưng ảnh là năm " + [...new Set(had)].join(", ") + ". Tìm ảnh đúng thời điểm.");
+  }
+  if (/\b(Rose Miller|Carl Miller|Ray Dolan)\b/.test(body)) add("sample-copy", "Đây là nhân vật ví dụ trong bản kế hoạch, không có thật. Viết lại bằng chuyện thật.");
+  if (/\b(remarkable|testament to|enduring|iconic|beloved|legendary|heartwarming|unforgettable)\b/i.test(body)) add("told-feeling", "Có từ khen hoặc gọi tên cảm xúc hộ người đọc. Thay bằng một chi tiết nhìn thấy được.");
   return out;
 }
 

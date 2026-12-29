@@ -63,7 +63,7 @@ for (const [topic, name, niche, subject] of pages) {
     assert.doesNotMatch(text, /Can we get 1,000 comments/, where + " leaked bait");
     assert.doesNotMatch(text, /Never imitate/, where + " learns motives instead");
     if (posts.length) assert.match(text, /learn why they worked/, where);
-    assert.match(text, /use ONLY Wikimedia Commons and Google Images/, where + " image sources");
+    assert.match(text, /Real photos come from Wikimedia Commons, Google Images and the Page's own folders/, where + " image sources");
     assert.match(text, /including the archival side of an L13/, where + " colourise incl. L13");
     assert.match(text, /do not re-pose, turn or redraw faces/, where + " no face re-posing");
     assert.match(text, /Colour photos only: never leave black-and-white/, where + " colour photos only");
@@ -72,7 +72,7 @@ for (const [topic, name, niche, subject] of pages) {
     if (text.includes("Recent and contrasting")) assert.match(text, /learn the subject and motive only, never reuse their wording/, where + " examples note");
     assert.ok(!text.split("\n").some(l => l.startsWith(name + " · ") && l.includes(niche)), where + " niche not repeated in audience line");
     if (/\nL05 · /.test(text) && text.includes("L05 shot order")) assert.match(text, /a Q on L05:CLEAN uses three photos of its one named subject/, where);
-    assert.match(text, /Shared renderer: build every layout with the app's own renderer[\s\S]*render-facebook-post-layout\.ps1 -LayoutId/, where + " shared renderer");
+    assert.match(text, /Shared renderer: build every layout with the app's own renderer[\s\S]*render-facebook-post-layout\.ps1' -LayoutId/, where + " shared renderer");
     assert.match(text, /Link ladder: rung \d\/\d/, where + " ladder");
     // Writing standard, topic-true caption lengths and mature references in every mode.
     assert.match(text, /WRITING STANDARD \(every slot, every mode\)/, where + " writing standard");
@@ -92,6 +92,13 @@ for (const [topic, name, niche, subject] of pages) {
     once(/show each person at the time of the work, year or event the caption names/, "photo era");
     once(/use the same kind of photo in every cell/, "grid consistency");
     once(/Match lighting, color and era across panels/, "panel match");
+    once(/THE RIGHT PHOTOS \(as important as the caption/, "photo steps");
+    once(/change the STORY, not the honesty of the picture/, "no stand-in photo");
+    once(/On every image write the word AND, never a loose &/, "and on images");
+    once(/MAKE THEM FEEL IT\. /, "one feeling");
+    once(/-SubjectBoxes is required on every layout/, "subject boxes");
+    assert.doesNotMatch(text, /switch to a layout that needs fewer photos|on the composite/, where + " old photo rules");
+    assert.equal(/EVENT DESIGNS \(/.test(text), group !== "news" && group !== "general", where + " event designs");
     once(/EVENT RADAR \(do this first/, "event radar");
     once(/STORY FIRST \(before role wording/, "story first");
     once(/SAY IT EARLY: /, "say it early");
@@ -137,7 +144,7 @@ for (const [topic, name, niche, subject] of pages) {
       if (!["S", "G", "J"].includes(sl.role)) assert.equal(grp.length, 0, where + " group layout on " + sl.role);
       if (!posts.length && grp.length) assert.ok(!grp.includes(sl.allowedPairs[0]), where + " group layout not first");
     }
-    if (/\nL17 · Six-portrait name grid/.test(text)) assert.match(text, /Group layouts \(L17–L22\): real photos only[\s\S]*L17: six cells in reading order/, where + " L17 notes");
+    if (/\nL17 · Six-portrait name grid/.test(text)) assert.match(text, /Group layouts \(L17–L23\): real photos only[\s\S]*L17: six cells in reading order/, where + " L17 notes");
     if (/\nL18 · Group then and now/.test(text)) assert.match(text, /L18: four people as in the layout entry \(colourise black-and-white archival photos\)\. Row tags/, where + " L18 notes");
     if (!/\nL1[78] · /.test(text)) assert.doesNotMatch(text, /L17\/L18 group layouts/, where + " no stray group notes");
     else groupBriefs++;

@@ -34,6 +34,11 @@ const TREATMENT_DESCRIPTIONS_VI: Record<Treatment, string> = {
   INFO: "Số liệu đã kiểm chứng, nhãn ngắn gọn và phân cấp rõ ràng.",
   OVERLAY: "Chữ trắng đậm nghiêng, căn giữa trên vùng tối dần ở chân ảnh, không dải tin.",
   HEADLINE: "Một câu kể trọn câu chuyện, 3–4 dòng chữ in hoa ở chân ảnh; tên người và từ khóa màu vàng, phần còn lại màu trắng.",
+  BIRTHDAY: "Lời chúc sinh nhật người còn sống: số tuổi vàng thật lớn, tên ở dòng cuối.",
+  HEAVENLY: "Sinh nhật người đã mất: Happy Heavenly Birthday, tên, năm sinh – năm mất và số tuổi đáng lẽ tròn hôm nay.",
+  WEDDING: "Kỷ niệm ngày cưới: ảnh hai người, số năm thật lớn và tên cả hai. Nếu một người đã mất, tự chuyển sang bản lặng hơn, ghi số năm bên nhau.",
+  ANNIVERSARY: "Ngày ra phim, ra nhạc hoặc mốc lớn: bao nhiêu năm trước, tên phim hoặc album thật lớn và năm.",
+  MEMORIAL: "Tưởng nhớ người đã mất: ảnh dịu màu, tên và năm sinh – năm mất màu trắng.",
 };
 
 const LAYOUT_COUNT = layoutIds.length;
@@ -383,14 +388,20 @@ export function LayoutLibrary({
 
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-1.5">
-                          <strong className="text-[13px] font-extrabold text-[var(--studio-text)] truncate">
+                          <strong
+                            className="text-[13px] font-extrabold text-[var(--studio-text)] truncate"
+                            title={titleText}>
                             {titleText}
                           </strong>
                           <span className="inline-flex h-5 items-center rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface)] px-1.5 font-mono text-[10px] font-bold text-[var(--studio-accent)] shrink-0">
                             {key}
                           </span>
                         </div>
-                        <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">{descText}</p>
+                        <p
+                          className="min-h-[38px] line-clamp-2 text-xs leading-[19px] text-[var(--studio-text-secondary)]"
+                          title={descText}>
+                          {descText}
+                        </p>
                       </div>
                     </div>
                   </div>

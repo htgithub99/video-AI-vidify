@@ -62,6 +62,9 @@ assert.ok(covers(full, { name: "Denzel Washington", kind: "birthday", date: "202
 assert.ok(!placeEvents(slots, "2026-12-29", page("celebrity", niches.couples), [full]).placed.some(e => e.name === "Denzel Washington"), "a real birthday post is not repeated");
 assert.equal(placeEvents([{ time: "08:15", role: "J" }], "2026-12-29", page("film", niches.screen), []).placed.length, 0);
 assert.ok(placeEvents([{ time: "19:00", role: "E" }, { time: "22:00", role: "Q" }], "2026-12-29", page("film", niches.screen), []).missed.some(e => e.name === "Denzel Washington"), "yesterday's miss is reported");
+const belated = placeEvents([{ time: "07:00", role: "E" }, { time: "10:00", role: "S" }, { time: "19:00", role: "Q" }, { time: "22:00", role: "C" }], "2026-12-30", page("celebrity", niches.couples), []);
+assert.ok(belated.placed.some(e => e.name === "Denzel Washington" && e.belated && belated.dates[e.slot] === "2026-12-29"), "a missed core birthday takes a slot one day late");
+assert.ok(!belated.missed.some(e => e.name === "Denzel Washington"));
 
 // A recent loss stays on the desk for ten days, with the tributes counted.
 const loss = (d: string, posts: FacebookPost[] = []) => placeEvents(slots, d, page("film", niches.screen), posts).losses;
@@ -82,9 +85,10 @@ for (const [d, n] of [["2027-01-18", "Martin Luther King Jr. Day"], ["2027-02-14
 const plan = (name: string, niche: string, mode: PageGrowthMode, posts: FacebookPost[] = []) => strategyBrief({ page: { name, niche, folderName: name, folderPath: "D:/SEO FACEBOOK/pages/" + name, viaId: "v" } as unknown as FacebookPage, posts, blogs: [], rules: "", now: Date.parse("2026-12-29T18:45:00+07:00"), options: { mode, targetDate: "2026-12-30" } }).text;
 const couples = plan("Timeless Starlight Stories", niches.couples, "launch"), film = plan("Silver Screen Keepsakes", niches.screen, "traffic");
 assert.match(couples, /Optional tribute: Clint Eastwood/); assert.match(film, /P0 still open: Clint Eastwood \(core subject\)/);
-assert.match(couples, /Missed yesterday in the US: Denzel Washington[^\n]*Only the [\d:]+(?: or [\d:]+)* VN slot is still one day late[^\n]*core subject should get it/);
-assert.match(couples, /Carl Dean/); assert.doesNotMatch(film, /Carl Dean/);
-assert.match(film, /Mary Tyler Moore would have turned 90[^\n]*?Happy heavenly birthday[^\n]*?Line 2 is the question/);
+assert.match(couples, /Already placed in slots: Denzel Washington[^\n]*missed yesterday, so a belated wish/);
+assert.match(couples, /"allowedPairs":\["L01:BIRTHDAY","L02:BIRTHDAY","L13:BIRTHDAY"\][^\n]*-PersonName 'Denzel Washington' -Age 72 -Belated/);
+assert.match(couples, /Rose or Carl\?/); assert.doesNotMatch(film, /Rose or Carl\?/);
+assert.match(film, /Mary Tyler Moore would have turned 90[^\n]*?Happy heavenly birthday[^\n]*?Line 2 of the caption is the question/);
 assert.match(film, /birthday · Remembered on their birthday/); assert.doesNotMatch(film, /a warm birthday wish/);
 const tributePost = post({ order: 15, viaId: "v", pageFolder: "Silver Screen Keepsakes", folderName: "015", postedAt: "2026-12-29T03:45:00Z", contentFormat: "tribute", caption: "Clint Eastwood had a thank-you just for his mom.", metrics: { reactions: 2, comments: 0, shares: 0, reach: 0 } as never });
 assert.match(plan("Silver Screen Keepsakes", niches.screen, "launch", [tributePost]), /Tribute series running: Clint Eastwood[^\n]*no extra post/);
@@ -114,8 +118,52 @@ for (const [name, niche] of [["Silver Screen Keepsakes", niches.screen], ["Timel
   if (denzel) {
     assert.match(denzel.contentFormat, /^birthday /, where);
     assert.equal(denzel.usDate, "2026-12-28", where);
-    if (denzel.allowedPairs.some(p => p.endsWith(":HEADLINE"))) assert.match(denzel.allowedPairs[0], /:HEADLINE$/, where + " words on the image first");
+    assert.deepEqual(denzel.allowedPairs, ["L01:BIRTHDAY", "L02:BIRTHDAY", "L13:BIRTHDAY", "L23:INFO"], where + " birthday design");
   }
+}
+
+// Photos are listed with work and year, event posts use their own design, sample people never reach a Page.
+{
+  const base = { role: "S", imageSourceMode: "REAL_HD", layoutId: "L03", imageStyle: "CLEAN" };
+  const run = (caption: string, p: object) => checkPost(caption, { ...base, ...p }).map(([c]: [string]) => c);
+  const good = "Photos: 1) Tom Hanks | Forrest Gump | 1994 | on the bench; 2) Tom Hanks | Forrest Gump | 1994 | running\nPhoto subjects: Tom Hanks";
+  assert.deepEqual(run("Tom Hanks paid for the running scenes himself in 1994.", { notes: good }), []);
+  assert.ok(run("Tom Hanks paid for the running scenes himself in 1994.", { notes: "" }).includes("no-photo-list"));
+  assert.ok(run("Tom Hanks filmed it in 1994.", { notes: good.replace(/1994/g, "2016") }).includes("photo-era"));
+  assert.ok(run("Tom Hanks filmed it.", { notes: "Photos: 1) Tom Hanks | Forrest Gump | on the bench" }).includes("photo-undated"));
+  assert.ok(run("Tom Hanks filmed it.", { notes: "Photos: 1) Tom Hanks | Forrest Gump | 1994" }).includes("photo-count"));
+  assert.ok(run("Happy 70th birthday, Tom Hanks!", { contentFormat: "birthday", imageText: "x", notes: good }).includes("event-style"));
+  assert.ok(run("Happy heavenly birthday, Robin Williams.", { contentFormat: "birthday", imageText: "x", layoutId: "L01", imageStyle: "BIRTHDAY", notes: good }).includes("living-card"));
+  assert.ok(run("Rose Miller framed her first paycheck.", { notes: good }).includes("sample-copy"));
+}
+
+// A birthday saved in _events.json without a death date must never revive someone who has died.
+{
+  const saved = [{ name: "Mary Tyler Moore", kind: "birthday" as const, date: "1936-12-29", weight: 2 as const, source: "https://example.org/a" }, { name: "Local Star", kind: "birthday" as const, date: "1940-12-29", weight: 3 as const, source: "https://example.org/b" }, { name: "Local Star", kind: "death" as const, date: "2020-02-02", weight: 3 as const, source: "https://example.org/b" }];
+  const day = eventsOn("2026-12-29", { ...page("film", niches.screen), events: saved });
+  assert.deepEqual(day.filter(e => saved.some(s => s.name === e.name)).map(e => [e.name, e.gone, e.life]).sort(), [["Local Star", true, "1940 - 2020"], ["Mary Tyler Moore", true, "1936 - 2017"]]);
+  const late = placeEvents([{ time: "08:30", role: "E" }, { time: "19:00", role: "S" }], "2026-12-31", { ...page("film", niches.screen), events: saved }, []);
+  assert.ok(!late.missed.some(e => e.name === "Mary Tyler Moore") && !late.placed.some(e => e.belated));
+}
+
+// Weddings and releases: right design, right years, and no happy wish to a couple when one has died.
+{
+  const on = (date: string, topic: string, niche: string) => eventsOn(date, page(topic, niche));
+  const newman = on("2027-01-29", "celebrity", niches.couples).find(e => e.name === "Paul Newman & Joanne Woodward")!;
+  assert.deepEqual([newman.late, newman.together, newman.life], ["Paul Newman", 50, "1958 - 2008"]);
+  assert.equal(on("2027-03-01", "country", "Johnny Cash").find(e => e.kind === "wedding")!.late, "June Carter Cash");
+  const dollyWed = on("2027-05-30", "country", "Dolly Parton").find(e => e.kind === "wedding")!;
+  assert.deepEqual([dollyWed.late, dollyWed.together, dollyWed.life], ["Carl Dean", 58, "1966 - 2025"]);
+  assert.equal(on("2027-06-25", "celebrity", niches.couples).find(e => e.kind === "wedding")!.late, undefined);
+  assert.ok(!on("2027-07-06", "film", niches.screen).some(e => e.name === "Forrest Gump"), "33 years is not a round number");
+  assert.equal(on("2029-07-06", "film", niches.screen)[0].name, "Forrest Gump");
+  const brief = (name: string, niche: string, date: string) => strategyBrief({ page: { name, niche, folderName: name, folderPath: "D:/SEO FACEBOOK/pages/" + name, viaId: "v" } as unknown as FacebookPage, posts: [], blogs: [], rules: "", now: Date.parse(date + "T00:00:00+07:00") - 4 * H, options: { mode: "launch", targetDate: date } }).text;
+  const wed = brief("Timeless Starlight Stories", niches.couples, "2027-06-25");
+  assert.match(wed, /"allowedPairs":\["L01:WEDDING","L13:WEDDING","L02:WEDDING"\][^\n]*-PersonName 'Denzel & Pauletta Washington' -Age 44\. /);
+  const late = brief("Timeless Starlight Stories", niches.couples, "2027-01-29");
+  assert.match(late, /-PersonName 'Paul Newman & Joanne Woodward' -Age 50 -LifeYears '1958 - 2008'/); assert.match(late, /Paul Newman has died: remember the marriage/);
+  const film = brief("Silver Screen Keepsakes", niches.screen, "2027-08-21");
+  assert.match(film, /"allowedPairs":\["L02:ANNIVERSARY","L01:ANNIVERSARY","L13:ANNIVERSARY"\][^\n]*-Title 'Dirty Dancing' -Age 40 -Subtitle '1987'/);
 }
 
 // The advisory check: the two real problems it was written for, and clean copy stays clean.

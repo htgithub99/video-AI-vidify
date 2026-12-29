@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LayoutPreview } from "../src/features/facebook-pages/components/PhotoLayouts.js";
-import { attachLayoutSuggestions, actualLayout, groupLayouts, layoutStyles, layoutBrief, layoutHistory, layoutIds, layoutPreviewPath, treatments, variants, variantFor, linkLayouts, recommendLayouts } from "../src/features/facebook-pages/lib/photoLayouts.js";
+import { attachLayoutSuggestions, eventPairs, actualLayout, groupLayouts, layoutStyles, layoutBrief, layoutHistory, layoutIds, layoutPreviewPath, treatments, variants, variantFor, linkLayouts, recommendLayouts } from "../src/features/facebook-pages/lib/photoLayouts.js";
 import { normalizeAiMarketingSlots } from "../src/features/facebook-pages/server/services/facebookAiMarketingService.js";
 import { analyzeFacebookPageStrategy } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
 import { emptyFacebookPostMetrics } from "../src/constants/facebookVia.js";
@@ -34,12 +34,18 @@ const data = Array.from(
       metrics: { ...emptyFacebookPostMetrics(), fetchedAt: new Date(now).toISOString(), reach: 100, reactions: 10, web: i < 10 ? { clicks: i < 5 ? 12 : 0, impressions: 100 } : undefined },
     }) as FacebookPost,
 );
-assert.equal(layoutIds.length, 22);
+assert.equal(layoutIds.length, 23);
 // Group layouts: 6 and 8 labeled real photos, INFO only, one post file, never picked by blind rotation.
 assert.equal(layoutBrief("L17", 3, "en").sources, 6);
 assert.equal(layoutBrief("L18", 3, "en").sources, 8);
-assert.deepEqual(["L19", "L20", "L21", "L22"].map(id => layoutBrief(id as "L19", 3, "en").sources), [5, 9, 4, 12]);
-assert.deepEqual(layoutStyles("L01", false), ["CLEAN", "HEADLINE", "QUESTION"]);
+assert.deepEqual(["L19", "L20", "L21", "L22", "L23"].map(id => layoutBrief(id as "L19", 3, "en").sources), [5, 9, 4, 12, 4]);
+assert.deepEqual(layoutStyles("L01", false), ["CLEAN", "HEADLINE", "QUESTION", "BIRTHDAY", "HEAVENLY", "MEMORIAL", "WEDDING", "ANNIVERSARY"]);
+assert.deepEqual(layoutStyles("L01", true), ["CLEAN", "HEADLINE", "QUESTION", "MEMORIAL"]);
+assert.deepEqual(eventPairs({ kind: "birthday", gone: false, years: 72 }, false), ["L01:BIRTHDAY", "L02:BIRTHDAY", "L13:BIRTHDAY", "L23:INFO"]);
+assert.equal(eventPairs({ kind: "birthday", gone: true, years: 90 }, false)[0], "L23:INFO");
+assert.ok(eventPairs({ kind: "birthday", gone: true, years: 91 }, false).every(p => !p.endsWith("BIRTHDAY")));
+assert.ok(!eventPairs({ kind: "birthday", gone: false, years: 80, belated: true }, false).includes("L23:INFO"));
+assert.equal(eventPairs({ kind: "death", gone: false, years: 9 }, false)[0], "L01:MEMORIAL");
 assert.ok(Object.hasOwn(treatments, "HEADLINE"));
 assert.equal(layoutBrief("L17").files, 1);
 assert.deepEqual(layoutStyles("L17", false), ["INFO"]);
@@ -54,9 +60,9 @@ assert.equal(comparison.weaponRows.find(row => row.code === "W4_PHOTO_OVERLAY")?
 assert.equal(layoutHistory([converted, overlay], now).find(row => row.id === "L16")?.n, 1);
 assert.equal(comparison.postWeaponsByFolder[converted.folderName].shortTag, "Bài chữ");
 assert.equal(actualLayout({ ...data[0], layoutId: "L16", imageStyle: "OVERLAY" }), "L16");
-assert.equal(Object.keys(treatments).length, 9);
+assert.equal(Object.keys(treatments).length, 14);
 const assets = new Set([...layoutIds, ...Object.values(variants), ...Object.values(treatments).map(t => t[2])]);
-assert.equal(assets.size, 29);
+assert.equal(assets.size, 35);
 for (const asset of assets) {
   const png = readFileSync(new URL("../public" + layoutPreviewPath(asset), import.meta.url));
   assert.equal(png.toString("ascii", 1, 4), "PNG");
@@ -90,7 +96,7 @@ assert.ok(report.nextDaySlots.some((s) => s.isLinkSlot && s.layoutChoices?.[0] =
 assert.ok(report.nextDaySlots.some((s) => !s.isLinkSlot && s.layoutChoices?.[0] === "L02"));
 for (const [i, id] of layoutIds.entries()) {
   const brief = layoutBrief(id, 5);
-  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 1, 6, 8, 5, 9, 4, 12][i]);
+  assert.equal(brief.sources, [1, 1, 2, 2, 3, 3, 4, 5, 9, 5, 1, 1, 2, 2, 1, 1, 6, 8, 5, 9, 4, 12, 4][i]);
   assert.equal(brief.files, id === "L10" ? 5 : 1);
   assert.ok(renderToStaticMarkup(createElement(LayoutPreview, { id })).includes(brief.name));
   const [slot] = normalizeAiMarketingSlots([{ slotNumber: 1, layoutId: "bad", photoCountSuggestion: 5 }], [{ ...spec, slotNumber: 1, isLinkSlot: false, layoutChoices: [id] }]);

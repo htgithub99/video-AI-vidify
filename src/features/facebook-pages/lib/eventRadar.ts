@@ -28,7 +28,8 @@ const mentions = (text: string, name: string) => {
 };
 
 export type RadarPage = { topic: string; subjects: readonly string[]; focus?: string; zone?: string; bonds?: boolean; events?: readonly CalendarEvent[] };
-export type RadarEvent = { name: string; kind: CalendarEvent["kind"]; date: string; years: number; gone: boolean; level: "P1" | "P2"; core: boolean; score: number; label: string; source?: string };
+export type RadarEvent = { name: string; kind: CalendarEvent["kind"]; date: string; years: number; gone: boolean; level: "P1" | "P2"; core: boolean; score: number; label: string; source?: string; /** "1936 - 2017" when both years are known: a life, or a marriage until one of them died. */ life?: string;
+  /** Weddings: full years married, and who of the two has died. */ together?: number; late?: string };
 
 const ordinal = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th");
 const round = (n: number) => n > 0 && (n === 1 || n % 5 === 0);
@@ -39,10 +40,22 @@ function describe(e: CalendarEvent, years: number) {
   return e.name + ": " + ordinal(years) + " anniversary";
 }
 
+/** "Denzel & Pauletta Washington" → both full names. */
+const partners = (couple: string) => {
+  const [a = "", b = ""] = couple.split(/\s*&\s*/), surname = b.split(" ").at(-1)!;
+  return b ? [a.includes(" ") ? a : a + " " + surname, b] : [couple];
+};
 /** Events on one audience date that this Page's readers would care about, strongest first. */
 export function eventsOn(date: string, page: RadarPage): RadarEvent[] {
   const wanted = pools[page.topic] ?? [];
-  const own = page.events ?? [];
+  // A row saved by the Page adds to what is already known; it never erases it. Without this, a saved birthday that
+  // forgets the death date would turn someone who has died into a living person.
+  const deaths = new Map([...eventCalendar, ...(page.events ?? [])].filter((e) => e.kind === "death").map((e) => [e.name, e.date]));
+  const own = (page.events ?? []).map((e): CalendarEvent => {
+    const known = eventCalendar.find((c) => c.name === e.name && c.kind === e.kind);
+    const died = e.died ?? known?.died ?? (e.kind === "birthday" ? deaths.get(e.name) : undefined);
+    return { ...known, ...e, ...(died ? { died } : {}) };
+  });
   const source = [...own, ...eventCalendar.filter((e) => !own.some((o) => o.name === e.name && o.kind === e.kind))];
   return source.flatMap((e): RadarEvent[] => {
     if (e.date.slice(5) !== date.slice(5)) return [];
@@ -51,14 +64,22 @@ export function eventsOn(date: string, page: RadarPage): RadarEvent[] {
     const listed = own.includes(e);
     const focused = !page.focus || e.tags?.some((t) => mentions(page.focus!, t) || mentions(t, page.focus!)) || mentions(e.name, page.focus);
     if (!listed && (!focused || !e.pool || !wanted.includes(e.pool))) return [];
-    const core = page.subjects.some((s) => mentions(s, e.name)) || Boolean(page.focus && focused);
+    // A film or an album belongs to its stars; a couple belongs to a Page that follows either of them.
+    const work = e.kind === "release" || e.kind === "milestone";
+    const core = page.subjects.some((s) => mentions(s, e.name) || (work && e.tags?.some((t) => mentions(s, t))) || (e.kind === "wedding" && partners(e.name).some((n) => mentions(s, n)))) || Boolean(page.focus && focused);
+    const lost = e.kind !== "wedding" ? undefined : source.flatMap((p) => { const d = p.kind === "death" ? p.date : p.kind === "birthday" ? p.died : undefined; return d && d > e.date && d < date && partners(e.name).some((n) => mentions(p.name, n)) ? [{ name: p.name, date: d }] : []; })
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
     const gone = e.kind === "birthday" && e.died != null && e.died < date;
     // A death or a release is worth a post in round years; a loved core subject is remembered every year.
     if (e.kind !== "birthday" && !round(years) && !(core && (e.kind === "death" || e.kind === "wedding"))) return [];
     const score = e.weight + (core ? 2 : 0) + (round(years) && years % 10 === 0 ? 1 : 0) - (gone ? 1 : 0)
       // A Page about couples and families tells an outsider's birthday only when there is a bond in it.
       - (page.bonds && !core && !listed && e.kind !== "wedding" ? 1 : 0);
-    return [{ name: e.name, kind: e.kind, date, years, gone, core, score, level: score >= 3 ? "P1" : "P2", label: describe(gone ? e : { ...e, died: undefined }, years), source: e.source }];
+    const born = e.kind === "birthday" ? e.date : source.find((b) => b.kind === "birthday" && b.name === e.name)?.date;
+    const died = e.kind === "death" ? e.date : gone ? e.died : undefined;
+    return [{ name: e.name, kind: e.kind, date, years, gone, core, score, level: score >= 3 ? "P1" : "P2", source: e.source,
+      label: lost ? e.name + " married on this day in " + e.date.slice(0, 4) + "; " + lost.name + " died in " + lost.date.slice(0, 4) : describe(gone ? e : { ...e, died: undefined }, years),
+      ...(lost ? { late: lost.name, together: Number(lost.date.slice(0, 4)) - Number(e.date.slice(0, 4)) - (lost.date.slice(5) < e.date.slice(5) ? 1 : 0), life: e.date.slice(0, 4) + " - " + lost.date.slice(0, 4) } : {}), ...(born && died ? { life: born.slice(0, 4) + " - " + died.slice(0, 4) } : {}) }];
   }).sort((a, b) => b.score - a.score || Number(a.gone) - Number(b.gone) || a.name.localeCompare(b.name));
 }
 
@@ -75,7 +96,7 @@ export function covers(post: FacebookPost, event: Pick<RadarEvent, "name" | "kin
 }
 
 const rolePriority: Record<string, number> = { E: 0, S: 1, G: 2, C: 3, Q: 4, N: 5, V: 6 };
-export type SlotEvent = RadarEvent & { slot: number };
+export type SlotEvent = RadarEvent & { slot: number; belated?: boolean };
 /**
  * Give each strong event one slot whose audience date is the event's own date. At most half of the
  * day's slots, one event per person, never a link slot; weaker events stay suggestions.
@@ -86,22 +107,26 @@ export function placeEvents(slots: readonly { time: string; role: string }[], da
   const open = all.filter((e) => !posts.some((p) => covers(p, e)));
   const placed: SlotEvent[] = [];
   const limit = Math.max(1, Math.floor(slots.length / 2));
-  for (const e of [...open].sort((a, b) => b.score - a.score)) {
+  // A core subject's birthday that this Page missed yesterday can still take a slot of the next US day, one step behind today's events.
+  const first = [...dates].sort()[0];
+  const late = !first ? [] : eventsOn(shiftDate(first, -1), page).filter((e) => e.core && !e.gone && e.kind === "birthday" && !posts.some((p) => covers(p, e)));
+  const queue = [...open.map((e) => ({ e, day: e.date, rank: e.score, belated: false })), ...late.map((e) => ({ e, day: first, rank: e.score - 1, belated: true }))].sort((a, b) => b.rank - a.rank);
+  for (const { e, day, belated } of queue) {
     if (e.level !== "P1" || placed.length >= limit || placed.some((p) => p.name === e.name)) continue;
-    const slot = slots.map((_, i) => i).filter((i) => dates[i] === e.date && slots[i].role in rolePriority && !placed.some((p) => p.slot === i))
+    const slot = slots.map((_, i) => i).filter((i) => dates[i] === day && slots[i].role in rolePriority && !placed.some((p) => p.slot === i))
       .sort((a, b) => rolePriority[slots[a].role] - rolePriority[slots[b].role] || a - b)[0];
-    if (slot != null) placed.push({ ...e, slot });
+    if (slot != null) placed.push({ ...e, slot, ...(belated ? { belated } : {}) });
   }
   const days = dates.length ? [...dates].sort() : [slotAudienceDate(date, "07:00", page.zone), slotAudienceDate(date, "23:30", page.zone)];
-  const first = days[0], last = days.at(-1)!;
+  const last = days.at(-1)!;
   const used = new Set(placed.map((p) => p.name + p.kind));
-  const missedDay = shiftDate(first, -1);
+  const missedDay = shiftDate(days[0], -1);
   return {
     dates, placed,
     others: open.filter((e) => !used.has(e.name + e.kind)).slice(0, 6),
     losses: recentLosses(last, page, posts), late: lateSubjects(last, page),
     // One day late is still honest for a much-loved person; later than that the moment has gone.
-    missed: eventsOn(missedDay, page).filter((e) => e.level === "P1" && !e.gone && e.kind === "birthday" && !posts.some((p) => covers(p, e))).slice(0, 2),
+    missed: eventsOn(missedDay, page).filter((e) => e.level === "P1" && !e.gone && e.kind === "birthday" && !used.has(e.name + e.kind) && !posts.some((p) => covers(p, e))).slice(0, 2),
     upcoming: [1, 2, 3].flatMap((n) => eventsOn(shiftDate(last, n), page)).filter((e) => e.level === "P1").slice(0, 5),
   };
 }

@@ -6,7 +6,7 @@ import { ladderLinks, linkLadder } from "./marketingAnalytics.js";
 import { baitMotives, linkFormula, motiveRewrite, playbookRule, slotPlaybook } from "./samplePlaybook.js";
 import { timelyBrief } from "./hotTopics.js";
 import { coreSubjects, focusSubject, pageProfileBrief } from "./pageProfile.js";
-import { placeEvents, type RadarEvent } from "./eventRadar.js";
+import { placeEvents, type SlotEvent } from "./eventRadar.js";
 import { bond, craftBrief } from "./postCraft.js";
 import type { FacebookPage, FacebookPost, PageAnalysisOptions, PageDevelopment } from "../../../types/facebookVia.js";
 import { angleSummary, pageStandouts, pairEvidence } from "./strategyEvidence.js";
@@ -18,7 +18,7 @@ import { parseAnalysisOptions, vnPlanDate } from "./pageAnalysisOptions.js";
 import { audienceNight, capacity, commitments, fitsNightTrial, minuteOf, preparation, spacing } from "./postingWindows.js";
 import { eligibleBlog, formatPromptFor, webRules } from "./webEditorial.js";
 import { blogLink } from "./linkDraft.js";
-import { actualLayout, layoutBrief, layoutHistory, layoutMenuEntry, layoutIds, layoutStyles, treatments, layoutGuidePath, layoutRendererBrief, type LayoutId, type Treatment } from "./photoLayouts.js";
+import { actualLayout, layoutBrief, layoutHistory, layoutMenuEntry, layoutIds, layoutStyles, treatments, layoutGuidePath, layoutRendererBrief, eventPairs, eventStyles, type LayoutId, type Treatment } from "./photoLayouts.js";
 import { captionPlainRule, captionSourceRule } from "./pageCaption.js";
 import { hashtagGuidance } from "./pageHashtags.js";
 
@@ -267,7 +267,7 @@ export function strategyBrief(input: Input) {
     const remake = remakeCandidate(posts, date, activeMode, now);
     // Real events claim their slot before any series, remake or rotating format does.
     const radar = placeEvents(slots, date, { topic: audience.topic, subjects: coreSubjects(page.niche), focus: focusSubject(page.niche), zone: audience.trialZone, bonds: group !== "sports" && bond.test((page.niche || "") + " " + (page.bio || "")), events: page.events }, posts);
-    const eventOf = new Map<number, RadarEvent>(radar.placed.map((e) => [e.slot, e]));
+    const eventOf = new Map<number, SlotEvent>(radar.placed.map((e) => [e.slot, e]));
     const notes = new Map<number, Record<string, unknown>>();
     const pick = (roles: string[]) => slots.findIndex((s, i) => roles.includes(s.role) && !notes.has(i) && !eventOf.has(i));
     if (fanInvite) { const i = pick(["C", "Q"]); if (i >= 0) notes.set(i, { series: "Fan stories invitation (" + profile.series.find(([n]) => /fan/i.test(n))?.[0] + "): ask for one specific memory (no promise to feature replies: a recap runs only once the comments are scanned). Write \"series: Fan stories\" in notes." }); }
@@ -291,6 +291,7 @@ export function strategyBrief(input: Input) {
       const f = slotFormats[i]; const fb = fallbacks[i];
       const gone = eventOf.get(i)?.gone && f === "birthday";
       const base = f === "quote" && discussion(slots[i].role) ? formatLabel(f) + " In this slot the question about it is line 1 and the words on the image; the quote is line 2." : gone ? "birthday · Remembered on their birthday: a warm wish or \"would have turned\", with words in line 1 or 2 that show they are gone, then one true story that shows who they were." : i === recapSlot ? formatLabel(f) + " Here: the Fan stories recap below, built from the readers' memories." : formatLabel(f);
+      if (eventOf.get(i)?.belated) return base + " Here it is one day late on purpose: once the birth date is confirmed, keep this format.";
       return fb ? base + " Only when a reliable source confirms it for this slot's US date; otherwise write the slot as " + formatLabel(fb) + " and record \"" + fb + "\"." : base;
     };
     // The format decides which layout shows it best: two choices on L04, many on L09, a career on L20.
@@ -299,7 +300,12 @@ export function strategyBrief(input: Input) {
     // The format decides which layout shows it best; a this-or-that needs both choices on the image, so it keeps
     // only its two-photo layout when the slot has one (before the layout menu is built from these pairs).
     slots.forEach((s, i) => {
-      const f = slotFormats[i]; const lead = formatLayout[f];
+      const f = slotFormats[i]; const lead = formatLayout[f]; const e = eventOf.get(i);
+      // Every kind of event has its own design; the event picks it, whatever the slot's role.
+      if (e) {
+        const own = eventPairs({ kind: e.kind, gone: e.gone, years: e.years, belated: e.belated }, documentary);
+        if (own.length) { s.allowedPairs = own as unknown as typeof s.allowedPairs; return; }
+      }
       // An event has to be readable on the image itself, so its text treatment comes before clean photos.
       if (eventOf.has(i)) { const worded = s.allowedPairs.filter(p => !p.endsWith(":CLEAN")); const headline = worded.filter(p => p.endsWith(":HEADLINE"));
         s.allowedPairs = [...new Set([...headline, ...worded, ...s.allowedPairs])] as typeof s.allowedPairs; }
@@ -307,8 +313,19 @@ export function strategyBrief(input: Input) {
       const led = s.allowedPairs.filter(p => p.startsWith(lead + ":"));
       s.allowedPairs = (f === "matchup" && led.length ? led : [...led, ...s.allowedPairs.filter(p => !p.startsWith(lead + ":"))]) as typeof s.allowedPairs;
     });
+    // The renderer values of an event image are already known, so nobody has to guess an age or a year.
+    const quoted = (s: string) => "'" + s.replace(/'/g, "''") + "'";
+    const eventImage = (e: SlotEvent) => {
+      const person = " -PersonName " + quoted(e.name), life = e.life ? " -LifeYears '" + e.life + "'" : "";
+      const values = e.kind === "birthday" || e.kind === "death"
+        ? person + (e.kind === "birthday" ? " -Age " + e.years : "") + (life || (e.gone || e.kind === "death" ? " -LifeYears '<born> - <died>'" : "")) + (e.belated ? " -Belated" : ". For L23 also -CellNotes with the years of the three small photos" + (e.gone ? " and no -Age" : ""))
+        : e.kind === "wedding" ? person + " -Age " + (e.together ?? e.years) + life + ". Use a photo of the two of them together; for L13 the wedding or early years on the left, a later year on the right"
+        // "Metallica release Master of Puppets" prints as the title alone.
+        : " -Title " + quoted(e.name.replace(/^.+? release /, "")) + " -Age " + e.years + " -Subtitle '" + (Number(e.date.slice(0, 4)) - e.years) + "'. Use a real picture from that very " + (e.kind === "release" ? "film, show or album era" : "day");
+      return { eventImage: "Event design, already chosen for you:" + values + ". Exempt from the layout rotation rule." };
+    };
     // A generated scene needs a single-composition layout on a non-link slot.
-    const generatedFits = slots.some(s => !linkRole(s.role) && s.allowedPairs.some(pair => layoutBrief(pair.split(":")[0] as LayoutId).sources === 1));
+    const generatedFits = slots.some((s, i) => !linkRole(s.role) && !eventOf.has(i) && s.allowedPairs.some(pair => layoutBrief(pair.split(":")[0] as LayoutId).sources === 1));
     const linkPostTimesVN = slots.filter(s=>linkRole(s.role)).map(s=>s.time);
     // News research is slow; only N/I/J slots or documentary Pages need it.
     const newsSlots = documentary || slots.some(s=>s.role==="N" || linkRole(s.role));
@@ -339,8 +356,10 @@ export function strategyBrief(input: Input) {
         usDate: radar.dates[slots.indexOf(slot)],
         ...(radar.dates[slots.indexOf(slot)] !== date ? { usDay: "The evening before the VN date: never call the target date's birthday, anniversary or event 'today'." } : {}),
         ...(eventOf.has(slots.indexOf(slot)) ? { event: eventOf.get(slots.indexOf(slot))!.label + " (" + eventOf.get(slots.indexOf(slot))!.date + "). Confirm it, then make it the point of line 1 and of the words on the image."
+          + (eventOf.get(slots.indexOf(slot))!.belated ? " This Page missed it yesterday: say so plainly in line 1 (\"Happy belated birthday, <name>!\") and never write \"today\"." : "")
           + (eventOf.get(slots.indexOf(slot))!.gone ? " This person has died. A warm wish is welcome, but line 1 or 2 must show they are gone, e.g. \"Happy heavenly birthday, <name>!\", \"Happy birthday, <name>. We still miss you.\" or \"<name> would have turned <age> today.\" Never \"Happy <age>th birthday\" as if they were alive." : "")
-          + (discussion(slot.role) ? " Line 2 is the question; the image names the person and carries the question." : "") } : {}),
+          + (eventOf.get(slots.indexOf(slot))!.kind === "wedding" ? eventOf.get(slots.indexOf(slot))!.late ? " " + eventOf.get(slots.indexOf(slot))!.late + " has died: remember the marriage in the past tense, never \"Happy anniversary\" to the couple." : " First confirm that both are alive and still married; if not, drop the wish." : "")
+          + (discussion(slot.role) ? " Line 2 of the caption is the question; the image carries the event design, not the question." : ""), ...eventImage(eventOf.get(slots.indexOf(slot))!) } : {}),
         topicAnchorRule: "Follow the Page identity rule above.",
         contentFormat: formatText(slots.indexOf(slot)),
         anchorCandidates,
@@ -378,9 +397,9 @@ export function strategyBrief(input: Input) {
       ladderNote(base, date, audience.topic, modeKey, budget.limit, startDate || firstPostDate(posts)),
       availableLinks ? linkFormula : "",
       "For EACH slot use a strong Page post ID, observed metric and age privately only when a valid same-Page reference exists. If the Page has fewer than five measured comparable posts, or no valid same-Page candidate, label the transfer as a hypothesis and state what will be measured at 24h/72h. Never invent IDs, metrics or references.",
-      "Each slot lists allowedPairs as layoutId:imageStyle plus topicAnchorRule, anchorCandidates, usDate and a contentFormat. The format is a suggestion that keeps the Page varied (never the same one twice in a day): when the chosen story or an event needs another, switch and record the one you used. Every slot has one concrete named subject, the same in the caption, the comment and the image; never a generic memory, mood or audience question. Choose exactly one pair inside that slot. allowedPairs are in priority order for this topic, role and mode; take the first pair that shows this story well with the photos you have. Do not combine options across slots." + (slots.some(s=>s.role==="Q"||s.role==="C") ? " Q and C must show the complete question on the image" + (slots.some(s=>s.role==="Q"&&s.allowedPairs.includes("L05:CLEAN"))
+      "Each slot lists allowedPairs as layoutId:imageStyle plus topicAnchorRule, anchorCandidates, usDate and a contentFormat. The format is a suggestion that keeps the Page varied (never the same one twice in a day): when the chosen story or an event needs another, switch and record the one you used. Every slot has one concrete named subject, the same in the caption, the comment and the image; never a generic memory, mood or audience question. Choose exactly one pair inside that slot. allowedPairs are in priority order for this topic, role and mode; take the first pair that shows this story well with the photos you have. Do not combine options across slots." + (slots.some(s=>s.role==="Q"||s.role==="C") ? " Q and C must show the complete question on the image (a slot with an event shows its event design instead)" + (slots.some(s=>s.role==="Q"&&s.allowedPairs.includes("L05:CLEAN"))
         ? ", except a Q on L05:CLEAN: three big photos of the same named person, no text on the image, and the question (5–12 words, about that person) as the first line of a short caption. Until this Page has 24h comment data for both, alternate the text-on-image option and L05:CLEAN across days and compare comments at 24h."
-        : ".") : "") + (slots.some(s=>s.role==="V") ? " For V show the actual choices." : "") + " Add context in the caption and a distinct detail in the comment. Never repeat the same question.",
+        : ".") : "") + (slots.some(s=>s.role==="V") ? " For V show the actual choices (a V slot with an event shows its event design; put the choices in line 2 of the caption)." : "") + " Add context in the caption and a distinct detail in the comment. Never repeat the same question.",
       "If a confirmed news item is unavailable, choose a sourced evergreen subject within the slot. If a proposed article has no extra value, keep the story standalone with the same compatible pair and no URL.",
       excludedReferences.length ? "Not usable as references (engagement bait or hashtag-only), but learn why they worked: " + JSON.stringify(excludedReferences) + ". Keep the motive and write the compliant version; never copy their wording, asks or mentions." : "",
       standouts.rows.length ? [
@@ -436,7 +455,7 @@ export function strategyBrief(input: Input) {
       hashtagGuidance(allowWeb),
       "Choose imageSourceMode by purpose and comparable results. For " + (allowWeb ? "link posts, " : "") + "current news, politics or factual match reports use REAL_HD only.",
       documentary ? "Documentary image rule: use genuine photographs or source documents only. Preserve the record and do not generate or simulate scenes." : "",
-      "Only when REAL_HD is selected: use genuine HD photos and restore the final composition.",
+      "Only when REAL_HD is selected: use genuine HD photos and restore each one before composing the layout.",
       documentary
         ? "Use REAL_HD only. Preserve the documentary record."
         : [
@@ -456,23 +475,25 @@ export function strategyBrief(input: Input) {
         const styles = relevant(id);
         return styles.length ? [layoutMenuEntry(id) + " [" + styles.join("|") + "]"] : [];
       }).join("\n"),
-      usedLayout("L05") && "L05 shot order (hero / upper / lower): " + triptychShots[audience.topic] + " (a Q on L05:CLEAN uses three photos of its one named subject instead). Use three different photos; if unavailable choose another layout.",
+      usedLayout("L05") && "L05 shot order (hero / upper / lower): " + triptychShots[audience.topic] + " (a Q on L05:CLEAN uses three photos of its one named subject instead). Use three different photos of the right moments; if they do not exist choose another story.",
       usedLayout("L05") && "L05: layoutVariant RIGHT uses RIGHT.png with hero on right. Omit layoutVariant for a left hero.",
-      (["L17","L18","L19","L20","L21","L22"] as const).some(id => usedLayout(id)) && "Group layouts (L17–L22): real photos only (never AI portraits of real people), one person per cell, same crop height and eye line across a row. Every label is verified: names as credited, role or position in that work, ages computed from verified birth dates on the post date; a death year only when two major outlets confirm it. If you cannot find every photo within the search time, choose another allowed layout instead of leaving a cell empty or repeating a face.",
+      (["L17","L18","L19","L20","L21","L22","L23"] as const).some(id => usedLayout(id)) && "Group layouts (L17–L23): real photos only (never AI portraits of real people), one person per cell, same crop height and eye line across a row. Every label is verified: names as credited, role or position in that work, ages computed from verified birth dates on the post date; a death year only when two major outlets confirm it. Pick the people or roles AFTER checking that the right photo of each exists: replace a person or role you cannot show properly with another true one, and never leave a cell empty, repeat a photo or use a stand-in.",
       usedLayout("L17") && "L17: six cells in reading order; each label is NAME (line 1), role or position (line 2), years or age (line 3, gold). The headline band says what links the six people in 1–2 short lines, never a death or claim not verified.",
       usedLayout("L18") && "L18: four people as in the layout entry (colourise black-and-white archival photos). Row tags carry the two years; each cell shows the name and the age at that year; the band between the rows names the work and the gap, e.g. \"<TITLE> · <N> YEARS LATER\".",
       usedLayout("L19") && "L19: photo 1 is the centre portrait, photos 2–5 the role stills (top-left, bottom-left, top-right, bottom-right); -CellNames the four titles (short known form, at most 14 characters), -CellNotes the four years.",
       usedLayout("L20") && "L20: nine role stills in year order; -CellNames nine titles, -CellNotes nine years, -CellRoles nine character names. Every label prints on one line: titles in their short known form of at most 19 characters, character names at most 25 characters (the renderer rejects longer labels).",
       usedLayout("L21") && "L21: four portraits of one person from youngest to now; -CellNotes the four ages (from the verified birth date), -CellRoles the four years.",
       usedLayout("L22") && "L22: twelve photos as six then-now pairs; -CellNames six names, -CellRoles six \"THEN: <age>\", -CellNotes six \"NOW: <age>\" or \"RIP <year> (<age>)\"; -Lines the title with its year, then \"THEN VS NOW – <N> YEARS LATER\". Every label prints on one line: each person's billed name of at most 20 characters, ages as \"THEN: 29\", \"NOW: 91\" or \"RIP 2021 (91)\" (the renderer rejects longer labels).",
+      usedLayout("L23") && "L23: photo 1 is the best portrait of the person; photos 2–4 are three different periods of the same life, oldest first, with -CellNotes the three years. Put an important person of that life (a spouse, a parent, a child) in one of the small photos when the caption mentions them.",
+      group !== "news" && group !== "general" && "EVENT DESIGNS (a slot with an event already lists them; use the same ones for an event you found yourself, even when the slot does not list them): a living person's birthday → L01, L02 or L13 with BIRTHDAY; the birthday of someone who has died → L01 or L02 with HEAVENLY; a death or its anniversary → L01 or L02 with MEMORIAL; a wedding anniversary → L01, L13 or L02 with WEDDING; the date a film, show, album or song came out, or a famous game or opening → L02, L01 or L13 with ANNIVERSARY (round years only: 5, 10, 15 …); a round number or a life worth telling in pictures → L23 with INFO (four photos of the same person: one large portrait, then three periods of the life, oldest first, each with its year). BIRTHDAY never goes on a person who has died. The image carries the wish or the remembrance; the caption opens with it in one short line and goes straight to one true story.",
       usedLayout("L06") && "L06 defaults top, optional BOTTOM (L06).",
       usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for short questions, 5–14 words.",
       usedStyles.has("SIGN") && "SIGN: a genuine photo of a blank sign or a photorealistic AI fan scene holding a blank sign (AI label), lettered afterwards by the shared renderer with -SignBox. Use 5–14 words.",
       usedStyles.has("QUESTION") && "QUESTION: use 6–16 words.",
       usedStyles.has("MATCHUP") && "MATCHUP: -Title is only the short centre word: " + (group === "sports" ? "pass -Title \"VS\"" : "pass -Title \"OR\" (a friendly choice, not a fight)") + " (at most 6 characters); name each side with -LeftLabel and -RightLabel (one line each, at most about 18 characters: surnames or the short name fans use); -Subtitle is required (the renderer rejects a MATCHUP without it): a short question or hook in the spirit of the caption question, at most 24 characters, e.g. PICK ONE or WHO WINS THIS ONE?. Both photos the same kind and crop (head-and-shoulders portraits from the same era, eyes level, facing inward), with no event text, logos or posters behind the subjects. The renderer rejects longer labels.",
       usedStyles.has("HEADLINE") && "HEADLINE: one sentence of 12–22 words in 3–4 lines that tells the whole story (never a question or a teaser that holds back the answer); pass the names and one or two key phrases with -HighlightWords so they print in gold.",
-      "Keep insets clear of text. Every layout and treatment letters in Archivo Black uppercase, the L16 font (1% tracking); keep the treatment's colours and sizes. Preserve existing lettering. Never add text to CLEAN.",
-      (Object.keys(treatments) as Treatment[]).filter(key => usedStyles.has(key)).map(key => {
+      "Keep insets clear of text. Every layout and treatment letters in Archivo Black uppercase, the L16 font (1% tracking); keep the treatment's colours and sizes. On every image write the word AND, never a loose & (names such as R&B stay as they are); a person's name, a couple's names or a title always stays on one line. Preserve existing lettering. Never add text to CLEAN.",
+      (Object.keys(treatments) as Treatment[]).filter(key => usedStyles.has(key) || (eventStyles.includes(key) && group !== "news" && group !== "general")).map(key => {
         const [, , ref, rule] = treatments[key];
         return key + " — " + rule + " " + (ref.startsWith("L") ? "See " + ref : ref + ".png");
       }).join("\n"),

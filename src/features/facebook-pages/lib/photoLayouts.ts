@@ -25,6 +25,7 @@ export const layouts = {
   L20: ["Lưới 9 vai diễn", "ABC/DEF/GHI", "Chín ô vai diễn 3×3 theo thứ tự năm, mỗi ô ghi tên phim, năm và tên vai."],
   L21: ["Dòng thời gian tuổi", "AB/CD", "Bốn chân dung cùng một người qua bốn giai đoạn, mỗi ô ghi tuổi và năm chụp đã kiểm chứng."],
   L22: ["Dàn diễn viên xưa và nay theo cặp", "ABCDEF/GHIJKL", "Dải tiêu đề tên phim và năm; sáu cặp ô xưa và nay, mỗi cặp ghi tên, tuổi lúc đó và tuổi hiện nay hoặc năm mất."],
+  L23: ["Một đời người", "AAA/BCD", "Chân dung lớn phía trên, tên và năm sinh – năm mất (hoặc lời chúc sinh nhật) ở giữa, ba ảnh thật ở ba giai đoạn bên dưới, mỗi ảnh ghi năm."],
 } as const;
 export type LayoutId = keyof typeof layouts;
 export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
@@ -50,6 +51,7 @@ export const layoutsEn: Record<LayoutId, readonly [string, string, string]> = {
   L20: ["Nine-role grid", "ABC/DEF/GHI", "Nine role stills in a 3×3 grid in year order, each labelled with title, year and character name."],
   L21: ["Age timeline", "AB/CD", "Four portraits of the same person at four stages, each labelled with the verified age and the year it was taken."],
   L22: ["Cast then and now in pairs", "ABCDEF/GHIJKL", "A title band with the film and year; six then-and-now pairs, each labelled with the name, the age then and the age now or year of death."],
+  L23: ["One life in four photos", "AAA/BCD", "For a birthday or a remembrance. A large portrait on top, the name with the years of the life (or the birthday wish) under it, then three genuine photos of the same person from three periods, oldest first, each labelled with its year."],
 };
 export const layoutIds = Object.keys(layouts) as LayoutId[];
 export const isLayout = (id: unknown): id is LayoutId => typeof id === "string" && Object.hasOwn(layouts, id);
@@ -63,20 +65,39 @@ export const treatments = {
   INFO: ["Đồ họa dữ liệu", "Infographic", "INFO", "Use verified figures and short labels in Archivo Black over the same smooth dark fade. On L09 use A–I only, no statistics. On L17 and L18 label every face with name plus verified role, years or age, and keep the headline band short."],
   HEADLINE: ["Tiêu đề lớn", "Headline", "HEADLINE", "One sentence that tells the whole story in 3–4 lines of Archivo Black uppercase, centred low over the same soft dark fade; the names and key words in gold, the rest white. No ribbon, badge or BREAKING NEWS."],
   OVERLAY: ["Chữ trên ảnh", "Text over photo", "L16", "Center 2–4 short lines of Archivo Black uppercase text (white with optional gold highlight on the key phrase) directly over a soft, shadow-like dark fade with no visible top edge that stays low behind the text, about 88% dark just above the first line and about 96% at the bottom, so every line sits on clean dark with a 7.5% bottom safe margin. Use a question or hook, no ribbon, badge or BREAKING NEWS."],
+  BIRTHDAY: ["Sinh nhật", "Birthday", "BIRTHDAY", "For a living person only. A warm, clear portrait with the wish low on the photo: HAPPY, the age very large in gold, BIRTHDAY and the name in gold. The name fits one line. Nothing else on the image."],
+  HEAVENLY: ["Sinh nhật người đã mất", "Heavenly birthday", "HEAVENLY", "For the birthday of someone who has died. A gentle portrait with HAPPY HEAVENLY BIRTHDAY in soft gold, the name in cream, the years of the life and the age they would have turned today."],
+  MEMORIAL: ["Tưởng nhớ", "In memory", "MEMORIAL", "For a death or its anniversary. A calm portrait in quiet colours with REMEMBERING, the name and the years of the life in white. No bright colours, no emoji, no RIP."],
+  WEDDING: ["Kỷ niệm ngày cưới", "Wedding anniversary", "WEDDING", "For a couple still married: a warm photo of both of them together, HAPPY, the years large in soft rose, ANNIVERSARY and both names on one line joined by AND. When one of them has died it becomes a quiet card: MARRIED ON THIS DAY, the names, the years of the marriage and how long they were together. Never for a divorced couple."],
+  ANNIVERSARY: ["Ngày ra phim, ra nhạc và mốc lớn", "Release or milestone", "ANNIVERSARY", "For the date a film, show, album or song came out, or a famous game or opening. A real picture from that very work or day, with <N> YEARS AGO TODAY in gold, the title large in white on one line and the year in gold."],
 } as const;
 export type Treatment = keyof typeof treatments;
 export const isTreatment = (value: unknown): value is Treatment => typeof value === "string" && Object.hasOwn(treatments, value);
 // Each row lists valid treatments in preference order for the copied plan.
 const styleOptions: Record<LayoutId, readonly Treatment[]> = {
-  L01: ["CLEAN", "HEADLINE", "QUESTION"], L02: ["CLEAN", "HEADLINE", "QUESTION", "SIGN", "INFO"],
+  L01: ["CLEAN", "HEADLINE", "QUESTION", "BIRTHDAY", "HEAVENLY", "MEMORIAL", "WEDDING", "ANNIVERSARY"], L02: ["CLEAN", "HEADLINE", "QUESTION", "SIGN", "INFO", "BIRTHDAY", "HEAVENLY", "MEMORIAL", "WEDDING", "ANNIVERSARY"],
   L03: ["CLEAN", "HEADLINE"], L04: ["CLEAN", "MATCHUP", "HEADLINE"], L05: ["CLEAN"], L06: ["CLEAN"],
   L07: ["CLEAN"], L08: ["CLEAN"], L09: ["INFO"], L10: ["CLEAN"],
-  L11: ["QUOTE"], L12: ["NEWS"], L13: ["CLEAN", "HEADLINE"], L14: ["CLEAN", "INFO", "HEADLINE"],
+  L11: ["QUOTE"], L12: ["NEWS"], L13: ["CLEAN", "HEADLINE", "BIRTHDAY", "WEDDING", "ANNIVERSARY"], L14: ["CLEAN", "INFO", "HEADLINE"],
   L15: ["CLEAN"], L16: ["OVERLAY"], L17: ["INFO"], L18: ["INFO"],
-  L19: ["INFO"], L20: ["INFO"], L21: ["INFO"], L22: ["INFO"],
+  L19: ["INFO"], L20: ["INFO"], L21: ["INFO"], L22: ["INFO"], L23: ["INFO"],
 };
 export function layoutStyles(id: LayoutId, documentary: boolean) {
-  return styleOptions[id].filter(style => !documentary || !["SIGN", "MATCHUP"].includes(style));
+  return styleOptions[id].filter(style => !documentary || !["SIGN", "MATCHUP", "BIRTHDAY", "HEAVENLY", "WEDDING", "ANNIVERSARY"].includes(style));
+}
+// Birthdays and remembrances have their own designs; the event of the slot picks the design, never a rotation.
+export const eventStyles: readonly Treatment[] = ["BIRTHDAY", "HEAVENLY", "MEMORIAL", "WEDDING", "ANNIVERSARY"];
+export type EventLook = { kind: "birthday" | "death" | "wedding" | "release" | "milestone"; gone: boolean; years: number; belated?: boolean };
+export function eventPairs(e: EventLook, documentary: boolean) {
+  const fits = (pairs: string[]) => pairs.filter(pair => layoutStyles(pair.slice(0, 3) as LayoutId, documentary).includes(pair.slice(4) as Treatment)) as `${LayoutId}:${Treatment}`[];
+  // Two people, or then and now, need width; a work is shown by one real still first.
+  if (e.kind === "wedding") return fits(["L01:WEDDING", "L13:WEDDING", "L02:WEDDING"]);
+  if (e.kind === "release" || e.kind === "milestone") return fits(["L02:ANNIVERSARY", "L01:ANNIVERSARY", "L13:ANNIVERSARY"]);
+  const style: Treatment = e.kind === "death" ? "MEMORIAL" : e.gone ? "HEAVENLY" : "BIRTHDAY";
+  const single = [`L01:${style}`, `L02:${style}`, ...(style === "BIRTHDAY" ? ["L13:BIRTHDAY"] : [])];
+  // A round number deserves the whole life; a late wish stays a simple card because L23 has no belated line.
+  const pairs = e.belated ? single : e.years % 10 === 0 ? ["L23:INFO", ...single] : [...single, "L23:INFO"];
+  return fits(pairs);
 }
 export const variants = { L05: "RIGHT", L06: "BOTTOM" } as const;
 export function variantFor(id: LayoutId, variant: unknown) {
@@ -85,7 +106,7 @@ export function variantFor(id: LayoutId, variant: unknown) {
 export const layoutPreviewPath = (id: LayoutId | Treatment | "RIGHT" | "BOTTOM") => `/facebook/layout-previews/${id}.png`;
 export const layoutGuidePath = "/facebook/layout-previews/layout-guide.png";
 // One renderer draws every layout (fonts, fades, seams, spacing), so production images match the previews exactly.
-export const layoutRendererBrief = "Shared renderer: build every layout with the app's own renderer so fonts, dark fades, seams and line spacing match the previews exactly. In the Dựng Phim AI project folder (the folder that serves the layout previews) run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/render-facebook-post-layout.ps1 -LayoutId <ID> -ImageStyle <STYLE> -Photos <photo paths in panel order> -OutputPath <post folder>/media.png. Add -Lines (one on-image line per item) and -HighlightLines (gold lines) for text treatments; -LayoutVariant RIGHT or BOTTOM for L05/L06; -Title, -StatValues and -StatLabels for INFO on L02/L14; -Title (the short centre word, normally VS), -LeftLabel, -RightLabel and a required short -Subtitle (question or hook) for MATCHUP; -CellNames, -CellRoles and -CellNotes for L17; -CellNames, -CellNotes and -RowLabels for L18; -SignBox x,y,width,height (the blank sign on the final canvas) for SIGN; -FocusX/-FocusY (0–1 per photo) to keep faces in frame. For L10 pass the post folder as -OutputPath (it writes media_01.png onward). Then run the single AI restoration pass on the rendered file with text and layout regions locked. Only if PowerShell or the project folder is unavailable, reproduce the preview and inline geometry by hand.";
+export const layoutRendererBrief = "Shared renderer: build every layout with the app's own renderer so fonts, dark fades, seams and line spacing match the previews exactly. In the Dựng Phim AI project folder (the folder that serves the layout previews) run: powershell -NoProfile -ExecutionPolicy Bypass -Command \"& 'scripts/render-facebook-post-layout.ps1' -LayoutId <ID> -ImageStyle <STYLE> -Photos '<photo 1>','<photo 2>' -SubjectBoxes '<box 1>;<box 2>' -OutputPath '<post folder>/media.png'\" (use -Command, because -File joins a list into one value; put every text in single quotes and double an apostrophe: 'O''Hara'). Add -Lines (one on-image line per item) and -HighlightLines (gold lines) for text treatments; -LayoutVariant RIGHT or BOTTOM for L05/L06; -Title, -StatValues and -StatLabels for INFO on L02/L14; -Title (the short centre word, normally VS), -LeftLabel, -RightLabel and a required short -Subtitle (question or hook) for MATCHUP; -CellNames, -CellRoles and -CellNotes for L17; -CellNames, -CellNotes and -RowLabels for L18; -SignBox x,y,width,height (the blank sign on the final canvas) for SIGN; -SubjectBoxes is required on every layout: open each photo, then give one box per photo in panel order as 'x,y,w,h;x,y,w,h' (fractions 0–1 of that photo) around the head and shoulders of everyone who matters, including the hands or instrument when the story needs them. The renderer keeps the whole box inside its cell and refuses, saving nothing, when a person would be cut, a face would sit under the text or a photo is too small to be sharp; then use another photo of the same person and moment, never a loose or false box. BIRTHDAY needs -PersonName and -Age (add -Belated for a late wish); HEAVENLY needs -PersonName, -Age (the age they would have turned) and -LifeYears '1936 - 2017'; MEMORIAL needs -PersonName and -LifeYears; WEDDING needs -PersonName 'Rose & Carl Miller' and -Age (years married), plus -LifeYears '1958 - 2008' when one of them has died (then -Age is the years they had together); ANNIVERSARY needs -Title (the film, album or moment), -Age (how many years ago) and -Subtitle (the year); L23 needs -PersonName, -LifeYears (or -Age for a living person) and -CellNotes with the three years. For L10 pass the post folder as -OutputPath (it writes media_01.png onward). Restore each source photo before rendering, never the finished image. Only if PowerShell or the project folder is unavailable, reproduce the preview and inline geometry by hand.";
 export function layoutBrief(id: LayoutId, count = 3, lang: "vi" | "en" = "vi") {
   const dict = lang === "en" ? layoutsEn : layouts;
   const [name, grid, instruction] = dict[id];
@@ -152,7 +173,7 @@ export function layoutHistory(posts: readonly FacebookPost[], now = Date.now()) 
 export type LayoutHistory = ReturnType<typeof layoutHistory>;
 export const linkLayouts: LayoutId[] = ["L03", "L05", "L06", "L13", "L14", "L18", "L19", "L22"];
 // Group layouts need 6–8 matched photos of named people: planned only where a slot allows them, never by blind rotation.
-export const groupLayouts: readonly LayoutId[] = ["L17", "L18", "L19", "L20", "L21", "L22"];
+export const groupLayouts: readonly LayoutId[] = ["L17", "L18", "L19", "L20", "L21", "L22", "L23"];
 export function recommendLayouts(history: LayoutHistory, link: boolean, offset: number, used: Set<LayoutId>) {
   const pool = (link ? linkLayouts : layoutIds).filter((id) => !groupLayouts.includes(id));
   const rotating = [...pool.slice(offset % pool.length), ...pool.slice(0, offset % pool.length)].filter((id) => !used.has(id));

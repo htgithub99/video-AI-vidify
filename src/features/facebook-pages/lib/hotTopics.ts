@@ -104,7 +104,7 @@ export function timelyBrief(opts: { topic?: string; date: string; now: number; n
     ...radar.losses.map((l) => (l.duty === "lead" ? "P0 still open: " : l.duty === "series" ? "Tribute series running: " : "Optional tribute: ") + l.name + (l.core ? " (core subject)" : "") + " died on " + l.date + ", " + l.age + " days before; tributes on this Page so far: " + l.tributes + ". "
       + (l.duty === "lead" ? "Remember them today." : l.duty === "series" ? "Continue only with a genuinely new angle, inside an existing slot, no extra post." : "Only if this Page has its own story about them (a marriage, a friendship, family), inside an existing slot.")),
     radar.late.length ? "Core subjects who have died (past tense; a birthday wish must show they are gone; no \"now\" photo): " + radar.late.map(([n, d]) => n + " (" + d + ")").join("; ") : "",
-    radar.placed.length ? "Already placed in slots: " + radar.placed.map((e) => line(e) + " → " + (slots?.[e.slot]?.time ?? "") + " VN").join("; ") : "",
+    radar.placed.length ? "Already placed in slots: " + radar.placed.map((e) => line(e) + (e.belated ? ", missed yesterday, so a belated wish" : "") + " → " + (slots?.[e.slot]?.time ?? "") + " VN").join("; ") : "",
     radar.others.length ? "Also on these dates (use only for a better story): " + radar.others.map(line).join("; ") : "",
     radar.missed.length ? "Missed yesterday in the US: " + radar.missed.map(line).join("; ") + ". Only the " + (byDate.get([...radar.dates].sort()[0]) ?? []).join(" or ") + " VN slot is still one day late; a wish there says it is belated"
       + (radar.missed.some((e) => e.core) ? ", and a core subject should get it unless that slot already has an event" : "") + ". Later slots: no wish." : "",
@@ -130,7 +130,7 @@ export function timelyBrief(opts: { topic?: string; date: string; now: number; n
     season ? "This month's moments for this topic (verify exact dates): " + season + ". Only within 2 days of it." : "",
     (modeEvents[opts.mode] ?? modeEvents.auto),
     "Tribute and death rules: confirm with two reliable sources (a family or representative statement, or two major outlets) before writing; if not confirmed, wait. Line 1 says who we lost. Never ask fans about that person as if nothing had happened. No cause-of-death speculation, no \"RIP\" or emoji asks, no link in the first 24 hours.",
-    opts.noExtra ? "" : "Keep the Page's memory: read <Page directory>/_events.json if it exists, and add every date you confirmed today that is worth repeating next year as {\"name\",\"kind\":\"birthday|death|wedding|release|milestone\",\"date\":\"YYYY-MM-DD\",\"source\":\"https://…\",\"weight\":1–3} in its \"events\" array. Never add a row without a source.",
+    opts.noExtra ? "" : "Keep the Page's memory: read <Page directory>/_events.json if it exists, and add every date you confirmed today that is worth repeating next year as {\"name\",\"kind\":\"birthday|death|wedding|release|milestone\",\"date\":\"YYYY-MM-DD\",\"source\":\"https://…\",\"weight\":1–3} in its \"events\" array; for the birthday of someone who has died also add \"died\":\"YYYY-MM-DD\". Never add a row without a source.",
   ].filter(Boolean).join("\n");
 }
 const modeEvents: Record<string, string> = {
