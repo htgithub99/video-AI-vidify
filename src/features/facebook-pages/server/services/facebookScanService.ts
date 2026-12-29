@@ -1,4 +1,5 @@
 import {commentSignals} from "../../lib/commentSignals.js";
+import { parsePageEvents } from "../../lib/eventRadar.js";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import fs from "fs";
 import path from "path";
@@ -9,6 +10,7 @@ import type {
   FacebookPageAdAsset,
   FacebookPageAdSection,
   FacebookPageAdsOverview,
+  FacebookPageEvent,
   FacebookPageScheduleConfig,
   FacebookPostAssetKind,
   FacebookPostBlogStatus,
@@ -39,6 +41,7 @@ export interface ScannedBranding {
   followersFetchedAt: string | null;
   facebookPageUrl: string;
   schedule: FacebookPageScheduleConfig;
+  events: FacebookPageEvent[];
 }
 export interface ScannedPage {
   folderName: string;
@@ -313,7 +316,7 @@ const parseBrandingTxtContent = (raw: string): Partial<ScannedBranding> =>
 export async function scanBranding(pageFolderPath: string): Promise<ScannedBranding | null> {
   const pageJsonPath = path.join(pageFolderPath, FB_VIA_SCAN.PAGE_JSON_FILE);
   const brandingDir = await resolveExistingSubdir(pageFolderPath, FB_VIA_SCAN.BRANDING_DIR, FB_VIA_SCAN.LEGACY_BRANDING_DIR);
-  const [pageJsonRaw, infoPrimaryRaw, infoLegacyRaw] = await Promise.all([readTextFile(pageJsonPath), brandingDir ? readTextFile(path.join(brandingDir, FB_VIA_SCAN.BRANDING_FILE)) : Promise.resolve(""), brandingDir ? readTextFile(path.join(brandingDir, FB_VIA_SCAN.LEGACY_BRANDING_FILE)) : Promise.resolve("")]);
+  const [pageJsonRaw, eventsRaw, infoPrimaryRaw, infoLegacyRaw] = await Promise.all([readTextFile(pageJsonPath), readTextFile(path.join(pageFolderPath, FB_VIA_SCAN.PAGE_EVENTS_FILE)), brandingDir ? readTextFile(path.join(brandingDir, FB_VIA_SCAN.BRANDING_FILE)) : Promise.resolve(""), brandingDir ? readTextFile(path.join(brandingDir, FB_VIA_SCAN.LEGACY_BRANDING_FILE)) : Promise.resolve("")]);
   const parsedJson = pageJsonRaw ? parseJson<DiskPageJson>(pageJsonRaw) : null;
   const infoText = infoPrimaryRaw || infoLegacyRaw;
   if (!parsedJson && !infoText) return null;
@@ -335,6 +338,7 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     followersFetchedAt: typeof parsedJson?.followersFetchedAt === "string" && parsedJson.followersFetchedAt.trim() ? parsedJson.followersFetchedAt.trim() : null,
     facebookPageUrl: parsedJson?.facebookPageUrl?.trim() || "",
     schedule: normalizePageScheduleConfig(parsedJson?.schedule),
+    events: parsePageEvents(eventsRaw),
   };
 }
 export async function writePageMetaJsonFile(

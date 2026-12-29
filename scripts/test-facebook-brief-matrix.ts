@@ -92,9 +92,13 @@ for (const [topic, name, niche, subject] of pages) {
     once(/show each person at the time of the work, year or event the caption names/, "photo era");
     once(/use the same kind of photo in every cell/, "grid consistency");
     once(/Match lighting, color and era across panels/, "panel match");
-    once(/CORE-SUBJECT EVENTS \(last 14 days/, "core-subject events");
-    once(/starts a tribute series: one post a day for up to 10 days/, "tribute series");
-    once(/REASON TODAY AND TENSION/, "reason today");
+    once(/EVENT RADAR \(do this first/, "event radar");
+    once(/STORY FIRST \(before role wording/, "story first");
+    once(/SAY IT EARLY: /, "say it early");
+    once(/SOUND LIKE A PERSON: /, "human voice");
+    once(/IMAGE TELLS THE SAME STORY: /, "image match");
+    assert.match(text, /node scripts\/check-facebook-post\.mjs/, where + " caption check step");
+    once(/starts a tribute series: at most one post a day for up to 10 days/, "tribute series");
     once(/At most one exact date \(month and day\) per caption/, "one date");
     once(/Timely check: …/, "timely note");
     assert.ok(text.includes("standalone story " + profile.story.join("–")), where + " story length " + profile.story.join("–"));
@@ -154,7 +158,7 @@ for (const [topic, name, niche, subject] of pages) {
       assert.match(text, /bare pointers such as read more below, check the comments or link below/, where + " bare pointer banned");
     }
     if (mode === "launch" && !profile.launchLinkDays.length) assert.ok(!roles.some(r => r === "I" || r === "J"), where + " launch link");
-    assert.match(text, /TIMELY CHECK \(about 5 minutes/, where + " timely check");
+    assert.match(text, /EVENT RADAR \(do this first, about 5 minutes/, where + " timely check");
     assert.match(text, /Tribute and death rules: confirm with two reliable sources/, where + " tribute rules");
     assert.match(text, /add ONE extra post at \d\d:\d\d VN|replace the latest unpublished non-link slot/, where + " hot slot");
     if (!roles.some(r => ["N", "I", "J"].includes(r))) assert.match(text, /No slot is a news slot today/, where);
@@ -271,7 +275,7 @@ for (const rp of realPages) for (const topic of ["film", "celebrity", "entertain
   else assert.doesNotMatch(text, /loves real love and friendship stories/, where + " backstage voice");
   assert.match(text, /theme only; do not copy its wording/, where);
   assert.doesNotMatch(text, /\.\. /, where + " double period");
-  assert.match(text, /TIMELY CHECK[^\n]*Watch the people and subjects in PAGE PROFILE \(Core subjects first\)\. Also check/, where + " timely watch points to the profile");
+  assert.match(text, /EVENT RADAR[\s\S]*Watch the people and subjects in PAGE PROFILE first, then equally loved names of the same kind\. Also look up/, where + " timely watch points to the profile");
   assert.doesNotMatch(text, /People and subjects this Page covers/, where + " niche not repeated in timely check");
   assert.equal((text.match(/Expected readers: |Độc giả dự kiến · /g) || []).length, 1, where + " readers once");
   assert.equal((text.match(/Page identity rule: /g) || []).length, 1, where + " identity rule once");
@@ -357,7 +361,8 @@ console.log(`PASS ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page
   assert.deepEqual(assignFormats(["S", "S", "S"], "entertainment", []), ["family", "secret", "underdog"]);
   assert.deepEqual(assignFormats(["S"], "entertainment", ["family", "secret", "family"]), ["underdog"]);
   assert.deepEqual(assignFormats(["V", "Q"], "news", []), ["memory_question", "quote"]);
-  assert.deepEqual(assignFormats(["J"], "music", ["family"]), ["tribute"]);
+  assert.deepEqual(assignFormats(["J"], "music", ["family"]), ["project_news"]);
+  for (const role of ["Q", "C", "V", "E", "S", "N", "G", "I", "J"]) for (const f of assignFormats([role, role, role, role], "entertainment", [])) assert.ok(!["birthday", "anniversary", "tribute"].includes(f), role + " never rotates into " + f);
 }
 
 // Hand-entered Meta views reach the plan and survive normalisation.
@@ -373,11 +378,11 @@ console.log(`PASS ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page
   assert.equal(normalizePostMetrics({ views: 0 } as never).views, undefined);
 }
 
-// Posts from the last 3 days (even under 24 hours old, so absent from the examples) are listed to avoid repeats.
+// Posts from the last 14 days (even under 24 hours old, so absent from the examples) are listed to avoid repeats.
 {
   const rPage = { name: "Silver Screen Keepsakes", niche: "Classic Hollywood film legends", folderName: "Silver Screen Keepsakes", folderPath: "D:/SEO FACEBOOK/pages/Silver Screen Keepsakes", viaId: "v" } as unknown as FacebookPage;
   const base = coldPosts("Silver Screen Keepsakes");
   const fresh = { ...base[0], order: 99, status: "posted", caption: "Which Keanu Reeves role first made you a lifelong fan?", postedAt: new Date(coldNow - 3600_000).toISOString(), scheduledAt: new Date(coldNow - 3600_000).toISOString() };
   const text = strategyBrief({ page: rPage, posts: [...base, fresh] as typeof base, blogs: [], rules: "", now: coldNow, options: { mode: "auto", targetDate: "2026-12-27" } }).text;
-  assert.match(text, /Already drafted or posted in the last 3 days[^\n]*\[99,"posted","[^"]+","Which Keanu Reeves role/);
+  assert.match(text, /Already drafted or posted in the last 14 days[^\n]*\[99,"posted","[^"]+","Which Keanu Reeves role/);
 }

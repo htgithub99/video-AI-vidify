@@ -495,6 +495,7 @@ const toFacebookPageDto = (viaId: string, page: ScannedPage, hasGraphToken = fal
   websiteAdminUrl: page.branding?.websiteAdminUrl || FB_VIA_SCAN.DEFAULT_WEBSITE_ADMIN_URL,
   email: page.branding?.email || "",
   niche: page.branding?.niche || "",
+  events: page.branding?.events ?? [],
   followersCount: page.branding?.followersCount ?? 0,
   talkingAboutCount: page.branding?.talkingAboutCount ?? 0,
   followersDelta: page.branding?.followersDelta ?? 0,

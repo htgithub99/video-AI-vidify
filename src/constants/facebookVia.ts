@@ -214,6 +214,7 @@ export const FB_VIA_SCAN = {
   POSTS_DIR: "posts",
   BLOG_DIR: "blog",
   STRATEGY_SNAPSHOT_FILE: "_strategy_snapshot.md",
+  PAGE_EVENTS_FILE: "_events.json",
   AI_MARKETING_PLAN_FILE: "_ai_marketing_plan.json",
   TRASH_DIR: "_trash",
   TRASH_POSTS_SUBDIR: "posts",

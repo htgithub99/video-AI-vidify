@@ -4,15 +4,15 @@
 import type { TopicGroup } from "./topicProfiles.js";
 
 export const contentFormats = {
-  tribute: ["Tribute", "Someone in the Page's world has just died or marks a death anniversary: the role that changed everything, a colleague remembering, the last public moment."],
-  anniversary: ["Anniversary", "A round-number anniversary on or near the date: a release, a wedding, a first performance, a famous game."],
-  birthday: ["Birthday", "The subject's birthday on the date: their age now and one turning point on the way."],
+  tribute: ["Tribute", "Say it first: who we lost and when (or how many years ago). Then one story that shows who they were."],
+  anniversary: ["Anniversary", "Say it first: what happened and how many years ago today. Then the moment most fans never heard about."],
+  birthday: ["Birthday", "Say it first: a warm birthday wish with the full name and age, then one true story or detail fans love."],
   family: ["Family and legacy", "Parents and children, three generations, a child who looks or works like a parent, a family that stood together."],
   secret: ["Story now public", "Something the person or a major outlet has made public: a hidden struggle, a quiet decision, a surprise reveal. Never rumours."],
   underdog: ["Underestimated", "Someone was told no, too old, too risky or not good enough, and proved it wrong."],
   backstage: ["Behind the scenes", "How a scene, song, play or deal really happened: an improvised line, a near-miss casting, a gamble."],
   project_news: ["Verified update", "A sourced announcement: a new project, a reunion, a sequel, a signing, a return. Say who confirmed it."],
-  fan_whatif: ["Fans' what-if", "A casting or matchup fans are asking for, clearly framed as the fans' idea and tied to real news."],
+  fan_whatif: ["Fans' what-if", "A casting or matchup fans are asking for, clearly framed as the fans' idea and tied to real news. Without such news ask a memory question instead and record \"memory_question\"."],
   matchup: ["This or that", "Two people, two films, two songs or two moments; readers pick one and say why."],
   vote: ["Vote among many", "Six to nine labelled choices (A–I or names); readers vote with a letter and a reason."],
   career_timeline: ["Career timeline", "Four to nine roles, songs or seasons across the years, each with its year."],
@@ -23,19 +23,20 @@ export const contentFormats = {
 export type ContentFormat = keyof typeof contentFormats;
 export const isContentFormat = (v: unknown): v is ContentFormat => typeof v === "string" && Object.hasOwn(contentFormats, v);
 
-// Formats each role can carry, best first.
+// Everyday formats each role can carry, best first. Birthday, anniversary and tribute are never
+// rotated in: the event radar gives them to a slot only when there is a real event that day.
 const byRole: Record<string, readonly ContentFormat[]> = {
-  Q: ["memory_question", "fan_whatif", "quote"],
-  C: ["memory_question", "anniversary", "fan_whatif"],
+  Q: ["memory_question", "quote", "fan_whatif"],
+  C: ["memory_question", "rare_photo"],
   V: ["matchup", "vote", "career_timeline"],
-  E: ["birthday", "rare_photo", "quote", "tribute", "anniversary"],
-  S: ["family", "secret", "underdog", "backstage", "tribute", "anniversary"],
-  N: ["project_news", "tribute", "anniversary"],
+  E: ["rare_photo", "quote", "family", "backstage"],
+  S: ["family", "secret", "underdog", "backstage"],
+  N: ["project_news"],
   G: ["backstage", "career_timeline", "rare_photo", "underdog"],
-  // Link posts: family, tribute and verified-update stories earn clicks; the last two are fallbacks for
+  // Link posts: family and verified-update stories earn clicks; the last one is a fallback for
   // topic groups that block family stories (public affairs, general).
-  I: ["family", "tribute", "project_news", "backstage", "anniversary"],
-  J: ["family", "tribute", "project_news", "backstage", "anniversary"],
+  I: ["family", "project_news", "backstage"],
+  J: ["family", "project_news", "backstage"],
 };
 // Formats that do not fit a topic group (public affairs avoids what-ifs and fan votes on people).
 const blocked: Record<TopicGroup, readonly ContentFormat[]> = {

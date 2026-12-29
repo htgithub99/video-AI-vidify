@@ -51,14 +51,15 @@ for (const [topic, name, niche, subject] of pages) {
       const where = `${topic}/${mode}/${hist ? "hist" : "new"}/${date}`;
       const { text } = strategyBrief({ page, posts, blogs: [], rules: "", now, options: { mode, targetDate: date } });
       briefs++;
-      const block = text.split("\n\n").find(s => s.startsWith("TIMELY CHECK"));
+      const block = text.split("\n\n").find(s => s.startsWith("EVENT RADAR"));
       assert.ok(block, where + " timely block");
-      assert.ok(block!.includes(g === "news" ? "last 6–24 hours" : "last 24–48 hours"), where + " window");
+      assert.ok(block!.includes(g === "news" ? "the last 24 hours" : "the last 7 days"), where + " window");
       assert.ok(block!.includes("Watch the people and subjects in PAGE PROFILE") && text.includes(niche), where + " watch list");
-      assert.match(block!, /on this day/, where + " on this day");
+      assert.equal(/on this day/.test(block!), g !== "news" && g !== "general", where + " on this day");
+      assert.match(block!, /VN = \d{4}-\d\d-\d\d in the US/, where + " US dates");
       assert.match(block!, /Tribute and death rules/, where);
-      const craft = text.split("\n\n").find(s => s.startsWith("WRITING STANDARD"));
-      assert.ok(craft && /never open with a date/.test(craft) && /answer in 1–5 words/.test(craft), where + " writing standard");
+      const craft = text.split("\n\n").find(s => s.startsWith("STORY FIRST"));
+      assert.ok(craft && /SAY IT EARLY/.test(craft) && /answered in 1–5 words/.test(craft), where + " writing standard");
       assert.doesNotMatch(text, /No slot needs current news|Skip news searches and use/, where + " old ban");
       if (occasion) {
         assert.ok(block!.includes(occasion + " (" + date + ", the target date)"), where + " occasion");
@@ -89,8 +90,8 @@ for (const [topic, name, niche] of pages) for (const mode of modes) {
   const { text } = strategyBrief({ page, posts: drafts, blogs: [], rules: "", now, options: { mode, targetDate: date } });
   const where = topic + "/" + mode + "/full";
   assert.match(text, /No additional posts/, where);
-  assert.match(text, /TIMELY CHECK/, where + " timely on full day");
-  assert.match(text, /rewrite the latest unpublished non-link draft/, where);
+  assert.match(text, /EVENT RADAR/, where + " radar on full day");
+  assert.match(text, /back up and rewrite the latest unpublished non-link draft/, where);
   assert.doesNotMatch(text, /add ONE extra post at/, where + " no extra on full day");
   if (topicGroup(topic) !== "news") assert.match(text, /Christmas Day \(2026-12-25, the target date\)/, where);
 }

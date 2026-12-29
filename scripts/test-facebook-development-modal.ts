@@ -75,6 +75,13 @@ try {
   assert.doesNotMatch(await page.locator("body").innerText(),/Ưu tiên số bài tự chọn|Chỉ Page|1 lượt Chat/);
   await button("Xây Page mới 14 ngày").click();
   assert((await page.locator("body").innerText()).includes("Ngày 6/14"));
+  assert.doesNotMatch(await page.locator("body").innerText(),/Số ngày thực đăng/);
+  await page.getByTestId("growth-mode-info-btn").click();
+  assert.match(await page.getByTestId("growth-mode-info-popover").innerText(),/Số ngày thực đăng/);
+  // Clicking outside the popover (even inside the same section card) closes the popover without needing X
+  await page.getByText("Chế độ phát triển Page").click();
+  assert.equal(await page.getByTestId("growth-mode-info-popover").count(),0);
+  assert.equal(await page.getByRole("dialog").count(),1);
   assert.doesNotMatch(await page.locator("body").innerText(),/Lịch đăng trong ngày|Tự chọn|Theo chế độ$|Chỉ Page|24 giờ|Tìm tin mới qua Chrome Chat/i);
   await page.getByRole("button",{name:/Ngày kia/}).click();
   await mount("b");

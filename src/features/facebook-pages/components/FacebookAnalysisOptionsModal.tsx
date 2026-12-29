@@ -1,12 +1,13 @@
 import { capacity, commitments } from "../lib/postingWindows.js";
 import { linkBudget, budgetLabel } from "../lib/linkAccounting.js";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   AlertTriangle,
   Calendar,
   Check,
   Copy,
   ExternalLink,
+  Info,
   Link2,
   RefreshCw,
   Rocket,
@@ -43,6 +44,8 @@ type Props = {
   onStart: (options: PageAnalysisOptions) => Promise<void>;
 };
 
+type ActiveInfoPopover = "mode" | "date" | null;
+
 const GROWTH_MODE_KEYS = Object.keys(growthModes) as PageGrowthMode[];
 
 const GROWTH_MODE_ICONS: Record<PageGrowthMode, LucideIcon> = {
@@ -55,16 +58,22 @@ const GROWTH_MODE_ICONS: Record<PageGrowthMode, LucideIcon> = {
   link_push: Link2,
 };
 
+const MODAL_MAX_WIDTH = "max-w-[708px]";
 const SECTION_CARD =
-  "rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5";
+  "relative rounded-2xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] p-3.5 space-y-2.5";
 const SECTION_HEAD = "flex flex-wrap items-center justify-between gap-2";
 const SECTION_TITLE =
   "inline-flex items-center gap-1.5 text-[13px] font-extrabold text-[var(--studio-text)] leading-none";
-const HINT_ROW = "min-h-[38px] flex items-center text-xs leading-snug text-[var(--studio-text-muted)]";
+const HEADER_BADGE =
+  "rounded-lg border border-[var(--studio-border)] bg-[var(--studio-surface)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--studio-text-secondary)]";
 const MODE_TILE_BTN =
-  "box-border !h-10 !min-h-[40px] !max-h-[40px] w-full px-3 justify-center !gap-1.5 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none";
+  "box-border !h-10 !min-h-[40px] !max-h-[40px] w-full px-2.5 justify-center !gap-1.5 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none";
 const CONTROL_BOX_40 =
   "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3.5 text-xs font-bold";
+const INFO_POPOVER_CARD =
+  "rounded-2xl border border-[var(--studio-accent)]/40 bg-[var(--studio-surface)] p-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] space-y-2.5";
+const INFO_ICON_TINY_BTN =
+  "btn-icon-tiny inline-flex !h-7 !w-7 !min-h-[28px] !max-h-[28px] !min-w-[28px] items-center justify-center rounded-lg text-[var(--studio-accent)] cursor-pointer shrink-0";
 
 const shortDayMonth = (isoDate: string): string => {
   const parts = isoDate.split("-");
@@ -122,12 +131,51 @@ export function FacebookAnalysisOptionsModal({
   onClose,
   onStart,
 }: Props) {
-  const [copying,setCopying] = useState(false);
-  const [openedAt,refreshClock] = useState(Date.now);
-  useEffect(()=>{
-    const timer=window.setInterval(()=>refreshClock(Date.now()),15000);
-    return ()=>window.clearInterval(timer);
-  },[]);
+  const [copying, setCopying] = useState(false);
+  const [activeNote, setActiveNote] = useState<ActiveInfoPopover>(null);
+  const [openedAt, refreshClock] = useState(Date.now);
+  const activePopoverRef = useRef<HTMLDivElement | null>(null);
+  const modeAnchorRef = useRef<HTMLDivElement | null>(null);
+  const dateInfoBtnRef = useRef<HTMLDivElement | null>(null);
+  const dismissedFromBackdropRef = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => refreshClock(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!activeNote) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (activePopoverRef.current?.contains(target)) return;
+      if (activeNote === "mode" && modeAnchorRef.current?.contains(target)) return;
+      if (activeNote === "date" && dateInfoBtnRef.current?.contains(target)) return;
+      const clickedInsideDialog =
+        target instanceof Element && Boolean(target.closest('[role="dialog"] > div'));
+      if (!clickedInsideDialog) {
+        dismissedFromBackdropRef.current = true;
+        window.setTimeout(() => {
+          dismissedFromBackdropRef.current = false;
+        }, 300);
+      }
+      setActiveNote(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setActiveNote(null);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown, true);
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [activeNote]);
+
   const tomorrow = vnPlanDate(openedAt, 1);
 
   const [saved, save] = useStrategyPreference(
@@ -142,7 +190,7 @@ export function FacebookAnalysisOptionsModal({
       if (!value || typeof value !== "object" || !("offset" in value) || ![0, 1, 2].includes(value.offset as number)) {
         return false;
       }
-      parseAnalysisOptions({mode:"mode" in value ? value.mode : undefined}, openedAt);
+      parseAnalysisOptions({ mode: "mode" in value ? value.mode : undefined }, openedAt);
       return true;
     },
   );
@@ -201,12 +249,30 @@ export function FacebookAnalysisOptionsModal({
   const enoughTime = !activeDayHasPosts && capacity(activeDay, openedAt, booked.busy) >= 2;
 
   const dateLabels = en ? ["Today", "Tomorrow", "In 2 days"] : ["Hôm nay", "Ngày mai", "Ngày kia"];
+  const ActiveModeIcon = GROWTH_MODE_ICONS[schedule.mode];
+  const suggestedCadenceText = schedule.mix
+    ? choose(
+        `${schedule.mix.total} bài/ngày · ${schedule.mix.links} link`,
+        `${schedule.mix.total} posts/day · ${schedule.mix.links} link`,
+      )
+    : choose("2–4 bài/ngày · Theo dữ liệu", "2–4 posts/day · Data-driven");
 
   return (
     <Modal
       isOpen
-      onClose={() => !copying && onClose()}
-      maxWidth={UI.MODAL_2XL}
+      onClose={() => {
+        if (copying) return;
+        if (dismissedFromBackdropRef.current) {
+          dismissedFromBackdropRef.current = false;
+          return;
+        }
+        if (activeNote) {
+          setActiveNote(null);
+          return;
+        }
+        onClose();
+      }}
+      maxWidth={MODAL_MAX_WIDTH}
       bodyClassName="!p-4 sm:!p-5"
       title={
         <div className={S.MODAL_TITLE_WRAP}>
@@ -269,6 +335,7 @@ export function FacebookAnalysisOptionsModal({
               <SlidersHorizontal className={PS.ICON_3_5_AMBER} aria-hidden="true" />
               <span>{choose("Chế độ phát triển Page", "Page development")}</span>
             </span>
+            <span className={HEADER_BADGE}>{suggestedCadenceText}</span>
           </div>
 
           <div
@@ -296,95 +363,242 @@ export function FacebookAnalysisOptionsModal({
             })}
           </div>
 
-          {(() => {
-            const ActiveModeIcon = GROWTH_MODE_ICONS[schedule.mode];
-            return (
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  aria-live="polite"
-                  className={cn(
-                    CONTROL_BOX_40,
-                    "flex-1 min-w-[200px] gap-2 overflow-hidden",
-                    schedule.mode === "launch" && beforeStart && "!border-amber-500/45 !bg-amber-500/10 !text-amber-400",
-                  )}>
-                  <ActiveModeIcon
-                    className={cn(
-                      S.ICON_3_5_SHRINK,
-                      schedule.mode === "launch" && beforeStart ? "text-amber-400" : "text-[var(--studio-accent)]",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span className={S.TRUNCATE}>
-                    {schedule.mode === "launch" ? (
-                      <>
-                        {beforeStart
-                          ? choose("Trước ngày bắt đầu chu kỳ", "Before cycle start")
-                          : developmentLabel(schedule, en)}
-                        {schedule.startDate ? ` · ${choose("Từ", "From")} ${displayPlanDate(schedule.startDate)}` : ""}
-                      </>
-                    ) : (
-                      `${developmentLabel(schedule, en)} · ${displayPlanDate(activeDay)}`
-                    )}
-                  </span>
-                </div>
+          <div className="relative flex flex-wrap items-center gap-2">
+            <div
+              ref={modeAnchorRef}
+              aria-live="polite"
+              onClick={() => setActiveNote((prev) => (prev === "mode" ? null : "mode"))}
+              className={cn(
+                CONTROL_BOX_40,
+                "flex-1 min-w-[200px] gap-2 pr-2 overflow-hidden cursor-pointer select-none",
+                activeNote === "mode" && "!border-[var(--studio-accent)]/60",
+                schedule.mode === "launch" && beforeStart && "!border-amber-500/45 !bg-amber-500/10 !text-amber-400",
+              )}>
+              <ActiveModeIcon
+                className={cn(
+                  S.ICON_3_5_SHRINK,
+                  schedule.mode === "launch" && beforeStart ? "text-amber-400" : "text-[var(--studio-accent)]",
+                )}
+                aria-hidden="true"
+              />
+              <span className={S.TRUNCATE}>
+                {schedule.mode === "launch" ? (
+                  <>
+                    {beforeStart
+                      ? choose("Trước ngày bắt đầu chu kỳ", "Before cycle start")
+                      : developmentLabel(schedule, en)}
+                    {schedule.startDate ? ` · ${choose("Từ", "From")} ${displayPlanDate(schedule.startDate)}` : ""}
+                  </>
+                ) : (
+                  `${developmentLabel(schedule, en)} · ${displayPlanDate(activeDay)}`
+                )}
+              </span>
 
-                {schedule.mode === "launch" && previous?.startDate && (
+              <Button
+                type="button"
+                variant={UI.UNSTYLED}
+                data-testid="growth-mode-info-btn"
+                aria-expanded={activeNote === "mode"}
+                aria-label={choose("Xem chú thích chế độ phát triển", "View growth mode note")}
+                title={choose("Nhấn để xem chú thích chi tiết chế độ", "Click to view growth mode details")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setActiveNote((prev) => (prev === "mode" ? null : "mode"));
+                }}
+                className={cn(INFO_ICON_TINY_BTN, "ml-auto", activeNote === "mode" && S.BTN_ACTIVE)}>
+                <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </Button>
+            </div>
+
+            {schedule.mode === "launch" && previous?.startDate && (
+              <Button
+                type="button"
+                variant={UI.UNSTYLED}
+                role={UI.ROLE_CHECKBOX}
+                aria-checked={restart}
+                onClick={() => setRestart((prev) => !prev)}
+                className={cn(
+                  S.BTN,
+                  "!h-10 !min-h-[40px] !max-h-[40px] shrink-0 px-3.5 !shadow-none !ring-0 !outline-none",
+                  restart && S.BTN_ACTIVE,
+                )}>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                    restart ? "border-current" : "border-[var(--studio-border)]",
+                  )}>
+                  {restart && <Check className="w-3 h-3 stroke-[3]" />}
+                </span>
+                <span>{choose("Đặt lại Ngày 1/14", "Reset Day 1/14")}</span>
+              </Button>
+            )}
+
+            {activeNote === "mode" && (
+              <div
+                ref={activePopoverRef}
+                role="region"
+                data-testid="growth-mode-info-popover"
+                aria-label={choose("Chú thích chế độ phát triển", "Growth mode details")}
+                className={cn(INFO_POPOVER_CARD, "absolute left-0 right-0 top-[calc(100%+8px)] z-30")}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <ActiveModeIcon className="h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" aria-hidden="true" />
+                    <span className="text-xs font-extrabold text-[var(--studio-text)] truncate">
+                      {developmentLabel(schedule, en)}
+                    </span>
+                    <span className="rounded-md border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--studio-accent)] shrink-0">
+                      {suggestedCadenceText}
+                    </span>
+                  </div>
                   <Button
                     type="button"
                     variant={UI.UNSTYLED}
-                    role={UI.ROLE_CHECKBOX}
-                    aria-checked={restart}
-                    onClick={() => setRestart((prev) => !prev)}
-                    className={cn(
-                      S.BTN,
-                      "!h-10 !min-h-[40px] !max-h-[40px] shrink-0 px-3.5 !shadow-none !ring-0 !outline-none",
-                      restart && S.BTN_ACTIVE,
-                    )}>
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                        restart ? "border-current" : "border-[var(--studio-border)]",
-                      )}>
-                      {restart && <Check className="w-3 h-3 stroke-[3]" />}
-                    </span>
-                    <span>{choose("Đặt lại Ngày 1/14", "Reset Day 1/14")}</span>
+                    aria-label={choose("Đóng chú thích", "Close note")}
+                    title={choose("Đóng chú thích", "Close note")}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setActiveNote(null)}
+                    className={INFO_ICON_TINY_BTN}>
+                    <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </Button>
+                </div>
+
+                <p className="text-xs font-medium leading-relaxed text-[var(--studio-text-secondary)]">
+                  {schedule.details.goal}
+                </p>
+
+                {schedule.details.postedDays !== undefined && schedule.details.mature24h !== undefined && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex h-8 items-center justify-between rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-[11.5px]">
+                      <span className="font-semibold text-[var(--studio-text-muted)]">
+                        {choose("Số ngày thực đăng", "Active posting days")}
+                      </span>
+                      <b className="font-mono font-extrabold text-[var(--studio-text)]">
+                        {schedule.details.postedDays}
+                      </b>
+                    </div>
+                    <div className="flex h-8 items-center justify-between rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-[11.5px]">
+                      <span className="font-semibold text-[var(--studio-text-muted)]">
+                        {choose("Mẫu 24h (30 ngày)", "24h samples (30d)")}
+                      </span>
+                      <b className="font-mono font-extrabold text-[var(--studio-text)]">
+                        {schedule.details.mature24h}
+                      </b>
+                    </div>
+                  </div>
+                )}
+
+                {schedule.details.note && (
+                  <div className="flex items-start gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-2 text-[11.5px] leading-snug text-[var(--studio-text-secondary)]">
+                    <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" aria-hidden="true" />
+                    <span>{schedule.details.note}</span>
+                  </div>
                 )}
               </div>
-            );
-          })()}
+            )}
+          </div>
 
-          <div aria-live="polite" className={cn(HINT_ROW, beforeStart && "text-amber-500 font-semibold")}>
-            {beforeStart
-              ? choose(
+          {beforeStart && (
+            <div
+              aria-live="polite"
+              className="flex items-center gap-2 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3 py-2 text-xs font-bold text-amber-500">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {choose(
                   "Ngày đăng trước ngày bắt đầu chu kỳ. Chọn ngày sau hoặc bật Đặt lại Ngày 1/14.",
                   "Posting date precedes cycle start. Pick a later date or enable Reset Day 1/14.",
-                )
-              : schedule.summary}
-          </div>
+                )}
+              </span>
+            </div>
+          )}
         </section>
 
         {/* 2. Posting date (Vietnam time) */}
         <section className={SECTION_CARD}>
-          <div className={SECTION_HEAD}>
+          <div className={cn(SECTION_HEAD, "relative")}>
             <span className={SECTION_TITLE}>
               <Calendar className={PS.ICON_3_5_CYAN} aria-hidden="true" />
               <span>{choose("Ngày đăng (giờ VN)", "Posting date (VN)")}</span>
             </span>
-            <span
-              className={cn(
-                "rounded-lg border px-2.5 py-0.5 text-[11px] font-bold",
-                allDaysHavePosts || !enoughTime
-                  ? "border-amber-500/40 bg-amber-500/12 text-amber-500"
-                  : "border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-text-secondary)]",
-              )}>
-              {allDaysHavePosts
-                ? choose("Cả 3 ngày đều đã có bài", "All 3 days already have posts")
-                : !enoughTime
-                  ? choose("Sát giờ · Chọn ngày khác", "Too late · Pick next day")
-                  : choose(`Đã lên lịch ${booked.count}/4 bài`, `Booked ${booked.count}/4 posts`)}
-            </span>
+
+            <div className="inline-flex items-center gap-1.5">
+              {budget.unknown > 0 && !expired && (
+                <span className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-500">
+                  {choose(`Tạm tính: ${budget.unknown}`, `Provisional: ${budget.unknown}`)}
+                </span>
+              )}
+              <span
+                className={cn(
+                  "rounded-lg border px-2.5 py-0.5 text-[11px] font-bold",
+                  allDaysHavePosts || !enoughTime
+                    ? "border-amber-500/40 bg-amber-500/12 text-amber-500"
+                    : "border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-text-secondary)]",
+                )}>
+                {allDaysHavePosts
+                  ? choose("Cả 3 ngày đều đã có bài", "All 3 days already have posts")
+                  : !enoughTime
+                    ? choose("Sát giờ · Chọn ngày khác", "Too late · Pick next day")
+                    : choose(`Đã lên lịch ${booked.count}/4 bài`, `Booked ${booked.count}/4 posts`)}
+              </span>
+
+              <div ref={dateInfoBtnRef} className="inline-flex">
+                <Button
+                  type="button"
+                  variant={UI.UNSTYLED}
+                  data-testid="posting-date-info-btn"
+                  aria-expanded={activeNote === "date"}
+                  aria-label={choose("Xem hướng dẫn ngày đăng & hạn mức link", "View posting date & link quota guide")}
+                  title={choose("Nhấn để xem hướng dẫn sử dụng & hạn mức link", "Click to view usage & link quota details")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => setActiveNote((prev) => (prev === "date" ? null : "date"))}
+                  className={cn(INFO_ICON_TINY_BTN, activeNote === "date" && S.BTN_ACTIVE)}>
+                  <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+
+            {activeNote === "date" && (
+              <div
+                ref={activePopoverRef}
+                role="region"
+                data-testid="posting-date-info-popover"
+                aria-label={choose("Hướng dẫn ngày đăng & hạn mức link", "Posting date & link quota guide")}
+                className={cn(INFO_POPOVER_CARD, "absolute left-0 right-0 bottom-[calc(100%+8px)] z-30")}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-cyan-400" aria-hidden="true" />
+                    <span className="text-xs font-extrabold text-[var(--studio-text)] truncate">
+                      {choose("Hướng dẫn & Hạn mức ngày đăng", "Posting Date & Link Quota Guide")}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant={UI.UNSTYLED}
+                    aria-label={choose("Đóng chú thích", "Close note")}
+                    title={choose("Đóng chú thích", "Close note")}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setActiveNote(null)}
+                    className={INFO_ICON_TINY_BTN}>
+                    <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  </Button>
+                </div>
+
+                {!expired && (
+                  <div className="flex items-center gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 py-2 text-[11.5px] font-semibold text-[var(--studio-text)]">
+                    <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--studio-accent)]" aria-hidden="true" />
+                    <span>{budgetLabel(budget, en)}</span>
+                  </div>
+                )}
+
+                <p className="text-xs leading-relaxed text-[var(--studio-text-secondary)]">
+                  {choose(
+                    "Dán kế hoạch đã chép vào AI có quyền truy cập thư mục Page, tìm web và xử lý ảnh để tạo bài nháp (2–4 bài/ngày).",
+                    "Paste the copied plan into an AI with Page folder, web and image access to create drafts (2–4 posts/day).",
+                  )}
+                </p>
+              </div>
+            )}
           </div>
 
           <div
@@ -461,20 +675,6 @@ export function FacebookAnalysisOptionsModal({
               </div>
             </div>
           )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--studio-text-muted)]">
-            <span>
-              {choose(
-                "Dán vào AI có quyền truy cập thư mục Page, tìm web và xử lý ảnh để tạo bài nháp (2–4 bài/ngày).",
-                "Paste into an AI with Page folder, web and image access to create drafts (2–4 posts/day).",
-              )}
-            </span>
-            {budget.unknown > 0 && !expired && (
-              <span className="rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-500">
-                {choose(`Tạm tính theo ngày đăng: ${budget.unknown}`, `Provisional: ${budget.unknown}`)}
-              </span>
-            )}
-          </div>
         </section>
       </fieldset>
     </Modal>

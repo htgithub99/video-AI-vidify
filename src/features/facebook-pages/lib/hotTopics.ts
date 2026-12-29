@@ -2,14 +2,15 @@
 // Everything here is guidance for the receiving AI; it decides what actually fits the Page.
 import { topicGroup, type TopicGroup } from "./topicProfiles.js";
 import { fitsWindow, minuteOf } from "./postingWindows.js";
+import type { placeEvents, RadarEvent } from "./eventRadar.js";
 
 const dayMs = 86400000;
 type Occasion = { name: string; mood: "festive" | "family" | "remembrance" | "patriotic" | "romance" | "spooky" | "season" };
 
 const fixed: Record<string, Occasion> = {
   "01-01": { name: "New Year's Day", mood: "festive" }, "02-14": { name: "Valentine's Day", mood: "romance" },
-  "03-17": { name: "St. Patrick's Day", mood: "festive" }, "07-04": { name: "Independence Day", mood: "patriotic" },
-  "10-31": { name: "Halloween", mood: "spooky" }, "11-11": { name: "Veterans Day", mood: "remembrance" },
+  "03-17": { name: "St. Patrick's Day", mood: "festive" }, "06-19": { name: "Juneteenth", mood: "remembrance" }, "07-04": { name: "Independence Day", mood: "patriotic" },
+  "09-11": { name: "September 11 remembrance", mood: "remembrance" }, "10-31": { name: "Halloween", mood: "spooky" }, "11-11": { name: "Veterans Day", mood: "remembrance" },
   "12-24": { name: "Christmas Eve", mood: "family" }, "12-25": { name: "Christmas Day", mood: "family" },
   "12-31": { name: "New Year's Eve", mood: "festive" },
 };
@@ -33,6 +34,9 @@ function floating(y: number): Record<string, Occasion> {
   const [em, ed] = easter(y);
   return {
     [pad(em) + "-" + pad(ed)]: { name: "Easter", mood: "family" },
+    ["01-" + pad(nth(y, 1, 1, 3))]: { name: "Martin Luther King Jr. Day", mood: "remembrance" },
+    ["02-" + pad(nth(y, 2, 0, 2))]: { name: "Super Bowl Sunday", mood: "festive" },
+    ["02-" + pad(nth(y, 2, 1, 3))]: { name: "Presidents' Day", mood: "patriotic" },
     ["05-" + pad(nth(y, 5, 0, 2))]: { name: "Mother's Day", mood: "family" },
     ["05-" + pad(lastWeekday(y, 5, 1))]: { name: "Memorial Day", mood: "remembrance" },
     ["06-" + pad(nth(y, 6, 0, 3))]: { name: "Father's Day", mood: "family" },
@@ -83,29 +87,58 @@ export function extraPostTime(date: string, now: number, busy: readonly number[]
   return undefined;
 }
 
-export function timelyBrief(opts: { topic?: string; date: string; now: number; niche?: string; mode: string; busy: readonly number[]; planned: readonly string[]; noExtra?: boolean; profile?: boolean }) {
+type Radar = ReturnType<typeof placeEvents>;
+const line = (e: RadarEvent) => e.label + " (" + e.date + (e.core ? ", core subject" : "") + (e.source ? ", source " + e.source : "") + ")";
+
+/** The day's news desk: what the calendar already knows, what to search, and what each kind of event is allowed to change. */
+export function timelyBrief(opts: { topic?: string; date: string; now: number; niche?: string; mode: string; busy: readonly number[]; planned: readonly string[]; noExtra?: boolean; radar?: Radar; slots?: readonly { time: string }[] }) {
   const g = topicGroup(opts.topic);
   const occasions = occasionsAround(opts.date);
-  const month = Number(opts.date.slice(5, 7));
-  const season = seasons[g][month];
+  const season = seasons[g][Number(opts.date.slice(5, 7))];
   const extra = opts.noExtra ? undefined : extraPostTime(opts.date, opts.now, opts.busy, opts.planned);
-  const niche = (opts.niche || "").replace(/\s+/g, " ").trim();
-  const cut = niche.length <= 320 ? niche : niche.slice(0, Math.max(niche.slice(0, 320).lastIndexOf(". "), niche.slice(0, 320).lastIndexOf(", ")));
-  const watch = cut.replace(/[.,;\s]+$/, "");
-  const lines = [
-    "TIMELY CHECK (about 5 minutes, before writing any slot): search the last " + (g === "news" ? "6–24" : "24–48") + " hours for " + scanTargets[g] + (opts.profile ? ". Watch the people and subjects in PAGE PROFILE (Core subjects first)" : watch ? ". People and subjects this Page covers: " + watch : "")
-      + ". Also check \"on this day\" for the target date: birthdays, death anniversaries, wedding anniversaries or famous releases of those people (round-number anniversaries first). Write what you found, or \"none\", in each new post's notes as \"Timely check: …\". Use an item only if this Page's audience would genuinely care; skip gossip, rumours and anything unconfirmed.",
-    "CORE-SUBJECT EVENTS (last 14 days, separate from the 24–48 hour scan): search each " + (opts.profile ? "Core subject in PAGE PROFILE" : "person or work this Page covers") + " for a confirmed death, a serious illness they or their family announced, a retirement, a major award or a newly announced project. Fans keep looking for these stories for one to two weeks. A confirmed death of a Core subject starts a tribute series: one post a day for up to 10 days after it, each from a different angle (the role that changed everything, a behind-the-scenes story, family and the next generation, colleagues remembering, then and now, the fans' first film or song), using the day's existing slots, never two tribute posts on one day. Other events take one slot's angle while fresh. Note in the timely-check line which day of a series a post is.",
+  const people = g !== "news" && g !== "general";
+  const { radar, slots } = opts;
+  const byDate = new Map<string, string[]>();
+  slots?.forEach((s, i) => { const d = radar?.dates[i]; if (d) byDate.set(d, [...(byDate.get(d) ?? []), s.time]); });
+  const known = radar ? [
+    ...radar.losses.map((l) => (l.duty === "lead" ? "P0 still open: " : l.duty === "series" ? "Tribute series running: " : "Optional tribute: ") + l.name + (l.core ? " (core subject)" : "") + " died on " + l.date + ", " + l.age + " days before; tributes on this Page so far: " + l.tributes + ". "
+      + (l.duty === "lead" ? "Remember them today." : l.duty === "series" ? "Continue only with a genuinely new angle, inside an existing slot, no extra post." : "Only if this Page has its own story about them (a marriage, a friendship, family), inside an existing slot.")),
+    radar.late.length ? "Core subjects who have died (past tense; a birthday wish must show they are gone; no \"now\" photo): " + radar.late.map(([n, d]) => n + " (" + d + ")").join("; ") : "",
+    radar.placed.length ? "Already placed in slots: " + radar.placed.map((e) => line(e) + " → " + (slots?.[e.slot]?.time ?? "") + " VN").join("; ") : "",
+    radar.others.length ? "Also on these dates (use only for a better story): " + radar.others.map(line).join("; ") : "",
+    radar.missed.length ? "Missed yesterday in the US: " + radar.missed.map(line).join("; ") + ". Only the " + (byDate.get([...radar.dates].sort()[0]) ?? []).join(" or ") + " VN slot is still one day late; a wish there says it is belated"
+      + (radar.missed.some((e) => e.core) ? ", and a core subject should get it unless that slot already has an event" : "") + ". Later slots: no wish." : "",
+    radar.upcoming.length ? "Coming next, do not post early: " + radar.upcoming.map(line).join("; ") : "",
+  ].filter(Boolean) : [];
+  return [
+    "EVENT RADAR (do this first, about 5 minutes, before choosing any story). Readers are in the US, so an event belongs to the slots that go live on its own US date: "
+      + (byDate.size ? [...byDate].map(([d, t]) => t.join(", ") + " VN = " + d + " in the US").join("; ") : "use the US date at publishing time") + ".",
+    known.length ? "Calendar leads (confirm the date, the age and whether the person is alive with one reliable source before writing):\n" + known.map((k) => "- " + k).join("\n") : "",
+    "Search each of those US dates plus the last " + (g === "news" ? "24 hours" : "7 days") + " for " + scanTargets[g] + ". Watch the people and subjects in PAGE PROFILE first, then equally loved names of the same kind."
+      + (people ? " Also look up \"born on\", \"died on\" and \"on this day\" for each US date: birthdays, death anniversaries, weddings, famous releases and games." : "")
+      + " Skip gossip, rumours and anything unconfirmed. Note the result in each new post's notes as \"Timely check: …\" (or \"none\").",
+    "What an event may change:\n"
+      + "- P0, a confirmed death of someone these readers love or major confirmed news about a core subject, up to 10 days old and not yet covered, leads the day: " + (extra
+        ? "add ONE extra post at " + extra + " VN (outside the listed slots, still no link) or take the next slot."
+        : "the date has no free time left, so replace the latest unpublished non-link slot.")
+      + " It may replace an unpublished draft: first copy that folder to <Page directory>/_replaced/<folder>-<date>/, then rewrite it in place. A death starts a tribute series: at most one post a day for up to 10 days, a different angle each time.\n"
+      + (people ? "- P1, a birthday or round anniversary of a much-loved person, gets one full slot on its US date, even if the person appeared here this week.\n" : "")
+      + "- P2, a holiday, season or smaller date, is only an angle for a slot it suits.\n"
+      + "- Apart from P0, events take at most half of the day's slots. With no real event, never invent one: tell a good undated story.",
     occasions.length ? "Occasions near " + opts.date + ": " + occasions.map(o => o.name + " (" + o.date + (o.offset === 0 ? ", the target date" : "") + ")").join("; ")
-      + ". When one falls on the target date, give one non-link slot (prefer S or E, keep its role and layout options) an angle tied to it: " + occasionAngle[g] + ". Keep it true and specific; no generic greeting post, no holiday asks for likes or shares." : "",
-    season ? "This month's moments for this topic (verify exact dates): " + season + ". Use one only when it is happening now or within 2 days." : "",
-    "If the check finds a time-critical item (a death, a confirmed major announcement or a result fans are discussing now): " + (extra
-      ? "add ONE extra post at " + extra + " VN (outside the listed slots, still no link), or, if that time has passed by the time you publish, replace the latest unpublished non-link slot."
-      : "the date has no free time left, so replace the latest unpublished non-link slot.")
-      + " A non-urgent item (anniversary, occasion, award buzz) takes the angle of an existing slot instead of adding a post. Never more than one extra post per day; never repackage the same event twice in a day."
-      + (opts.mode === "recovery" ? " During recovery prefer a remembrance or anniversary story over breaking news." : "")
-      + (opts.mode === "launch" ? " During launch a timely post is a good test of audience motive; measure it at 24h like any other slot." : ""),
-    "Tribute and death rules: confirm with two reliable sources (a family or representative statement, or two major outlets) before writing; if not confirmed, wait. Respectful tone, the person's real work and character, a real photo; no cause-of-death speculation, no \"RIP\" or emoji asks, no link in the first 24 hours, no recycled rumours.",
-  ];
-  return lines.filter(Boolean).join("\n");
+      + ". On its own US date an occasion can shape one non-link slot: " + occasionAngle[g] + ". A bare holiday greeting is not a post; a birthday wish to a named person is." : "",
+    season ? "This month's moments for this topic (verify exact dates): " + season + ". Only within 2 days of it." : "",
+    (modeEvents[opts.mode] ?? modeEvents.auto),
+    "Tribute and death rules: confirm with two reliable sources (a family or representative statement, or two major outlets) before writing; if not confirmed, wait. Line 1 says who we lost. Never ask fans about that person as if nothing had happened. No cause-of-death speculation, no \"RIP\" or emoji asks, no link in the first 24 hours.",
+    opts.noExtra ? "" : "Keep the Page's memory: read <Page directory>/_events.json if it exists, and add every date you confirmed today that is worth repeating next year as {\"name\",\"kind\":\"birthday|death|wedding|release|milestone\",\"date\":\"YYYY-MM-DD\",\"source\":\"https://…\",\"weight\":1–3} in its \"events\" array. Never add a row without a source.",
+  ].filter(Boolean).join("\n");
 }
+const modeEvents: Record<string, string> = {
+  auto: "Events in this mode: P0 and P1 always; they usually beat an undated story.",
+  launch: "Events in this mode: new readers still have to learn who this Page is about, so P0 and P1 of the biggest names come first. During launch a timely post is also a good test; measure it at 24h like any other slot.",
+  recovery: "Events in this mode: a birthday or memory of someone fans already responded to here brings them back. During recovery prefer a remembrance or anniversary story over breaking news.",
+  growth: "Events in this mode: choose the version people want to send to someone (family, a comeback, a loss).",
+  traffic: "Events in this mode: an event may lead the day, but a tribute stays link-free for 24 hours; link posts keep their own story.",
+  steady: "Events in this mode: fit P0 and P1 into the Page's usual series.",
+  link_push: "Events in this mode: the non-link slots carry the event; link slots keep the story with the most real material to read.",
+};

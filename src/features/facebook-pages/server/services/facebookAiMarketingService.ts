@@ -10,6 +10,9 @@ import type { FacebookAnalysisProgress, PageAnalysisOptions, PageNewsSource, Pag
 import { displayPlanDate, parseAnalysisOptions, readSources, vnPlanDate } from "../../lib/pageAnalysisOptions.js";
 import { eligibleBlog, formatPromptFor, webRules, webStyle } from "../../lib/webEditorial.js";
 import { capacity, commitments } from "../../lib/postingWindows.js";
+import { eventsOn, placeEvents, slotAudienceDate } from "../../lib/eventRadar.js";
+import { coreSubjects, focusSubject } from "../../lib/pageProfile.js";
+import { craftSummary } from "../../lib/postCraft.js";
 import { blogLink } from "../../lib/linkDraft.js";
 import { layoutBrief, layouts, isLayout, type LayoutId } from "../../lib/photoLayouts.js";
 import { isArticleCandidate, decision, clicks, impressions, linkType, style, samples, segment, hashtagKeys, period } from "../../lib/marketingAnalytics.js";
@@ -46,6 +49,22 @@ import {
   type FacebookPageStrategyReport,
 } from "../../lib/facebookPageStrategyEngine.js";
 import { performAtomicDiskWrite } from "./facebookViaStore.js";
+
+const radarPage = (page: FacebookPage, audience: { topic: string; trialZone?: string }) =>
+  ({ topic: audience.topic, subjects: coreSubjects(page.niche), focus: focusSubject(page.niche), zone: audience.trialZone, events: page.events });
+
+// Events on the date US readers see each slot. They come from the calendar, so they carry no sourceId.
+function eventLines(page: FacebookPage, posts: readonly FacebookPost[], report: FacebookPageStrategyReport, date?: string) {
+  if (!date) return "";
+  const slots = report.nextDaySlots.map(s => ({ time: s.timeVn, role: s.isLinkSlot ? "J" : s.strategy === "Engagement" ? "Q" : "S" }));
+  const radar = placeEvents(slots, date, radarPage(page, report.audience), posts);
+  const label = (e: (typeof radar.others)[number]) => e.label + " (" + e.date + ")";
+  return "Ngày người đọc Mỹ thấy từng bài: " + report.nextDaySlots.map((s, i) => "slot " + s.slotNumber + " = " + radar.dates[i]).join(", ") + ". Chỉ gọi sự kiện là \"today\" khi trùng ngày này. "
+    + (radar.placed.length ? "Sự kiện phải lên lịch: " + radar.placed.map(e => label(e) + " → slot " + report.nextDaySlots[e.slot].slotNumber).join("; ")
+      + ". Dòng 1 nói thẳng người và sự kiện, ảnh có chữ nếu bố cục cho phép; dùng sourceId=0, không ghi năm hay giải thưởng nếu không có nguồn. Bài khác nhắc thoáng qua người này không tính là đã làm. " : "Không có sự kiện chắc chắn trong lịch. Không tự bịa sự kiện. ")
+    + (radar.others.length ? "Có thể dùng nếu chuyện hay hơn: " + radar.others.map(label).join("; ") + ". " : "")
+    + "Danh sách nhân vật trong mô tả Page là điểm bắt đầu, có thể chọn người cùng loại được yêu mến không kém.";
+}
 
 const tryParseAiJsonObject = (candidate: string): Record<string, unknown> | null => {
   const cleaned = normalizeJsonWhitespace(candidate.trim());
@@ -285,6 +304,8 @@ function buildAiMarketingDirectorPrompt(
     "Lịch sử. Mỗi mẫu results gồm thời điểm, cảm xúc, bình luận, chia sẻ, reach. " + JSON.stringify(history),
     "Đánh giá mục tiêu click từng thử nghiệm đã gán. So sánh trung vị, độ phủ, số mẫu, tuổi bài. Mẫu dưới 5 chỉ thăm dò. Không quy kết thuật toán, không suy Reach/CTR từ cảm xúc hoặc Talking. CTR=click/hiển thị cùng bài. Chỉ tính RPM khi đủ doanh thu và pageview. Không bịa số liệu, sự kiện, trích dẫn hay URL.",
     audienceBrief(audience),
+    craftSummary(audience.topic),
+    eventLines(page, posts, report, preferences.targetDate),
     "Chế độ và mục tiêu ngày đăng · " + developmentLabel(report.development) + " · " + report.development.summary,
     "Lịch đã đề xuất gần đây, không coi là đã đăng. Tránh lặp góc cũ, ưu tiên kết quả bài thực tế. " + JSON.stringify(previousPlan?.development?.history?.slice(-7).map(({date,mode,total,links,engagement})=>({date,mode,total,links,engagement})) ?? []),
     "Trung vị mẫu gần 24h (±4h) và 72h (±12h) trong 30 ngày. Không suy diễn khi thiếu số đo. " + JSON.stringify(checkpoints),
@@ -588,6 +609,8 @@ export async function generateAndSaveFacebookAiMarketingPlan(options: {
         audience.reference, "Lịch đã đăng hoặc đã xếp (giờ VN) "+JSON.stringify(booked.booked)+". dailyTotal tính cả các bài này. Không tăng số bài chỉ vì đã có lịch.",
         "Chọn dailyTotal là số nguyên 2–4 theo chế độ, độ phủ số liệu, tương tác, thời gian còn lại và số góc tin khác nhau. Ưu tiên 2 khi thiếu dữ liệu. Chỉ tăng khi có đủ chủ đề tốt.",
         "Hiện tại "+new Date().toISOString()+". Ưu tiên tin mới nhất trong "+Math.min(6,audience.hours)+" giờ. Nếu thiếu mở rộng đến "+newsHours+" giờ, cả lịch chính thức 7 ngày tới vừa công bố. Tìm tối đa 5 tin khác nhau. Dừng khi đủ cho ngày đăng.",
+        "Người đọc ở Mỹ thấy bài trong các ngày "+[...new Set(["07:00","23:30"].map(t=>slotAudienceDate(targetDate,t,audience.trialZone)))].join(" và ")+". Trước hết tìm người mà fan của Page yêu mến vừa mất hoặc có tin lớn đã xác nhận, kể cả ngoài danh sách nhân vật."
+          + [...new Set(["07:00","23:30"].map(t=>slotAudienceDate(targetDate,t,audience.trialZone)))].flatMap(d=>eventsOn(d,radarPage(page,audience))).slice(0,6).map(e=>" "+e.label+" ("+e.date+").").join(""),
         "Độc giả "+audience.audience+". Ưu tiên "+audience.sources+". Chỉ dùng trang đã mở, đúng ngách, đúng sự kiện. Không bịa ngày hay URL, không dùng tin đồn hoặc tin đăng lại.",
         'Return only JSON in this shape: {"status":"ok","dailyTotal":2,"sources":[{"title":"short Vietnamese summary","url":"https://...","eventAt":"ISO 8601 with timezone","publishedAt":"ISO 8601 with timezone"}]}. If no sufficiently grounded news exists, still choose dailyTotal and return status="empty" with sources=[].',
       ].join("\n"),

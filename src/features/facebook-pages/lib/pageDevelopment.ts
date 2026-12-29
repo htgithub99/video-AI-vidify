@@ -84,7 +84,12 @@ export function developmentSchedule(posts: readonly FacebookPost[], options: Pag
     : launch && (elapsed ?? 0) >= profile.launchLinkDays[0]-3 ? (en ? "Test a link on days " + profile.launchLinkDays.join(" and ") + " with 5+ posts measured at 24h and 75% coverage over 30 days." : "Ngày " + profile.launchLinkDays.join(" và ") + " chỉ thử link nếu 30 ngày qua có ít nhất 5 bài đo ở mốc 24h và đạt 75% độ phủ số liệu.") : "";
   const progress=mode==="launch"?(en?"Active posting days: ":"Số ngày thực đăng · ")+postedDays.size+(en?" · 24h samples (30 days): ":" · Mẫu 24h trong 30 ngày · ")+mature:"";
   const summary = [goal[en ? 1 : 0],progress,note].filter(Boolean).join(". ");
-  return {...state, summary, mix};
+  const details = {
+    goal: goal[en ? 1 : 0],
+    ...(mode === "launch" ? { postedDays: postedDays.size, mature24h: mature } : {}),
+    ...(note ? { note } : {}),
+  };
+  return {...state, summary, mix, details};
 }
 
 // Allocate the AI's daily volume without increasing the mode's link budget.

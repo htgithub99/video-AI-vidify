@@ -120,6 +120,16 @@ export interface FacebookPage {
   avatarFile: string;
   coverFile: string;
   schedule: FacebookPageScheduleConfig;
+  /** Confirmed dates kept in the Page's own _events.json. */
+  events?: FacebookPageEvent[];
+}
+export interface FacebookPageEvent {
+  name: string;
+  kind: "birthday" | "death" | "wedding" | "release" | "milestone";
+  date: string;
+  weight: 1 | 2 | 3;
+  died?: string;
+  source?: string;
 }
 export interface FacebookPageAdSection {
   key: string;
