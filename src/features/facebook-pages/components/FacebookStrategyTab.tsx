@@ -15,7 +15,7 @@ import { budgetLabel, linkBudget } from "../lib/linkAccounting.js";
 import { pageAudience } from "../lib/pageAudience.js";
 import { vnPlanDate } from "../lib/pageAnalysisOptions.js";
 import { decision, isLink, stageLimit } from "../lib/marketingAnalytics";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { Activity, AlertTriangle, ArrowUpRight, BarChart3, Check, CheckCircle2, Clock, Copy, ExternalLink, Eye, FileText, Filter, Flame, Heart, HelpCircle, Image as ImageIcon, KeyRound, Link2, Lock, MessageCircle, MessageSquareReply, RefreshCw, Rocket, Share2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, TrendingUp, Unlock, Users, X, type LucideIcon } from "lucide-react";
 import { localizeCommentSignal } from "../lib/commentSignals.js";
@@ -60,6 +60,66 @@ const resolveHttpUrl = (rawUrl: string): string => {
 };
 
 const hasAnyPostMetric = (metrics: FacebookPostMetrics): boolean => hasTrackedPostMetrics(metrics);
+
+interface SyncListColumnLayout {
+  badgeGridTemplate: string;
+  showOriginSlot: boolean;
+  showSourceSlot: boolean;
+  showLinkTimeSlot: boolean;
+  showViewsSlot: boolean;
+  showHijackSlot: boolean;
+}
+
+const RECOGNIZED_METRIC_SOURCES = new Set<string>([
+  FB_VIA_UI.METRICS_SOURCE_GRAPH_API,
+  FB_VIA_UI.METRICS_SOURCE_SCANNER_CHROME,
+  FB_VIA_UI.METRICS_SOURCE_CDP,
+  FB_VIA_UI.METRICS_SOURCE_PUBLIC,
+  FB_VIA_UI.METRICS_SOURCE_MANUAL,
+]);
+
+const hasPostOriginBadge = (post: FacebookPost): boolean =>
+  post.contentKind !== FB_VIA_SCAN.CONTENT_VIDEO && !post.publishedWithoutImage && post.assets.length > 0;
+
+const formatCompactMetricCount = (value: number): string => {
+  if (!Number.isFinite(value) || value < 0) return "0";
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  }
+  if (value >= 10_000) {
+    return `${(value / 1_000).toFixed(value >= 100_000 ? 0 : 1).replace(/\.0$/, "")}K`;
+  }
+  return value.toLocaleString("en-US");
+};
+
+const buildSyncListColumnLayout = (rows: readonly FacebookPost[], isEn: boolean): SyncListColumnLayout => {
+  const hasScheduledTime = rows.some(
+    (item) => item.status !== FB_VIA_UI.STATUS_POSTED && Boolean(item.postedAt || item.scheduledAt),
+  );
+  const showOriginSlot = rows.some(hasPostOriginBadge);
+  const showSourceSlot = rows.some((item) => RECOGNIZED_METRIC_SOURCES.has(String(item.metrics.source ?? "")));
+  const showLinkTimeSlot = rows.some((item) => item.status === FB_VIA_UI.STATUS_POSTED);
+  const showViewsSlot = rows.some((item) => (item.metrics.views || item.metrics.reach) > 0);
+  const showHijackSlot = rows.some((item) => item.status === FB_VIA_UI.STATUS_POSTED && !isLink(item));
+
+  const badgeTracks: string[] = [
+    "48px",
+    hasScheduledTime ? "138px" : "114px",
+    "minmax(112px, 164px)",
+    ...(showOriginSlot ? [isEn ? "minmax(112px, 156px)" : "minmax(120px, 182px)"] : []),
+    ...(showSourceSlot ? [isEn ? "114px" : "88px"] : []),
+    ...(showLinkTimeSlot ? ["minmax(114px, 1fr)"] : []),
+  ];
+
+  return {
+    badgeGridTemplate: badgeTracks.join(" "),
+    showOriginSlot,
+    showSourceSlot,
+    showLinkTimeSlot,
+    showViewsSlot,
+    showHijackSlot,
+  };
+};
 
 const STRATEGY_MODE_ICONS: Record<PageGrowthMode, LucideIcon> = {
   auto: SlidersHorizontal,
@@ -387,12 +447,18 @@ export function FacebookBatchMetricsScanModal({
 
                       <div className={SS.SCAN_ROW_RIGHT}>
                         {hasStats ? (
-                          <span className={SS.METRIC_CHIP_LIKE} title={t.metricReactions}>
+                          <span className={cn(SS.METRIC_CHIP_LIKE, "min-w-[64px] justify-center tabular-nums")} title={t.metricReactions}>
                             <Heart className={PS.ICON_3} />
-                            <span>{post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}</span>
+                            <span>
+                              {post.metrics.missing?.includes("reactions")
+                                ? "—"
+                                : formatCompactMetricCount(post.metrics.reactions)}
+                            </span>
                           </span>
                         ) : (
-                          <span className={SS.METRIC_EMPTY_TEXT}>{hasUrl ? t.scanNoStatsShort : t.scanNoUrlTitle}</span>
+                          <span className={cn(SS.METRIC_EMPTY_TEXT, "inline-flex min-w-[64px] items-center justify-center !pr-0")}>
+                            {hasUrl ? t.scanNoStatsShort : t.scanNoUrlTitle}
+                          </span>
                         )}
                         <Button
                           variant={FB_VIA_UI.UNSTYLED}
@@ -405,7 +471,7 @@ export function FacebookBatchMetricsScanModal({
                           className={PS.INLINE_ROW_ICON_BTN}>
                           {isRowScanning ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
                         </Button>
-                        {openableRowUrl && (
+                        {openableRowUrl ? (
                           <Button
                             variant={FB_VIA_UI.UNSTYLED}
                             type={FB_VIA_UI.TYPE_BUTTON}
@@ -416,6 +482,8 @@ export function FacebookBatchMetricsScanModal({
                             className={PS.INLINE_ROW_ICON_BTN}>
                             <ArrowUpRight className={PS.ICON_3_5} />
                           </Button>
+                        ) : (
+                          <span aria-hidden="true" className="inline-block h-6 w-6 min-w-[24px] shrink-0" />
                         )}
                       </div>
                     </div>
@@ -800,6 +868,7 @@ function PostSyncCompactRow({
   weaponName,
   freshnessLabels,
   nowMs,
+  syncLayout,
   t,
   onPostUpdated,
   onOpenHijackModal,
@@ -811,6 +880,7 @@ function PostSyncCompactRow({
   weaponName: string;
   freshnessLabels: AiPlanFreshnessLabels;
   nowMs: number;
+  syncLayout: SyncListColumnLayout;
   t: FbViaTextSet;
   onPostUpdated: (updated: FacebookPost) => void;
   onOpenHijackModal: (target: FacebookPost) => void;
@@ -904,44 +974,74 @@ function PostSyncCompactRow({
             ? { label: t.metricSourceManual, cls: SS.SOURCE_TAG_MANUAL }
             : null;
 
+  const hasOriginBadge = hasPostOriginBadge(post);
+  const rowViewsValue = post.metrics.views || post.metrics.reach || 0;
+  const hasRowViews = rowViewsValue > 0;
+  const badgeGridStyle = useMemo(
+    () => ({ "--sync-badge-cols": syncLayout.badgeGridTemplate }) as CSSProperties,
+    [syncLayout.badgeGridTemplate],
+  );
+
   return (
     <div className={SS.SYNC_ROW}>
       <div className={SS.SYNC_MAIN_LINE}>
         <div className={SS.SYNC_POST_COL}>
-          <div className={SS.SYNC_POST_BADGES}>
-            <span className={SS.SYNC_POST_CODE}>{postCodeLabel}</span>
+          <div className={SS.SYNC_POST_BADGES} style={badgeGridStyle}>
+            <span className={cn(SS.SYNC_POST_CODE, SS.SYNC_BADGE_CELL_FILL)}>{postCodeLabel}</span>
             <span
-              className={isPosted ? PS.BLOG_BADGE_UPLOADED : PS.BLOG_BADGE_NOT_UPLOADED}
+              className={cn(
+                isPosted ? PS.BLOG_BADGE_UPLOADED : PS.BLOG_BADGE_NOT_UPLOADED,
+                SS.SYNC_BADGE_CELL_FILL,
+                "!px-2 !gap-1 !text-[10.5px] tabular-nums",
+              )}
               title={timeChipTooltip || (isPosted ? t.statusPosted : t.statusUnposted)}>
               {isPosted ? <CheckCircle2 className={PS.ICON_3} /> : <Clock className={PS.ICON_3} />}
-              <span>{timeChipLabel || (isPosted ? t.statusPosted : t.statusUnposted)}</span>
+              <span className={S.TRUNCATE}>{timeChipLabel || (isPosted ? t.statusPosted : t.statusUnposted)}</span>
             </span>
-            <span className={SS.SYNC_WEAPON_TAG} title={weaponName}>
+            <span className={cn(SS.SYNC_WEAPON_TAG, SS.SYNC_BADGE_CELL_FILL)} title={weaponName || weaponTag}>
               <span className={S.TRUNCATE}>{weaponTag}</span>
             </span>
-            {post.contentKind !== FB_VIA_SCAN.CONTENT_VIDEO &&
-              !post.publishedWithoutImage && post.assets.length > 0 &&
-              (isAiTagged ? (
-                <span className={SS.SYNC_ORIGIN_BADGE_AI} title={post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiHint}>
-                  <Sparkles className={PS.ICON_3_FUCHSIA} />
-                  <span>{post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiBadge}</span>
+            {syncLayout.showOriginSlot &&
+              (hasOriginBadge ? (
+                isAiTagged ? (
+                  <span
+                    className={cn(SS.SYNC_ORIGIN_BADGE_AI, SS.SYNC_BADGE_CELL_FILL)}
+                    title={post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiHint}>
+                    <Sparkles className={PS.ICON_3_FUCHSIA} />
+                    <span className={S.TRUNCATE}>
+                      {post.imageSourceMode === "REAL_HD" ? t.postOriginEnhancedBadge : t.postOriginAiBadge}
+                    </span>
+                  </span>
+                ) : (
+                  <span className={cn(SS.SYNC_ORIGIN_BADGE_REAL, SS.SYNC_BADGE_CELL_FILL)} title={t.postOriginRealHint}>
+                    <ImageIcon className={PS.ICON_3_EMERALD} />
+                    <span className={S.TRUNCATE}>{t.postOriginRealBadge}</span>
+                  </span>
+                )
+              ) : (
+                <span aria-hidden="true" className={SS.SYNC_CELL_PLACEHOLDER} />
+              ))}
+            {syncLayout.showSourceSlot &&
+              (sourceBadge ? (
+                <span className={cn(sourceBadge.cls, SS.SYNC_BADGE_CELL_FILL)} title={sourceBadge.label}>
+                  <span className={S.TRUNCATE}>{sourceBadge.label}</span>
                 </span>
               ) : (
-                <span className={SS.SYNC_ORIGIN_BADGE_REAL} title={t.postOriginRealHint}>
-                  <ImageIcon className={PS.ICON_3_EMERALD} />
-                  <span>{t.postOriginRealBadge}</span>
-                </span>
+                <span aria-hidden="true" className={SS.SYNC_CELL_PLACEHOLDER} />
               ))}
-            {sourceBadge && <span className={sourceBadge.cls}>{sourceBadge.label}</span>}
-            {isPosted && (
-              <LinkTimeTrigger
-                post={post}
-                en={en}
-                active={linkTimeOpen}
-                disabled={saving || fetching}
-                onToggle={() => setLinkTimeOpen((prev) => !prev)}
-              />
-            )}
+            {syncLayout.showLinkTimeSlot &&
+              (isPosted ? (
+                <LinkTimeTrigger
+                  post={post}
+                  en={en}
+                  active={linkTimeOpen}
+                  disabled={saving || fetching}
+                  className="xl:justify-self-start xl:w-fit xl:min-w-[114px] xl:max-w-full xl:justify-center"
+                  onToggle={() => setLinkTimeOpen((prev) => !prev)}
+                />
+              ) : (
+                <span aria-hidden="true" className={SS.SYNC_CELL_PLACEHOLDER} />
+              ))}
           </div>
           <span className={SS.SYNC_CAPTION} title={post.caption || post.blogTitle}>
             {(post.caption.split(/\r?\n/)[0] || post.blogTitle || FB_VIA_UI.DASH).trim()}
@@ -966,11 +1066,11 @@ function PostSyncCompactRow({
             disabled={fetching || saving || !urlDraft.trim()}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => void handleFetchFromLink()}
-            className={PS.BTN}>
+            className={cn(PS.BTN, SS.SYNC_SCAN_BTN)}>
             {fetching ? <LoadingIcon className={PS.ICON_3_5_SPIN} /> : <RefreshCw className={PS.ICON_3_5} />}
             <span className={S.TRUNCATE}>{t.fetchMetricsBtn}</span>
           </Button>
-          {openableUrl && (
+          {openableUrl ? (
             <Button
               variant={FB_VIA_UI.UNSTYLED}
               type={FB_VIA_UI.TYPE_BUTTON}
@@ -981,47 +1081,88 @@ function PostSyncCompactRow({
               className={cn(S.BTN, S.BTN_HEADER_ICON)}>
               <ArrowUpRight className={PS.ICON_3_5} />
             </Button>
+          ) : (
+            <span aria-hidden="true" className={SS.SYNC_OPEN_SLOT_SPACER} />
           )}
         </div>
 
         <div className={SS.SYNC_METRICS_COL}>
-          {hasStats || (post.metrics.views ?? 0) > 0 ? (
-            <div className={SS.SYNC_METRICS_GROUP_40}>
-              {(post.metrics.views || post.metrics.reach) > 0 && (
+          {hasStats || hasRowViews ? (
+            <div
+              className={cn(
+                SS.SYNC_METRICS_GROUP_40,
+                syncLayout.showViewsSlot ? SS.SYNC_METRICS_GRID_4 : SS.SYNC_METRICS_GRID_3,
+              )}>
+              {syncLayout.showViewsSlot && (
                 <span
-                  className="inline-flex items-center gap-1 text-emerald-500"
-                  title={post.metrics.views ? t.postViews : t.metricReach}>
-                  <Eye className={PS.ICON_3} />
-                  <span className="text-[var(--studio-text)]">
-                    {(post.metrics.views || post.metrics.reach).toLocaleString("en-US")}
+                  className={cn(
+                    SS.SYNC_METRIC_CELL,
+                    hasRowViews ? "text-emerald-500" : "text-[var(--studio-text-muted)]",
+                  )}
+                  title={`${post.metrics.views ? t.postViews : t.metricReach}: ${
+                    hasRowViews ? rowViewsValue.toLocaleString("en-US") : "—"
+                  }`}>
+                  <Eye className="h-3 w-3 shrink-0" />
+                  <span
+                    className={cn(
+                      SS.SYNC_METRIC_NUM,
+                      !hasRowViews && "!text-[var(--studio-text-muted)]",
+                    )}>
+                    {hasRowViews ? formatCompactMetricCount(rowViewsValue) : "—"}
                   </span>
                 </span>
               )}
-              {hasStats && (
-                <>
-                  <span className="inline-flex items-center gap-1 text-pink-500" title={t.metricReactions}>
-                    <Heart className={PS.ICON_3} />
-                    <span className="text-[var(--studio-text)]">
-                      {post.metrics.missing?.includes("reactions") ? "—" : post.metrics.reactions.toLocaleString("en-US")}
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-purple-500" title={t.metricComments}>
-                    <MessageCircle className={PS.ICON_3} />
-                    <span className="text-[var(--studio-text)]">
-                      {post.metrics.missing?.includes("comments") ? "—" : post.metrics.comments.toLocaleString("en-US")}
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-cyan-500" title={t.metricShares}>
-                    <Share2 className={PS.ICON_3} />
-                    <span className="text-[var(--studio-text)]">
-                      {post.metrics.missing?.includes("shares") ? "—" : post.metrics.shares.toLocaleString("en-US")}
-                    </span>
-                  </span>
-                </>
-              )}
+              <span
+                className={cn(SS.SYNC_METRIC_CELL, "text-pink-500")}
+                title={`${t.metricReactions}: ${
+                  hasStats && !post.metrics.missing?.includes("reactions")
+                    ? post.metrics.reactions.toLocaleString("en-US")
+                    : "—"
+                }`}>
+                <Heart className="h-3 w-3 shrink-0" />
+                <span className={SS.SYNC_METRIC_NUM}>
+                  {hasStats && !post.metrics.missing?.includes("reactions")
+                    ? formatCompactMetricCount(post.metrics.reactions)
+                    : "—"}
+                </span>
+              </span>
+              <span
+                className={cn(SS.SYNC_METRIC_CELL, "text-purple-500")}
+                title={`${t.metricComments}: ${
+                  hasStats && !post.metrics.missing?.includes("comments")
+                    ? post.metrics.comments.toLocaleString("en-US")
+                    : "—"
+                }`}>
+                <MessageCircle className="h-3 w-3 shrink-0" />
+                <span className={SS.SYNC_METRIC_NUM}>
+                  {hasStats && !post.metrics.missing?.includes("comments")
+                    ? formatCompactMetricCount(post.metrics.comments)
+                    : "—"}
+                </span>
+              </span>
+              <span
+                className={cn(SS.SYNC_METRIC_CELL, "text-cyan-500")}
+                title={`${t.metricShares}: ${
+                  hasStats && !post.metrics.missing?.includes("shares")
+                    ? post.metrics.shares.toLocaleString("en-US")
+                    : "—"
+                }`}>
+                <Share2 className="h-3 w-3 shrink-0" />
+                <span className={SS.SYNC_METRIC_NUM}>
+                  {hasStats && !post.metrics.missing?.includes("shares")
+                    ? formatCompactMetricCount(post.metrics.shares)
+                    : "—"}
+                </span>
+              </span>
             </div>
           ) : (
-            <span className={SS.SYNC_EMPTY_PILL_40}>{t.strategyNoMetricsYet}</span>
+            <span
+              className={cn(
+                SS.SYNC_EMPTY_PILL_40,
+                syncLayout.showViewsSlot ? SS.SYNC_EMPTY_WIDTH_4 : SS.SYNC_EMPTY_WIDTH_3,
+              )}>
+              {t.strategyNoMetricsYet}
+            </span>
           )}
           <Button
             variant={FB_VIA_UI.UNSTYLED}
@@ -1029,22 +1170,25 @@ function PostSyncCompactRow({
             title={t.commentReplyOpenTitle}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onOpenReplyModal(post)}
-            className={SS.SYNC_HIJACK_BTN}>
+            className={cn(SS.SYNC_HIJACK_BTN, SS.SYNC_REPLY_BTN)}>
             <MessageSquareReply className={PS.ICON_3_5} />
-            <span>{t.commentReplyBtn}</span>
+            <span className={S.TRUNCATE}>{t.commentReplyBtn}</span>
           </Button>
-          {isZeroLinkCandidate && (
-            <Button
-              variant={FB_VIA_UI.UNSTYLED}
-              type={FB_VIA_UI.TYPE_BUTTON}
-              title={t.hijackRowHotTitle}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onOpenHijackModal(post)}
-              className={isHotHijack ? SS.SYNC_HIJACK_HOT_BTN : SS.SYNC_HIJACK_BTN}>
-              <Link2 className={PS.ICON_3_5} />
-              <span>{t.hijackRowBtn}</span>
-            </Button>
-          )}
+          {syncLayout.showHijackSlot &&
+            (isZeroLinkCandidate ? (
+              <Button
+                variant={FB_VIA_UI.UNSTYLED}
+                type={FB_VIA_UI.TYPE_BUTTON}
+                title={t.hijackRowHotTitle}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onOpenHijackModal(post)}
+                className={cn(isHotHijack ? SS.SYNC_HIJACK_HOT_BTN : SS.SYNC_HIJACK_BTN, SS.SYNC_HIJACK_SLOT_BTN)}>
+                <Link2 className={PS.ICON_3_5} />
+                <span className={S.TRUNCATE}>{t.hijackRowBtn}</span>
+              </Button>
+            ) : (
+              <span aria-hidden="true" className={SS.SYNC_HIJACK_SLOT_SPACER} />
+            ))}
         </div>
       </div>
       {isPosted && linkTimeOpen && (
@@ -1307,7 +1451,14 @@ export function FacebookStrategyTab({
   }, [posts, syncFilter]);
 
   const { page: safeMetricsPage, start: rowStart, end: rowEnd } = getPagination(filteredSyncPosts.length, metricsPage, metricsPageSize);
-  const visibleSyncRows = filteredSyncPosts.slice(rowStart, rowEnd);
+  const visibleSyncRows = useMemo(
+    () => filteredSyncPosts.slice(rowStart, rowEnd),
+    [filteredSyncPosts, rowStart, rowEnd],
+  );
+  const syncListLayout = useMemo(
+    () => buildSyncListColumnLayout(visibleSyncRows, isEn),
+    [visibleSyncRows, isEn],
+  );
 
   const visibleFormatRows = useMemo(
     () => report.weaponRows.filter((row) => row.totalPosts > 0),
@@ -1655,6 +1806,7 @@ export function FacebookStrategyTab({
                       weaponName={weapon?.name || ""}
                       freshnessLabels={freshnessLabels}
                       nowMs={nowTick}
+                      syncLayout={syncListLayout}
                       t={t}
                       onPostUpdated={handlePostUpdated}
                       onOpenHijackModal={(target) => setHijackModalPostId(target.id)}

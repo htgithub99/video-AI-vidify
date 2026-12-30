@@ -1847,16 +1847,18 @@ export const FB_STRATEGY_STYLES = {
   HOWTO_NUM: "w-5 h-5 rounded-full bg-purple-500/25 border border-purple-400/50 text-[11px] font-black text-purple-200 inline-flex items-center justify-center shrink-0",
   SYNC_LIST: "space-y-1.5",
   SYNC_ROW: "rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface)] px-3 py-2.5 hover:border-[var(--studio-accent)]/40 transition-colors",
-  SYNC_MAIN_LINE: "grid grid-cols-1 xl:grid-cols-[minmax(380px,1.5fr)_minmax(220px,1fr)_auto] gap-2.5 items-center",
+  SYNC_MAIN_LINE: "grid grid-cols-1 xl:grid-cols-[minmax(0,1.78fr)_minmax(240px,0.92fr)_auto] gap-2.5 items-center",
   SYNC_POST_COL: "min-w-0 space-y-1",
-  SYNC_POST_BADGES: "flex items-center gap-1 flex-wrap",
-  SYNC_POST_CODE: "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center px-2 py-0 rounded-lg bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] font-mono text-[11px] leading-none font-black text-[var(--studio-text)] shrink-0",
+  SYNC_POST_BADGES: "flex items-center gap-1 flex-wrap xl:grid xl:[grid-template-columns:var(--sync-badge-cols)]",
+  SYNC_BADGE_CELL_FILL: "min-w-0 xl:w-full xl:justify-center",
+  SYNC_CELL_PLACEHOLDER: "hidden xl:block min-w-0",
+  SYNC_POST_CODE: "box-border h-[26px] min-h-[26px] max-h-[26px] min-w-[48px] inline-flex items-center justify-center px-1.5 py-0 rounded-lg bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] font-mono text-[11px] leading-none font-black tabular-nums text-[var(--studio-text)] shrink-0",
   SYNC_WEAPON_TAG:
     "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center px-2 py-0 rounded-lg bg-[var(--studio-accent-soft)] border border-[var(--studio-border)] text-[10.5px] leading-none font-bold text-[var(--studio-accent)] max-w-full overflow-hidden shrink-0",
   SYNC_ORIGIN_BADGE_AI:
-    "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center gap-1 px-2 py-0 rounded-lg border border-fuchsia-500/35 bg-fuchsia-500/12 text-[10.5px] leading-none font-extrabold text-fuchsia-500 shrink-0 select-none",
+    "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center gap-1 px-2 py-0 rounded-lg border border-fuchsia-500/35 bg-fuchsia-500/12 text-[10.5px] leading-none font-extrabold text-fuchsia-500 max-w-full overflow-hidden shrink-0 select-none",
   SYNC_ORIGIN_BADGE_REAL:
-    "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center gap-1 px-2 py-0 rounded-lg border border-teal-500/35 bg-teal-500/12 text-[10.5px] leading-none font-extrabold text-teal-500 shrink-0 select-none",
+    "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center gap-1 px-2 py-0 rounded-lg border border-teal-500/35 bg-teal-500/12 text-[10.5px] leading-none font-extrabold text-teal-500 max-w-full overflow-hidden shrink-0 select-none",
   SYNC_TIME_TAG:
     "box-border h-[26px] min-h-[26px] max-h-[26px] inline-flex items-center gap-1 px-2 py-0 rounded-lg bg-[var(--studio-surface-raised)] border border-[var(--studio-border)] text-[10.5px] leading-none font-mono font-semibold text-[var(--studio-text-secondary)] shrink-0",
   SYNC_TIME_AGO_MUTED: "text-[var(--studio-text-muted)] font-sans font-medium",
@@ -1864,10 +1866,21 @@ export const FB_STRATEGY_STYLES = {
     "fb-action-btn box-border inline-flex items-center gap-1.5 px-3 rounded-xl border border-emerald-500/50 bg-emerald-500/14 hover:bg-emerald-500/22 text-xs font-extrabold text-emerald-500 transition-colors cursor-pointer !min-h-[40px] !h-10 !max-h-[40px] shrink-0",
   SYNC_HIJACK_BTN:
     "fb-action-btn box-border inline-flex items-center gap-1.5 px-3 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] hover:border-[var(--studio-accent)] hover:text-[var(--studio-text)] text-xs font-bold text-[var(--studio-text-secondary)] transition-colors cursor-pointer !min-h-[40px] !h-10 !max-h-[40px] shrink-0",
+  SYNC_SCAN_BTN: "!w-[82px] !min-w-[82px] !max-w-[82px] !px-2.5 justify-center shrink-0",
+  SYNC_OPEN_SLOT_SPACER: "hidden sm:inline-block h-10 w-10 min-w-[40px] shrink-0",
+  SYNC_REPLY_BTN: "!w-[98px] !min-w-[98px] !max-w-[98px] !px-2.5 justify-center",
+  SYNC_HIJACK_SLOT_BTN: "!w-[108px] !min-w-[108px] !max-w-[108px] !px-2.5 justify-center",
+  SYNC_HIJACK_SLOT_SPACER: "hidden xl:inline-block h-10 w-[108px] min-w-[108px] shrink-0",
   SYNC_METRICS_GROUP_40:
-    "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center gap-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-xs font-mono font-bold text-[var(--studio-text)] shrink-0",
+    "box-border grid h-10 min-h-[40px] max-h-[40px] items-center gap-1 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-2 text-xs font-mono font-bold text-[var(--studio-text)] shrink-0",
+  SYNC_METRICS_GRID_3: "grid-cols-3 w-[156px] min-w-[156px] max-w-[156px]",
+  SYNC_METRICS_GRID_4: "grid-cols-4 w-[212px] min-w-[212px] max-w-[212px]",
+  SYNC_METRIC_CELL: "inline-flex min-w-0 items-center justify-center gap-1",
+  SYNC_METRIC_NUM: "min-w-[15px] text-left tabular-nums truncate text-[var(--studio-text)]",
   SYNC_EMPTY_PILL_40:
-    "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-xs font-medium text-[var(--studio-text-muted)] shrink-0",
+    "box-border inline-flex h-10 min-h-[40px] max-h-[40px] items-center justify-center rounded-xl border border-[var(--studio-border)] bg-[var(--studio-surface-raised)] px-3 text-xs font-medium text-[var(--studio-text-muted)] shrink-0",
+  SYNC_EMPTY_WIDTH_3: "w-[156px] min-w-[156px] max-w-[156px]",
+  SYNC_EMPTY_WIDTH_4: "w-[212px] min-w-[212px] max-w-[212px]",
   SYNC_HIJACK_CACHED_BTN:
     "fb-action-btn btn-tag inline-flex items-center gap-1 px-2 rounded-lg border border-cyan-500/40 bg-cyan-500/12 hover:bg-cyan-500/20 text-[11px] font-extrabold text-cyan-500 transition-colors cursor-pointer !min-h-[26px] !h-[26px] !max-h-[26px] shrink-0",
   HIJACK_MODAL_SCROLL_BODY:
@@ -1927,7 +1940,7 @@ export const FB_STRATEGY_STYLES = {
   SYNC_CAPTION: "text-xs text-[var(--studio-text-secondary)] truncate block",
   SYNC_URL_COL: "flex items-center gap-1.5 min-w-0",
   SYNC_URL_INPUT: "flex-1 min-w-0 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-input)] px-3.5 text-xs font-mono text-[var(--studio-text)] placeholder:text-[var(--studio-text-muted)] outline-none !h-10 !min-h-[40px] !max-h-[40px]",
-  SYNC_METRICS_COL: "flex items-center justify-end gap-1.5 flex-wrap shrink-0",
+  SYNC_METRICS_COL: "flex items-center justify-end gap-1.5 flex-wrap xl:flex-nowrap shrink-0",
   METRIC_CHIP_LIKE: "box-border inline-flex items-center gap-1 px-2 h-[26px] min-h-[26px] max-h-[26px] rounded-lg bg-pink-500/12 border border-pink-500/35 text-xs font-mono font-extrabold text-pink-500 leading-none shrink-0",
   METRIC_CHIP_CMT: "box-border inline-flex items-center gap-1 px-2 h-[26px] min-h-[26px] max-h-[26px] rounded-lg bg-purple-500/12 border border-purple-500/35 text-xs font-mono font-bold text-purple-500 leading-none shrink-0",
   METRIC_CHIP_SHARE: "box-border inline-flex items-center gap-1 px-2 h-[26px] min-h-[26px] max-h-[26px] rounded-lg bg-cyan-500/12 border border-cyan-500/35 text-xs font-mono font-bold text-cyan-500 leading-none shrink-0",

@@ -168,12 +168,14 @@ export function LinkTimeTrigger({
   en,
   active = false,
   disabled = false,
+  className,
   onToggle,
 }: {
   post: Post;
   en: boolean;
   active?: boolean;
   disabled?: boolean;
+  className?: string;
   onToggle: () => void;
 }) {
   const now = Date.now();
@@ -233,13 +235,14 @@ export function LinkTimeTrigger({
             : estimate
               ? "border-amber-500/40 bg-amber-500/12 text-amber-500 hover:bg-amber-500/20"
               : "border-[var(--studio-border)] bg-[var(--studio-surface-raised)] text-[var(--studio-text-muted)] hover:border-[var(--studio-accent)] hover:text-[var(--studio-text)]",
+        className,
       )}>
       {timing ? (
         <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
       ) : (
         <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
       )}
-      <span className="truncate max-w-[260px]">{summaryText}</span>
+      <span className="min-w-0 truncate max-w-[260px]">{summaryText}</span>
     </Button>
   );
 }

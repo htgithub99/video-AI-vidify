@@ -70,7 +70,7 @@ import licenseRouter from "./src/server/routes/licenseRoutes.js";
 import { getResolvedLicenseKey } from "./src/server/services/apiKeyResolver.js";
 import { closePlaywright, initPlaywright } from "./src/server/services/audioService.js";
 import { closeActiveBrowser } from "./src/server/services/imageGeneratorService.js";
-import { closeProxySessions } from "./src/server/services/proxyService.js";
+import { closeProxySessions, restoreProxySessions } from "./src/server/services/proxyService.js";
 import { getDataDirectory } from "./src/server/utils/paths.js";
 import { requestContext } from "./src/server/utils/requestContext.js";
 import { CHAT_EXECUTION_POLICY } from "./src/constants/chatExecutionPolicy.js";
@@ -189,6 +189,7 @@ const startServer = async () => {
   }
   await listenForRequests();
 };
+void restoreProxySessions();
 startServer().catch((error) => {
   logger.error(SecurityConstants.LOG_SERVER_START_ERROR, error);
 });

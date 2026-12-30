@@ -252,3 +252,31 @@ export const PROXY_TEXTS = {
 export const PROXY_BULK_CLOSE = "close-all";
 export const PROXY_BULK_STYLES = { ROW: "flex flex-wrap items-center gap-2", BUTTON: "px-3 py-2 text-[11px] whitespace-nowrap" } as const;
 export const PROXY_REFRESH_MS = 5000;
+/** Chrome windows opened from the proxy screen stay open while the app restarts. */
+export const CHROME_PROCESS = {
+  WINDOWS_LOCK: "lockfile",
+  UNIX_LOCK: "SingletonLock",
+  POLL_MS: 250,
+  CLOSE_WAIT_MS: 4000,
+  POWERSHELL_TIMEOUT_MS: 20000,
+  LIST_SCRIPT:
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }",
+} as const;
+export const PROXY_SESSION = {
+  META_FILE: ".proxy-session.json",
+  // Every profile keeps its own local port for life. The range sits below the ports Windows and Linux hand out
+  // by themselves, so no other program or proxy is given the port a running Chrome still points to.
+  PORT_FIRST: 17800,
+  PORT_COUNT: 1000,
+  BOOT_TIMEOUT_MS: 20000,
+  WATCH_MS: 3000,
+  ATTACH_RETRIES: 20,
+  ATTACH_RETRY_MS: 500,
+  RESTORE_LIST_WAIT_MS: 2500,
+  STAGE_ATTACHED: "session.reattached",
+  STAGE_ATTACH_FAILED: "session.reattach_failed",
+  STAGE_DETACHED: "session.left_open",
+  STAGE_STALE_CLOSED: "session.stale_chrome_closed",
+  NO_FREE_PORT: "Không còn cổng nội bộ trống cho proxy. Hãy đóng bớt trình duyệt rồi thử lại.",
+  STALE_CHROME: "Chrome của hồ sơ này đang mở từ phiên cũ và chưa đóng được. Hãy tự đóng cửa sổ đó rồi mở lại.",
+} as const;

@@ -735,7 +735,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                             </span>
                           )}
                         </div>
-                        <ProxyConnectionBadge profile={profile} checking={pending[profile.id] === SOURCE_TEXT_CHECK} texts={t} />
+                        <ProxyConnectionBadge profile={profile} checking={checkingAll && pending[profile.id] === SOURCE_TEXT_CHECK} texts={t} />
                       </div>
                     </div>
                   );
@@ -844,7 +844,7 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                       </div>
                     </div>
                     <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP_2}>
-                      {<ProxyConnectionBadge profile={selected} checking={pending[selected.id] === SOURCE_TEXT_CHECK} texts={t} className="box-border h-10 rounded-xl px-3.5 text-xs" />}
+                      <ProxyConnectionBadge profile={selected} checking={false} texts={t} className="box-border h-10 rounded-xl px-3.5 text-xs" />
                       <Button variant={SOURCE_TEXT_UNSTYLED} className={actionBtnClass} disabled={locked} onClick={() => check(selected.id)} title={t.check}>
                         {pending[selected.id] === SOURCE_TEXT_CHECK ? <Sparkles className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_10} /> : <Activity className={SOURCE_TEXT_W_3_5_H_3_5_TEXT_2} />}
                         <span>{pending[selected.id] === SOURCE_TEXT_CHECK ? t.checking : t.check}</span>

@@ -99,7 +99,7 @@ let failNavigation = false;
 let timeoutLaunch = false;
 const checkLaunches: LaunchOptions[] = [];
 const launches: { profilePath: string; options: LaunchOptions }[] = [];
-const contexts: (NativeProxySession & { closed: boolean })[] = [];
+const contexts: (NativeProxySession & { closed: boolean; detached: boolean })[] = [];
 const engine = {
   ...chromium,
   launch: async (options: LaunchOptions) => {
@@ -112,7 +112,7 @@ const openBrowser: NativeProxyBrowserFactory = async (profilePath, proxy, url, d
   launches.push({ profilePath, options });
   if (timeoutLaunch) throw new Error(SOURCE_TEMPLATE_CHROME_LAUNCH_TIMEOUT_20000MS_EXCEEDED_CREDENTIALS(`${options.proxy?.username}`, `${options.proxy?.password}`));
   const emitter = new EventEmitter();
-  const context = Object.assign(emitter, {
+  const context: NativeProxySession & { closed: boolean; detached: boolean } = Object.assign(emitter, {
     closed: false,
     ip: SOURCE_TEXT_127_0_0_2,
     open: async () => {
@@ -122,7 +122,13 @@ const openBrowser: NativeProxyBrowserFactory = async (profilePath, proxy, url, d
       context.closed = true;
       emitter.emit(SOURCE_TEXT_CLOSE_2);
     },
-  }) as NativeProxySession & { closed: boolean };
+    isAlive: async () => !context.closed,
+    detach: async () => {
+      context.detached = true;
+      emitter.emit(SOURCE_TEXT_CLOSE_2);
+    },
+    detached: false,
+  }) as NativeProxySession & { closed: boolean; detached: boolean };
   contexts.push(context);
   diagnostics.event(SOURCE_TEXT_ROUTE_VERIFIED, { ip: context.ip });
   try {
@@ -234,7 +240,10 @@ try {
   assert.deepEqual(restoreProxyWorkspace(null), emptyProxyWorkspace());
   assert.equal(restoreProxyWorkspace(workspace).form.password, secret);
   assert.equal(restoreProxyWorkspace(workspace).importText, workspace.importText);
+  const left = contexts.filter((context) => !context.closed);
+  assert.ok(left.length > 0);
   await service.shutdown();
+  assert.ok(left.every((context) => context.detached && !context.closed), "a restart leaves the open windows alone");
   assert.equal(
     (await service.list()).every((item) => item.session === SOURCE_TEXT_CLOSED),
     true,

@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from "child_process";
+import { spawn, type ChildProcess } from "child_process";
 import { createHash } from "crypto";
 import fs from "fs";
 import http from "http";
@@ -7,6 +7,7 @@ import path from "path";
 import { FB_VIA_BROWSER, FB_VIA_ERRORS, FB_VIA_PARSER, FB_VIA_STORE } from "../../../../constants/facebookVia.js";
 import { delayAsync } from "../../../../lib/asyncUtils.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
+import { launchDetachedChrome } from "../../../../server/services/chromeProcess.js";
 import { findNativeChrome, startProxyRelay, stopNativeChrome } from "../../../../server/services/nativeProxyBrowser.js";
 import type { FacebookViaOpenOptions, FacebookViaOpenResult } from "../../../../types/facebookVia";
 import { facebookCookieStringToEntries, type FacebookCookieEntry } from "./facebookAccountParser.js";
@@ -225,22 +226,6 @@ async function startProxyBridgeForVia(viaId: string, proxy: StoredProxyConfig): 
   activeProxyBridges.set(viaId, { server, close: closeFn });
   return { proxyArg: FB_VIA_BROWSER.argProxyServer(FB_VIA_BROWSER.localHttpProxy(localPort)), closeBridge: closeFn };
 }
-async function launchDetachedBrowserProcess(executablePath: string, launchArgs: string[]): Promise<ChildProcess | undefined> {
-  if (process.platform === FB_VIA_BROWSER.PLATFORM_WIN32) {
-    const quotedArgs = launchArgs.map(FB_VIA_BROWSER.quoteWinArg).join(FB_VIA_BROWSER.SPACE);
-    const cmdLine = FB_VIA_BROWSER.win32CreateCommandLine(executablePath, quotedArgs);
-    const escapedCmdLine = cmdLine.split(FB_VIA_BROWSER.SINGLE_QUOTE).join(FB_VIA_BROWSER.ESCAPED_SINGLE_QUOTE);
-    const psScript = FB_VIA_BROWSER.win32CimCreateScript(escapedCmdLine);
-    const launchedViaWmi = await new Promise<boolean>((resolve) => {
-      execFile(FB_VIA_BROWSER.POWERSHELL_EXE, [FB_VIA_BROWSER.PS_NO_PROFILE, FB_VIA_BROWSER.PS_COMMAND, psScript], { windowsHide: true }, (error) => resolve(!error));
-    });
-    if (launchedViaWmi) return undefined;
-  }
-  const child = spawn(executablePath, launchArgs, { detached: true, stdio: FB_VIA_BROWSER.STDIO_IGNORE, windowsHide: false });
-  child.once(FB_VIA_BROWSER.HTTP_EVENT_ERROR, () => undefined);
-  child.unref();
-  return child;
-}
 async function cdpCallOnPort<T>(port: number, task: (send: CdpSend) => Promise<T>): Promise<T> {
   const versionInfo = (await fetch(FB_VIA_BROWSER.cdpVersionUrl(port), { signal: AbortSignal.timeout(FB_VIA_BROWSER.CDP_VERSION_TIMEOUT_MS) }).then((res) => res.json())) as { webSocketDebuggerUrl?: string };
   const wsUrl = String(versionInfo.webSocketDebuggerUrl || "").replace(FB_VIA_BROWSER.HOST_LOCALHOST, FB_VIA_BROWSER.HOST_LOOPBACK);
@@ -409,7 +394,7 @@ export async function openFacebookViaBrowser(viaId: string, account: StoredFaceb
   const launchArgs = [FB_VIA_BROWSER.argUserDataDir(profilePath), FB_VIA_BROWSER.argDebugPort(cdpPort), ...FB_VIA_BROWSER.NATIVE_FLAGS, ...(proxyArg ? [proxyArg] : []), FB_VIA_BROWSER.HOME_URL];
   let child: ChildProcess | undefined;
   try {
-    child = await launchDetachedBrowserProcess(executablePath, launchArgs);
+    child = await launchDetachedChrome(executablePath, launchArgs);
   } catch (error) {
     if (closeBridge) await closeBridge().catch(() => undefined);
     throw error;

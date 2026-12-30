@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "lint": "eslint . --ext .ts,.tsx",
     "test:visual-style": "tsx scripts/verify-visual-style-controls.ts && tsx scripts/verify-image-continuity-lanes.ts",
-    "test:proxy": "tsx scripts/verify-proxy-manager.ts && tsx scripts/verify-native-proxy-browser.ts",
+    "test:proxy": "tsx scripts/verify-proxy-manager.ts && tsx scripts/verify-native-proxy-browser.ts && tsx scripts/verify-proxy-session-restart.ts",
     "test:activity": "tsx scripts/verify-workflow-activity.ts",
     "test:chat-responses": "tsx scripts/verify-chat-composer-validation.ts",
     "test:chat-cleanup": "tsx scripts/verify-chat-history-cleanup.ts && tsx scripts/verify-gemini-activity-cleanup.ts",

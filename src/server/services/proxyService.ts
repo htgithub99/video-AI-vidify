@@ -66,10 +66,12 @@ import {
   SOURCE_TEXT_CLOSE_2,
 } from "../../constants/sourceText.js";
 import path from "node:path";
+import net from "node:net";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { readProxyExitIp, isProxyTimeout } from "./proxyNetwork.js";
 import { getErrorMessage } from "../../utils/errorUtils.js";
-import { PROXY_NETWORK_ARGS } from "../../constants/proxy.js";
+import { PROXY_NETWORK_ARGS, PROXY_SESSION } from "../../constants/proxy.js";
 import sqlite3 from "sqlite3";
 import { open, type Database } from "sqlite";
 import { chromium, type BrowserContext, type LaunchOptions } from "playwright";
@@ -78,7 +80,9 @@ import type { ProxyCheck, ProxyOpenResult, ProxyProfile, ProxyWorkspaceSnapshot 
 import { getDataDirectory } from "../utils/paths.js";
 import { transformProxySecret } from "./proxySecretStore.js";
 import { createProxyDiagnostics } from "./proxyDiagnostics.js";
-import { launchNativeProxyBrowser, NativeProxyRouteError, type NativeProxyBrowserFactory, type NativeProxySession } from "./nativeProxyBrowser.js";
+import { attachNativeProxyBrowser, launchNativeProxyBrowser, NativeProxyRouteError, type NativeProxyAttach, type NativeProxyBrowserFactory, type NativeProxySession } from "./nativeProxyBrowser.js";
+import { findChromePids } from "./chromeProcess.js";
+import { delayAsync } from "../../lib/asyncUtils.js";
 type StoredProfile = Omit<ProxyProfile, "session" | "hasPassword"> & { encryptedPassword: string };
 const DESTINATIONS = { browser: SOURCE_TEXT_HTTPS_WWW_YOUTUBE_COM, youtube: SOURCE_TEXT_HTTPS_WWW_YOUTUBE_COM, studio: SOURCE_TEXT_HTTPS_STUDIO_YOUTUBE_COM } as const;
 function proxyFailure(error: unknown): string {
@@ -88,6 +92,12 @@ function proxyFailure(error: unknown): string {
   if (/Executable doesn't exist|distribution.*not found/i.test(message)) return SOURCE_TEXT_CHUA_TIM_THAY_TRINH_DUYET_HAY_CAI;
   return SOURCE_TEXT_KHONG_THE_KET_NOI_QUA_PROXY_KIEM;
 }
+const isPortFree = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const probe = net.createServer();
+    probe.once("error", () => resolve(false));
+    probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+  });
 export class ProxyService {
   private dbPromise?: Promise<Database>;
   private contexts = new Map<string, NativeProxySession>();
@@ -100,7 +110,78 @@ export class ProxyService {
     private secret = transformProxySecret,
     private engine: Pick<typeof chromium, "launch" | "launchPersistentContext"> = chromium,
     private openBrowser: NativeProxyBrowserFactory = launchNativeProxyBrowser,
+    private attachBrowser: NativeProxyAttach = attachNativeProxyBrowser,
   ) {}
+  private restored?: Promise<void>;
+  private portQueue: Promise<unknown> = Promise.resolve();
+  private profilePath(id: string): string {
+    return path.join(this.directory, SOURCE_TEXT_PROXY_BROWSER_PROFILES, id);
+  }
+  private async readPort(id: string): Promise<number> {
+    try {
+      const port = parseJson<{ port?: number }>(await readFile(path.join(this.profilePath(id), PROXY_SESSION.META_FILE), "utf8"))?.port;
+      return Number.isSafeInteger(port) && port! > 0 ? port! : 0;
+    } catch {
+      return 0;
+    }
+  }
+  /** The local port of this profile, never shared with another profile even while that one is closed. */
+  private reservePort(id: string): Promise<number> {
+    const task = this.portQueue
+      .catch(() => {})
+      .then(async () => {
+        const others = (await readdir(path.join(this.directory, SOURCE_TEXT_PROXY_BROWSER_PROFILES)).catch(() => [] as string[])).filter((name) => name !== id);
+        const taken = new Set(await Promise.all(others.map((name) => this.readPort(name))));
+        const own = await this.readPort(id);
+        const range = Array.from({ length: PROXY_SESSION.PORT_COUNT }, (_, i) => PROXY_SESSION.PORT_FIRST + i);
+        for (const port of [...(own ? [own] : []), ...range]) {
+          if (taken.has(port) || !(await isPortFree(port))) continue;
+          if (port !== own) {
+            await mkdir(this.profilePath(id), { recursive: true });
+            await writeFile(path.join(this.profilePath(id), PROXY_SESSION.META_FILE), stringifyJson({ port }), "utf8");
+          }
+          return port;
+        }
+        throw new NativeProxyRouteError(PROXY_SESSION.NO_FREE_PORT);
+      });
+    this.portQueue = task;
+    return task;
+  }
+  private track(id: string, session: NativeProxySession, onClose: () => void): void {
+    this.contexts.set(id, session);
+    session.on(SOURCE_TEXT_CLOSE_2, () => {
+      onClose();
+      if (this.contexts.get(id) === session) this.contexts.delete(id);
+    });
+  }
+  /** Take back the Chrome windows that stayed open while the app was restarting, each with its own proxy. */
+  restore(): Promise<void> {
+    return (this.restored ||= (async () => {
+      const rows = await (await this.db()).all(SOURCE_TEXT_SELECT_DATA_FROM_PROXY_PROFILES_ORDER_BY);
+      const known = (await Promise.all(rows.map(async (row) => {
+        const record = parseJson<StoredProfile>(row.data);
+        return { record, port: await this.readPort(record.id) };
+      }))).filter((item) => item.port);
+      if (!known.length) return;
+      const running = await findChromePids(known.map(({ record }) => this.profilePath(record.id)));
+      await Promise.all(known.map(async ({ record, port }) => {
+        if (!running?.get(this.profilePath(record.id))?.length || this.stopping) return;
+        const diagnostics = createProxyDiagnostics(this.directory, record.id, SOURCE_TEXT_OPEN);
+        try {
+          const proxy = await this.connection(record);
+          if (!proxy) return;
+          diagnostics.protect(proxy.username, proxy.password, record.encryptedPassword);
+          const session = await this.attachBrowser(this.profilePath(record.id), proxy, diagnostics, port);
+          if (session && this.stopping) await session.detach();
+          else if (session) this.track(record.id, session, () => diagnostics.event(SOURCE_TEXT_SESSION_CLOSED));
+        } catch (error) {
+          diagnostics.event(PROXY_SESSION.STAGE_ATTACH_FAILED, { port }, error);
+        }
+      }));
+    })().catch(() => {
+      this.restored = undefined;
+    }));
+  }
   private db(): Promise<Database> {
     if (!this.dbPromise)
       this.dbPromise = (async () => {
@@ -132,12 +213,14 @@ export class ProxyService {
     if (this.busy.has(id)) throw new Error(SOURCE_TEXT_PROXY_DANG_XU_LY_VUI_LONG_CHO);
     this.busy.set(id, state);
     try {
+      await this.restore();
       return await task();
     } finally {
       this.busy.delete(id);
     }
   }
   async list(): Promise<ProxyProfile[]> {
+    await Promise.race([this.restore(), delayAsync(PROXY_SESSION.RESTORE_LIST_WAIT_MS)]);
     const rows = await (await this.db()).all(SOURCE_TEXT_SELECT_DATA_FROM_PROXY_PROFILES_ORDER_BY);
     return rows.map((row) => this.publicProfile(parseJson(row.data)));
   }
@@ -265,6 +348,11 @@ export class ProxyService {
     return this.exclusive(id, SOURCE_TEXT_OPENING, async () => {
       const record = await this.stored(id);
       let context = this.contexts.get(id);
+      if (context && !(await context.isAlive())) {
+        await context.detach().catch(() => {});
+        this.contexts.delete(id);
+        context = undefined;
+      }
       const created = !context;
       const diagnostics = createProxyDiagnostics(this.directory, id, SOURCE_TEXT_OPEN);
       let stage: string = SOURCE_TEXT_CREDENTIALS;
@@ -275,14 +363,9 @@ export class ProxyService {
         diagnostics.protect(proxy.username, proxy.password, record.encryptedPassword);
         if (!context) {
           stage = SOURCE_TEXT_LAUNCH;
-          context = await this.openBrowser(path.join(this.directory, SOURCE_TEXT_PROXY_BROWSER_PROFILES, id), proxy, DESTINATIONS[destination as keyof typeof DESTINATIONS], diagnostics);
+          context = await this.openBrowser(this.profilePath(id), proxy, DESTINATIONS[destination as keyof typeof DESTINATIONS], diagnostics, await this.reservePort(id));
           if (this.stopping) throw new Error(SOURCE_TEXT_DICH_VU_PROXY_DANG_DONG);
-          this.contexts.set(id, context);
-          const current = context;
-          context.on(SOURCE_TEXT_CLOSE_2, () => {
-            diagnostics.event(SOURCE_TEXT_SESSION_CLOSED);
-            if (this.contexts.get(id) === current) this.contexts.delete(id);
-          });
+          this.track(id, context, () => diagnostics.event(SOURCE_TEXT_SESSION_CLOSED));
         } else {
           stage = SOURCE_TEXT_NAVIGATION;
           await context.open(DESTINATIONS[destination as keyof typeof DESTINATIONS]);
@@ -311,7 +394,8 @@ export class ProxyService {
   }
   async shutdown(): Promise<void> {
     this.stopping = true;
-    await Promise.allSettled([...this.contexts.values(), ...this.checkBrowsers].map((context) => context.close()).concat([this.draftQueue.then(() => {})]));
+    // Only the relays stop. The windows stay open and are taken back by restore() when the app is up again.
+    await Promise.allSettled([...[...this.contexts.values()].map((session) => session.detach()), ...[...this.checkBrowsers].map((browser) => browser.close()), this.draftQueue.then(() => {})]);
     this.contexts.clear();
     this.checkBrowsers.clear();
   }
@@ -324,6 +408,8 @@ export class ProxyService {
 }
 let service: ProxyService | undefined;
 export const getProxyService = (): ProxyService => (service ||= new ProxyService());
+/** Called at server start, before the screen is opened, so windows left open regain their connection quickly. */
+export const restoreProxySessions = (): Promise<void> => getProxyService().restore();
 export const closeProxySessions = async (): Promise<void> => {
   await service?.shutdown();
 };

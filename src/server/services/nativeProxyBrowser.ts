@@ -25,7 +25,6 @@ import {
   SOURCE_TEXT_USR_BIN_GOOGLE_CHROME,
   SOURCE_TEXT_USR_BIN_GOOGLE_CHROME_STABLE,
   SOURCE_TEXT_CHUA_TIM_THAY_GOOGLE_CHROME_HAY_CAI,
-  SOURCE_TEXT_SPAWN,
   SOURCE_TEXT_ERROR,
   SOURCE_TEXT_SIGTERM,
   SOURCE_TEXT_TASKKILL_EXE,
@@ -45,10 +44,8 @@ import {
   SOURCE_TEXT_MANUAL_CHROME,
   SOURCE_TEXT_CHROME_EXITED,
   SOURCE_TEXT_RELAY_CLOSE_FAILED,
-  SOURCE_TEXT_CHROME_FAILED,
   SOURCE_TEXT_CHROME_DA_THOAT_KHI_MO_HO_SO,
   SOURCE_TEXT_PHIEN_CHROME_DA_DONG_HAY_MO_LAI,
-  SOURCE_TEXT_CHROME_OPEN_FAILED,
   SOURCE_TEXT_LAUNCH_READY,
   SOURCE_TEXT_NATIVE_OPEN_FAILED,
   SOURCE_TEXT_PROXY_TU_CHOI_XAC_THUC_KIEM_TRA_2,
@@ -62,7 +59,8 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { readProxyExitIp, isProxyTimeout } from "./proxyNetwork.js";
 import { getErrorMessage } from "../../utils/errorUtils.js";
-import { PROXY_NETWORK_ARGS } from "../../constants/proxy.js";
+import { PROXY_NETWORK_ARGS, PROXY_SESSION } from "../../constants/proxy.js";
+import { closeChromeProfile, isChromeProfileRunning, launchDetachedChrome, waitForChromeProfile } from "./chromeProcess.js";
 import { delayAsync } from "../../lib/asyncUtils.js";
 import path from "node:path";
 import { request, type LaunchOptions } from "playwright";
@@ -72,17 +70,22 @@ type Diagnostics = ReturnType<typeof createProxyDiagnostics>;
 export class NativeProxyRouteError extends Error {}
 export interface NativeProxySession extends EventEmitter {
   ip: string;
+  /** False once the person has closed the window, even before the watcher has noticed. */
+  isAlive(): Promise<boolean>;
   open(url: string): Promise<void>;
   close(): Promise<void>;
+  /** Stop serving this session but leave its Chrome window open (the app is restarting). */
+  detach(): Promise<void>;
 }
-export type NativeProxyBrowserFactory = (profilePath: string, proxy: NonNullable<LaunchOptions["proxy"]>, url: string, diagnostics: Diagnostics) => Promise<NativeProxySession>;
-export async function startProxyRelay(proxy: NonNullable<LaunchOptions["proxy"]>, diagnostics?: Diagnostics) {
+export type NativeProxyBrowserFactory = (profilePath: string, proxy: NonNullable<LaunchOptions["proxy"]>, url: string, diagnostics: Diagnostics, port?: number) => Promise<NativeProxySession>;
+export type NativeProxyAttach = (profilePath: string, proxy: NonNullable<LaunchOptions["proxy"]>, diagnostics: Diagnostics, port: number) => Promise<NativeProxySession | null>;
+export async function startProxyRelay(proxy: NonNullable<LaunchOptions["proxy"]>, diagnostics?: Diagnostics, port = 0) {
   const upstream = new URL(proxy.server);
   if (!([SOURCE_TEXT_HTTP, SOURCE_TEXT_HTTPS, SOURCE_TEXT_SOCKS5_3] as readonly string[]).includes(upstream.protocol)) throw new Error(SOURCE_TEXT_GIAO_THUC_PROXY_KHONG_DUOC_HO_TRO);
   if (proxy.username) upstream.username = proxy.username;
   if (proxy.password) upstream.password = proxy.password;
   diagnostics?.protect(proxy.username, proxy.password);
-  const relay = new Server({ host: SOURCE_TEXT_127_0_0_1, port: 0, verbose: false, prepareRequestFunction: () => ({ upstreamProxyUrl: upstream.href, requestAuthentication: false }) });
+  const relay = new Server({ host: SOURCE_TEXT_127_0_0_1, port, verbose: false, prepareRequestFunction: () => ({ upstreamProxyUrl: upstream.href, requestAuthentication: false }) });
   relay.on(SOURCE_TEXT_REQUESTFAILED, ({ error }) => diagnostics?.event(SOURCE_TEXT_RELAY_REQUEST_FAILED, {}, error));
   relay.on(SOURCE_TEXT_TUNNELCONNECTFAILED, ({ response }) => diagnostics?.event(SOURCE_TEXT_RELAY_TUNNEL_FAILED, { httpStatus: response?.statusCode }));
   await relay.listen();
@@ -103,12 +106,6 @@ export function findNativeChrome(): string {
   const executable = candidates.find((candidate): candidate is string => Boolean(candidate && existsSync(candidate)));
   if (!executable) throw new Error(SOURCE_TEXT_CHUA_TIM_THAY_GOOGLE_CHROME_HAY_CAI);
   return executable;
-}
-async function waitForSpawn(child: ChildProcess): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    child.once(SOURCE_TEXT_SPAWN, resolve);
-    child.once(SOURCE_TEXT_ERROR, reject);
-  });
 }
 export async function stopNativeChrome(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
@@ -136,11 +133,69 @@ export async function stopNativeChrome(child: ChildProcess): Promise<void> {
     if (child.exitCode === null && child.signalCode === null) await stop(true);
   }
 }
-export const launchNativeProxyBrowser: NativeProxyBrowserFactory = async (profilePath, proxy, url, diagnostics) => {
+/** One Chrome window and the local relay that carries it. The window belongs to the profile, not to this process. */
+function createSession(profilePath: string, relay: Awaited<ReturnType<typeof startProxyRelay>>, diagnostics: Diagnostics, ip: string): NativeProxySession {
+  const session = new EventEmitter() as NativeProxySession;
+  session.ip = ip;
+  let closed = false;
+  let cleanup: Promise<void> | undefined;
+  let checking = false;
+  const watch = setInterval(() => {
+    if (checking || closed) return;
+    checking = true;
+    void isChromeProfileRunning(profilePath)
+      .then((running) => {
+        if (running || closed) return;
+        diagnostics.event(SOURCE_TEXT_CHROME_EXITED);
+        return closeRelay();
+      })
+      .catch((error) => diagnostics.event(SOURCE_TEXT_RELAY_CLOSE_FAILED, {}, error))
+      .finally(() => {
+        checking = false;
+      });
+  }, PROXY_SESSION.WATCH_MS);
+  watch.unref();
+  const closeRelay = () =>
+    (cleanup ||= (async () => {
+      clearInterval(watch);
+      closed = true;
+      try {
+        await relay.close();
+      } finally {
+        session.emit(SOURCE_TEXT_CLOSE_2);
+      }
+    })());
+  session.isAlive = async () => !closed && (await isChromeProfileRunning(profilePath));
+  session.open = async (destination) => {
+    if (!(await session.isAlive())) {
+      await closeRelay();
+      throw new Error(SOURCE_TEXT_PHIEN_CHROME_DA_DONG_HAY_MO_LAI);
+    }
+    await launchDetachedChrome(findNativeChrome(), nativeProxyChromeArgs(profilePath, relay.server, destination));
+  };
+  session.close = async () => {
+    closed = true;
+    try {
+      if (!(await closeChromeProfile(profilePath))) throw new Error(PROXY_SESSION.STALE_CHROME);
+    } finally {
+      await closeRelay();
+    }
+  };
+  session.detach = async () => {
+    diagnostics.event(PROXY_SESSION.STAGE_DETACHED);
+    await closeRelay();
+  };
+  return session;
+}
+export const launchNativeProxyBrowser: NativeProxyBrowserFactory = async (profilePath, proxy, url, diagnostics, port = 0) => {
   const executable = findNativeChrome();
   await mkdir(profilePath, { recursive: true });
-  const relay = await startProxyRelay(proxy, diagnostics);
-  let child: ChildProcess | undefined;
+  // A window left from an unknown session would swallow the new command and keep its old route, so it goes first.
+  if (await isChromeProfileRunning(profilePath)) {
+    if (!(await closeChromeProfile(profilePath))) throw new NativeProxyRouteError(PROXY_SESSION.STALE_CHROME);
+    diagnostics.event(PROXY_SESSION.STAGE_STALE_CLOSED);
+  }
+  const relay = await startProxyRelay(proxy, diagnostics, port);
   let phase: string = SOURCE_TEXT_ROUTE;
   try {
     diagnostics.event(SOURCE_TEXT_ROUTE_VERIFY_START);
@@ -153,52 +208,38 @@ export const launchNativeProxyBrowser: NativeProxyBrowserFactory = async (profil
       await client.dispose();
     }
     diagnostics.event(SOURCE_TEXT_ROUTE_VERIFIED, { ip });
-    const session = new EventEmitter() as NativeProxySession;
-    session.ip = ip;
-    let closed = false;
-    let cleanup: Promise<void> | undefined;
-    const closeRelay = () =>
-      (cleanup ||= relay.close().finally(() => {
-        closed = true;
-        session.emit(SOURCE_TEXT_CLOSE_2);
-      }));
-    const args = nativeProxyChromeArgs(profilePath, relay.server, url);
     phase = SOURCE_TEXT_LAUNCH;
     diagnostics.event(SOURCE_TEXT_LAUNCH_START, { mode: SOURCE_TEXT_MANUAL_CHROME, executable, proxy: proxy.server, http2: false, quic: false });
-    child = spawn(executable, args, { windowsHide: false, stdio: SOURCE_TEXT_IGNORE });
-    child.once(SOURCE_TEXT_EXIT, (code) => {
-      diagnostics.event(SOURCE_TEXT_CHROME_EXITED, { code });
-      void closeRelay().catch((error) => diagnostics.event(SOURCE_TEXT_RELAY_CLOSE_FAILED, {}, error));
-    });
-    child.on(SOURCE_TEXT_ERROR, (error) => diagnostics.event(SOURCE_TEXT_CHROME_FAILED, {}, error));
-    await waitForSpawn(child);
-    await delayAsync(750);
-    if (closed || child.exitCode !== null || child.signalCode !== null) throw new Error(SOURCE_TEXT_CHROME_DA_THOAT_KHI_MO_HO_SO);
-    const browserProcess = child;
-    session.open = async (destination) => {
-      if (closed || browserProcess.exitCode !== null || browserProcess.signalCode !== null) throw new Error(SOURCE_TEXT_PHIEN_CHROME_DA_DONG_HAY_MO_LAI);
-      const tabProcess = spawn(executable, nativeProxyChromeArgs(profilePath, relay.server, destination), { windowsHide: false, stdio: SOURCE_TEXT_IGNORE });
-      tabProcess.on(SOURCE_TEXT_ERROR, (error) => diagnostics.event(SOURCE_TEXT_CHROME_OPEN_FAILED, {}, error));
-      await waitForSpawn(tabProcess);
-    };
-    session.close = async () => {
-      try {
-        await closeRelay();
-      } finally {
-        await stopNativeChrome(browserProcess);
-      }
-    };
-    diagnostics.event(SOURCE_TEXT_LAUNCH_READY, { mode: SOURCE_TEXT_MANUAL_CHROME, pid: browserProcess.pid });
-    return session;
+    await launchDetachedChrome(executable, nativeProxyChromeArgs(profilePath, relay.server, url));
+    if (!(await waitForChromeProfile(profilePath, PROXY_SESSION.BOOT_TIMEOUT_MS))) throw new Error(SOURCE_TEXT_CHROME_DA_THOAT_KHI_MO_HO_SO);
+    diagnostics.event(SOURCE_TEXT_LAUNCH_READY, { mode: SOURCE_TEXT_MANUAL_CHROME });
+    return createSession(profilePath, relay, diagnostics, ip);
   } catch (error) {
     diagnostics.event(SOURCE_TEXT_NATIVE_OPEN_FAILED, {}, error);
+    if (phase === SOURCE_TEXT_LAUNCH) await closeChromeProfile(profilePath).catch(() => false);
     await relay.close().catch(() => {});
-    if (child) await stopNativeChrome(child);
     if (phase === SOURCE_TEXT_ROUTE) {
       const message = getErrorMessage(error, "");
       const reason = /407|597|auth|credentials/i.test(message) ? SOURCE_TEXT_PROXY_TU_CHOI_XAC_THUC_KIEM_TRA_2 : isProxyTimeout(error) ? SOURCE_TEXT_KET_NOI_QUA_PROXY_HET_THOI_GIAN : SOURCE_TEXT_KIEM_TRA_KET_NOI_VA_CAU_HINH;
       throw new NativeProxyRouteError(SOURCE_TEMPLATE_KHONG_XAC_MINH_DUOC_IP_QUA_PROXY(`${reason}`));
     }
     throw error;
+  }
+};
+/** After a restart: serve the same local port with the same proxy again, so the open window simply carries on. */
+export const attachNativeProxyBrowser: NativeProxyAttach = async (profilePath, proxy, diagnostics, port) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const relay = await startProxyRelay(proxy, diagnostics, port);
+      diagnostics.event(PROXY_SESSION.STAGE_ATTACHED, { port });
+      return createSession(profilePath, relay, diagnostics, "");
+    } catch (error) {
+      // The previous server may need a moment to let go of the port.
+      if (!/EADDRINUSE/.test(getErrorMessage(error, "")) || attempt >= PROXY_SESSION.ATTACH_RETRIES) {
+        diagnostics.event(PROXY_SESSION.STAGE_ATTACH_FAILED, { port }, error);
+        return null;
+      }
+      await delayAsync(PROXY_SESSION.ATTACH_RETRY_MS);
+    }
   }
 };
