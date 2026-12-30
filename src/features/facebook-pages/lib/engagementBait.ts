@@ -43,5 +43,3 @@ export function lowSignalCaption(caption: string) {
   const words = normalizeCaption(caption).replace(/#[\p{L}\p{N}_]+/gu, " ").match(/[\p{L}\p{N}']+/gu) ?? [];
   return words.length < 4;
 }
-
-export const referenceEligible = (caption: string) => !engagementBait(caption) && !lowSignalCaption(caption);

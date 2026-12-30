@@ -69,5 +69,5 @@ export function pointerBrief(posts: readonly Post[], now: number) {
   const verdict = winner
     ? `${winner} wins on this Page (at least ${MIN_POINTER_POSTS} each and ${Math.round((MARGIN - 1) * 100)}% ahead): use it on most link posts and keep the other on every third to recheck.`
     : `No winner yet (needs ${MIN_POINTER_POSTS} measured link posts of each kind and a ${Math.round((MARGIN - 1) * 100)}% lead): keep alternating.`;
-  return `Link pointer test (24h link clicks per reach): ${measured}. ${verdict} Today's first link post uses a ${next} pointer${winner ? "" : "; any second link post that day uses the other kind"}. Record it as linkPointer "detail" or "visual" in that post's post.json.`;
+  return `Link pointer test (24h link clicks per reach): ${measured}. ${verdict} Today's first link post uses a ${next} pointer${winner ? "" : "; any second link post that day uses the other kind"}. The suggested kind applies only if verified in the article. If unavailable, use the supported kind instead. Never promise missing media or a comment that is not live yet. Record the actual kind as linkPointer "detail" or "visual" in that post's post.json.`;
 }

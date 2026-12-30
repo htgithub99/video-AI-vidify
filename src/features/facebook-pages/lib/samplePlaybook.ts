@@ -37,9 +37,9 @@ type Recipe = { tactic: string; examples: Partial<Record<TopicGroup, string>> };
 const recipes: Record<Role, Recipe> = {
   Q: { tactic: "Replaces YES/AMEN: one easy, genuine question with a concrete answer space (either-or, a year, a place). No asks to type a word.",
     examples: { sports: "Kickoff or halftime show: which do you watch first?", music: "Jolene or 9 to 5: which did you hear first?", entertainment: "Which role made you a fan of him?", news: "Which change affects your week most?", general: "What did your family cook on Sundays?" } },
-  C: { tactic: "Replaces \"can we get 1,000 comments\": invite one specific memory with a concrete answer space (a year, a place, a person); no comment targets and no promise to feature replies.",
+  C: { tactic: "Replaces \"can we get 1,000 comments\": invite one relevant experience grounded in the subject; no comment targets and no promise to feature replies.",
     examples: { sports: "Fan of the week: tell us the first game you saw live and who took you.", music: "Fan stories: the song tied to one moment in your life, and the year.", entertainment: "The first time you saw this film: where were you?", general: "A small family tradition you still keep." } },
-  V: { tactic: "Two to nine real options on the image; ask for one pick plus one reason. Never vote by reaction.",
+  V: { tactic: "Two to nine real options on the image; make one meaningful trade-off clear. Never vote by reaction.",
     examples: { sports: "Pick one quarterback for one drive, and why.", music: "Which live performance wins: 1974 or 1999?", entertainment: "Nine roles, one pick.", news: "Which of these three proposals should come first?" } },
   E: { tactic: "One true human moment told in 20–60 words; the photo carries the emotion. No asks.",
     examples: { sports: "The moment after the final whistle, before anyone said a word.", music: "Backstage, minutes before her first Opry show." } },
@@ -51,12 +51,25 @@ const recipes: Record<Role, Recipe> = {
   J: { tactic: "Link post on a turning point: caption gives the turning point; the comment promises the context or timeline the article adds, then \"Full story: <URL>\".", examples: {} },
 };
 
-export function slotPlaybook(role: Role, topic?: string) {
+export function slotPlaybook(role: Role, topic?: string, event = false, pair?: string) {
+  if (event && role === "V") return "Use the event design on the image. Line 2 of the caption asks readers to choose between real options tied to this event. Never vote by reaction.";
+  if (event && (role === "Q" || role === "C")) return "Use the event design on the image. Ask one specific question about the occasion in line 2 of the caption.";
+  if (role === "V" && pair) {
+    const choice = pair === "L04:MATCHUP" ? "Show exactly two named choices, one per side."
+      : pair === "L09:INFO" ? "Show nine choices A–I. Give the key in the first comment."
+      : pair === "L20:INFO" ? "Compare nine verified screen roles in year order. Invite one pick."
+      : "Show two short options in the overlay.";
+    return choice + " Make the trade-off clear. Never vote by reaction.";
+  }
   const r = recipes[role], g = topicGroup(topic);
-  const example = r.examples[g] ?? r.examples.general;
+  if (g === "news" && ["E", "S", "N", "G"].includes(role))
+    return "Name the verified action and source. Explain one consequence for the affected group and what is still uncertain. Keep the tone neutral.";
+  if (g === "general" && ["E", "S", "N", "G"].includes(role))
+    return "Use a concrete observation from this Page's subject. Give the conditions, a useful comparison and the limits of the evidence.";
+  const example = ["Q", "C", "V", "I", "J"].includes(role) ? undefined : r.examples[g];
   return r.tactic + (example ? " Example: " + example : "");
 }
 
-export const playbookRule = "Reference Pages win with one much-loved person, a true story where something was at stake, the point said in the first line and a photo that needs no explaining. Family and loss beat trivia about works; shouting in capitals and \"it proves…\" lines do worse than plain sentences. Each slot's playbook has the compliant version of their other tactics. Never invent news (especially illness or death of real people), never shorten or redirect links, never generate images of real identifiable people.";
+export const playbookRule = "Use the reference technique that fits this audience. Each slot's playbook has the compliant version of their other tactics. Never invent news (especially illness or death of real people), never shorten or redirect links, never generate images of real identifiable people.";
 
 export const linkFormula = "Link posts: a specific, true headline (a name, number or year; first line may be capitalised). Banned: SHOCKING, you won't believe, BREAKING for non-breaking news, and bare pointers such as read more below, check the comments or link below. Caption states the core fact and may end with one honest pointer that names the specific extra the article adds. First comment: one new detail, one concrete promise of what the full article adds, then \"Full story: <URL>\" using only the URL returned by the Page's blog workflow, never a shortener or redirect. Pin that comment once posted.";

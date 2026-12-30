@@ -1,3 +1,4 @@
+import { splitPastedFanComments } from "./commentReplyBrief.js";
 import { FB_COMMENT_REPLY_CONSTANTS } from "../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../lib/jsonStringify.js";
 import { storageUtils } from "../../../lib/storage.js";
@@ -109,6 +110,13 @@ export function createEmptyCommentReplyDraft(hasWebLink: boolean): PersistedComm
   };
 }
 
+function matchingReplies(input: string, raw: unknown, tone: unknown, hasLink: boolean) {
+  if (tone === "link" && !hasLink) return [];
+  const items = sanitizeReplyItems(raw);
+  const comments = splitPastedFanComments(input);
+  return items.length === comments.length && items.every((item, i) => item.fanComment === comments[i]) ? items : [];
+}
+
 // Hydrates per-post comment reply state by merging instant localStorage draft with persisted post.json session.
 export function hydrateCommentReplyDraft(
   post: FacebookPost,
@@ -126,9 +134,9 @@ export function hydrateCommentReplyDraft(
     const hasLocalPayload = localComments.trim().length > 0 || localItems.length > 0;
 
     if (hasLocalPayload && (!diskSession || localUpdatedAt >= diskUpdatedAt)) {
-      const items = localItems.length > 0 ? localItems : sanitizeReplyItems(diskSession?.items);
+      const items = matchingReplies(localComments, localItems, storedRaw.appliedTone ?? storedRaw.tone, hasWebLink);
       return {
-        commentsInput: localComments || String(diskSession?.commentsText || ""),
+        commentsInput: localComments,
         tone: sanitizeTone(storedRaw.tone, hasWebLink),
         appliedTone: sanitizeTone(storedRaw.appliedTone ?? storedRaw.tone, hasWebLink),
         items,
@@ -141,7 +149,7 @@ export function hydrateCommentReplyDraft(
   }
 
   if (diskSession) {
-    const diskItems = sanitizeReplyItems(diskSession.items);
+    const diskItems = matchingReplies(diskSession.commentsText, diskSession.items, diskSession.tone, hasWebLink);
     const diskTone = sanitizeTone(diskSession.tone, hasWebLink);
     if (String(diskSession.commentsText || "").trim().length > 0 || diskItems.length > 0) {
       return {

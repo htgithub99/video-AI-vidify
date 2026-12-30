@@ -184,6 +184,28 @@ export function pageAudience(page: FacebookPage, posts: readonly FacebookPost[],
     golden, formats: golden ? ["golden", ...guide.formats] : guide.formats };
 }
 export type PageAudience = ReturnType<typeof pageAudience>;
+// Never pass this writing projection to calendar or link-budget decisions.
+export function writingAudience(a: PageAudience, p: import("./editorialProfile.js").EditorialProfile): PageAudience {
+  if (p.lens === "film") return {
+    ...a,
+    audience: "Người yêu phim và khán giả quan tâm đến cuộc đời, tác phẩm và sự nghiệp của diễn viên",
+    angle: "Chọn câu chuyện đáng kể về phim hoặc con người gắn với màn ảnh. Có thể kể một kỷ niệm, tình bạn, gia đình, hành động tử tế, biến cố hoặc dấu mốc có nguồn. Tránh tiết lộ kết phim.",
+    visual: "Ảnh đúng người, thời kỳ và sự kiện. Phân biệt cảnh phim và đời thực.",
+    sources: "Hãng phim, phỏng vấn gốc, tư liệu giải thưởng và phát ngôn công khai",
+    questions: [...a.questions, "Khoảnh khắc ngoài màn ảnh", "Tình bạn giữa các nghệ sĩ", "Ký ức khán giả"],
+    formats: [...new Set([...a.formats, "family"])],
+  };
+  if (p.lens === a.topic) return a;
+  return {
+    ...a, ...(p.editorialTopic !== a.topic ? guides[p.editorialTopic] : {}),
+    topic: p.editorialTopic, reference: "Gợi ý biên tập · " + p.source, angle: p.angle,
+    ...(p.lens === "relationships" ? {
+      label: "Quan hệ ngoài đời", audience: "Độc giả quan tâm đến tình bạn, hôn nhân và gia đình",
+      questions: ["Một cử chỉ giữa hai người", "Kỷ niệm về người đồng hành", "Cách họ hỗ trợ nhau"],
+    } : {}),
+  };
+}
+
 export function audienceBrief(a: PageAudience) {
   const evidence = a.themes.map(t => t.name + " (" + t.measured + " bài) · " + [t.reactions, t.comments, t.shares].join(" / "));
   return [

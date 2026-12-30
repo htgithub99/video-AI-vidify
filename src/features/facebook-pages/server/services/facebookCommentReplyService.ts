@@ -17,6 +17,8 @@ import {
   buildCommentReplyPrompt,
   normalizeCommentReplyItems,
   splitPastedFanComments,
+  replyInputError,
+  hasReplyLink,
 } from "../../lib/commentReplyBrief.js";
 
 const ALLOWED_TONE_SET = new Set<string>(FB_COMMENT_REPLY_CONSTANTS.ALLOWED_TONES);
@@ -33,6 +35,8 @@ const validateCommentReplyRequest = (
   if (fanComments.length === 0) {
     throw new Error(FB_VIA_ERRORS.COMMENT_REPLY_EMPTY_INPUT);
   }
+  const error = replyInputError(fanComments);
+  if (error) throw new Error(error);
   const candidateTone = String(rawInput?.tone || FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE).trim();
   const tone: FacebookCommentReplyTone = ALLOWED_TONE_SET.has(candidateTone)
     ? (candidateTone as FacebookCommentReplyTone)
@@ -95,7 +99,7 @@ export async function executePostCommentReplyGeneration(
 ): Promise<FacebookGenerateCommentReplyResult> {
   const { fanComments, tone } = validateCommentReplyRequest(params.rawInput);
   const effectiveTone: FacebookCommentReplyTone =
-    tone === "link" && !params.hasWebLink ? FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE : tone;
+    tone === "link" && !(params.hasWebLink && hasReplyLink(params.targetPost)) ? FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE : tone;
   const effectiveImageText = String(params.targetPost.imageText || "").trim();
 
   const prompt = buildCommentReplyPrompt({
@@ -177,7 +181,7 @@ export async function executePostCommentReplyGeneration(
         fanComments,
         effectiveTone,
       );
-      if (fastItems.length > 0) {
+      if (fastItems.length === fanComments.length) {
         return {
           items: fastItems,
           provider: String(
@@ -210,7 +214,7 @@ export async function executePostCommentReplyGeneration(
 
   const parsedPayload = extractReplyJsonPayload(String(response?.text || ""));
   const items = normalizeCommentReplyItems(parsedPayload, fanComments, effectiveTone);
-  if (items.length === 0) {
+  if (items.length !== fanComments.length) {
     throw new Error(FB_VIA_ERRORS.COMMENT_REPLY_AI_FAILED);
   }
 

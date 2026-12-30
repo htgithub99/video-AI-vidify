@@ -87,7 +87,8 @@ const couples = plan("Timeless Starlight Stories", niches.couples, "launch"), fi
 assert.match(couples, /Optional tribute: Clint Eastwood/); assert.match(film, /P0 still open: Clint Eastwood \(core subject\)/);
 assert.match(couples, /Already placed in slots: Denzel Washington[^\n]*missed yesterday, so a belated wish/);
 assert.match(couples, /"allowedPairs":\["L01:BIRTHDAY","L02:BIRTHDAY","L13:BIRTHDAY"\][^\n]*-PersonName 'Denzel Washington' -Age 72 -Belated/);
-assert.match(couples, /Rose or Carl\?/); assert.doesNotMatch(film, /Rose or Carl\?/);
+assert.match(couples, /EDITORIAL LENS \[relationships\]/); assert.match(film, /EDITORIAL LENS \[film\]/);
+assert.doesNotMatch(couples + film, /Rose or Carl\?/);
 assert.match(film, /Mary Tyler Moore would have turned 90[^\n]*?Happy heavenly birthday[^\n]*?Line 2 of the caption is the question/);
 assert.match(film, /birthday · Remembered on their birthday/); assert.doesNotMatch(film, /a warm birthday wish/);
 const tributePost = post({ order: 15, viaId: "v", pageFolder: "Silver Screen Keepsakes", folderName: "015", postedAt: "2026-12-29T03:45:00Z", contentFormat: "tribute", caption: "Clint Eastwood had a thank-you just for his mom.", metrics: { reactions: 2, comments: 0, shares: 0, reach: 0 } as never });
@@ -175,4 +176,10 @@ assert.ok(codes("Tom Hanks saw her on TV first.", { role: "S", notes: "Photo sub
 assert.ok(codes("Happy 72nd birthday, Denzel Washington!", { contentFormat: "birthday", imageText: "HAPPY BIRTHDAY", scheduledAt: "2026-12-28T01:30:00Z", notes: "Event date: 2026-12-28" }).includes("too-early"));
 assert.deepEqual(codes("Happy 72nd birthday, Denzel Washington!\n\nPauletta turned him down before she finally said yes. Forty-three years later, they're still side by side.", { role: "E", contentFormat: "birthday", imageText: "HAPPY 72ND BIRTHDAY", scheduledAt: "2026-12-29T01:15:00Z", notes: "Photo subjects: Denzel Washington, Pauletta Washington · Event date: 2026-12-28" }), []);
 assert.ok(checkDay([{ caption: "A?", post: { notes: "Shape: scene", role: "S" } }, { caption: "B?", post: { notes: "Shape: scene", role: "E" } }]).length === 2);
+assert.ok(codes("A summer afternoon.", {layoutId:"L05", imageStyle:"CLEAN", imageText:"HELLO"}).includes("clean-text"));
+for (const count of [2,3,4,5,6]) {
+  const notes = "Photos: " + Array.from({length:count}, (_,i) => (i+1)+") Studio session 1975").join("; ");
+  for (const layoutId of ["L05", "L10"]) assert.equal(codes("Studio session.", {notes, layoutId, imageSourceMode:"REAL_HD"}).includes("photo-count"),
+    layoutId === "L05" ? count !== 3 : count < 3 || count > 5);
+}
 console.log("PASS event radar: " + eventCalendar.length + " dates, US-day slots, Page scope, own events, " + briefs + " briefs, caption check");

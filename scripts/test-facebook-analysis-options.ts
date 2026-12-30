@@ -1,3 +1,4 @@
+import { linkBudget } from "../src/features/facebook-pages/lib/linkAccounting.js";
 import assert from "node:assert/strict";
 import { analysisFailure, failureText } from "../src/features/facebook-pages/lib/analysisFailure.js";
 import { readFile, writeFile } from "node:fs/promises";
@@ -42,7 +43,7 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  const controller=new AbortController();
  const stages:string[]=[];
  const run=generateAndSaveFacebookAiMarketingPlan({page,posts:measuredPosts,pageFolderPath,signal:controller.signal,onProgress:p=>stages.push(p.stage+"/"+p.total),
- analysisOptions:{showChrome:mode==="news" || mode==="off",targetDate:mode==="news"?vnPlanDate(now,2):undefined,mix:{total:1,engagement:0,links:0},newsHours:mode==="off"?undefined:24},
+ analysisOptions:{mode:mode==="news"?"traffic":"auto",showChrome:mode==="news" || mode==="off",targetDate:mode==="news"?vnPlanDate(now,2):undefined,mix:{total:1,engagement:0,links:0},newsHours:mode==="off"?undefined:24},
  aiDeps:{runChromeChat:async r=>{
    calls++;assert.equal(r.allowFallback,false);assert.equal(r.chromeHeadless,mode!=="news" && mode!=="off");
    const research=r.workerId.endsWith("-news");
@@ -64,7 +65,7 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
      throw Object.assign(new Error("chat_planning_invalid_json_response"),{diagnostics:{lastCandidate:mode==="malformed"?"truncated {":textOnly}});
    if(research && mode==="noBrowser") return {provider:AiPlanningFallbackProvider.GeminiChat,text:'{"status":"unavailable","sources":[]}'};
    if(!research && ["textOnly","directText","noBrowser","textBased"].includes(mode)) assert(r.prompt.includes("Tất cả bài dùng sourceId=0"));
-   if (!research) assert(r.prompt.includes("Mọi bài, kể cả bài thường và bài gắn link"));
+   if (!research) assert(r.prompt.includes("Mỗi bài có một mục tiêu chính theo writingGoal") && r.prompt.includes("EDITORIAL LENS"));
    if (!research) assert(r.prompt.includes("hashtags (mảng chuỗi)"));
    const result=research?{dailyTotal:mode==="off"?1:2,sources:mode==="empty"?[]:[src]}:{slots:[1,2].map(slotNumber=>({slotNumber,sourceId:mode==="news"&&slotNumber===1?1:0,sampleEnglishCaption:slotNumber===1?"Which part of the Chiefs offense would you change before their next game?":"Kansas City fans have plenty to discuss about the offensive line and how better protection could give the quarterback more time to make decisions.",sampleFirstComment:"The offensive line would be my first priority.",hashtags:slotNumber===1?["#ChiefsKingdom","NFL","Football"]:["#Chiefs", "NFL", "#viral", "#nfl", "Patrick Mahomes"],topicAndHookAngle:"Góc nhìn mới",blogTopicAndAngle:"Phân tích trận đấu"}))};
    return {provider:AiPlanningFallbackProvider.GeminiChat,text:JSON.stringify(result)};
@@ -90,12 +91,13 @@ for(const mode of ["off","news","empty","cancel","textOnly","noBrowser","malform
  assert(plan.productionBriefMarkdown.includes(displayPlanDate(expectedDate)));
  assert.equal(plan.slots.filter(s=>!!s.newsSource).length,mode==="news"?1:0);
  assert.equal(plan.productionBriefMarkdown.includes(src.url),mode==="news");
- assert(plan.slots.every(slot=>slot.captionDirection.includes("bình luận, chia sẻ và cảm xúc")));
+ assert(plan.slots.every(slot=>slot.captionDirection.includes(slot.isLinkSlot ? "Lý do đọc tiếp" : "bình luận, chia sẻ và cảm xúc")));
  assert.equal(plan.slots[0].postCategory,"ENGAGEMENT");
  assert.equal(plan.slots[0].sampleEnglishCaption,"Which part of the Chiefs offense would you change before their next game?");
- assert.equal(plan.slots[1].isLinkSlot,true);
+ const expectLink = mode==="news" || linkBudget(measuredPosts,expectedDate,now,"auto",undefined,undefined,false,"sports").remaining > 0;
+ assert.equal(plan.slots[1].isLinkSlot,expectLink);
  assert.equal(plan.slots[1].sampleEnglishCaption,"Kansas City fans have plenty to discuss about the offensive line and how better protection could give the quarterback more time to make decisions.\n\n#Chiefs #NFL");
- assert.equal(plan.slots[1].sampleFirstComment,"[LINK_BLOG]");
+ assert.equal(plan.slots[1].sampleFirstComment,expectLink?"[LINK_BLOG]":"The offensive line would be my first priority.");
  assert(plan.productionBriefMarkdown.includes(plan.slots[1].sampleEnglishCaption));
 }
 const folder=await mkdtemp(join(tmpdir(),"fb-refusal-"));

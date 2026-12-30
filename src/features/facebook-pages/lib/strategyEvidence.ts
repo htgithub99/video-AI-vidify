@@ -1,6 +1,7 @@
 import type { FacebookPost as Post } from "../../../types/facebookVia.js";
 import { clicks, isLink, linkType, median, published } from "./marketingAnalytics.js";
 import { checkpoint, hour } from "./smartScan.js";
+import { referenceUse } from "./captionReference.js";
 import { captionWordCount } from "./pageEditorial.js";
 
 const metrics = ["reactions", "comments", "shares", "clicks"] as const;
@@ -60,6 +61,14 @@ export function pageStandouts(recent: Post[], now: number) {
       format:p.publishedWithoutImage ? "text" : p.contentKind, comparisons:comparisons.length ? comparisons : undefined};
   });
   return {posts:[...examples], rows};
+}
+
+// Rank each cohort separately so a popular non-link post never displaces a link example.
+// Unknown placement and too-young snapshots cannot establish comparable results.
+export function editorialStandouts(recent: Post[], now: number) {
+  const eligible = recent.filter(p => referenceUse(p,now) === "writing");
+  const groups = [false, true].map(linked => pageStandouts(eligible.filter(p => isLink(p) === linked), now));
+  return { rows: groups.flatMap(g => g.rows), posts: groups.flatMap(g => g.posts) };
 }
 
 export function angleSummary(p: Post) {

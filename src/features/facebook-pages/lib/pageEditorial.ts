@@ -1,3 +1,4 @@
+import { storySignals, storyMatch } from "./captionReview.mjs";
 import type { FacebookPost, PageGrowthMode } from "../../../types/facebookVia.js";
 import { checkpoint, features } from "./smartScan.js";
 import { isLink, linkType, median, period, published } from "./marketingAnalytics.js";
@@ -12,7 +13,7 @@ export const editorialGoals: Record<PageGrowthMode, string> = {
   growth: "Cho người mới đủ bối cảnh, ưu tiên chi tiết hữu ích hoặc cảm xúc đáng chia sẻ.",
   traffic: "Trả lời ý chính ngay trên Page. Blog bổ sung bằng chứng hoặc diễn biến, không giấu đáp án.",
   steady: "Giữ giọng quen thuộc và chủ đề ổn định, mỗi lần chỉ thử thay một yếu tố.",
-  link_push: "Trả lời giá trị chính ngay trên Page rồi dùng hai bài web để mở rộng chủ đề và đo traffic. Mỗi bài link phải có một câu hỏi dễ trả lời để kéo bình luận và một lợi ích cụ thể khiến người đọc muốn mở bài blog.",
+  link_push: "Nêu giá trị chính ngay trên Page. Chỉ dẫn sang web ở các vị trí có link trong lịch. Mỗi bài có lý do đọc riêng, chỉ hỏi khi phù hợp.",
 };
 
 export function captionRange(strategy: string, launch: boolean, context: boolean): [number, number] {
@@ -86,6 +87,18 @@ type CopyRules = { wordRange?: [number, number]; slotNumber: number; strategy?: 
 type Row = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const opening = (s: string) => words(s.toLowerCase()).slice(0, 5).join(" ");
+// Detect the same body behind a reworded opening without blocking a new story about the same person.
+function storyKey(caption: string) {
+  const tail = key(sentences(caption).slice(1).join(" "));
+  return tail.split(" ").length >= 12 ? tail : undefined;
+}
+// Match distinctive questions and payoffs even when the lead and body both change.
+function repeatKeys(caption: string) {
+  const lines = sentences(caption);
+  const endings = lines.filter((s, i) => s.includes("?") || i === lines.length - 1)
+    .filter(s => words(s).length >= (s.includes("?") ? 6 : 9)).map(key);
+  return [...new Set([storyKey(caption), ...endings].filter((s): s is string => !!s))];
+}
 const specificClaim = /\b(?:19|20)\d{2}\b|\b(?:yesterday|today|breaking|record-breaking|won|awards?)\b|\b\d+[-–:]\d+\b/i;
 const command = /^(?:tell us|let us know|share your|drop your|comment below)\b/i;
 
@@ -95,43 +108,30 @@ const command = /^(?:tell us|let us know|share your|drop your|comment below)\b/i
 const unsourcedClaim = (value: string, spec: CopyRules, sourced: boolean) =>
   !sourced && !spec.isLinkSlot && specificClaim.test(value);
 
-function copyOptions(row: Row, spec: CopyRules, sourced: boolean, fallback = false) {
+function copyOptions(row: Row, spec: CopyRules, sourced: boolean) {
   const engagement = spec.strategy === "Engagement";
   const [min, max] = spec.wordRange ?? [1, 320];
   const raw = body(text(row.sampleEnglishCaption));
   if (text(row.factCheck) || unsourcedClaim(raw, spec, sourced)) return [];
-  const candidates = new Set([raw]);
-  if (engagement && !fallback) {
-    const lines = sentences(raw);
-    const lead = lines.find((s) => !s.includes("?") && !command.test(s) && /[.!]$/.test(s));
-    for (const q of [body(text(row.engagementQuestion)), ...lines, ...sentences(pageCaption(text(row.sampleFirstComment)))]) {
-      if (!q.includes("?")) continue;
-      if (lead) candidates.add(lead + "\n\n" + q);
-      candidates.add(q);
-    }
-  }
-  const options = [];
-  for (const caption of candidates) {
-    const n = words(caption).length;
-    if (n < min || n > max) continue;
-    if (unsourcedClaim(caption, spec, sourced)) continue;
-    if (/\[LINK_BLOG\]|@followers/i.test(caption)) continue;
-    if (engagement && ((caption.match(/\?/g)?.length ?? 0) !== 1 || caption.indexOf("?") >= 150)) continue;
-    const captionKey = key(caption);
-    const comment = sentences(pageCaption(text(row.sampleFirstComment)))
-      .filter((s) => {
-        const k = key(s);
-        if (!k || captionKey.includes(k) || k.includes(captionKey)) return false;
-        if (engagement && (s.includes("?") || command.test(s))) return false;
-        if (/\[LINK_BLOG\]|@followers/i.test(s)) return false;
-        return sourced || !unsourcedClaim(s, spec, sourced);
-      })
-      .join(" ");
-    if (engagement && !comment) continue;
-    const hashtags = [...captionTags(text(row.sampleEnglishCaption)), ...(Array.isArray(row.hashtags) ? row.hashtags : [])];
-    options.push({ row, caption, hashtags, comment, opening: opening(caption) });
-  }
-  return options;
+  // Keep a complete candidate. Never lift a question out of a comment or splice out the payoff.
+  const n = words(raw).length;
+  if (n < min || n > max || /\[LINK_BLOG\]|@followers/i.test(raw)) return [];
+  if (engagement && (raw.match(/\?/g)?.length ?? 0) !== 1) return [];
+  const captionKey = key(raw);
+  // Legacy plans may have a seed reply, not a description of the article.
+  const originalComment = text(row.sampleFirstComment);
+  const linkDraft = !spec.isLinkSlot || /\[LINK_BLOG\]/i.test(originalComment);
+  const comment = sentences(pageCaption(linkDraft ? originalComment.replace(/\[LINK_BLOG\]/gi, "") : ""))
+    .filter((s) => {
+      const k = key(s);
+      if (!k || captionKey.includes(k) || k.includes(captionKey)) return false;
+      if (engagement && (s.includes("?") || command.test(s))) return false;
+      return !/@followers/i.test(s) && !unsourcedClaim(s, spec, sourced);
+    })
+    .join(" ");
+  if (engagement && !comment) return [];
+  const hashtags = [...captionTags(text(row.sampleEnglishCaption)), ...(Array.isArray(row.hashtags) ? row.hashtags : [])];
+  return [{ row, caption: raw, hashtags, comment, opening: opening(raw) }];
 }
 
 // Try combinations in memory. A later post may need the first post to use its alternate.
@@ -161,14 +161,15 @@ export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sou
       if (!variant) return [];
       const id = Number(variant.row.sourceId ?? 0);
       if (!Number.isInteger(id) || id < 0 || id > sourceCount) return [];
-      return copyOptions(variant.row, variant.spec, id > 0, fallback);
+      return copyOptions(variant.row, variant.spec, id > 0);
     });
-    options.sort((a, b) => Number(a.caption !== body(text(a.row.sampleEnglishCaption))) - Number(b.caption !== body(text(b.row.sampleEnglishCaption))));
     if (!options.length) throw new Error("Bài " + spec.slotNumber + " chưa đạt yêu cầu. Đã giữ kế hoạch cũ.");
     return options;
   });
   const result: Row[] = [];
   const used = new Set(recentCaptions.map(c=>opening(body(c))).filter(Boolean));
+  const stories = new Set(recentCaptions.flatMap(c => repeatKeys(body(c))));
+  const prior = recentCaptions.map(storySignals);
   const sources = new Set<number>();
   function pick(i: number): boolean {
     if (i === choices.length) return true;
@@ -176,17 +177,24 @@ export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sou
       const row = option.row;
       const id = Number(row.sourceId ?? 0);
       if (id && sources.has(id)) continue;
-      if (used.has(option.opening)) continue;
+      const keys = repeatKeys(option.caption);
+      if (used.has(option.opening) || keys.some(k => stories.has(k))) continue;
+      const signals = storySignals(option.caption);
+      if (prior.some(other => storyMatch(signals, other) === "strong")) continue;
+      prior.push(signals);
+      for (const k of keys) stories.add(k);
       used.add(option.opening);
       if (id) sources.add(id);
       result[i] = { ...row, hashtags: option.hashtags, sampleEnglishCaption: option.caption, sampleFirstComment: option.comment };
       if (pick(i + 1)) return true;
+      prior.pop();
       used.delete(option.opening);
+      for (const k of keys) stories.delete(k);
       sources.delete(id);
     }
     return false;
   }
-  if (!pick(0)) throw new Error("Trùng mở bài hoặc nguồn tin. Đã giữ kế hoạch cũ.");
+  if (!pick(0)) throw new Error("Trùng mở bài, nội dung, câu hỏi, kết bài hoặc nguồn tin. Đã giữ kế hoạch cũ.");
   return result;
 }
 

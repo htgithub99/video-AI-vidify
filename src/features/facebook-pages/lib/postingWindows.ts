@@ -1,5 +1,6 @@
 import type { FacebookPost } from "../../../types/facebookVia.js";
 import { published, isLink } from "./marketingAnalytics.js";
+import { actualLayout } from "./photoLayouts.js";
 import { scanKey } from "./smartScan.js";
 
 const minute = 60000;
@@ -22,14 +23,14 @@ export function commitments(posts: readonly FacebookPost[], date: string) {
     if (id && seen.has(id)) return [];
     if (id) seen.add(id);
     const imageSourceMode = p.publishedWithoutImage ? undefined : p.imageSourceMode ?? (p.isAiImage ? "AI use, type unknown" : undefined);
-    return [{ minute: m, status: p.status, imageSourceMode, link: holdsLink(p), pair: !p.publishedWithoutImage && p.layoutId && p.imageStyle ? p.layoutId + ":" + p.imageStyle : undefined }];
+    return [{ minute: m, album: !p.publishedWithoutImage && actualLayout(p) === "L10", status: p.status, imageSourceMode, link: holdsLink(p), pair: !p.publishedWithoutImage && p.layoutId && p.imageStyle ? p.layoutId + ":" + p.imageStyle : undefined }];
   });
   const day = entries.filter((x) => x.minute >= 0 && x.minute < 1440);
   return { busy: entries.map((x) => x.minute), count: day.length, hasAi: day.some((x) => x.imageSourceMode === "AI_GENERATED"), links: day.filter((x) => x.link).length, booked: day.map((x) => ({ ...x, time: clock(Math.floor(x.minute)) })) };
 }
 // Existing posts stay fixed. Pick the earliest free slot in each run, leaving
 // one non-link post between placements, including previously scheduled links.
-export function separatedLinkSlots(booked: ReturnType<typeof commitments>["booked"], times: string[], limit: number) {
+export function separatedLinkSlots(booked: readonly {minute:number; link:boolean}[], times: readonly string[], limit: number) {
   const slots = [
     ...booked.map(p => ({ minute: p.minute, link: p.link, candidate: false })),
     ...times.map(time => ({ minute: minuteOf(time), link: false, candidate: true })),
@@ -43,6 +44,13 @@ export function separatedLinkSlots(booked: ReturnType<typeof commitments>["booke
   }
   return selected;
 }
+// Only new placements are movable. Two pre-existing links never invalidate an unrelated addition.
+export function linksSeparated(booked: readonly {minute:number; link:boolean}[], additions: readonly {timeVn:string; isLinkSlot:boolean}[]) {
+  const all = [...booked.map(p => ({minute:p.minute, link:p.link, added:false})),
+    ...additions.map(p => ({minute:minuteOf(p.timeVn), link:p.isLinkSlot, added:true}))].sort((a,b) => a.minute-b.minute);
+  return !all.some((p,i) => p.link && all[i-1]?.link && (p.added || all[i-1].added));
+}
+
 export function fitsWindow(m: number, date: string, now: number, busy: readonly number[]) {
   return m >= 420 && m <= 1410 && Date.parse(date + "T00:00:00+07:00") + m * minute >= now + preparation * minute && busy.every((t) => Math.abs(t - m) >= spacing);
 }

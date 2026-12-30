@@ -7,7 +7,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { analysisFailure, isAnalysisFailure } from "../../lib/analysisFailure.js";
 import { blogLink } from "../../lib/linkDraft.js";
 import { publicationStamp } from "../../lib/linkAccounting.js";
-import { cleanWeb, isLink, samples } from "../../lib/marketingAnalytics.js";
+import { hasReplyLink } from "../../lib/commentReplyBrief.js";
+import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
 import { pageAudience } from "../../lib/pageAudience.js";
 import { execFile } from "child_process";
 import fs from "fs";
@@ -1486,7 +1487,7 @@ export async function generateFacebookPostCommentReplies(
   if (!targetPost) throw new Error(FB_VIA_ERRORS.POST_NOT_FOUND);
 
   const audience = pageAudience(page, facebookPosts);
-  const hasWebLink = isLink(targetPost) || Boolean(targetPost.blogUrl.trim());
+  const hasWebLink = hasReplyLink(targetPost);
 
   const generated = await executePostCommentReplyGeneration({
     pageName: page.name,

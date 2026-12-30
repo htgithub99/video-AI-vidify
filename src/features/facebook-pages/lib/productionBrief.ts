@@ -13,7 +13,7 @@ const photoSteps = [
 ].join("\n");
 
 // These are instructions for the receiving assistant. Copying never writes to a Page.
-export function productionBrief(page: FacebookPage, posts: readonly FacebookPost[], target: FacebookPost | undefined, allowWeb: boolean, documentary: boolean) {
+export function productionBrief(page: FacebookPage, posts: readonly FacebookPost[], target: FacebookPost | undefined, allowWeb: boolean, documentary: boolean, lens = "general") {
   const root = page.folderPath?.replace(/\\/g, "/").replace(/\/+$/, "");
   const validRoot = root && /^(?:[a-z]:)?\/[^/]/i.test(root) && !/(?:^|\/)\.{1,2}(?:\/|$)|[\r\n]/.test(root);
   const scope = validRoot ? "Page directory: " + root : "Page directory unavailable. Return files as deliverables only. Never guess a destination.";
@@ -53,7 +53,7 @@ export function productionBrief(page: FacebookPage, posts: readonly FacebookPost
         ? "No remaining link quota. WAIT or SKIP only. Do not create files."
         : "All choices have zero link allowance. Create Facebook posts only. No blog, link placeholder, URL or traffic CTA in public copy.",
   );
-  if (!target) parts.push("Caption and image check (after saving, from the Dựng Phim AI project folder): node scripts/check-facebook-post.mjs \"<post folder 1>\" \"<post folder 2>\" … It only reports. Fix what it is right about, keep what you can justify, and add one line \"Check: …\" to notes. If Node is unavailable, go through SAY IT EARLY, SOUND LIKE A PERSON and IMAGE TELLS THE SAME STORY by hand.");
+  if (!target) parts.push("Caption and image check (after saving, from the Dựng Phim AI project folder): node scripts/check-facebook-post.mjs --lens="+lens+" \"<post folder 1>\" \"<post folder 2>\" … It only reports. Fix what it is right about, keep what you can justify, and add one line \"Check: …\" to notes. If Node is unavailable, go through SAY IT EARLY, SOUND LIKE A PERSON and IMAGE TELLS THE SAME STORY by hand.");
   parts.push(
     "Before finishing, reopen every new file, parse JSON, check caption and comment sections, time and date, duplicates, image dimensions, count and references. Then open each finished media file at full size and look at every cell on its own: the right person, the right work and year, the whole head and shoulders inside the cell, eyes sharp, no face under text. One wrong or soft cell means that photo is replaced and the image rendered again. Fix errors in your own new work. Report a short Vietnamese summary with per-item status, time, actual paths and image previews when available. Only mark verified outputs complete.",
     "If permissions, tools, sources or assets are missing, finish all feasible work now, deliver the complete available copy and files inline or as downloads, and identify exactly what remains. Do not claim unsaved files, leave broken posts in the Page, or end by asking whether to start production.",

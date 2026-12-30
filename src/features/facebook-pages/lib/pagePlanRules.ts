@@ -180,7 +180,7 @@ export function allowedPairs(role:Role, documentary:boolean, albumTaken:boolean)
 }
 
 export function assignSlots(roles: Role[], booked: ReturnType<typeof commitments>["booked"], times: string[],
-  remaining: number, push: boolean, documentary: boolean, albumTaken: boolean) {
+  remaining: number, push: boolean, documentary: boolean, albumTaken: boolean, practical = documentary) {
   const open = [...roles];
   // Consume the matching role first. Legacy posts can lack metadata.
   for (const p of [...booked].sort((a,b)=>Number(b.link)-Number(a.link))) {
@@ -189,12 +189,13 @@ export function assignSlots(roles: Role[], booked: ReturnType<typeof commitments
     if (open.length) open.splice(Math.max(index,0),1);
   }
   const eligible = open.filter(linkRole).slice(0,remaining);
-  const links = push ? separatedLinkSlots(booked,times,eligible.length) :
+  const alternate = push || (eligible.length > 0 && booked.some(p => p.link));
+  const links = alternate ? separatedLinkSlots(booked,times,eligible.length) :
     times.filter((_,i)=>linkRole(open[i])).slice(0,remaining);
   const others = open.filter(r=>!linkRole(r));
   return times.map((time,i)=>{
     let role = open[i];
-    if (push) role = links.includes(time) ? eligible.shift()! : others.shift() ?? "Q";
+    if (alternate) role = links.includes(time) ? eligible.shift()! : others.shift() ?? "Q";
     if (linkRole(role) && !links.includes(time)) {
       // A link role cannot occupy a non-link slot. Prefer the remaining
       // non-link role from the same daily plan before the generic question.
@@ -202,6 +203,10 @@ export function assignSlots(roles: Role[], booked: ReturnType<typeof commitments
       role = fallback ?? (role === "I" ? "G" : "S");
     }
     const [purpose,metric] = formats[role];
-    return {time,role,purpose,metric,allowedPairs:allowedPairs(role,documentary,albumTaken)};
+    const focus = practical && role === "C" ? "Ask about one practical experience relevant to the evidence"
+      : practical && role === "E" ? "Show one observable detail and its effect in 20–60 words"
+      : practical && role === "S" ? "Explain a documented change, its context and who or what it affects"
+      : purpose;
+    return {time,role,purpose:focus,metric,allowedPairs:allowedPairs(role,documentary,albumTaken)};
   });
 }

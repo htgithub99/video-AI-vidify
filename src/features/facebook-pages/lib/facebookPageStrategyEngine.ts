@@ -1,7 +1,8 @@
 import { engagementBait } from "./engagementBait.js";
 import { captionRange, editorialGoals, pageTimes, preferContext } from "./pageEditorial.js";
 import {scanKey,movement,linkTiming,checkpoint} from "./smartScan.js";
-import { commitments } from "./postingWindows.js";
+import { linkBudget } from "./linkAccounting.js";
+import { commitments, separatedLinkSlots } from "./postingWindows.js";
 import { dailyMixForVolume, developmentSchedule } from "./pageDevelopment.js";
 import { audienceBrief, belongsToPage, pageAudience, type PageAudience } from "./pageAudience.js";
 import { hashtagRule } from "./pageHashtags.js";
@@ -214,8 +215,9 @@ export function resolveLinkSlotCommentPair(
   const fallbackDomain = (options?.fallbackDomainHint || "<URL bài blog của Page>").trim();
   const subject = (options?.subjectLabel || "this story").trim();
 
-  const firstHasUrl = /https?:\/\/\S+/i.test(firstRaw) || /^read\s+more\s*:/i.test(firstRaw);
-  const secondHasUrl = /https?:\/\/\S+/i.test(secondRaw) || /^read\s+more\s*:/i.test(secondRaw);
+  const placeholder = /\[LINK_BLOG\]/i;
+  const firstHasUrl = placeholder.test(firstRaw) || /https?:\/\/\S+/i.test(firstRaw) || /^read\s+more\s*:/i.test(firstRaw);
+  const secondHasUrl = placeholder.test(secondRaw) || /https?:\/\/\S+/i.test(secondRaw) || /^read\s+more\s*:/i.test(secondRaw);
 
   const rawLinkCandidate = firstHasUrl ? firstRaw : secondHasUrl ? secondRaw : fallbackDomain;
   const rawSeedCandidate =
@@ -228,7 +230,9 @@ export function resolveLinkSlotCommentPair(
   const urlHit = /https?:\/\/[^\s"'<>[\]]+/i.exec(rawLinkCandidate)?.[0]?.replace(/[.,;:!?)]+$/, "") || "";
   const openableLinkUrl = urlHit && !urlHit.includes("...") && !urlHit.includes("…") && !urlHit.includes("<") ? urlHit : "";
   // The text around the URL is what earns the click: keep it, never reduce the comment to a bare URL.
-  const normalizedLinkComment = urlHit ? rawLinkCandidate.replace(/\bread\s+more\s*:\s*/i, "Full story: ") : fallbackDomain;
+  const normalizedLinkComment = placeholder.test(rawLinkCandidate)
+    ? rawLinkCandidate.replace(placeholder, () => fallbackDomain)
+    : urlHit ? rawLinkCandidate.replace(/\bread\s+more\s*:\s*/i, "Full story: ") : fallbackDomain;
   const cleanSeed = rawSeedCandidate.replace(/https?:\/\/\S+/gi, "").replace(/\bread\s+more\s*:/gi, "").trim();
   // Mass mentions (@followers/@everyone) are engagement bait; strip them instead of adding them.
   const withoutMentions = cleanSeed.replace(/@(?:followers|everyone|highlight)\b\s*/gi, "").trim();
@@ -244,6 +248,8 @@ export function resolveLinkSlotCommentPair(
 export interface FacebookPageStrategyReport {
   audience: PageAudience;
   development: ReturnType<typeof developmentSchedule>;
+  // Present only when an AI permutation must preserve separation around fixed posts.
+  linkSpacingBookings?: {minute:number; link:boolean}[];
   subjectLabel: string;
   followersCount: number;
   totalPosts: number;
@@ -943,10 +949,23 @@ export function analyzeFacebookPageStrategy(
   posts = posts.filter(p => belongsToPage(page, p));
   const audience = pageAudience(page, posts, referenceNowMs);
   const baseline = decision(posts, referenceNowMs, lang);
-  const development = developmentSchedule(posts, options, previous, referenceNowMs, isEn, baseline);
+  const clock = referenceNowMs ?? Date.now();
+  const targetDate = options.targetDate ?? vnPlanDate(clock,1);
+  const development = developmentSchedule(posts, {...options, topic: audience.topic}, previous, clock, isEn, baseline);
   if (development.day != null && development.day < 1) throw new Error("Ngày đăng trước ngày bắt đầu. Hãy chọn ngày khác hoặc bắt đầu lại chu kỳ.");
-  const booked=commitments(posts,options.targetDate ?? vnPlanDate(referenceNowMs??Date.now(),1));
-  const mix = aiVolume == null ? development.mix : dailyMixForVolume(development,baseline,aiVolume,booked.count,booked.links);
+  const booked = commitments(posts,targetDate);
+  const fixed = aiVolume == null ? [] : booked.booked;
+  const planned = aiVolume == null ? development.mix : dailyMixForVolume(development,baseline,aiVolume,booked.count,booked.links);
+  const total = planned?.total ?? baseline.count;
+  const times = savedTimes?.length === total ? savedTimes : pageTimes(total,targetDate,clock,posts,aiVolume==null?[]:booked.busy,aiVolume==null?undefined:audience.trialZone);
+  const order = [[0],[1,0],[1,2,0],[2,3,0,1]][total-1];
+  const cap = aiVolume != null && !options.mix
+    ? linkBudget(posts,targetDate,clock,development.mode,previous,baseline,options.restartLaunch,audience.topic).remaining
+    : total;
+  const requested = Math.min(planned?.links ?? baseline.quota, cap);
+  const separate = !options.mix && (development.mode === "link_push" || requested > 1 || (requested > 0 && fixed.some(p => p.link)));
+  const placements = separate ? separatedLinkSlots(fixed,times,requested) : order.slice(0,requested).map(i => times[i]);
+  const mix = planned && {...planned, links:placements.length};
   const policy = mix ? {...baseline, count:mix.total, quota:mix.links, reason:development.summary + " " + (options.mix ? "Lịch tự chọn gồm " : "Lịch đề xuất gồm ") + mix.engagement+" bài tương tác, "+mix.links+" bài link và "+(mix.total-mix.engagement-mix.links)+" bài thường."} : baseline;
   const sortedPosts = [...posts].sort((a, b) => a.order - b.order);
   const subjectLabel = (page.niche || page.category || page.name || page.folderName).trim();
@@ -1445,10 +1464,6 @@ export function analyzeFacebookPageStrategy(
 
   const tested=policy.past.filter(v=>["Golden Storytelling","Hybrid"].includes(v.name)&&v.ctrN>=5&&v.ctr!=null);
   const preferShort=tested.length===2 && (tested.find(v=>v.name==="Hybrid")?.ctr??0)>(tested.find(v=>v.name==="Golden Storytelling")?.ctr??0);
-  const clock = referenceNowMs ?? Date.now();
-  const targetDate = options.targetDate ?? vnPlanDate(clock,1);
-  const times = savedTimes?.length===policy.count ? savedTimes : pageTimes(policy.count,targetDate,clock,posts,aiVolume==null?[]:booked.busy,aiVolume==null?undefined:audience.trialZone);
-  const order = [[0],[1,0],[1,2,0],[2,3,0,1]][policy.count-1];
   const contextFirst = preferContext(posts,clock) ?? false;
   const timingGroups=new Map<string,number[]>();
   for(const post of period(postedPosts,30,clock)){
@@ -1467,8 +1482,8 @@ export function analyzeFacebookPageStrategy(
   let engagementIndex = 0;
   const dayIndex = Date.parse(targetDate) / 86400000;
   const nextDaySlots: FacebookNextDaySlotPlan[] = times.map((timeVn,i)=>{
-    const isLinkSlot=order.slice(0,policy.quota).includes(i);
-    const golden=audience.golden && isLinkSlot && (order.indexOf(i)%2===(preferShort?1:0));
+    const isLinkSlot=placements.includes(timeVn);
+    const golden=audience.golden && isLinkSlot && (placements.indexOf(timeVn)%2===(preferShort?1:0));
     const alternate = policy.count === 2 && !options.mix && development.mode === "launch" && development.phase < 5 && !policy.quota;
     const engagement = !isLinkSlot && (alternate ? i === (development.day! % 2) : mix ? engagementIndex < mix.engagement : i !== 1);
     const engagementFormat = engagement ? audience.focus + " · " + audience.questions[(dayIndex+engagementIndex++) % audience.questions.length] : undefined;
@@ -1477,7 +1492,7 @@ export function analyzeFacebookPageStrategy(
     const launch = development.mode === "launch" && development.phase < 5;
     const context = ["news","politics"].includes(audience.topic) || (engagement && engagementIndex % 2 === (contextFirst ? 1 : 0));
     const wordRange = captionRange(strategy,launch,context);
-    const format = engagement ? (context ? "Một câu bối cảnh rồi hỏi." : "Hỏi nhanh ngay dòng đầu.")
+    const format = engagement ? (context ? "Dẫn bằng chi tiết liên quan rồi mời thảo luận." : "Hỏi ngắn, đủ ngữ cảnh.")
       : golden ? "Kể 5–7 đoạn, mở bằng khoảnh khắc cụ thể, kết bằng lý do đọc tiếp."
       : isLinkSlot ? (isEn ? "Lead with the key fact, end with one honest pointer naming the extra the article adds; link in the comment." : "Đưa giá trị chính lên đầu, kết bằng một câu dẫn trung thực nêu đúng phần bài web có thêm; link trong bình luận.") : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
     return {wordRange,targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:new Date(targetDate+"T"+timeVn+":00+07:00").toISOString().slice(11,16)+"Z",
@@ -1490,6 +1505,7 @@ export function analyzeFacebookPageStrategy(
 
   const history = layoutHistory(postedPosts, referenceNowMs);
   const used = new Set<LayoutId>();
+  if (booked.booked.some(p => p.album)) used.add("L10");
   const rotation = dayIndex;
   const preferred: LayoutId[] = audience.topic === "politics" || audience.topic === "news" ? ["L15","L12","L02","L04","L03","L06"]
     : audience.formats.includes("sport_news") ? ["L02","L04","L14","L06","L03","L05"]
@@ -1557,6 +1573,7 @@ export function analyzeFacebookPageStrategy(
   return {
     audience,
     development,
+    ...(separate ? {linkSpacingBookings: fixed.map(({minute,link}) => ({minute,link}))} : {}),
     subjectLabel,
     followersCount,
     totalPosts: sortedPosts.length,

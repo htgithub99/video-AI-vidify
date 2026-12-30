@@ -1,5 +1,8 @@
 // Matrix regression for the "copy kế hoạch" brief: 13 topics x 7 growth modes x new/history Page x 2 dates.
 import assert from "node:assert/strict";
+import { modes, pages } from "./facebook-plan-fixtures.js";
+import { analyzeFacebookPageStrategy } from "../src/features/facebook-pages/lib/facebookPageStrategyEngine.js";
+import { buildAiMarketingDirectorPrompt } from "../src/features/facebook-pages/server/services/facebookAiMarketingService.js";
 import { strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
 import { normalizePostMetrics } from "../src/features/facebook-pages/server/services/facebookScanService.js";
 import { assignFormats } from "../src/features/facebook-pages/lib/contentFormats.js";
@@ -11,34 +14,18 @@ import { baitMotives } from "../src/features/facebook-pages/lib/samplePlaybook.j
 import { extraPostTime, occasionsAround } from "../src/features/facebook-pages/lib/hotTopics.js";
 import { layoutPrefs, topicGroup, topicProfiles } from "../src/features/facebook-pages/lib/topicProfiles.js";
 import { coldPage } from "../src/features/facebook-pages/lib/pagePlanRules.js";
-import type { FacebookPage, FacebookPost, PageGrowthMode } from "../src/types/facebookVia.js";
+import type { FacebookPage, FacebookPost, PageGrowthMode, PageDevelopment } from "../src/types/facebookVia.js";
 
 const H = 3600000, D = 24 * H;
 const now = Date.parse("2026-12-24T01:00:00+07:00");
-const modes: PageGrowthMode[] = ["auto", "launch", "recovery", "growth", "traffic", "steady", "link_push"];
-const pages: [string, string, string, string][] = [
-  ["nfl", "Arrowhead Sideline Daily", "Kansas City Chiefs", "Patrick Mahomes"],
-  ["soccer", "Red Kingdom Wire", "Premier League", "Mohamed Salah"],
-  ["basketball", "Hardwood Legends", "NBA basketball", "LeBron James"],
-  ["baseball", "Diamond Dugout", "MLB baseball", "Shohei Ohtani"],
-  ["sports", "Center Court Daily", "Tennis and golf", "Serena Williams"],
-  ["country", "Smoky Mountain Melodies", "Dolly Parton", "Dolly Parton"],
-  ["music", "Golden Hits Rewind", "Classic rock music", "Freddie Mercury"],
-  ["film", "Behind The Screen", "Hollywood movies", "Tom Hanks"],
-  ["celebrity", "Silver Veil Stories", "Celebrity actors", "Meryl Streep"],
-  ["entertainment", "Late Night Buzz", "Entertainment showbiz", "Jimmy Fallon"],
-  ["politics", "Capitol Brief", "US politics", "the Senate budget vote"],
-  ["news", "Morning Wire Today", "Breaking news", "the city council"],
-  ["general", "Backyard Garden Club", "Home gardening tips", "tomato seedlings"],
-];
 const BAIT = "Can we get 1,000 comments saying YES? @followers Let’s make it happen! 👇";
 
 const history = (folder: string, subject: string) => Array.from({ length: 30 }, (_, i) => {
   const order = i + 1, pub = now - (31 - order) * 18 * H;
-  const caption = order === 12 ? BAIT : `When ${subject} faced a turning point in ${1990 + order}, the moment changed how people remember what followed.`;
-  const r = order === 12 ? 300 : 12 + (order % 5);
+  const caption = order === 12 ? BAIT : order === 24 ? "Which moment in the story stands out? Pick one letter and tell us why." : `When ${subject} faced a turning point in ${1990 + order}, the moment changed how people remember what followed.`;
+  const r = order === 12 ? 300 : order === 24 ? 250 : 12 + (order % 5);
   return {
-    order, viaId: "v", pageFolder: folder, folderName: String(order).padStart(3, "0"), status: "posted",
+    order, assets:[], blogAssets:[], postUrl:"", blogUrl:"", blogSlug:"", blogTitle:"", blogBody:"", viaId: "v", pageFolder: folder, folderName: String(order).padStart(3, "0"), status: "posted",
     postedAt: new Date(pub).toISOString(), caption, comment: "", notes: "", layoutId: "L01", imageStyle: "CLEAN", imageSourceMode: "REAL_HD", role: order % 2 ? "S" : "Q",
     metrics: { reactions: r, comments: 2, shares: 1 + (order % 3), reach: r * 20, reachKnown: true, missing: [], fetchedAt: new Date(now - H).toISOString(),
       history: [24, 72].filter(h => pub + h * H <= now).map(h => ({ at: new Date(pub + h * H).toISOString(), reach: r * 20, reactions: r, comments: 2, shares: 1, linkClicks: 0 })) },
@@ -59,10 +46,37 @@ for (const [topic, name, niche, subject] of pages) {
     const where = `${topic}/${mode}/${posts.length ? "hist" : "new"}/${offset}`;
     const { text } = strategyBrief({ page, posts, blogs: [], rules: "", now, options: { mode, targetDate } });
     briefs++;
+    if (!posts.length) {
+      const options = { mode, targetDate };
+      const report = analyzeFacebookPageStrategy(page, [], now, "vi", options);
+      const director = buildAiMarketingDirectorPrompt(page, [], report, null, null, options);
+      const schedule = director.split("\n").find(l => l.startsWith("Lịch VN gợi ý."))!;
+      const rows = JSON.parse(schedule.slice(schedule.indexOf("["))) as { suggestedAngle?: string; writingGoal: string }[];
+      assert.equal(rows.length, report.nextDaySlots.length, where);
+      assert.ok(rows.every(row => row.writingGoal && (row.suggestedAngle || director.includes("Sự kiện phải lên lịch"))), where);
+      assert.doesNotMatch(director, /Chọn cấu trúc theo câu hỏi trong caption/);
+    } else {
+      const examples = text.split("\n").find(l => l.startsWith("Recent and contrasting"))!;
+      const registry = text.split("\n").find(l => l.startsWith("Already drafted"))!;
+      assert.doesNotMatch(text, /pick one letter and tell us why/i, where);
+      assert.doesNotMatch(examples, /"post":24,/, where);
+      const brief = JSON.parse(text.split("\n").find(l=>l.startsWith('{"budget"'))!);
+      for (const slot of brief.choices[0].slots) {
+        assert.ok(![...slot.anchorCandidates,...slot.pageCandidates,slot.remake?.post].includes(24),where);
+      }
+      const options = {mode,targetDate};
+      const report = analyzeFacebookPageStrategy(page,posts,now,"vi",options);
+      const director = buildAiMarketingDirectorPrompt(page,posts,report,null,null,options);
+      assert.doesNotMatch(director,/pick one letter and tell us why/i,where);
+      assert.match(director,/"order":24,"use":"counts only"/,where);
+      const refs = [...registry.matchAll(/"ref":(\d+)/g)];
+      assert.ok(refs.length > 0, where);
+      for (const [, id] of refs) assert.ok(examples.includes('"post":' + id + ','), where + " missing example " + id);
+    }
     assert.ok(text.length > 2000, where);
     assert.doesNotMatch(text, /Can we get 1,000 comments/, where + " leaked bait");
     assert.doesNotMatch(text, /Never imitate/, where + " learns motives instead");
-    if (posts.length) assert.match(text, /learn why they worked/, where);
+    if (posts.length) assert.match(text, /Excluded from writing examples.*avoid only/, where);
     assert.match(text, /Real photos come from Wikimedia Commons, Google Images and the Page's own folders/, where + " image sources");
     assert.match(text, /including the archival side of an L13/, where + " colourise incl. L13");
     assert.match(text, /do not re-pose, turn or redraw faces/, where + " no face re-posing");
@@ -77,17 +91,17 @@ for (const [topic, name, niche, subject] of pages) {
     // Writing standard, topic-true caption lengths and mature references in every mode.
     assert.match(text, /WRITING STANDARD \(every slot, every mode\)/, where + " writing standard");
     assert.match(text, /PAGE PROFILE \(read before planning[\s\S]*- What it covers: [\s\S]*- Fit test for each slot/, where + " page profile");
-    assert.match(text, /For Q, C and V slots that question is the first line of the caption/, where);
+    assert.match(text, /C can open with a scene/, where);
     assert.match(text, /Banned filler, even where the Page bio uses it: .*still shine/, where + " cliches");
     assert.match(text, /For E slots the question is optional/, where + " E question optional");
-    if (group !== "news") assert.match(text, /Q and C center one named [^\n]*own bond with them[^\n]*Several names belong only in V slots/, where + " one star per question");
-    assert.match(text, /never repeat a story or event this Page used in the last 14 days, but do return to the stars readers love most/, where + " star loyalty");
+    assert.doesNotMatch(text, /60-year-old|cut a fifth|For Q, C and V slots that question is the first line/, where + " no mechanical writing rules");
+    assert.match(text, /Do not repeat a story or event this Page used in the last 14 days/, where + " star loyalty");
     assert.doesNotMatch(text, /\.\. /, where + " double period");
     // New quality rules appear exactly once per plan (no duplicated requirements).
     const once = (re: RegExp, name: string) => assert.equal((text.match(new RegExp(re.source, "g")) || []).length, 1, where + " once: " + name);
     once(/Every slot, news or not: check each name, year, title, role and event against a reliable source/, "fact check");
     once(/quotation marks only when a source gives them verbatim/, "verbatim quotes");
-    once(/Never feature the same person or couple in two posts on the same day/, "same-day person");
+    once(/Avoid featuring the same lead twice|Use different aspects of this Page/, "same-day person");
     once(/start the comment with the key, one choice per line/, "choice key");
     once(/show each person at the time of the work, year or event the caption names/, "photo era");
     once(/use the same kind of photo in every cell/, "grid consistency");
@@ -114,11 +128,11 @@ for (const [topic, name, niche, subject] of pages) {
     if (standLine) for (const m of standLine.matchAll(/"ageHours":(\d+)/g)) assert.ok(Number(m[1]) >= 24, where + " young standout " + m[1]);
     if (group === "news") assert.match(text, /No fan-story invitations/, where);
     const choices = JSON.parse(text.split("\n\n").find(s => s.includes('"busyMinutesFromMidnight"'))!).choices[0];
-    const slots = choices.slots as { role: string; time: string; allowedPairs: string[]; playbook: string; remake?: unknown }[];
+    const slots = choices.slots as { role: string; time: string; allowedPairs: string[]; contentFormat: string; playbook: string; otherFormatsIfBetter?: string[]; requiredPairByFormat?: Record<string, string>; remake?: unknown }[];
     {
       const fmts = (choices.slots as { role: string; contentFormat: string }[]).map(x => x.contentFormat.split(" · ")[0]);
       assert.equal(new Set(fmts).size, fmts.length, where + " one format per slot: " + fmts);
-      for (const [k, x] of (choices.slots as { role: string }[]).entries()) if (x.role === "I" || x.role === "J") assert.ok((["sports", "music", "entertainment"].includes(group) ? ["family", "tribute", "project_news"] : ["project_news", "tribute", "backstage", "anniversary"]).includes(fmts[k]), where + " link format " + fmts[k]);
+      for (const [k, x] of (choices.slots as { role: string }[]).entries()) if (x.role === "I" || x.role === "J") assert.ok((["sports", "music", "entertainment"].includes(group) ? ["family", "tribute", "project_news", "backstage", "career_timeline", "friendship", "kindness", "comeback", "milestone", "then_now", "field_note", "impact"] : ["project_news", "tribute", "backstage", "anniversary", "impact", "field_note", "then_now", "milestone"]).includes(fmts[k]), where + " link format " + fmts[k]);
       if (group === "news") assert.ok(!fmts.some(f => ["fan_whatif", "matchup", "vote"].includes(f)), where + " news formats");
     }
     if (mode === "launch") assert.ok(slots.length >= 3 || posts.length > 0, where + " launch ramps to at least three posts: " + slots.length);
@@ -126,12 +140,26 @@ for (const [topic, name, niche, subject] of pages) {
     for (const s of slots) {
       assert.ok(s.playbook && s.playbook.length > 20, where + " playbook");
       assert.ok(s.allowedPairs.length > 0, where + " pairs");
+      if (s.role === "V" && s.otherFormatsIfBetter) {
+        for (const f of [s.contentFormat.split(" · ")[0], ...s.otherFormatsIfBetter]) {
+          const pair = s.requiredPairByFormat?.[f];
+          if (f === "memory_question") continue;
+          assert.ok(pair && s.allowedPairs.includes(pair), where + " missing pair for " + f);
+          if (f === "vote") assert.equal(pair, "L09:INFO");
+          if (f === "career_timeline") assert.equal(pair, "L20:INFO");
+          if (f === "matchup") assert.ok(["L04:MATCHUP", "L16:OVERLAY"].includes(pair));
+        }
+        if (s.allowedPairs.length === 1 && s.allowedPairs[0] === "L04:MATCHUP") assert.deepEqual(s.otherFormatsIfBetter, []);
+      }
       // Avoided layouts never appear unless nothing else fits the role.
       const avoided = s.allowedPairs.filter(p => prefs.avoid.some(a => p === a || p.startsWith(a + ":")));
       assert.ok(!avoided.length || avoided.length === s.allowedPairs.length, where + " avoid " + avoided);
-      // On a new Page (no measured winners) a preferred layout leads whenever one is allowed.
+      // A compatible story-specific layout has priority over the general Page preference.
+      const formatLead = ({ matchup: "L04", vote: "L09", career_timeline: "L20" } as Record<string, string>)[s.contentFormat.split(" · ")[0]];
       const preferred = prefs.prefer[s.role] ?? [];
-      if (!posts.length && mode !== "launch" && s.allowedPairs.some(p => preferred.some(e => p === e || p.startsWith(e + ":"))))
+      if (formatLead && s.allowedPairs.some(p => p.startsWith(formatLead + ":"))) {
+        assert.ok(s.allowedPairs[0].startsWith(formatLead + ":"), where + " format layout " + formatLead);
+      } else if (!posts.length && mode !== "launch" && s.allowedPairs.some(p => preferred.some(e => p === e || p.startsWith(e + ":"))))
         assert.ok(preferred.some(e => s.allowedPairs[0] === e || s.allowedPairs[0].startsWith(e + ":")), where + " preferred first " + s.allowedPairs[0]);
     }
     if (!roles.some(r => r === "Q" || r === "C")) assert.doesNotMatch(text, /Q and C must show the complete question/, where);
@@ -259,6 +287,40 @@ const realPages = [
   { name: "Timeless Starlight Stories", rel: true, niche: "Enduring celebrity marriages, family ties, and lifelong real-life friendships behind the spotlight. Kurt Russell & Goldie Hawn, Tom Hanks & Rita Wilson, Michael J. Fox & Tracy Pollan, Pierce Brosnan & Keely Shaye Smith, Denzel & Pauletta Washington, Paul Newman & Joanne Woodward and other beloved stars. Independent fan storytelling in American English.", bio: "Real-life Hollywood love stories, lifelong friendships, and the quiet loyalty that outlasted the spotlight." },
   { name: "Silver Screen Keepsakes", rel: false, niche: "Classic Hollywood and 1970s–1990s film legends. Behind-the-scenes stories, quiet acts of kindness, enduring careers, and viewer memories. Keanu Reeves, Tom Selleck, Sam Elliott, Kevin Costner, Clint Eastwood, Robin Williams, Patrick Swayze, Harrison Ford, Sandra Bullock, Betty White and other iconic actors. Independent fan storytelling in American English.", bio: "Behind the classic roles, timeless film memories, and the real-life grace of Hollywood's most unforgettable legends." },
 ];
+// Replay the audited day with the two Page profiles and synthetic history.
+for (const rp of realPages) {
+  const page = { ...rp, folderName: rp.name, folderPath: "D:/SEO FACEBOOK/pages/" + rp.name, viaId: "v" } as unknown as FacebookPage;
+  const posts = history(rp.name, "Tom Hanks");
+  const replay = (mode: PageGrowthMode, targetDate: string) => {
+    const previous = { mode, startDate: new Date(Date.parse(targetDate) - 8 * D).toISOString().slice(0, 10) } as PageDevelopment;
+    const { text } = strategyBrief({ page, posts, blogs: [], rules: "", previous,
+      now: Date.parse(targetDate + "T10:00:00+07:00") - D, options: { mode, targetDate } });
+    const choice = JSON.parse(text.split("\n").find(l => l.startsWith('{"budget"'))!).choices[0];
+    const slots = choice.slots as { role: string; event?: string; playbook: string; contentFormat: string; pageCandidates: number[] }[];
+    if (choice.maxNewLinks) {
+      assert.match(text, /I and J each need an independent story/);
+      assert.match(text, /Chọn cấu trúc theo ý chính/);
+      if (!rp.rel) assert.match(text, /family = /);
+      for (const s of slots.filter(s => ["I","J"].includes(s.role))) assert.deepEqual(s.pageCandidates, []);
+    }
+    return slots;
+  };
+  for (const mode of modes) {
+    const slots = replay(mode, "2026-12-31");
+    if (rp.rel && mode === "launch") {
+      const v = slots.find(s => s.role === "V");
+      assert.ok(v && v.playbook.includes("exactly two"));
+      assert.doesNotMatch(JSON.stringify(v), /L09|L20|two to nine/i);
+    }
+    if (!rp.rel && mode === "launch") {
+      const v = slots.find(s => s.role === "V" && s.event?.includes("Anthony Hopkins"));
+      assert.ok(v && v.playbook.includes("Line 2") && !v.playbook.includes("options on the image"), JSON.stringify(slots.map(s => [s.role, s.event])));
+    }
+  }
+  const angles = new Set(["2027-01-05", "2027-01-06", "2027-01-07"].flatMap(date =>
+    replay("launch", date).filter(s => s.role === "Q" && !s.event).map(s => s.contentFormat.split(" · ")[0])));
+  assert.ok(angles.size > 1, rp.name + " should vary Q across dates");
+}
 let real = 0;
 const clean = (v: string) => v.replace(/\s+/g, " ").trim();
 for (const rp of realPages) for (const topic of ["film", "celebrity", "entertainment"]) for (const mode of modes) {
@@ -277,9 +339,9 @@ for (const rp of realPages) for (const topic of ["film", "celebrity", "entertain
   assert.doesNotMatch(covers, rp.rel ? /Goldie Hawn/ : /Keanu Reeves/, where + " covers without the name list");
   assert.equal(text.split(clean(rp.bio).slice(0, 40)).length - 1, 1, where + " bio once");
   assert.match(prof, /Return most often to the ones readers react to most, with a new story each time/, where + " star loyalty in profile");
-  assert.equal(/Q and C center one named couple or pair of friends/.test(text), rp.rel, where + " couple question");
-  if (rp.rel) assert.match(text, /Page voice: a friend who loves real love and friendship stories/, where + " relationship voice");
-  else assert.doesNotMatch(text, /loves real love and friendship stories/, where + " backstage voice");
+  assert.equal(/EDITORIAL LENS \[relationships\]/.test(text), rp.rel, where + " couple question");
+  if (rp.rel) assert.match(text, /Follow a documented gesture between two people/, where + " relationship voice");
+  else assert.doesNotMatch(text, /Follow a documented gesture between two people/, where + " backstage voice");
   assert.match(text, /theme only; do not copy its wording/, where);
   assert.doesNotMatch(text, /\.\. /, where + " double period");
   assert.match(text, /EVENT RADAR[\s\S]*Watch the people and subjects in PAGE PROFILE first, then equally loved names of the same kind\. Also look up/, where + " timely watch points to the profile");
@@ -304,7 +366,7 @@ assert.doesNotMatch(webRules(), /quyền sử dụng/, "blog images follow the F
 // Brand-new Pages: empty, Vietnamese or name-free descriptions still give a usable profile in every mode.
 const fresh = [
   { name: "Golden Era Reels", niche: "", bio: "", check: (t: string) => /not written yet[^\n]*Page name;[^\n]*propose a one-line niche/.test(t) && !/strongest posts/.test(t.slice(t.indexOf("PAGE PROFILE"), t.indexOf("- Fit test"))) },
-  { name: "Mãi Mãi Bên Nhau", niche: "Những cặp đôi vợ chồng nổi tiếng Hollywood gắn bó lâu năm, thập niên 1980–2000. Kurt Russell & Goldie Hawn, Tom Hanks & Rita Wilson, Michael J. Fox & Tracy Pollan.", bio: "", check: (t: string) => /- Focus: the relationship itself/.test(t) && /loves real love and friendship stories/.test(t) && /Core subjects: Kurt Russell & Goldie Hawn/.test(t) && /era \(thập niên 1980–2000\)/.test(t) },
+  { name: "Mãi Mãi Bên Nhau", niche: "Những cặp đôi vợ chồng nổi tiếng Hollywood gắn bó lâu năm, thập niên 1980–2000. Kurt Russell & Goldie Hawn, Tom Hanks & Rita Wilson, Michael J. Fox & Tracy Pollan.", bio: "", check: (t: string) => /- Focus: the relationship itself/.test(t) && /Follow a documented gesture between two people/.test(t) && /Core subjects: Kurt Russell & Goldie Hawn/.test(t) && /era \(thập niên 1980–2000\)/.test(t) },
   { name: "Country Roads Daily", niche: "Classic country music from the 1960s–1980s and the stories behind the songs.", bio: "Old songs, real stories.", check: (t: string) => /No named subjects in the description/.test(t) && /- Era: keep subjects within 1960s–1980s/.test(t) },
 ];
 let freshBriefs = 0;
@@ -319,7 +381,7 @@ for (const f of fresh) for (const mode of modes) {
 }
 assert.equal(freshBriefs, 21);
 
-console.log(`PASS ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources`);
+console.log(`PASS 364 JSON prompts + 14 audit scenarios + ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources`);
 
 // The honest pointer example must not look like bait to any of our own checks.
 {

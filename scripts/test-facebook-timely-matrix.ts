@@ -58,8 +58,8 @@ for (const [topic, name, niche, subject] of pages) {
       assert.equal(/on this day/.test(block!), g !== "news" && g !== "general", where + " on this day");
       assert.match(block!, /VN = \d{4}-\d\d-\d\d in the US/, where + " US dates");
       assert.match(block!, /Tribute and death rules/, where);
-      const craft = text.split("\n\n").find(s => s.startsWith("STORY FIRST"));
-      assert.ok(craft && /SAY IT EARLY/.test(craft) && /answered in 1–5 words/.test(craft), where + " writing standard");
+      const craft = text.split("\n\n").find(s => s.includes("STORY FIRST (before role wording"));
+      assert.ok(craft && /SAY IT EARLY/.test(craft) && /C can open with a scene/.test(craft), where + " writing standard");
       assert.doesNotMatch(text, /No slot needs current news|Skip news searches and use/, where + " old ban");
       if (occasion) {
         assert.ok(block!.includes(occasion + " (" + date + ", the target date)"), where + " occasion");

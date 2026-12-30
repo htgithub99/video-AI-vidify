@@ -20,11 +20,11 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
   for (let i=1;i<=16;i++) {
     const targetDate=vnPlanDate(now,i-1);
     const options={mode,targetDate};
-    const schedule=developmentSchedule(posts,options,previous,now);
+    const schedule=developmentSchedule(posts,{...options,topic:"sports"},previous,now);
     if(mode==="launch") {
       assert.equal(schedule.day,i);
       assert.equal(schedule.phase,i<=3?1:i<=7?2:i<=10?3:i<=14?4:5);
-      if(i<=14) assert.equal(schedule.mix?.links,[10,12].includes(i)?1:0);
+      if(i<=14) assert.equal(schedule.mix?.links,[6,8].includes(i)?1:0);
     }
     const slots=analyzeFacebookPageStrategy(page,[],now,"vi",options,previous).nextDaySlots;
     for(const count of [2,3,4]) {
@@ -32,11 +32,11 @@ for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
       assert.equal(result.nextDaySlots.length,count);
       const links=result.nextDaySlots.filter(s=>s.isLinkSlot).length;
       if(mode==="recovery") assert.equal(links,0);
-      if(mode==="launch" && i<=14) assert.equal(links,[10,12].includes(i)?1:0);
+      if(mode==="launch" && i<=14) assert.equal(links,[6,8].includes(i)?1:0);
       assert(result.nextDaySlots.some(s=>s.strategy==="Engagement"));
       assert(!result.auditFindings.some(f=>f.id==="batching-ahead-warn"));
     }
-    const empty=developmentSchedule([],options,previous,now);
+    const empty=developmentSchedule([],{...options,topic:"sports"},previous,now);
     assert.equal(slots.length,empty.mix?.total??3);
     assert.equal(slots.filter(s=>s.isLinkSlot).length,mode === "traffic" ? 1 : mode === "link_push" ? 2 : 0);
     const mix={total:4,engagement:1,links:2};

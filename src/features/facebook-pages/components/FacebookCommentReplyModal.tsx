@@ -49,13 +49,14 @@ import {
   MAX_BATCH_FAN_COMMENTS,
   buildCommentReplyPrompt,
   splitPastedFanComments,
+  hasReplyLink,
+  replyInputError,
 } from "../lib/commentReplyBrief.js";
 import {
   hydrateCommentReplyDraft,
   removeCommentReplyDraft,
   writeCommentReplyDraft,
 } from "../lib/commentReplyDraftStorage.js";
-import { isLink } from "../lib/marketingAnalytics.js";
 import { facebookPostAssetUrl } from "../services/facebookViaApi.js";
 
 export interface FacebookCommentReplyModalProps {
@@ -157,10 +158,10 @@ export function FacebookCommentReplyModal({
   const replyMutation = useGenerateCommentReplies();
   const clearSessionMutation = useClearCommentReplySession();
   const resetMutation = replyMutation.reset;
-  const isGenerating = replyMutation.isPending;
+  const isGenerating = replyMutation.isPending || clearSessionMutation.isPending;
 
   const hasWebLink = useMemo(
-    () => (post ? isLink(post) || Boolean(post.blogUrl.trim()) : false),
+    () => (post ? hasReplyLink(post) : false),
     [post],
   );
 
@@ -208,10 +209,15 @@ export function FacebookCommentReplyModal({
   }, [post, hasWebLink, hydratedPostId, resetMutation]);
 
   useEffect(() => {
+    if (!hasWebLink && appliedTone === "link" && items.length) {
+      setItems([]);
+      setCopiedCardIndices(new Set());
+      setCollapsedCardIndices(new Set());
+    }
     if (!hasWebLink && tone === "link") {
       setTone(FB_COMMENT_REPLY_CONSTANTS.DEFAULT_TONE);
     }
-  }, [hasWebLink, tone]);
+  }, [hasWebLink, tone, appliedTone, items.length]);
 
   useEffect(() => {
     if (!post || hydratedPostId !== post.id) return;
@@ -241,6 +247,19 @@ export function FacebookCommentReplyModal({
     [commentsInput],
   );
 
+  const inputError = replyInputError(detectedComments, currentLang === "en");
+  const updateInput = (value: string) => {
+    setCommentsInput(value);
+    setErrorMessage("");
+    if (!items.length) return;
+    const comments = splitPastedFanComments(value);
+    if (comments.length !== items.length || items.some((item, i) => item.fanComment !== comments[i])) {
+      setItems([]);
+      setCopiedCardIndices(new Set());
+      setCollapsedCardIndices(new Set());
+    }
+  };
+
   const postCode = useMemo(() => {
     if (!post) return "";
     return post.order > 0 && post.order < 100000
@@ -259,7 +278,7 @@ export function FacebookCommentReplyModal({
   }, [post]);
 
   const fallbackPromptText = useMemo(() => {
-    if (!post || detectedComments.length === 0) return "";
+    if (!post || inputError || detectedComments.length === 0) return "";
     return buildCommentReplyPrompt({
       pageName,
       pageNiche,
@@ -277,7 +296,7 @@ export function FacebookCommentReplyModal({
       fanComments: detectedComments,
       tone,
     });
-  }, [post, detectedComments, pageName, pageNiche, pageBio, topic, storedImageText, hasWebLink, tone]);
+  }, [post, inputError, detectedComments, pageName, pageNiche, pageBio, topic, storedImageText, hasWebLink, tone]);
 
   const handleInsertSeparator = useCallback(() => {
     const trimmedEnd = commentsInput.replace(/\s+$/, "");
@@ -351,6 +370,11 @@ export function FacebookCommentReplyModal({
       clearSessionMutation.mutate(
         { viaId: post.viaId, postId: post.id },
         {
+          onError: (error) => {
+            if (activePostIdRef.current !== post.id) return;
+            hasPersistedSessionRef.current = true;
+            setErrorMessage(getErrorMessage(error, t.loadError));
+          },
           onSuccess: (updatedPost) => {
             onPostUpdated?.(updatedPost);
           },
@@ -358,10 +382,11 @@ export function FacebookCommentReplyModal({
       );
     }
     textareaRef.current?.focus();
-  }, [post, isGenerating, clearSessionMutation, onPostUpdated]);
+  }, [post, isGenerating, clearSessionMutation, onPostUpdated, t.loadError]);
 
   const executeGeneration = async (requestedTone: FacebookCommentReplyTone) => {
     if (!post || isGenerating) return;
+    if (inputError) { toast.error(inputError); return; }
     if (detectedComments.length === 0) {
       textareaRef.current?.focus();
       toast.error(t.commentReplyEmptyInputError);
@@ -387,8 +412,8 @@ export function FacebookCommentReplyModal({
       });
       writeCommentReplyDraft(targetViaId, targetPostId, {
         commentsInput: submittedComments,
-        tone: effectiveTone,
-        appliedTone: effectiveTone,
+        tone: response.session?.tone ?? effectiveTone,
+        appliedTone: response.session?.tone ?? effectiveTone,
         items: response.items,
         copiedIndices: [],
         collapsedIndices: [],
@@ -397,10 +422,11 @@ export function FacebookCommentReplyModal({
       if (response.post) {
         onPostUpdated?.(response.post);
       }
-      hasPersistedSessionRef.current = true;
       if (activePostIdRef.current !== targetPostId) return;
+      hasPersistedSessionRef.current = true;
       setItems(response.items);
-      setAppliedTone(effectiveTone);
+      setAppliedTone(response.session?.tone ?? effectiveTone);
+      setTone(response.session?.tone ?? effectiveTone);
       setCollapsedCardIndices(new Set());
       setCopiedCardIndices(new Set());
     } catch (error) {
@@ -498,7 +524,7 @@ export function FacebookCommentReplyModal({
                 variant={FB_VIA_UI.UNSTYLED}
                 type={FB_VIA_UI.TYPE_BUTTON}
                 title={items.length > 0 ? t.commentReplyRegenerateBtn : t.commentReplyGenerateBtn}
-                disabled={isGenerating || detectedComments.length === 0}
+                disabled={isGenerating || !!inputError || detectedComments.length === 0}
                 onClick={() => void executeGeneration(tone)}
                 className={cn(S.BTN, S.BTN_PRIMARY, S.BTN_PX_4)}>
                 {isGenerating ? (
@@ -713,7 +739,7 @@ export function FacebookCommentReplyModal({
                 ref={textareaRef}
                 value={commentsInput}
                 disabled={isGenerating}
-                onChange={(event) => setCommentsInput(event.target.value)}
+                onChange={(event) => updateInput(event.target.value)}
                 onKeyDown={(event) => {
                   if ((event.ctrlKey || event.metaKey) && event.key === FB_VIA_UI.KEY_ENTER) {
                     event.preventDefault();
@@ -786,11 +812,11 @@ export function FacebookCommentReplyModal({
               )}
             </div>
 
-            {errorMessage && (
+            {(inputError || errorMessage) && (
               <div
                 role={FB_VIA_UI.ROLE_ALERT}
                 className="shrink-0 mx-3.5 mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-400 break-words">
-                {errorMessage}
+                {inputError || errorMessage}
               </div>
             )}
 
