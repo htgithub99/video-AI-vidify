@@ -10,7 +10,6 @@ import {
   SOURCE_TEXT_TEXT_PURPLE_100,
   SOURCE_TEXT_TEXT_PURPLE_100_HOVER_TEXT_WHITE,
   SOURCE_TEXT_BORDER_WHITE_20_TEXT_PURPLE_100,
-  SOURCE_TEXT_TEXT_10PX_FONT_BOLD_TEXT_WHITE_FLEX,
   SOURCE_TEXT_W_3_5_H_3_5_TEXT_10,
   SOURCE_TEXT_W_4_H_4_ANIMATE_SPIN_TEXT_2,
   SOURCE_TEXT_W_4_H_4_ANIMATE_SPIN_TEXT_3,
@@ -114,7 +113,6 @@ import {
   SOURCE_TEXT_W_5_H_5,
   SOURCE_TEXT_MIN_W_0,
   SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_FLEX_WRAP,
-  SOURCE_TEXT_W_2_5_H_2_5_TEXT,
   SOURCE_TEXT_W_4_H_4_TEXT_PURPLE_400,
   SOURCE_TEXT_W_4_H_4_TEXT_EMERALD_400,
   SOURCE_TEXT_W_3_5_H_3_5,
@@ -149,22 +147,15 @@ import {
   SOURCE_TEXT_GROUP_RELATIVE_ROUNDED_XL_BORDER_P_3,
   SOURCE_TEXT_BORDER_PURPLE_500_60_BG_GRADIENT_TO,
   SOURCE_TEXT_BORDER_SLATE_800_90_BG_SLATE_955,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_MIN_W,
   SOURCE_TEXT_TEXT_XS_FONT_BLACK_TRUNCATE,
   SOURCE_TEXT_TEXT_PURPLE_200,
   SOURCE_TEXT_TEXT_SLATE_100_GROUP_HOVER_TEXT_PURPLE,
   SOURCE_TEXT_PX_1_5_PY_0_2_ROUNDED,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2_2,
   SOURCE_TEXT_FONT_MONO_TEXT_11PX_TEXT_SLATE_400,
   SOURCE_TEMPLATE_SYMBOL_78,
   SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800,
   SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400,
-  SOURCE_TEXT_MT_2_5_PT_2_BORDER_T,
-  SOURCE_TEXT_TEXT_10PX_FONT_BOLD_TEXT_CYAN_300,
   SOURCE_TEXT_W_1_5_H_1_5_ROUNDED,
-  SOURCE_TEXT_TEXT_SLATE_500_FLEX_ITEMS_CENTER_GAP,
-  SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_1_TEXT_SLATE,
-  SOURCE_TEXT_AUTH,
   SOURCE_TEXT_FLEX_1_FLEX_FLEX_COL_ITEMS_CENTER,
   SOURCE_TEXT_W_9_H_9_TEXT_SLATE_600,
   SOURCE_TEXT_TEXT_11PX_TEXT_SLATE_500_MT_1,
@@ -318,7 +309,7 @@ import { getErrorMessage } from "../../../utils/errorUtils";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Activity, AlertTriangle, ArrowUpRight, CaseUpper, Check, CheckCircle2, Clapperboard, ClipboardPaste, Copy, Download, Eye, EyeOff, FileText, Globe, KeyRound, Layers, Monitor, Pencil, Play, Plus, RefreshCw, Search, Shield, ShieldCheck, Sparkles, Trash2, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { PROXY_BULK_CLOSE, PROXY_BULK_STYLES, PROXY_REFRESH_MS, PROXY_TEXTS } from "../../../constants/proxy";
+import { PROXY_BULK_CLOSE, PROXY_BULK_STYLES, PROXY_CARD_STYLES, PROXY_REFRESH_MS, PROXY_TEXTS } from "../../../constants/proxy";
 import { parseProxyImport, proxyServer, validateProxyInput } from "../../../lib/proxyValidation";
 import type { ProxyCheck, ProxyInput, ProxyOpenResult, ProxyProfile } from "../../../types/proxy";
 import type { Lang } from "../../../lib/lang";
@@ -692,50 +683,76 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   const isSelected = selectedId === profile.id;
                   const serverStr = proxyServer(profile);
                   const isSessionActive = profile.session !== SOURCE_TEXT_CLOSED;
+                  const hasCredentials = Boolean(profile.username || profile.hasPassword);
+                  const credentialLabel = profile.username || t.hasAuth;
                   return (
                     <div key={profile.id} onClick={() => setSelectedId(profile.id)} className={cn(SOURCE_TEXT_GROUP_RELATIVE_ROUNDED_XL_BORDER_P_3, isSelected ? SOURCE_TEXT_BORDER_PURPLE_500_60_BG_GRADIENT_TO : SOURCE_TEXT_BORDER_SLATE_800_90_BG_SLATE_955)}>
-                      <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2}>
-                        <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_MIN_W}>
-                          <span className={cn(SOURCE_TEXT_TEXT_XS_FONT_BLACK_TRUNCATE, isSelected ? SOURCE_TEXT_TEXT_PURPLE_200 : SOURCE_TEXT_TEXT_SLATE_100_GROUP_HOVER_TEXT_PURPLE)}>{profile.name}</span>
-                          <span className={cn(SOURCE_TEXT_PX_1_5_PY_0_2_ROUNDED, isSelected && SOURCE_TEXT_BG_WHITE_20_TEXT_WHITE_BORDER_WHITE)}>{profile.protocol}</span>
+                      <div className={PROXY_CARD_STYLES.TOP_ROW}>
+                        <span
+                          title={profile.name}
+                          className={cn(SOURCE_TEXT_TEXT_XS_FONT_BLACK_TRUNCATE, isSelected ? SOURCE_TEXT_TEXT_PURPLE_200 : SOURCE_TEXT_TEXT_SLATE_100_GROUP_HOVER_TEXT_PURPLE)}>
+                          {profile.name}
+                        </span>
+                        <span className={cn(SOURCE_TEXT_PX_1_5_PY_0_2_ROUNDED, PROXY_CARD_STYLES.PROTOCOL_TAG, isSelected && SOURCE_TEXT_BG_WHITE_20_TEXT_WHITE_BORDER_WHITE)}>
+                          {profile.protocol}
+                        </span>
+                      </div>
+                      <div className={PROXY_CARD_STYLES.META_STACK}>
+                        <div className={PROXY_CARD_STYLES.ENDPOINT_ROW}>
+                          <span title={serverStr} className={cn(SOURCE_TEXT_FONT_MONO_TEXT_11PX_TEXT_SLATE_400, isSelected && SOURCE_TEXT_TEXT_PURPLE_100)}>
+                            {serverStr}
+                          </span>
+                          <Button
+                            variant={SOURCE_TEXT_UNSTYLED}
+                            type={SOURCE_TEXT_BUTTON}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleCopy(SOURCE_TEMPLATE_SYMBOL_78(`${profile.host}`, `${profile.port}`), profile.id);
+                            }}
+                            title={t.copyHostPort}
+                            className={cn("btn-icon-tiny !h-6 !w-6 !min-w-[24px] !min-h-[24px] !max-h-[24px] !p-0", SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800, isSelected && SOURCE_TEXT_TEXT_PURPLE_100_HOVER_TEXT_WHITE)}>
+                            {copiedKey === profile.id ? <Check className={SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400} /> : <Copy className={SOURCE_TEXT_W_3_H_3} />}
+                          </Button>
                         </div>
-                      </div>
-                      <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_JUSTIFY_BETWEEN_GAP_2_2}>
-                        <span className={cn(SOURCE_TEXT_FONT_MONO_TEXT_11PX_TEXT_SLATE_400, isSelected && SOURCE_TEXT_TEXT_PURPLE_100)}>{serverStr}</span>
-                        <Button
-                          variant={SOURCE_TEXT_UNSTYLED}
-                          type={SOURCE_TEXT_BUTTON}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleCopy(SOURCE_TEMPLATE_SYMBOL_78(`${profile.host}`, `${profile.port}`), profile.id);
-                          }}
-                          title={t.copyHostPort}
-                          className={cn("btn-icon-tiny !h-6 !w-6 !min-w-[24px] !min-h-[24px] !max-h-[24px] !p-0", SOURCE_TEXT_P_1_ROUNDED_MD_BG_SLATE_800, isSelected && SOURCE_TEXT_TEXT_PURPLE_100_HOVER_TEXT_WHITE)}>
-                          {copiedKey === profile.id ? <Check className={SOURCE_TEXT_W_3_H_3_TEXT_EMERALD_400} /> : <Copy className={SOURCE_TEXT_W_3_H_3} />}
-                        </Button>
-                      </div>
-                      <div className={cn(SOURCE_TEXT_MT_2_5_PT_2_BORDER_T, isSelected && SOURCE_TEXT_BORDER_WHITE_20_TEXT_PURPLE_100)}>
-                        <div className={SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_2_MIN_W}>
-                          {isSessionActive ? (
-                            <span className={isSelected ? SOURCE_TEXT_TEXT_10PX_FONT_BOLD_TEXT_WHITE_FLEX : SOURCE_TEXT_TEXT_10PX_FONT_BOLD_TEXT_CYAN_300}>
-                              <span className={SOURCE_TEXT_W_1_5_H_1_5_ROUNDED} />
-                              <Monitor className={SOURCE_TEXT_W_3_H_3} />
-                              {sessionText(profile)}
-                            </span>
+                        <div
+                          title={hasCredentials ? `${t.auth}: ${credentialLabel}` : t.noAuth}
+                          className={cn(
+                            PROXY_CARD_STYLES.AUTH_ROW,
+                            hasCredentials ? (isSelected ? SOURCE_TEXT_TEXT_PURPLE_100 : "text-slate-400") : "text-slate-500/80",
+                          )}>
+                          {hasCredentials ? (
+                            <KeyRound className={PROXY_CARD_STYLES.AUTH_ICON_ACTIVE} />
                           ) : (
-                            <span className={cn(SOURCE_TEXT_TEXT_SLATE_500_FLEX_ITEMS_CENTER_GAP, isSelected && SOURCE_TEXT_TEXT_PURPLE_100)}>
-                              <Monitor className={SOURCE_TEXT_W_3_H_3} />
-                              {t.closed}
-                            </span>
+                            <Shield className={PROXY_CARD_STYLES.AUTH_ICON_IDLE} />
                           )}
-                          {(profile.username || profile.hasPassword) && (
-                            <span className={cn(SOURCE_TEXT_FLEX_ITEMS_CENTER_GAP_1_TEXT_SLATE, isSelected && SOURCE_TEXT_TEXT_PURPLE_100)} title={t.hasAuth}>
-                              <KeyRound className={SOURCE_TEXT_W_2_5_H_2_5_TEXT} />
-                              <span>{profile.username || SOURCE_TEXT_AUTH}</span>
-                            </span>
-                          )}
+                          <span className="min-w-0 truncate">{hasCredentials ? credentialLabel : t.noAuth}</span>
                         </div>
-                        <ProxyConnectionBadge profile={profile} checking={checkingAll && pending[profile.id] === SOURCE_TEXT_CHECK} texts={t} />
+                      </div>
+                      <div className={cn(PROXY_CARD_STYLES.FOOTER_ROW, isSelected && SOURCE_TEXT_BORDER_WHITE_20_TEXT_PURPLE_100)}>
+                        {isSessionActive ? (
+                          <span
+                            title={sessionText(profile)}
+                            className={cn(
+                              PROXY_CARD_STYLES.SESSION_OPEN_PILL,
+                              isSelected ? PROXY_CARD_STYLES.SESSION_OPEN_SELECTED : PROXY_CARD_STYLES.SESSION_OPEN_DEFAULT,
+                            )}>
+                            <span className={cn(SOURCE_TEXT_W_1_5_H_1_5_ROUNDED, "shrink-0")} />
+                            <span>{sessionText(profile)}</span>
+                          </span>
+                        ) : (
+                          <span
+                            title={t.closed}
+                            className={cn(PROXY_CARD_STYLES.SESSION_CLOSED_PILL, isSelected && PROXY_CARD_STYLES.SESSION_CLOSED_SELECTED)}>
+                            <Monitor className={cn(SOURCE_TEXT_W_3_H_3, "shrink-0 opacity-75")} />
+                            <span>{t.closed}</span>
+                          </span>
+                        )}
+                        <ProxyConnectionBadge
+                          profile={profile}
+                          checking={checkingAll && pending[profile.id] === SOURCE_TEXT_CHECK}
+                          texts={t}
+                          className={PROXY_CARD_STYLES.CONNECTION_BADGE}
+                        />
                       </div>
                     </div>
                   );

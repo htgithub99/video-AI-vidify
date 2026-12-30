@@ -251,6 +251,24 @@ export const PROXY_TEXTS = {
 } as const;
 export const PROXY_BULK_CLOSE = "close-all";
 export const PROXY_BULK_STYLES = { ROW: "flex flex-wrap items-center gap-2", BUTTON: "px-3 py-2 text-[11px] whitespace-nowrap" } as const;
+export const PROXY_CARD_STYLES = {
+  TOP_ROW: "flex items-center justify-between gap-2 min-w-0",
+  PROTOCOL_TAG: "shrink-0",
+  META_STACK: "mt-2 space-y-1 min-w-0",
+  ENDPOINT_ROW: "flex items-center justify-between gap-2 min-w-0",
+  AUTH_ROW: "flex min-h-[18px] min-w-0 items-center gap-1.5 text-[10.5px]",
+  AUTH_ICON_ACTIVE: "h-3 w-3 shrink-0 text-amber-400/85",
+  AUTH_ICON_IDLE: "h-3 w-3 shrink-0 opacity-60",
+  FOOTER_ROW: "mt-2.5 pt-2.5 border-t border-slate-800/70 flex items-center justify-between gap-1.5 min-w-0",
+  SESSION_OPEN_PILL:
+    "box-border inline-flex h-6 min-h-[24px] max-h-[24px] items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-bold leading-none shrink-0 whitespace-nowrap",
+  SESSION_OPEN_SELECTED: "border-cyan-400/40 bg-cyan-500/18 text-cyan-200",
+  SESSION_OPEN_DEFAULT: "border-cyan-500/35 bg-cyan-500/12 text-cyan-300",
+  SESSION_CLOSED_PILL:
+    "box-border inline-flex h-6 min-h-[24px] max-h-[24px] items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-2.5 text-[10px] font-semibold leading-none text-slate-400 shrink-0 whitespace-nowrap",
+  SESSION_CLOSED_SELECTED: "border-white/15 text-purple-100/90",
+  CONNECTION_BADGE: "box-border h-6 min-h-[24px] max-h-[24px] min-w-0 max-w-full px-2.5 py-0 gap-1 leading-none",
+} as const;
 export const PROXY_REFRESH_MS = 5000;
 /** Chrome windows opened from the proxy screen stay open while the app restarts. */
 export const CHROME_PROCESS = {

@@ -28,8 +28,19 @@ export function ProxyConnectionBadge({
 }) {
   const status = profile.check?.status;
   const Icon = checking ? Sparkles : status === SOURCE_TEXT_OK ? CheckCircle2 : status === SOURCE_TEXT_ERROR ? XCircle : Clock;
+  const label = checking
+    ? t.checking
+    : status === SOURCE_TEXT_OK
+      ? SOURCE_TEMPLATE_SYMBOL_75(
+          `${t.ok}`,
+          `${profile.check?.latencyMs !== undefined ? SOURCE_TEMPLATE_MS_2(`${profile.check.latencyMs}`) : ""}`,
+        )
+      : status === SOURCE_TEXT_ERROR
+        ? t.failed
+        : t.unchecked;
   return (
     <span
+      title={label}
       className={cn(
         SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_GAP_1_5_3,
         checking
@@ -42,8 +53,8 @@ export function ProxyConnectionBadge({
         className,
       )}
     >
-      <Icon className={cn(SOURCE_TEXT_H_3_W_3, checking && SOURCE_TEXT_ANIMATE_SPIN)} />
-      {checking ? t.checking : status === SOURCE_TEXT_OK ? SOURCE_TEMPLATE_SYMBOL_75(`${t.ok}`, `${profile.check?.latencyMs !== undefined ? SOURCE_TEMPLATE_MS_2(`${profile.check.latencyMs}`) : ""}`) : status === SOURCE_TEXT_ERROR ? t.failed : t.unchecked}
+      <Icon className={cn(SOURCE_TEXT_H_3_W_3, "shrink-0", checking && SOURCE_TEXT_ANIMATE_SPIN)} />
+      <span className="min-w-0 truncate">{label}</span>
     </span>
   );
 }
