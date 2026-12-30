@@ -686,7 +686,14 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                   const hasCredentials = Boolean(profile.username || profile.hasPassword);
                   const credentialLabel = profile.username || t.hasAuth;
                   return (
-                    <div key={profile.id} onClick={() => setSelectedId(profile.id)} className={cn(SOURCE_TEXT_GROUP_RELATIVE_ROUNDED_XL_BORDER_P_3, isSelected ? SOURCE_TEXT_BORDER_PURPLE_500_60_BG_GRADIENT_TO : SOURCE_TEXT_BORDER_SLATE_800_90_BG_SLATE_955)}>
+                    <div
+                      key={profile.id}
+                      onClick={() => setSelectedId(profile.id)}
+                      className={cn(
+                        SOURCE_TEXT_GROUP_RELATIVE_ROUNDED_XL_BORDER_P_3,
+                        PROXY_CARD_STYLES.CARD,
+                        isSelected ? SOURCE_TEXT_BORDER_PURPLE_500_60_BG_GRADIENT_TO : SOURCE_TEXT_BORDER_SLATE_800_90_BG_SLATE_955,
+                      )}>
                       <div className={PROXY_CARD_STYLES.TOP_ROW}>
                         <span
                           title={profile.name}
@@ -737,14 +744,14 @@ export default function ProxyManager({ currentLang = SOURCE_TEXT_VI }: { current
                               isSelected ? PROXY_CARD_STYLES.SESSION_OPEN_SELECTED : PROXY_CARD_STYLES.SESSION_OPEN_DEFAULT,
                             )}>
                             <span className={cn(SOURCE_TEXT_W_1_5_H_1_5_ROUNDED, "shrink-0")} />
-                            <span>{sessionText(profile)}</span>
+                            <span className={PROXY_CARD_STYLES.PILL_TEXT}>{sessionText(profile)}</span>
                           </span>
                         ) : (
                           <span
                             title={t.closed}
                             className={cn(PROXY_CARD_STYLES.SESSION_CLOSED_PILL, isSelected && PROXY_CARD_STYLES.SESSION_CLOSED_SELECTED)}>
                             <Monitor className={cn(SOURCE_TEXT_W_3_H_3, "shrink-0 opacity-75")} />
-                            <span>{t.closed}</span>
+                            <span className={PROXY_CARD_STYLES.PILL_TEXT}>{t.closed}</span>
                           </span>
                         )}
                         <ProxyConnectionBadge

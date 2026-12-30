@@ -43,6 +43,7 @@ export function ProxyConnectionBadge({
       title={label}
       className={cn(
         SOURCE_TEXT_INLINE_FLEX_ITEMS_CENTER_GAP_1_5_3,
+        "max-w-full overflow-hidden",
         checking
           ? SOURCE_TEXT_BORDER_PURPLE_500_35_BG_PURPLE_500
           : status === SOURCE_TEXT_OK
