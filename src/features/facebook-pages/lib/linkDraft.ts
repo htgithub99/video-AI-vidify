@@ -73,13 +73,13 @@ export function buildLinkDraft(
         "1. Deliver on what the caption promised using confirmed facts.",
         "2. Reconstruct the chronological timeline using available names and dates.",
         `3. Expand on ${secondLine} using available material.`,
-        "4. For news, cite the same single source and suggest a related follow-up story.",
+        "4. For news, cite all verified sources and suggest a related follow-up story.",
       ].join("\n")
     : [
         "1. Trả lời điều caption hứa, nêu rõ thông tin đã xác nhận.",
         "2. Dựng lại diễn biến theo thời gian, dùng tên và mốc ngày nếu có.",
         "3. Mở rộng chi tiết " + secondLine + " bằng tư liệu sẵn có.",
-        "4. Với tin mới, dẫn lại cùng một nguồn và gợi ý bài đọc tiếp cùng chủ đề.",
+        "4. Với tin mới, dẫn lại các nguồn đã xác minh và gợi ý bài đọc tiếp cùng chủ đề.",
       ].join("\n");
   const m = post.metrics;
   const measured = m.fetchedAt

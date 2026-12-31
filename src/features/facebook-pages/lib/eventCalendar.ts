@@ -1,5 +1,5 @@
 // Well-known dates the radar can place without a search. They are leads, not sources: the brief
-// always asks for one reliable source (and whether the person is alive) before anything is written.
+// requires verification under the source policy before writing.
 export type EventKind = "birthday" | "death" | "wedding" | "release" | "milestone";
 export type CalendarPool = "screen" | "country" | "music" | "nfl" | "basketball" | "baseball" | "soccer" | "sports";
 export type CalendarEvent = {

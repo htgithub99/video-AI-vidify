@@ -12,6 +12,7 @@ import {
   SOURCE_TEXT_TOP_RIGHT,
 } from "../constants/sourceText.js";
 import { useCaptchaAlert } from "../hooks/useCaptchaAlert.js";
+import { useHorizontalScrollEnhancer } from "../hooks/useHorizontalScrollEnhancer.js";
 import type { Lang } from "../lib/lang.js";
 import { setLogLanguage } from "../lib/logger.js";
 import { isLowSpecEnabled, loadLowSpec } from "../lib/lowSpecClient.js";
@@ -60,6 +61,7 @@ const resolveInitialTab = (): AppTab => {
 
 export default function AppShell() {
   useCaptchaAlert();
+  useHorizontalScrollEnhancer();
 
   const [currentLang, setLang] = useState<Lang>(() => {
     const savedLang = storageUtils.get(STORAGE_KEYS.APP_LANG);

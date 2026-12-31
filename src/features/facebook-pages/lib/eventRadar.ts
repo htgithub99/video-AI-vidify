@@ -92,7 +92,13 @@ export function covers(post: FacebookPost, event: Pick<RadarEvent, "name" | "kin
   const at = Date.parse((post.status === "posted" ? post.postedAt : post.scheduledAt) || post.scheduledAt || "");
   if (!["posted", "scheduled", "draft"].includes(post.status) || !Number.isFinite(at) || Math.abs(at - Date.parse(event.date + "T17:00:00Z")) > 2.5 * dayMs) return false;
   const lead = (post.caption || "").split(/\n\s*\n/).slice(0, 2).join(" ");
-  return mentions(lead + " " + (post.imageText || ""), event.name) && eventWords[event.kind].test(lead + " " + (post.imageText || ""));
+  const subject = lead + " " + (post.imageText || "");
+  const design = post.imageStyle;
+  const marked = (event.kind === "birthday" && (post.contentFormat === "birthday" || design === "BIRTHDAY" || design === "HEAVENLY"))
+    || (event.kind === "death" && (post.contentFormat === "tribute" || design === "MEMORIAL"))
+    || (event.kind === "wedding" && design === "WEDDING")
+    || ((event.kind === "release" || event.kind === "milestone") && design === "ANNIVERSARY");
+  return mentions(subject, event.name) && (marked || eventWords[event.kind].test(subject));
 }
 
 const rolePriority: Record<string, number> = { E: 0, S: 1, G: 2, C: 3, Q: 4, N: 5, V: 6 };
@@ -104,7 +110,8 @@ export type SlotEvent = RadarEvent & { slot: number; belated?: boolean };
 export function placeEvents(slots: readonly { time: string; role: string }[], date: string, page: RadarPage, posts: readonly FacebookPost[]) {
   const dates = slots.map((s) => slotAudienceDate(date, s.time, page.zone));
   const all = [...new Set(dates)].flatMap((d) => eventsOn(d, page));
-  const open = all.filter((e) => !posts.some((p) => covers(p, e)));
+  const covered = all.filter(e => posts.some(p => covers(p, e)));
+  const open = all.filter(e => !covered.includes(e));
   const placed: SlotEvent[] = [];
   const limit = Math.max(1, Math.floor(slots.length / 2));
   // A core subject's birthday that this Page missed yesterday can still take a slot of the next US day, one step behind today's events.
@@ -122,7 +129,7 @@ export function placeEvents(slots: readonly { time: string; role: string }[], da
   const used = new Set(placed.map((p) => p.name + p.kind));
   const missedDay = shiftDate(days[0], -1);
   return {
-    dates, placed,
+    dates, placed, covered,
     others: open.filter((e) => !used.has(e.name + e.kind)).slice(0, 6),
     losses: recentLosses(last, page, posts), late: lateSubjects(last, page),
     // One day late is still honest for a much-loved person; later than that the moment has gone.

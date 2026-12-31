@@ -105,6 +105,7 @@ export function timelyBrief(opts: { topic?: string; date: string; now: number; n
       + (l.duty === "lead" ? "Remember them today." : l.duty === "series" ? "Continue only with a genuinely new angle, inside an existing slot, no extra post." : "Only if this Page has its own story about them (a marriage, a friendship, family), inside an existing slot.")),
     radar.late.length ? "Core subjects who have died (past tense; a birthday wish must show they are gone; no \"now\" photo): " + radar.late.map(([n, d]) => n + " (" + d + ")").join("; ") : "",
     radar.placed.length ? "Already placed in slots: " + radar.placed.map((e) => line(e) + (e.belated ? ", missed yesterday, so a belated wish" : "") + " → " + (slots?.[e.slot]?.time ?? "") + " VN").join("; ") : "",
+    radar.covered.length ? "Already covered on this Page, exclude even across VN midnight: " + radar.covered.map(line).join("; ") : "",
     radar.others.length ? "Also on these dates (use only for a better story): " + radar.others.map(line).join("; ") : "",
     radar.missed.length ? "Missed yesterday in the US: " + radar.missed.map(line).join("; ") + ". Only the " + (byDate.get([...radar.dates].sort()[0]) ?? []).join(" or ") + " VN slot is still one day late; a wish there says it is belated"
       + (radar.missed.some((e) => e.core) ? ", and a core subject should get it unless that slot already has an event" : "") + ". Later slots: no wish." : "",
@@ -113,7 +114,7 @@ export function timelyBrief(opts: { topic?: string; date: string; now: number; n
   return [
     "EVENT RADAR (do this first, about 5 minutes, before choosing any story). Readers are in the US, so an event belongs to the slots that go live on its own US date: "
       + (byDate.size ? [...byDate].map(([d, t]) => t.join(", ") + " VN = " + d + " in the US").join("; ") : "use the US date at publishing time") + ".",
-    known.length ? "Calendar leads (confirm the date, the age and whether the person is alive with one reliable source before writing):\n" + known.map((k) => "- " + k).join("\n") : "",
+    known.length ? "Calendar leads (confirm the date, the age and whether the person is alive under the source rules before writing):\n" + known.map((k) => "- " + k).join("\n") : "",
     "Search each of those US dates plus the last " + (g === "news" ? "24 hours" : "7 days") + " for " + scanTargets[g] + ". Watch the people and subjects in PAGE PROFILE first, then equally loved names of the same kind."
       + (people ? " Also look up \"born on\", \"died on\" and \"on this day\" for each US date: birthdays, death anniversaries, weddings, famous releases and games." : "")
       + " Skip gossip, rumours and anything unconfirmed. Note the result in each new post's notes as \"Timely check: …\" (or \"none\").",
@@ -122,14 +123,14 @@ export function timelyBrief(opts: { topic?: string; date: string; now: number; n
         ? "add ONE extra post at " + extra + " VN (outside the listed slots, still no link) or take the next slot."
         : "the date has no free time left, so replace the latest unpublished non-link slot.")
       + " It may replace an unpublished draft: first copy that folder to <Page directory>/_replaced/<folder>-<date>/, then rewrite it in place. A death starts a tribute series: at most one post a day for up to 10 days, a different angle each time.\n"
-      + (people ? "- P1, a birthday or round anniversary of a much-loved person, gets one full slot on its US date, even if the person appeared here this week.\n" : "")
+      + (people ? "- P1, a birthday or round anniversary of a much-loved person, gets one full slot on its US date only if that occasion is still uncovered.\n" : "")
       + "- P2, a holiday, season or smaller date, is only an angle for a slot it suits.\n"
       + "- Apart from P0, events take at most half of the day's slots. With no real event, never invent one: tell a good undated story.",
     occasions.length ? "Occasions near " + opts.date + ": " + occasions.map(o => o.name + " (" + o.date + (o.offset === 0 ? ", the target date" : "") + ")").join("; ")
       + ". On its own US date an occasion can shape one non-link slot: " + occasionAngle[g] + ". A bare holiday greeting is not a post; a birthday wish to a named person is." : "",
     season ? "This month's moments for this topic (verify exact dates): " + season + ". Only within 2 days of it." : "",
     (modeEvents[opts.mode] ?? modeEvents.auto),
-    "Tribute and death rules: confirm with two reliable sources (a family or representative statement, or two major outlets) before writing; if not confirmed, wait. Line 1 says who we lost. Never ask fans about that person as if nothing had happened. No cause-of-death speculation, no \"RIP\" or emoji asks, no link in the first 24 hours.",
+    "Tribute and death rules: apply the two-outlet rule before writing. If unconfirmed, wait. Line 1 says who we lost. Never ask fans about that person as if nothing had happened. No cause-of-death speculation, no \"RIP\" or emoji asks, no link in the first 24 hours.",
     opts.noExtra ? "" : "Keep the Page's memory: read <Page directory>/_events.json if it exists, and add every date you confirmed today that is worth repeating next year as {\"name\",\"kind\":\"birthday|death|wedding|release|milestone\",\"date\":\"YYYY-MM-DD\",\"source\":\"https://…\",\"weight\":1–3} in its \"events\" array; for the birthday of someone who has died also add \"died\":\"YYYY-MM-DD\". Never add a row without a source.",
   ].filter(Boolean).join("\n");
 }

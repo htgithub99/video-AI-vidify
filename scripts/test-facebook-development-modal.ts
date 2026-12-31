@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { chromium } from "playwright";
-import { vnPlanDate } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
+import { growthModes, vnPlanDate } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
+import { buildAllGrowthModeBriefs, strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
+import type { FacebookPage, PageGrowthMode } from "../src/types/facebookVia.js";
 const bundle = await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
-import React from "react";
+import React, { useState } from "react";
 import {createRoot} from "react-dom/client";
 import {FacebookAnalysisOptionsModal} from "./src/features/facebook-pages/components/FacebookAnalysisOptionsModal";
+import {Button} from "./src/components/ui/Button";
+import {useHorizontalScrollEnhancer} from "./src/hooks/useHorizontalScrollEnhancer";
+import {FB_PAGE_TAB_STYLES as TS, FB_POST_STYLES as PS} from "./src/constants/facebookVia";
 import {vnPlanDate} from "./src/features/facebook-pages/lib/pageAnalysisOptions";
 import type {FacebookPost} from "./src/types/facebookVia";
 
@@ -51,19 +57,71 @@ const posts: FacebookPost[] =
         ]
       : [];
 
-createRoot(document.querySelector("main")).render(<FacebookAnalysisOptionsModal
-  scope={location.pathname} pageName="Test" posts={posts} en={false}
-  previous={{mode:"launch",phase:2,summary:"",history:[],checkpoints:[],startDate:vnPlanDate(now,-4)}}
-  onClose={()=>{}} onStart={async opts=>{document.querySelector("output").textContent=JSON.stringify(opts);}}/>);
+const TabScrollHarness = () => {
+  useHorizontalScrollEnhancer();
+  const [active, setActive] = useState("posts");
+  const tabs = [
+    ["posts", "Bài viết (25)"],
+    ["blogs", "Bài viết Web (0)"],
+    ["strategy", "Phân tích & Chiến lược"],
+    ["rules", "Quy cách Web"],
+    ["branding", "Nhận diện Page"],
+    ["ads", "Quảng cáo (7)"],
+  ] as const;
+  return (
+    <div>
+      <div id="narrow-host" style={{ width: "480px", display: "flex", overflow: "hidden" }}>
+        <div id="overflow-strip" className={TS.TAB_GROUP} style={{ display: "inline-flex", minWidth: 0, maxWidth: "100%", flexShrink: 1 }}>
+          {tabs.map(([key, label]) => (
+            <Button
+              key={key}
+              variant="unstyled"
+              type="button"
+              aria-pressed={active === key}
+              onClick={() => setActive(key)}
+              style={{ flexShrink: 0, whiteSpace: "nowrap", padding: "0 14px", height: "38px" }}
+              className={active === key ? "fb-action-btn-active" : ""}>
+              <span>{label}</span>
+            </Button>
+          ))}
+        </div>
+      </div>
+      <div id="wide-toolbar" style={{ width: "900px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
+        <div id="compact-filter" className={PS.FILTER_GROUP} style={{ display: "inline-flex" }}>
+          <Button variant="unstyled" type="button" aria-pressed={false} style={{ padding: "0 10px" }}><span>Đã đăng (23)</span></Button>
+          <Button variant="unstyled" type="button" aria-pressed={false} style={{ padding: "0 10px" }}><span>Chưa đo (1)</span></Button>
+          <Button variant="unstyled" type="button" aria-pressed={true} style={{ padding: "0 10px" }}><span>Tất cả (25)</span></Button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+createRoot(document.querySelector("main")).render(
+  scenario === "tab-scroll" ? (
+    <TabScrollHarness />
+  ) : (
+    <FacebookAnalysisOptionsModal
+      scope={location.pathname} pageName="Test" posts={posts} en={false}
+      previous={{mode:"launch",phase:2,summary:"",history:[],checkpoints:[],startDate:vnPlanDate(now,-4)}}
+      onClose={()=>{}}
+      onStart={async opts=>{document.querySelector("output").textContent=JSON.stringify(opts);}}
+      onCopyAll={async opts=>{document.querySelector("output").textContent=JSON.stringify({all:true,...opts});}}/>
+  )
+);
 `},bundle:true,write:false,platform:"browser",jsx:"automatic",define:{"import.meta":"{}"}});
 const browser=await chromium.launch({channel:"chrome",headless:true});
 try {
+  const studioCss = await readFile("src/styles/studioTheme.css", "utf8");
   const page=await browser.newPage();
-  await page.route("**/*",route=>route.fulfill({contentType:"text/html",body:"<main></main><output></output>"}));
+  await page.route("**/*",route=>route.fulfill({contentType:"text/html",body:'<html class="dark"><body><main></main><output></output></body></html>'}));
   const mount=async (id:string)=>{
     await page.goto("http://fb-test.local/"+id);
+    await page.addStyleTag({content:studioCss});
     await page.addScriptTag({content:bundle.outputFiles[0].text});
-    await page.getByRole("dialog").waitFor({timeout:5000});
+    if (!id.includes("scenario=tab-scroll")) {
+      await page.getByRole("dialog").waitFor({timeout:5000});
+    }
   };
   const group=page.getByRole("group",{name:"Chế độ phát triển Page"});
   const button=(name:string)=>page.getByRole("button",{name,exact:true});
@@ -97,6 +155,11 @@ try {
   assert.equal(options.mix,undefined);
   assert.equal(options.targetDate,vnPlanDate(Date.now(),2));
   assert.equal(options.restartLaunch,true);
+  await button("Chép toàn bộ kế hoạch").click();
+  const allOptions=JSON.parse(await page.locator("output").innerText());
+  assert.equal(allOptions.all,true);
+  assert.equal(allOptions.targetDate,vnPlanDate(Date.now(),2));
+  assert.equal(allOptions.restartLaunch,true);
   await mount("a");
   assert.equal(await page.getByRole("checkbox").getAttribute("aria-checked"),"false");
   await button("Mặc định").click();
@@ -128,6 +191,90 @@ try {
   assert.equal(await inTwoDaysBtn.getAttribute("aria-pressed"), "false");
   assert((await page.locator("body").innerText()).includes("Cả 3 ngày đều đã có bài"));
   assert.equal(await button("Chép kế hoạch").isDisabled(), true);
+  assert.equal(await button("Chép toàn bộ kế hoạch").isDisabled(), true);
 
-  console.log("PASS: Planning prompt modal, disabled booked dates, mode and date persistence, independent Pages, reset and one-shot restart");
+  // Verify pure internal horizontal scroll inside .fb-segmented-bar without changing compact toolbar widths
+  await mount("e?scenario=tab-scroll");
+  const strip = page.locator("#overflow-strip");
+  await strip.waitFor({ timeout: 5000 });
+  const initialScroll = await strip.evaluate((el) => ({
+    scrollLeft: el.scrollLeft,
+    clientWidth: el.clientWidth,
+    scrollWidth: el.scrollWidth,
+    overflowX: getComputedStyle(el).overflowX,
+  }));
+  assert.equal(initialScroll.overflowX, "auto");
+  assert(initialScroll.scrollWidth > initialScroll.clientWidth + 50, "6-tab bar must overflow 480px container without squishing");
+
+  const compactWidth = await page.locator("#compact-filter").evaluate((el) => el.getBoundingClientRect().width);
+  assert(compactWidth < 400, `Compact 3-button filter group must hug content and never stretch to full 900px width (got ${compactWidth})`);
+
+  // Vertical mouse wheel over the bar scrolls horizontally inside the box
+  const box = await strip.boundingBox();
+  assert(box, "strip boundingBox");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 140);
+  await page.waitForTimeout(80);
+  const afterWheel = await strip.evaluate((el) => el.scrollLeft);
+  assert(afterWheel > 0, `Vertical mouse wheel must scroll horizontally inside box (got ${afterWheel})`);
+
+  // Clicking the clipped last tab smoothly scrolls it completely into view inside the box
+  await page.evaluate(() => {
+    const btn = Array.from(document.querySelectorAll("#overflow-strip button")).at(-1) as HTMLButtonElement;
+    btn?.click();
+  });
+  await page.waitForTimeout(350);
+  const atEnd = await strip.evaluate((el) => ({
+    scrollLeft: el.scrollLeft,
+    maxScroll: el.scrollWidth - el.clientWidth,
+  }));
+  assert(atEnd.maxScroll - atEnd.scrollLeft <= 3, `Last tab must scroll completely into view (${JSON.stringify(atEnd)})`);
+
+  // Verify buildAllGrowthModeBriefs contains all 7 separated modes matching individual strategyBrief verbatim
+  const fixedNow = Date.now();
+  const targetDate = vnPlanDate(fixedNow, 1);
+  const mockPage = {
+    name: "Silver Screen Keepsakes",
+    folderName: "SilverScreenKeepsakes",
+    folderPath: "D:/mock/SilverScreenKeepsakes",
+    niche: "Classic Hollywood cinema",
+    bio: "Golden age film memories",
+    followersCount: 500,
+    postCount: 0,
+    blogCount: 0,
+    adsCount: 0,
+    hasAvatar: false,
+    hasCover: false,
+    facebookPageUrl: "",
+    hasGraphToken: false,
+  } as unknown as FacebookPage;
+  const batchResult = buildAllGrowthModeBriefs({
+    page: mockPage,
+    posts: [],
+    blogs: [],
+    rules: "",
+    targetDate,
+    now: fixedNow,
+    en: false,
+  });
+  const modeKeys = Object.keys(growthModes) as PageGrowthMode[];
+  assert.equal(batchResult.count, 7);
+  assert.deepEqual(batchResult.modes, modeKeys);
+  modeKeys.forEach((mode, index) => {
+    const single = strategyBrief({
+      page: mockPage,
+      posts: [],
+      blogs: [],
+      rules: "",
+      options: { targetDate, mode },
+      now: fixedNow,
+    });
+    assert(
+      batchResult.text.includes(`KẾ HOẠCH ${index + 1}/7 · CHẾ ĐỘ PHÁT TRIỂN PAGE: ${growthModes[mode][0].toUpperCase()}`),
+      `Missing section header for mode ${mode}`,
+    );
+    assert(batchResult.text.includes(single.text), `Batch output must contain exact single-mode brief for ${mode}`);
+  });
+
+  console.log("PASS: Planning prompt modal, copy-all 7 growth modes, disabled booked dates, mode and date persistence, independent Pages, reset and one-shot restart");
 } finally {await browser.close();}

@@ -114,17 +114,30 @@ export function captionEvidence(profile: EditorialProfile, posts: readonly Faceb
         const n = rows.length;
         if (n<5) return {hours,n};
         const baseline = median(rows.map(r=>r.value))!;
+        // Compare only measured posts matching the same goal, age and media type.
+        const groups = new Map<string,number[]>();
+        for (const {post,value} of rows) {
+          const lane = /(?:^|[·\n])\s*Coverage:\s*(core|adjacent|current|community|experiment)\b/i.exec(post.notes || "")?.[1].toLowerCase();
+          if (!lane || referenceUse(post,now) !== "writing") continue;
+          const key = (post.contentKind || "unknown") + "/" + lane;
+          const values = groups.get(key) ?? [];
+          values.push(value);
+          groups.set(key,values);
+        }
+        const coverage = [...groups].filter(([,values])=>values.length>=5)
+          .map(([group,values])=>({group,n:values.length,median:median(values)}));
+        const evidence = {hours,n,baseline,...(coverage.length ? {coverage} : {})};
         const best = rows.reduce((a,b)=>a.value>=b.value?a:b);
-        if (best.value<=baseline) return {hours,n,baseline};
+        if (best.value<=baseline) return evidence;
         const typical = rows.filter(r=>r!==best).sort((a,b)=>Math.abs(a.value-baseline)-Math.abs(b.value-baseline))[0];
         const describe = (r:typeof best) => {
           const unsuitable = referenceUse(r.post,now) !== "writing";
           return {id:r.post.order,value:r.value,copy:unsuitable ? undefined : captionExcerpt(r.post.caption,105),
             ...(unsuitable ? {use:"counts only"} : {})};
         };
-        return {hours,n,baseline,high:describe(best),typical:describe(typical)};
+        return {...evidence,high:describe(best),typical:describe(typical)};
       });
-      const comparable = checkpoints.some(c=>c.high?.copy && c.typical?.copy);
+      const comparable = checkpoints.some(c=>"high" in c && c.high?.copy && c.typical?.copy);
       return {goal,linked:goal==="clicks",checkpoints,...(!comparable ? {trial:referenceFor(profile,goal, angles[roles.findIndex(role=>goalFor(role)===goal)])} : {})};
     });
   };
@@ -132,5 +145,9 @@ export function captionEvidence(profile: EditorialProfile, posts: readonly Faceb
 
 export function coachingBrief(profile: EditorialProfile, posts: readonly FacebookPost[], now:number, roles:readonly string[], angles:readonly string[] = []) {
   const rows = captionEvidence(profile,posts,now,angles)(roles);
-  return "Caption evidence, own Page only. Compare high and typical at the same hour and goal. Baseline is the median count, not a rate or proof of cause. Below five usable posts report insufficient evidence. Trials are techniques only, never facts or performance claims. Opening samples inform only the opening. Keep IDs and sources private. " + JSON.stringify(rows);
+  for (const row of rows) {
+    if (row.trial?.basis === "analogy" && row.trial.technique === profile.angle)
+      row.trial.technique = "Use the editorial lens above for " + row.goal + ".";
+  }
+  return "Caption evidence, own Page only. Compare high and typical at the same hour and goal. Compare coverage lanes only within one media type. Do not optimize a mix from a single winner. Baseline is the median count, not a rate or proof of cause. Below five usable posts report insufficient evidence. Trials are techniques only, never facts or performance claims. Opening samples inform only the opening. Keep IDs and sources private. " + JSON.stringify(rows);
 }

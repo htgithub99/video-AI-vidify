@@ -125,7 +125,8 @@ for (const [name, niche] of [["Silver Screen Keepsakes", niches.screen], ["Timel
 
 // Photos are listed with work and year, event posts use their own design, sample people never reach a Page.
 {
-  const base = { role: "S", imageSourceMode: "REAL_HD", layoutId: "L03", imageStyle: "CLEAN" };
+  const photoRights = ["bench","running"].map(scene => ({source: scene + ".jpg", basis: "owned", evidence: "Test fixture frame " + scene}));
+  const base = { role: "S", imageSourceMode: "REAL_HD", layoutId: "L03", imageStyle: "CLEAN", photoRights };
   const run = (caption: string, p: object) => checkPost(caption, { ...base, ...p }).map(([c]: [string]) => c);
   const good = "Photos: 1) Tom Hanks | Forrest Gump | 1994 | on the bench; 2) Tom Hanks | Forrest Gump | 1994 | running\nPhoto subjects: Tom Hanks";
   assert.deepEqual(run("Tom Hanks paid for the running scenes himself in 1994.", { notes: good }), []);

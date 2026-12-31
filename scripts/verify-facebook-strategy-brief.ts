@@ -80,7 +80,7 @@ for (const n of [1, 3, 4, 7, 8, 10, 11, 12, 14, 15]) {
   assert.equal(linkBudget(cohort, date, now, "launch", prev, undefined, true).day, 1);
 }
 assert.equal(linkBudget(cohort, date, now, "traffic").limit, 1);
-const readChoices = (text: string) => JSON.parse(text.split("\n\n").find((s) => s.includes('"busyMinutesFromMidnight"'))!).choices as { slots: {role:string;allowedPairs:string[];time:string;topicAnchorRule?:string;anchorCandidates?:number[]}[]; additional: number; suggestedStories: number; suggestedEngagement: number; maxNewLinks: number; linkPostTimesVN?: string[]; suggestedTimesVN: string[] }[];
+const readChoices = (text: string) => JSON.parse(text.split("\n\n").find((s) => s.includes('"busyMinutesFromMidnight"'))!).choices as { slots: {role:string;allowedPairs:string[];fallback?:{allowedPairs:string[]};time:string;topicAnchorRule?:string;anchorCandidates?:number[]}[]; additional: number; suggestedStories: number; suggestedEngagement: number; maxNewLinks: number; linkPostTimesVN?: string[]; suggestedTimesVN: string[] }[];
 const request = { ...input, posts: [target, planned], options: { targetDate: date } };
 for (const imageSourceMode of ["REAL_HD", "AI_RESTORED_REAL", "AI_EXTENDED_REAL", "AI_GENERATED", undefined] as const) {
   const text = strategyBrief({ ...request, posts: [{ ...target, imageSourceMode, isAiImage: true }] }).text;
@@ -107,7 +107,7 @@ assert.ok(withBlog.allowWeb && withBlog.text.includes("CUSTOM_RULE") && withBlog
 const linkWithBlog = strategyBrief({ ...input, posts: [...cohort, target], target, previous: { mode: "traffic" } as PageDevelopment });
 assert.ok(linkWithBlog.allowWeb && linkWithBlog.text.includes("https://example.org/story") && linkWithBlog.text.includes("blog/featured_cover.jpg") && !linkWithBlog.text.includes("In each new folder"));
 for (const { text } of [withBlog, linkWithBlog]) {
-  for (const token of ["one AI restoration and color pass per final image", "1280×720", "Phục dựng HD bằng AI một lượt", "Chưa làm nét bằng AI", "hai báo lớn khớp nhau", "two major outlets in the results must agree", "Reuse the single verified source across Facebook and blog"]) assert.ok(text.includes(token), token);
+  for (const token of ["one AI restoration and color pass per final image", "1280×720", "Phục dựng HD bằng AI một lượt", "Chưa làm nét bằng AI", "two independent major outlets", "Syndicated copies count once", "Reuse all verified sources across Facebook and blog"]) assert.ok(text.includes(token), token);
   assert.doesNotMatch(text, /free of AI processing|Không dùng ảnh AI|Check original sources|check original dated sources first|Open the exact dated article|liệt kê điều cần kiểm chứng/i);
 }
 assert.ok(!link.includes("CUSTOM_RULE") && !link.includes("blog/article.md"));
@@ -201,7 +201,7 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
     }
     const text = strategyBrief({ ...input, page: testPage, posts: cohort, options: { targetDate: date, mode } }).text;
     const menu = text.split("\n").filter(line => /^L\d\d · /.test(line));
-    const selectedPairs = new Set(readChoices(text)[0].slots.flatMap(slot=>slot.allowedPairs));
+    const selectedPairs = new Set(readChoices(text)[0].slots.flatMap(slot=>[...slot.allowedPairs,...(slot.fallback?.allowedPairs ?? [])]));
     assert.equal(menu.length,new Set([...selectedPairs].map(p=>p.split(":")[0])).size);
     for (const id of layoutIds) {
       const styles = layoutStyles(id, documentary).filter(style=>selectedPairs.has(id+":"+style));
@@ -224,7 +224,7 @@ for (const [topic, [name, niche]] of Object.entries(topicCases)) {
     if (niche === "NFL") assert.ok(text.includes("America/Chicago") && text.includes("match team colors") && text.includes("Chiefs: red, gold and white"));
     if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /SIGN\.png|MATCHUP\.png/);
     if (niche === "country music") assert.ok(text.includes("thin or seamless joins"));
-    if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("180–320"));
+    if (niche === "country music") assert.ok(text.includes("Golden Hits Rewind") && text.includes("without a caption word quota") && !text.includes("180–320"));
     if (niche === "politics" || niche === "news") assert.doesNotMatch(text, /AI_GENERATED|create a photorealistic scene directly|For generated scenes/);
   }
 }

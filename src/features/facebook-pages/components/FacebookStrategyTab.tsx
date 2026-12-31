@@ -6,7 +6,8 @@ import {
   readOpenCommentReplyModal,
   writeOpenCommentReplyModal,
 } from "../lib/commentReplyDraftStorage.js";
-import { strategyBrief } from "../lib/strategyBrief.js";
+import { relatedHistory } from "../lib/pageStoryHistory.js";
+import { buildAllGrowthModeBriefs, strategyBrief } from "../lib/strategyBrief.js";
 import { strategyScope, useStrategyPreference } from "../hooks/useStrategyPreference.js";
 import { growthModes } from "../lib/pageAnalysisOptions.js";
 import { LayoutLibrary } from "./PhotoLayouts.js";
@@ -575,6 +576,22 @@ async function completeBrief(input: Parameters<typeof strategyBrief>[0], viaId: 
     requestFacebookViaApi<FacebookWebWritingRules>(FB_VIA_ROUTES.WEB_WRITING_RULES),
   ]);
   return strategyBrief({...input,blogs,rules:rules.rulesText});
+}
+
+async function completeAllBriefs(
+  input: Parameters<typeof buildAllGrowthModeBriefs>[0],
+  viaId: string,
+) {
+  const now = Date.now();
+  const preview = buildAllGrowthModeBriefs({ ...input, now });
+  if (!preview.anyAllowWeb) return preview;
+  const [blogs, rules] = await Promise.all([
+    requestFacebookViaApi<FacebookPost[]>(
+      FB_VIA_ROUTES.posts(viaId, input.page.folderName, FB_VIA_SCAN.SCOPE_BLOG),
+    ),
+    requestFacebookViaApi<FacebookWebWritingRules>(FB_VIA_ROUTES.WEB_WRITING_RULES),
+  ]);
+  return buildAllGrowthModeBriefs({ ...input, blogs, rules: rules.rulesText, now });
 }
 
 function FacebookPostLinkHijackModal({
@@ -2249,11 +2266,16 @@ export function FacebookStrategyTab({
 
       {optionsPage === currentKey && (
         <FacebookAnalysisOptionsModal scope={scope} lastOptions={{mode:briefMode}} previous={previousDevelopment} posts={posts} pageName={page.name} topic={pageAudience(page, posts).topic} en={isEn}
-          onClose={()=>setOptionsPage("")} onStart={async options=>{
+          onClose={()=>setOptionsPage("")}
+          onStart={async options=>{
             try {
               const data=await loadBriefData(page,viaId);
               if(activePageKeyRef.current!==currentKey) return;
-              const brief=await completeBrief({...data,options,previous:previousDevelopment},viaId);
+              const peerHistory = await relatedHistory(page, data.posts, options.targetDate || vnPlanDate(Date.now(),1),
+                () => requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(viaId)),
+                folder => requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId,folder,FB_VIA_SCAN.SCOPE_POST)));
+              if(activePageKeyRef.current!==currentKey) return;
+              const brief=await completeBrief({...data,options,peerHistory,previous:previousDevelopment},viaId);
               if(activePageKeyRef.current!==currentKey) return;
               if(await copyText(brief.text,scope+"-brief",isEn?"Production prompt copied. Paste into your AI.":"Đã chép lệnh phân tích và tạo bài nháp. Hãy dán vào AI.")){
                 saveBriefMode(options.mode??"auto");
@@ -2262,7 +2284,46 @@ export function FacebookStrategyTab({
                 setOptionsPage("");
               }
             } catch(error){ toast.error(getErrorMessage(error,t.loadError)); }
-          }}/>
+          }}
+          onCopyAll={async ({ targetDate, restartLaunch }) => {
+            try {
+              const data = await loadBriefData(page, viaId);
+              if (activePageKeyRef.current !== currentKey) return;
+              const peerHistory = await relatedHistory(
+                page,
+                data.posts,
+                targetDate || vnPlanDate(Date.now(), 1),
+                () => requestFacebookViaApi<FacebookPage[]>(FB_VIA_ROUTES.pages(viaId)),
+                (folder) => requestFacebookViaApi<FacebookPost[]>(FB_VIA_ROUTES.posts(viaId, folder, FB_VIA_SCAN.SCOPE_POST)),
+              );
+              if (activePageKeyRef.current !== currentKey) return;
+              const allBriefs = await completeAllBriefs(
+                {
+                  ...data,
+                  peerHistory,
+                  previous: previousDevelopment,
+                  targetDate,
+                  restartLaunch,
+                  en: isEn,
+                },
+                viaId,
+              );
+              if (activePageKeyRef.current !== currentKey) return;
+              const copied = await copyText(
+                allBriefs.text,
+                `${scope}-brief`,
+                isEn
+                  ? `Copied all ${allBriefs.count} growth-mode plans (separated by mode).`
+                  : `Đã chép toàn bộ ${allBriefs.count} kế hoạch theo từng chế độ phát triển Page.`,
+              );
+              if (copied) {
+                setOptionsPage("");
+              }
+            } catch (error) {
+              toast.error(getErrorMessage(error, t.loadError));
+            }
+          }}
+        />
       )}
       <FacebookPostLinkHijackModal
         previous={previousDevelopment}

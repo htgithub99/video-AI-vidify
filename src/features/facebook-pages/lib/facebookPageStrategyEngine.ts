@@ -314,7 +314,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[ẢNH AI 4:5 · 1080×1350] Tạo cảnh chân thực như ảnh chụp một FAN hư cấu (không phải người nổi tiếng, không giống người thật nào, không logo đội/thương hiệu) mặc màu gắn với ${subject}, nhìn vào máy ảnh, hai tay cầm hai mép bảng giấy trắng ngà phía dưới ngực, chữ in hoa viết tay bằng bút dạ đen, nhấn cụm cuối màu đỏ — XOAY VÒNG câu hỏi đời thường (vd: "Be honest — do you still believe in us this season?", "If this popped up on your feed, drop your city!", "Describe his career in ONE word!"), tránh đóng khung lặp chữ "HIT A BIG YES". Bắt buộc đổi mới trang phục + bối cảnh + ánh sáng.`,
     buildCaptionSpec: (subject) =>
-      `1 câu hỏi ký ức / cảm xúc ngắn gọn như người thật hỏi (6–14 từ) về ${subject}, chữ thường (không dùng chữ in đậm Unicode), không lặp nguyên câu bài trước.`,
+      "Gợi một ký ức cụ thể về " + subject + ". Nếu ảnh đã hỏi, caption bổ sung bối cảnh.",
     buildCommentSpec: (subject) =>
       `Share one specific memory of ${subject}: the year and where you were.`,
   },
@@ -331,7 +331,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[100% ẢNH THẬT HD · 4:5 · 1080×1350] Chân dung thật của ${subject} (Commons/Google, xoay vòng thời kỳ & bối cảnh), nửa dưới chuyển tối sâu tự nhiên. Đặt chữ theo mẫu bố cục đã chọn. Không tạo ảnh AI của người thật.`,
     buildCaptionSpec: () =>
-      `Cực ngắn: 3–4 dòng khẩu hiệu siêu ngắn (3–6 từ/dòng) để mắt đọc tập trung vào chữ trên ảnh.`,
+      "Dùng chi tiết cụ thể bổ sung cho ảnh, không lặp khẩu hiệu.",
     buildCommentSpec: (subject) =>
       `Which season or moment made you a fan of ${subject}? Tell us the year and the reason.`,
   },
@@ -348,7 +348,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[100% ẢNH THẬT HD · SẠCH 0 CHỮ] Nếu trong ngày chưa có bài Album nhiều ảnh: có thể đăng Album 3–4 file ảnh thật rời (media_1.jpg..media_4.jpg) hậu trường/đời thường của ${subject}; nếu trong ngày đã có bài Album nhiều ảnh thì BẮT BUỘC dùng 1 ảnh ghép 3 khung (1 lớn một bên + 2 nhỏ bên kia, ghép sát hoặc nét trắng mảnh) để giữ trần tối đa 1 Album/ngày.`,
     buildCaptionSpec: (subject) =>
-      `SIÊU NGẮN 1 DÒNG (4–18 TỪ, chuẩn Steelers "Back to work 🫡"): câu cảm thán đời thường tự nhiên hoặc hỏi nhanh khoảnh khắc yêu thích của ${subject} — tuyệt đối không viết nhiều đoạn, không dùng câu dụ thả tim/chia sẻ phạm luật Engagement Bait của Meta.`,
+      "Để ảnh kể khoảnh khắc của " + subject + ". Thêm bối cảnh nếu người đọc cần.",
     buildCommentSpec: (subject) =>
       `One detail behind photo 2 most people missed: <a verified fact about ${subject}>. Which moment do you remember best?`,
   },
@@ -365,9 +365,9 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[100% ẢNH THẬT HD · 1080×1350] Chọn 1 trong 3 bố cục ảnh thật: (1) Thẻ BE HONEST: 62% chân dung thật + 38% đáy trắng dòng cuối đỏ; (2) Tin nóng tràn viền + đáy tối mượt + font Archivo Black như L16, theo mẫu NEWS 0 hộp viền; hoặc (3) Lưới 9 ô A–I khoảnh khắc thật của ${subject}.`,
     buildCaptionSpec: (subject) =>
-      `Chuẩn Luật Meta (Authentic Discussion, tránh Comment Bait máy móc): Với thẻ BE HONEST hoặc Tin nóng / Lưới A–I, viết 1–2 câu ngắn gọn (15–30 từ) đặt câu hỏi thảo luận mở hai chiều thật sự về ${subject} (hạn chế ép gõ lặp 1 cụm từ máy móc khi Page đã mở Link).`,
+      "Đặt một câu hỏi mở về " + subject + " để người đọc tự chia sẻ lý do chọn.",
     buildCommentSpec: () =>
-      `Pick one and give one reason. The strongest arguments make next week's recap.`,
+      "Add a verified detail about one choice without directing readers to vote.",
   },
   {
     code: FB_STRATEGY_CONSTANTS.WEAPON_W4,
@@ -399,7 +399,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[100% ẢNH THẬT HD · SẠCH 0 CHỮ] Nếu đây là bài duy nhất dùng Album trong ngày: đăng Album 3–4 file ảnh thật rời (media_1.jpg..media_4.jpg) của ${subject}; ngược lại dùng 1 ảnh ghép đôi 2 ảnh thật HD 1080×1350 (tối đa 1 bài Album nhiều ảnh/ngày).`,
     buildCaptionSpec: (subject) =>
-      `Bài 0-Link đọc trên tường Page (45–85 từ · 2–3 đoạn ngắn súc tích): mở đầu trực diện bằng sự kiện/phát ngôn thật 100% của ${subject} (0% giật tít phóng đại phạm luật Meta), kết bằng 1 câu hỏi cảm xúc tự nhiên.`,
+      "Kể trọn sự kiện đã xác minh về " + subject + ". Dừng ở chi tiết đáng nhớ.",
     buildCommentSpec: (subject) =>
       `One detail that didn't fit the post: <a verified extra fact about ${subject}>.`,
   },
@@ -416,7 +416,7 @@ const WEAPON_CATALOG: readonly WeaponCatalogMeta[] = [
     buildVisualSpec: (subject) =>
       `[100% ẢNH THẬT HD · ƯU TIÊN DÀNH SUẤT ALBUM DUY NHẤT TRONG NGÀY CHO BÀI LINK] Xuất Album 3–5 file ảnh sự kiện thật sắc nét (media_1.jpg..media_4.jpg sạch 0 chữ: 1 ảnh chính diện ${subject} + 2–3 ảnh khoảnh khắc chi tiết) để tăng Photo Clicks bảo vệ Reach vòng đầu (nếu tin nóng 1 khoảnh khắc hoặc ngày đã có Album khác thì dùng 1 ảnh thật 4:5 cận mặt). Bài Blog đi kèm dài 700–950 từ + tối thiểu 4 ảnh thật 1280×720.`,
     buildCaptionSpec: (subject) =>
-      `CHUẨN LUẬT META & CÔNG THỨC STEELERS — NGẮN GỌN 22–50 TỪ (1–2 ĐOẠN SÚC TÍCH, KHÔNG BỊ CẮT 'SEE MORE'): Câu 1–2 tóm tắt rõ ràng, minh bạch, đúng sự thật 100% về hành động/phát ngôn của ${subject} (CẤM giấu thông tin câu mồi Withholding Clickbait, CẤM phóng đại mùi AI kiểu "JUST IN... has the ENTIRE NFL talking", CẤM từ khóa nhắc đến link/comments/👇👇👇); có thể kèm 1 câu hỏi thảo luận tự nhiên (8–14 từ) để đẩy khung Bình luận sát ngay dưới ảnh.`,
+      "Nêu rõ hành động của " + subject + " và tác động ngay trong caption. Bài web bổ sung bằng chứng hoặc diễn biến.",
     buildCommentSpec: (subject, linkDomainHint) =>
       `[Đăng cùng bài hoặc sau 10–15 phút] 1 chi tiết mới về ${subject} + 1 lời hứa giá trị cụ thể của bài đầy đủ (vd "the full story includes the letter she wrote in 1974") + "Full story: ${linkDomainHint || "<URL bài blog của Page>"}". Không rút gọn hay chuyển hướng link.`,
   },
@@ -1493,12 +1493,12 @@ export function analyzeFacebookPageStrategy(
     const context = ["news","politics"].includes(audience.topic) || (engagement && engagementIndex % 2 === (contextFirst ? 1 : 0));
     const wordRange = captionRange(strategy,launch,context);
     const format = engagement ? (context ? "Dẫn bằng chi tiết liên quan rồi mời thảo luận." : "Hỏi ngắn, đủ ngữ cảnh.")
-      : golden ? "Kể 5–7 đoạn, mở bằng khoảnh khắc cụ thể, kết bằng lý do đọc tiếp."
+      : golden ? "Mở bằng khoảnh khắc cụ thể, ngắt đoạn theo diễn biến và nêu phần đáng đọc thêm."
       : isLinkSlot ? (isEn ? "Lead with the key fact, end with one honest pointer naming the extra the article adds; link in the comment." : "Đưa giá trị chính lên đầu, kết bằng một câu dẫn trung thực nêu đúng phần bài web có thêm; link trong bình luận.") : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
     return {wordRange,targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:new Date(targetDate+"T"+timeVn+":00+07:00").toISOString().slice(11,16)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
       imageSourceMode:"REAL_HD",visualSpec:"",
-      captionSpec: wordRange.join("–") + (isEn ? " words. " : " từ. ") + format + " " + editorialGoals[launch ? "launch" : development.mode === "launch" ? "auto" : development.mode],
+      captionSpec: format + " " + editorialGoals[launch ? "launch" : development.mode === "launch" ? "auto" : development.mode],
       comment1Spec: isLinkSlot ? timingAdvice + (isEn ? " · 1 new sourced detail + concrete reading benefit + \"Full story: <URL>\"; pin it." : " · 1 chi tiết mới có nguồn + lợi ích đọc cụ thể + \"Full story: <URL>\"; ghim bình luận.") : engagement ? "Nêu một góc nhìn cụ thể, không lặp câu hỏi, không bịa trải nghiệm cá nhân." : isEn?"Invite discussion without a link.":"Gợi thảo luận tự nhiên, không link.",
       rationale:policy.reason};
   });

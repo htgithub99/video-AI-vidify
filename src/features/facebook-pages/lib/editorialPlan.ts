@@ -19,7 +19,7 @@ function limits(form: Form, report: Report) {
   return captionRange(forms[form][0], d.mode === "launch" && d.phase < 5, form === "context");
 }
 export function editorialSchedule(report: Report) {
-  return report.nextDaySlots.map((slot) => ({ slotNumber: slot.slotNumber, timeVn: slot.timeVn, isLinkSlot: slot.isLinkSlot, suggested: slot.strategy === "Engagement" ? (slot.wordRange?.[1] === 30 ? "quick" : "context") : slot.isLinkSlot ? slot.strategy==="Golden Storytelling"?"golden":"hybrid":"story", forms: choices(slot, report).map((f) => [f, forms[f][0], limits(f, report), forms[f][1]]), layoutChoices: slot.layoutChoices }));
+  return report.nextDaySlots.map((slot) => ({ slotNumber: slot.slotNumber, timeVn: slot.timeVn, isLinkSlot: slot.isLinkSlot, suggested: slot.strategy === "Engagement" ? (slot.wordRange?.[1] === 30 ? "quick" : "context") : slot.isLinkSlot ? slot.strategy==="Golden Storytelling"?"golden":"hybrid":"story", forms: choices(slot, report).map((f) => [f, forms[f][0], forms[f][1]]), layoutChoices: slot.layoutChoices }));
 }
 
 // A permutation changes only the order. Each item keeps its role and allowed layouts.
@@ -94,11 +94,8 @@ export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageN
         }) ??
         available[0];
       const [strategy, instruction] = forms[form];
-      // Keep the suggested ranges for planning. Accept a complete, concise story or a
-      // longer context without splicing the model's copy into an artificial range.
-      const suggested = limits(form, report);
-      const wordRange: [number, number] = form === "golden" ? [30, 320]
-        : form === "hybrid" ? [8, 280] : form === "story" ? [5, 280] : [5, 90];
+      // Historical word bands describe the form for analytics only.
+      const wordRange = limits(form, report);
       const at = Date.parse(date + "T" + slot.timeVn + ":00+07:00");
       const source = sources[Number(row.sourceId) - 1];
       const copy = [row.sampleEnglishCaption, row.sampleFirstComment, row.blogTopicAndAngle].map(str).join(" ");
@@ -113,7 +110,7 @@ export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageN
       if (!source && !slot.isLinkSlot && /\b(tonight|tomorrow|just announced|just in|last night)\b/i.test(copy)) return;
       const question = report.audience.questions[Number(row.questionType) - 1];
       const engagementFormat = strategy === "Engagement" ? report.audience.focus + " · " + (question || (form === "quick" ? "Câu hỏi nhanh" : "Câu hỏi có bối cảnh")) : undefined;
-      const spec = { ...slot, layoutChoices, ...(layoutChoices !== slot.layoutChoices ? { layoutReason: "Bố cục theo sự kiện đã chọn." } : {}), strategy, wordRange, engagementFormat, weaponTitle: strategy, postSequenceRole: strategy, captionSpec: "Gợi ý " + suggested.join("–") + " từ. " + instruction + " " + goal + " " + report.audience.angle };
+      const spec = { ...slot, layoutChoices, ...(layoutChoices !== slot.layoutChoices ? { layoutReason: "Bố cục theo sự kiện đã chọn." } : {}), strategy, wordRange, engagementFormat, weaponTitle: strategy, postSequenceRole: strategy, captionSpec: instruction + " " + goal + " " + report.audience.angle };
       const angle = str(row.topicAndHookAngle);
       if (!angle || (fallback && !str(row.visualDirection)) || (slot.isLinkSlot && !str(row.blogTopicAndAngle))) return;
       return { spec, row: { ...row, chosenSpec: spec, ...(fallback ? { whyOrderAndTiming: goal } : {}) } };

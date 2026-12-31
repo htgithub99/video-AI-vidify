@@ -102,6 +102,8 @@ const strategyRoles: Partial<Record<string, string[]>> = {
 };
 
 export function captionIntent(p: EditorialProfile, kind: string) {
+  if (kind === "I") return "Explain what the decision changes for this audience and which evidence resolves the remaining question.";
+  if (kind === "J") return "Show the turning point and why an earlier or later event changes how readers understand it.";
   const goal = writingGoal(p, kind);
   const roles = strategyRoles[kind];
   if (!roles) return goal;
@@ -114,17 +116,17 @@ function writingGoal(p: EditorialProfile, kind: string) {
   if ((group === "news" || group === "general") && kind === "E")
     return "Describe an observable detail, the conditions and its practical effect. Avoid invented reactions.";
   switch (kind) {
-    case "C": if (p.lens === "relationships") return "Use the documented gesture as the invitation. Ask about friendship or support, not when someone first saw a film.";
+    case "C": if (p.lens === "relationships") return "Invite a personal connection to the bond in this story, such as friendship, family or support.";
     return "Anchor a personal connection in a concrete detail. Let readers recognize or share an experience without asking them to recall an exact first time.";
     case "Q": return "One specific question that matters to these readers. If already on the image, add the reason to care in the caption.";
-    case "V": return "Give a genuine choice and the trade-off. No commands to type a letter.";
-    case "E": return "Stop at the gesture or observable moment. No appended moral.";
+    case "V": return "Explain why readers might reasonably prefer different options.";
+    case "E": return "Let a visible detail or documented action carry the feeling. Include its consequence when it matters.";
     case "N": return "Lead with the confirmed change, source and implications.";
     case "G": return "Explain one observation and how a reader can use it.";
-    case "I": case "J": case "Hybrid": case "Golden Storytelling":
-      return (kind === "I" ? "Explain a decision and its consequence." : kind === "J" ? "Reveal the turning point and its context." : "Give the core finding on Facebook.")
+    case "Hybrid": case "Golden Storytelling":
+      return "Give the core finding on Facebook."
         + " Choose a reading benefit specific to this story. One possibility if relevant: " + p.extra + ". Verify the promised extra against the body before publishing. No forced question.";
     case "Engagement": return "Invite one concrete response about this subject. Allow a short scene before the question.";
-    default: return "Show what changed through one documented detail. Stop when the reader has the payoff.";
+    default: return "Make the change clear through a specific decision, contrast or consequence.";
   }
 }

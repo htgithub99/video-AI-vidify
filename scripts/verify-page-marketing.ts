@@ -74,9 +74,11 @@ async function run() {
     assert.equal(d.stage, stage);
     const report = analyzeFacebookPageStrategy(page, posts, now);
     assert.equal(report.nextDaySlots.length, d.count);
-    assert.equal(report.nextDaySlots.filter((x) => x.isLinkSlot).length, d.quota);
+    const links = report.nextDaySlots.map(x => x.isLinkSlot);
+    assert.equal(links.filter(Boolean).length, Math.min(d.quota, Math.ceil(d.count / 2)));
+    assert.ok(links.every((linked,i) => !linked || !links[i-1]), "adjacent links");
   }
-  const html = renderToStaticMarkup(createElement(MarketingDashboard, { page, posts: all, plan: null, onUpdate: () => {} }));
+  const html = renderToStaticMarkup(createElement(MarketingDashboard, { page, posts: all, onUpdate: () => {} }));
   assert.match(html, /Trung vị cảm xúc/);
   assert.match(html, /100% bài đã đo/);
   all[0].metrics.web!.campaign = "fb_01";
@@ -93,7 +95,8 @@ async function run() {
     aiDeps: {
       runChromeChat: async (req) => {
         if(req.workerId.endsWith("-news")) return {provider:req.provider,text:JSON.stringify({dailyTotal:6,sources:[]})};
-        assert.match(req.prompt, /Golden Storytelling/);
+        assert.match(req.prompt, /Golden Hits Rewind/);
+        assert.match(req.prompt, /WRITING STANDARD/);
         return {
           provider: req.provider,
           text: JSON.stringify({
@@ -103,7 +106,12 @@ async function run() {
               slotNumber,
               topicAndHookAngle: "Câu chuyện âm nhạc " + slotNumber,
               sampleFirstComment:"I would listen for the harmony behind the lead vocal.",
-              sampleEnglishCaption: slotNumber===2?"Which country song takes you back to your very first concert?":"Story number " + slotNumber + " begins here. " + "This is a story. ".repeat(60) + "Further context follows below.",
+              sampleEnglishCaption: [
+                "Dolly Parton let the arrangement fall away to a single guitar. Which instrument would you bring back first?",
+                "Which country song takes you back to your very first concert?",
+                "A fiddle answers the last line of each verse. Where would you leave a pause for the singer?",
+                "The band saved its fastest tune for the encore. What would you pick to close the show?",
+              ][slotNumber-1],
               alternateTopicAndHookAngle:"Câu chuyện âm nhạc khác", alternateVisualDirection:"Ảnh phòng thu", alternateBlogTopicAndAngle:"Bối cảnh bản thu", alternateForm:"hybrid",
               alternateCaption: "Track number " + slotNumber + " sounds different when you listen closely to the guitar and the harmony behind the lead singer. Further context follows below.",
               blogTopicAndAngle: "Article",
@@ -116,7 +124,7 @@ async function run() {
     },
   });
   assert.equal(plan.slots.length, 4);
-  assert.ok(plan.productionBriefMarkdown.includes("follows below"));
+  assert.ok(plan.productionBriefMarkdown.includes("single guitar"));
   assert.ok(!plan.productionBriefMarkdown.includes("@followers"));
   assert.equal(JSON.parse(await readFile(join(dir, "_ai_marketing_plan.json"), "utf8")).slots.length, 4);
   const priorPlan = await readFile(join(dir, "_ai_marketing_plan.json"), "utf8");

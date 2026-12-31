@@ -122,7 +122,10 @@ for (const [topic, name, niche, subject] of pages) {
     once(/starts a tribute series: at most one post a day for up to 10 days/, "tribute series");
     once(/At most one exact date \(month and day\) per caption/, "one date");
     once(/Timely check: …/, "timely note");
-    assert.ok(text.includes("standalone story " + profile.story.join("–")), where + " story length " + profile.story.join("–"));
+    assert.match(text, /without a caption word quota/, where);
+    assert.match(text, /Compare core stories/, where);
+    assert.match(text, /photoRights/, where);
+    assert.doesNotMatch(text, /ceilings, not targets|20–60 words|No licence or author records/, where);
     assert.doesNotMatch(text, /Do not seek a second source|tình tiết bỏ lửng|fresh news item from the last 6 hours/, where + " old rules");
     const standLine = text.split("\n").find(l => l.startsWith("Page standouts"));
     if (standLine) for (const m of standLine.matchAll(/"ageHours":(\d+)/g)) assert.ok(Number(m[1]) >= 24, where + " young standout " + m[1]);
@@ -194,7 +197,7 @@ for (const [topic, name, niche, subject] of pages) {
     }
     if (mode === "launch" && !profile.launchLinkDays.length) assert.ok(!roles.some(r => r === "I" || r === "J"), where + " launch link");
     assert.match(text, /EVENT RADAR \(do this first, about 5 minutes/, where + " timely check");
-    assert.match(text, /Tribute and death rules: confirm with two reliable sources/, where + " tribute rules");
+    assert.match(text, /Tribute and death rules: apply the two-outlet rule/, where + " tribute rules");
     assert.match(text, /add ONE extra post at \d\d:\d\d VN|replace the latest unpublished non-link slot/, where + " hot slot");
     if (!roles.some(r => ["N", "I", "J"].includes(r))) assert.match(text, /No slot is a news slot today/, where);
     if (mode === "auto" && !posts.length) assert.equal(roles.length, 2, where + " auto sparse");
@@ -204,7 +207,7 @@ for (const [topic, name, niche, subject] of pages) {
 }
 assert.equal(briefs, 364);
 assert.ok(groupBriefs > 50, "group layouts offered in " + groupBriefs + " briefs");
-console.log("group layout briefs", groupBriefs);
+process.stdout.write("group layout briefs " + groupBriefs + "\n");
 
 // Cold Page: near-zero reactions make at least half of the non-link slots easy to answer, in every mode and topic.
 const coldNow = Date.parse("2026-12-25T20:00:00+07:00");
@@ -329,7 +332,6 @@ for (const rp of realPages) for (const topic of ["film", "celebrity", "entertain
   const where = rp.name + "/" + topic + "/" + mode;
   real++;
   const prof = text.slice(text.indexOf("PAGE PROFILE"), text.indexOf("- Fit test"));
-  if (!real) console.log(prof);
   assert.match(prof, new RegExp("@" + rp.name.replace(/ /g, "").toLowerCase()), where + " handle");
   assert.match(prof, rp.rel ? /Core subjects: Kurt Russell & Goldie Hawn; Tom Hanks & Rita Wilson;.*Paul Newman & Joanne Woodward\./ : /Core subjects: Keanu Reeves; Tom Selleck;.*Betty White\. .*era \(1970s–1990s\)/, where + " subjects");
   assert.equal(/- Focus: the relationship itself/.test(prof), rp.rel, where + " focus");
@@ -381,7 +383,7 @@ for (const f of fresh) for (const mode of modes) {
 }
 assert.equal(freshBriefs, 21);
 
-console.log(`PASS 364 JSON prompts + 14 audit scenarios + ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources`);
+process.stdout.write(`PASS 364 JSON prompts + 14 audit scenarios + ${briefs} briefs + ${real} real-Page + ${freshBriefs} new-Page briefs: 13 topics x 7 modes, playbook, layouts, series, ladder, link formula, bait motives, image sources` + "\n");
 
 // The honest pointer example must not look like bait to any of our own checks.
 {

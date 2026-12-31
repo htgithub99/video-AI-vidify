@@ -1,3 +1,4 @@
+import { engagementBait, forcedChoice, normalizeCaption } from "./engagementRules.mjs";
 import { storySignals, storyMatch } from "./captionReview.mjs";
 import type { FacebookPost, PageGrowthMode } from "../../../types/facebookVia.js";
 import { checkpoint, features } from "./smartScan.js";
@@ -110,12 +111,13 @@ const unsourcedClaim = (value: string, spec: CopyRules, sourced: boolean) =>
 
 function copyOptions(row: Row, spec: CopyRules, sourced: boolean) {
   const engagement = spec.strategy === "Engagement";
-  const [min, max] = spec.wordRange ?? [1, 320];
   const raw = body(text(row.sampleEnglishCaption));
   if (text(row.factCheck) || unsourcedClaim(raw, spec, sourced)) return [];
   // Keep a complete candidate. Never lift a question out of a comment or splice out the payoff.
-  const n = words(raw).length;
-  if (n < min || n > max || /\[LINK_BLOG\]|@followers/i.test(raw)) return [];
+  if (forcedChoice.test(normalizeCaption(raw)) || forcedChoice.test(normalizeCaption(text(row.sampleFirstComment)))) return [];
+  if (!key(raw) || engagementBait(raw) || engagementBait(text(row.sampleFirstComment)) || /\[LINK_BLOG\]|@followers/i.test(raw)) return [];
+  if (/\b(\p{L}+)\b(?:\s+\1\b){3,}/iu.test(raw)) return [];
+  if (/^(?:too|so|very|really)\s+(?:short|long|good|bad|nice|great|interesting|amazing|beautiful|sad|happy|exciting|cool)[?!.]*$/i.test(raw)) return [];
   if (engagement && (raw.match(/\?/g)?.length ?? 0) !== 1) return [];
   const captionKey = key(raw);
   // Legacy plans may have a seed reply, not a description of the article.

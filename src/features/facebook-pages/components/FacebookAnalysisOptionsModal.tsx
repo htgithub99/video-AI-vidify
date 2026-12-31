@@ -8,6 +8,7 @@ import {
   Copy,
   ExternalLink,
   Info,
+  Layers,
   Link2,
   RefreshCw,
   Rocket,
@@ -42,6 +43,7 @@ type Props = {
   en: boolean;
   onClose: () => void;
   onStart: (options: PageAnalysisOptions) => Promise<void>;
+  onCopyAll?: (options: { targetDate: string; restartLaunch?: boolean }) => Promise<void>;
 };
 
 type ActiveInfoPopover = "mode" | "date" | null;
@@ -130,6 +132,7 @@ export function FacebookAnalysisOptionsModal({
   en,
   onClose,
   onStart,
+  onCopyAll,
 }: Props) {
   const [copying, setCopying] = useState(false);
   const [activeNote, setActiveNote] = useState<ActiveInfoPopover>(null);
@@ -308,6 +311,32 @@ export function FacebookAnalysisOptionsModal({
             onClick={onClose}>
             <X className={S.ICON_3_5} aria-hidden="true" />
             <span>{choose("Hủy", "Cancel")}</span>
+          </Button>
+          <Button
+            type="button"
+            variant={UI.UNSTYLED}
+            title={choose(
+              "Sao chép cùng lúc toàn bộ 7 chế độ phát triển Page (tách riêng từng chế độ)",
+              "Copy all 7 Page growth modes at once (separated by mode)",
+            )}
+            className={cn(
+              S.BTN,
+              "!h-10 !min-h-[40px] !max-h-[40px] !border-[var(--studio-accent)]/45 !bg-[var(--studio-accent-soft)] !text-[var(--studio-accent)]",
+            )}
+            disabled={copying || expired || activeDayHasPosts || !enoughTime}
+            onClick={async () => {
+              setCopying(true);
+              try {
+                await onCopyAll?.({
+                  targetDate: activeDay,
+                  ...(restart ? { restartLaunch: true } : {}),
+                });
+              } finally {
+                setCopying(false);
+              }
+            }}>
+            <Layers className={S.ICON_3_5} aria-hidden="true" />
+            <span>{choose("Chép toàn bộ kế hoạch", "Copy all plans")}</span>
           </Button>
           <Button
             type="button"

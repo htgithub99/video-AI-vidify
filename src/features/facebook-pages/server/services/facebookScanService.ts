@@ -1,3 +1,4 @@
+import { audienceSnapshot } from "../../lib/marketingDirection.js";
 import {commentSignals} from "../../lib/commentSignals.js";
 import { parsePageEvents } from "../../lib/eventRadar.js";
 import { cleanWeb, samples } from "../../lib/marketingAnalytics.js";
@@ -6,6 +7,7 @@ import path from "path";
 import { emptyFacebookPostMetrics, FB_COMMENT_REPLY_CONSTANTS, FB_VIA_DEFAULT_PAGES_ROOT, FB_VIA_SCAN, FB_VIA_SCHEDULE, FB_VIA_STORE, FB_VIA_UI } from "../../../../constants/facebookVia.js";
 import { parseJson, stringifyJson } from "../../../../lib/jsonStringify.js";
 import type {
+  AudienceSnapshot,
   FacebookDetectedAttachmentType,
   FacebookPageAdAsset,
   FacebookPageAdSection,
@@ -25,6 +27,7 @@ import type {
 } from "../../../../types/facebookVia";
 import { performAtomicDiskWrite } from "./facebookViaStore.js";
 export interface ScannedBranding {
+  audienceSnapshot?: AudienceSnapshot;
   name: string;
   username: string;
   category: string;
@@ -74,6 +77,14 @@ export interface DiskPostBlogMeta {
   note?: string;
 }
 export interface DiskPostJson {
+  photoRights?: Array<{
+    source: string;
+    basis: "owned" | "licensed" | "permission" | "public-domain";
+    evidence: string;
+    author?: string;
+    creditTerms?: string;
+    editTerms?: string;
+  }>;
   publishedWithoutImage?: boolean;
   layoutId?: import("../../lib/photoLayouts.js").LayoutId | null;
   role?: import("../../../../types/facebookVia.js").FacebookPostRole;
@@ -103,6 +114,7 @@ export interface DiskPostJson {
   updatedAt: string;
 }
 interface DiskPageJson {
+  audienceSnapshot?: unknown;
   schemaVersion?: number;
   name?: string;
   username?: string;
@@ -333,6 +345,7 @@ export async function scanBranding(pageFolderPath: string): Promise<ScannedBrand
     niche: parsedJson?.niche?.trim() || txtFields.niche || "",
     followersCount: clampMetricInt(parsedJson?.followersCount),
     talkingAboutCount: clampMetricInt(parsedJson?.talkingAboutCount),
+    audienceSnapshot: audienceSnapshot(parsedJson?.audienceSnapshot),
     followerHistory: Array.isArray(parsedJson?.followerHistory)?parsedJson.followerHistory.filter(v=>v && Number.isFinite(Date.parse(v.at)) && Number.isFinite(v.count)).slice(-365):[],
     followersDelta: Number.isFinite(Number(parsedJson?.followersDelta)) ? Math.round(Number(parsedJson?.followersDelta)) : 0,
     followersFetchedAt: typeof parsedJson?.followersFetchedAt === "string" && parsedJson.followersFetchedAt.trim() ? parsedJson.followersFetchedAt.trim() : null,

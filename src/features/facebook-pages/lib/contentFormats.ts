@@ -25,7 +25,7 @@ export const contentFormats = {
   fan_whatif: ["Fans' what-if", "A casting or matchup fans are asking for, clearly framed as the fans' idea and tied to real news. Without such news ask a memory question instead and record \"memory_question\"."],
   matchup: ["This or that", "Two people, two films, two songs or two moments; readers pick one and say why."],
   vote: ["Vote among many", "Nine choices labelled A–I; make the differences easy to see without demanding a letter."],
-  career_timeline: ["Career timeline", "Show career changes through dated milestones. For L20 use exactly nine verified screen roles in year order, each with title, year and character."],
+  career_timeline: ["Career timeline", "Show how the work changed across verified milestones."],
   quote: ["Real quote", "One verified sentence the person said, with when and where, that readers feel."],
   memory_question: ["Memory question", "Invite a connection with one concrete detail, decision or shared experience. Avoid generic first-time prompts."],
   rare_photo: ["Rare photo", "One genuine photo few fans have seen, with the story behind it."],
@@ -149,7 +149,7 @@ export function dailyFormats(roles: readonly string[], group: TopicGroup, posts:
     const at = p.status === "posted" ? published(p) : Date.parse(p.scheduledAt || "");
     return isContentFormat(p.contentFormat) && at >= start - 30 * day && at < start + day ? [{ at, format: p.contentFormat }] : [];
   }).sort((a, b) => a.at - b.at);
-  const seed = Array.from(pageKey).reduce((n, c) => (31 * n + c.charCodeAt(0)) >>> 0, 0);
+  const seed = Array.from(lens + "/" + pageKey).reduce((n, c) => (31 * n + c.charCodeAt(0)) >>> 0, 0);
   return assignFormats(roles, group, history.filter(p => p.at < start).map(p => p.format),
     [...reserved, ...history.filter(p => p.at >= start).map(p => p.format)], lens, seed + Math.floor(start / day), mode);
 }

@@ -29,4 +29,4 @@ export function validatePairs(pairs: readonly string[], documentary: boolean, re
   }
 }
 
-export const visualConsistency = "Use the final layout's exact photo count and labels. CLEAN has no added text, even for a question. QUESTION and SIGN carry the complete question. OVERLAY carries a short question or hook. HEADLINE states the fact. INFO uses only verified labels or figures in the specified cells. Keep event text separate from discussion prompts. Check the final subject, date and claim across caption, photo, first comment and article. Remove any promise the article does not deliver.";
+export const visualConsistency = "Use the final Facebook layout's exact source count, output files and labels. CLEAN has no added text, even for a question. QUESTION and SIGN carry the complete question. OVERLAY carries a short question or hook. HEADLINE states the fact. INFO uses only verified labels or figures in the specified cells. Keep event text separate from discussion prompts. Check the final subject, date and claim across caption, photo, first comment and article.";

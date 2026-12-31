@@ -1,0 +1,5 @@
+// One policy for copied briefs, research and standalone web drafts.
+export const sourcePolicy = {
+  en: "Find news with a Google search (Google News first). For ordinary claims, verify against at least one official statement or major outlet. For a death (including memorials), serious illness, divorce or arrest, require matching reports from two independent major outlets. A family or representative statement alone is insufficient. Syndicated copies count once. Save each direct URL and publication date privately. Omit unverified claims and switch to a verified evergreen story if necessary. Never invent facts or quotes.",
+  vi: "Với tin thông thường, đối chiếu ít nhất một thông báo chính thức hoặc bài báo lớn. Tin qua đời (kể cả bài tưởng niệm), bệnh nặng, ly hôn hoặc bị bắt cần hai báo lớn độc lập xác nhận cùng sự việc. Phát ngôn riêng của gia đình hoặc người đại diện chưa đủ. Các bản đăng lại cùng một bản tin chỉ tính một lần. Bỏ chi tiết chưa xác minh, chuyển sang câu chuyện có căn cứ nếu cần.",
+} as const;

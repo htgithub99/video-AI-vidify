@@ -14,7 +14,7 @@ export const formats = {
   Q: ["Direct question about a person or situation", "comments", ["L01:QUESTION","L02:QUESTION","L16:OVERLAY","L05:CLEAN"]],
   C: ["Community memory or fan experience", "comments", ["L02:SIGN","L02:QUESTION","L16:OVERLAY"]],
   V: ["Compare, predict or choose. Score predictions require OVERLAY. Use nine real options for L09.", "comments", ["L04:MATCHUP","L09:INFO","L20:INFO","L16:OVERLAY"]],
-  E: ["One human moment, 20–60 words", "reactions", ["L01:HEADLINE","L21:INFO","L01:CLEAN","L02:CLEAN","L03:CLEAN","L13:CLEAN","L11:QUOTE"]],
+  E: ["One human moment grounded in an observable detail", "reactions", ["L01:HEADLINE","L21:INFO","L01:CLEAN","L02:CLEAN","L03:CLEAN","L13:CLEAN","L11:QUOTE"]],
   S: ["Standalone story with a turning point", "shares", ["L03:HEADLINE","L01:HEADLINE","L03:CLEAN","L05:CLEAN","L06:CLEAN","L07:CLEAN","L08:CLEAN","L10:CLEAN","L13:CLEAN","L19:INFO","L22:INFO","L18:INFO","L17:INFO","L21:INFO"]],
   N: ["Verified development or sourced statement", "shares", ["L04:HEADLINE","L12:NEWS","L11:QUOTE","L15:CLEAN","L05:CLEAN","L06:CLEAN"]],
   G: ["Explain one verified detail", "shares", ["L14:INFO","L14:CLEAN","L02:INFO","L06:CLEAN","L19:INFO","L20:INFO","L17:INFO"]],
@@ -59,11 +59,17 @@ const recurring = {
 const examples = [
   "Bears Spirit Hub #8: two opponents. Red Kingdom Wire #5: fan identity over a photo. Lone Star Field #17: fan sign. Transfer the motivation to the actual sport, never the team or slogans.",
   "Golden Hits Rewind #361: private life versus stage, 4853 comments. #124: turning point, 951 shares. #181: recording decision, 731 shares. #72: deeper artist story, 830 shares. Open with a scene or sound, not a generic question.",
-  "Behind The Screen #12 and #5: two career moments. Silver Veil Stories #21 and #12: related portraits. Use a public milestone, avoid speculation.",
+  "Behind The Screen #12 and #5 and Silver Veil Stories #21 and #12: visual references only. Exclude their YES prompts from writing. For a still, tell a documented casting choice and its consequence, or a personal gesture and what changed. A short Academy clip opener works only when the clip supplies the scene.",
   "Beyond The Surface #32 and #40: legible question. Golden Aura #3: linked moments. Ask about concrete consequences, never partisan endorsement.",
   "No verified close match. Use a practical issue for this audience. Label any cross-topic transfer as a hypothesis, never invent reference IDs.",
 ];
-export function sampleGuide(topic: Topic) {
+export function sampleGuide(topic: Topic, lens?: string) {
+  if (groups[topic] === 2 && (lens === "film" || lens === "relationships")) {
+    const focus = lens === "film"
+      ? "For a still, connect a visible performance detail to a verified production choice. A clip opener only works if the scene is visible."
+      : "For a shared photograph, identify a public action and what the other person later said or did. Do not infer private feelings.";
+    return "Reference examples (technique only, not news or Page metrics): Behind The Screen #12 and #5 and Silver Veil Stories #21 and #12: visual references only. Exclude their YES prompts from writing. " + focus;
+  }
   return "Reference examples (technique only, not news or Page metrics): " + examples[groups[topic]];
 }
 
@@ -204,7 +210,7 @@ export function assignSlots(roles: Role[], booked: ReturnType<typeof commitments
     }
     const [purpose,metric] = formats[role];
     const focus = practical && role === "C" ? "Ask about one practical experience relevant to the evidence"
-      : practical && role === "E" ? "Show one observable detail and its effect in 20–60 words"
+      : practical && role === "E" ? "Show one observable detail and its effect"
       : practical && role === "S" ? "Explain a documented change, its context and who or what it affects"
       : purpose;
     return {time,role,purpose:focus,metric,allowedPairs:allowedPairs(role,documentary,albumTaken)};

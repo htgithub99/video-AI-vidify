@@ -1,3 +1,4 @@
+import { sourcePolicy } from "./sourcePolicy.js";
 import { FB_DEFAULT_WEB_WRITING_RULES } from "../../../constants/facebookVia.js";
 import type { FacebookAiMarketingSlotPlan, FacebookPost } from "../../../types/facebookVia";
 
@@ -21,7 +22,7 @@ export function formatPromptFor(allowed?: readonly string[]) {
   return [
   "Chọn webFormat theo từng câu chuyện và điều caption hứa, ưu tiên nội dung hơn tên Page. Dùng mã sau hoặc general nếu ngoài nhóm.",
   ...formats.filter(([id]) => !allowed || allowed.includes(id)).map(([id,label,guide]) => id + " = " + label + ". " + guide),
-  "Dùng góc này cho caption và dàn ý. Với tin mới, dùng một nguồn, trả lời trong 3 câu đầu, gợi ý ảnh và bài đọc tiếp. Không sao chép số ảnh hay độ dài của Page mẫu.",
+  "Dùng góc này cho caption và dàn ý. Với tin mới, trả lời trong 3 câu đầu, gợi ý ảnh và bài đọc tiếp. Không sao chép số ảnh hay độ dài của Page mẫu.",
 ].join("\n");
 }
 
@@ -60,14 +61,15 @@ function savedExtra(saved?: string) {
   return (saved || "").split("\n").filter(l => norm(l) && !known.has(norm(l)) && !legacyLines.some(r => r.test(l))).join("\n").trim();
 }
 
-export function webRules(saved?: string) {
+export function webRules(saved?: string, options: { sourcePolicyIncluded?: boolean } = {}) {
   return [
     "Quy cách web bắt buộc, ưu tiên hơn mẫu tham khảo và gợi ý dàn ý.",
     FB_DEFAULT_WEB_WRITING_RULES.RULES_TEXT,
     savedExtra(saved) ? "Quy cách đã lưu trên Page (bổ sung)\n" + savedExtra(saved) : "",
     "Chọn cấu trúc theo ý chính của caption. Nếu caption có câu hỏi, trả lời ngay ở phần mở. Nêu rõ thông tin chính và đưa đúng phần caption cùng bình luận link đã hứa (chi tiết, mốc thời gian, ảnh hoặc clip) lên trong màn hình đầu, bổ sung chi tiết có nguồn thay vì lặp caption. Thể thao tách diễn biến khỏi nhận định. Chân dung trở lại chi tiết mở đầu. Chính sách ghi rõ giai đoạn và ngày hiệu lực. Chỉ dùng video biểu diễn đúng bản gốc đã đối chiếu.",
     "Viết tiếng Anh Mỹ. Mỗi đoạn một câu, cách một dòng trống. Không tự chèn mã quảng cáo. Ảnh bìa và ít nhất 3 ảnh trong bài đều là ảnh thật kèm chú thích ngắn, tìm trên Wikimedia Commons hoặc Google Images như ảnh Facebook. Áp dụng REAL_HD cho từng ảnh bìa và ảnh trong bài. Phục dựng HD bằng AI một lượt trên từng ảnh đã dàn xong, giữ nguyên khuôn mặt, biểu cảm và chi tiết gốc, xuất 1280×720. Không vẽ lại hay tạo ảnh thay thế.",
-    "Tìm tin bằng Google và xác minh bằng một kết quả đáng tin cậy, ưu tiên thông báo chính thức hoặc báo lớn; tin qua đời, bệnh nặng, ly hôn hoặc bị bắt cần hai báo lớn khớp nhau. Dùng lại nguồn đã đọc cho Facebook và blog, ghi URL trực tiếp và ngày. Bỏ chi tiết nguồn không đề cập. Nếu không có nguồn phù hợp, chọn nội dung không phụ thuộc tin mới. Phân biệt tin, bình luận và giả định. Không bịa lời thoại, URL hoặc thêm chi tiết để đủ từ.",
+    !options.sourcePolicyIncluded && sourcePolicy.vi,
+    "Ghi URL trực tiếp và ngày đăng của từng nguồn đã xác minh. Phân biệt tin, bình luận và giả định. Không bịa lời thoại, URL hoặc thêm chi tiết để đủ từ.",
   ].filter(Boolean).join("\n");
 }
 

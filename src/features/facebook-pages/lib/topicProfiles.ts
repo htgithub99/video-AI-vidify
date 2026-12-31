@@ -54,8 +54,7 @@ export const topicProfile = (topic?: string) => topicProfiles[topicGroup(topic)]
 
 export function topicProfileBrief(topic?: string) {
   const g = topicGroup(topic), p = topicProfiles[g];
-  return "Topic profile (" + g + "): short identity, question or vote captions " + p.short.join("–") + " words; story, news or explainer captions "
-    + p.story.join("–") + " words. Links start " + p.linkStart + ". Extra timing test: " + p.testHoursVN + ", compared against the usual slot by reach and 24h interactions."
+  return "Topic profile (" + g + "): Links start " + p.linkStart + ". Extra timing test: " + p.testHoursVN + ", compared against the usual slot by reach and 24h interactions."
     + (p.questionEveryDays > 1 ? " At most one direct question post every " + p.questionEveryDays + " days; open stories with a scene or sound instead." : "");
 }
 

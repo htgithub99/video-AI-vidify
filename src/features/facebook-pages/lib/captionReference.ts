@@ -1,3 +1,4 @@
+import { forcedChoice } from "./engagementRules.mjs";
 import type { FacebookPost } from "../../../types/facebookVia.js";
 import { engagementBait, lowSignalCaption, normalizeCaption } from "./engagementBait.js";
 import { linkType, published } from "./marketingAnalytics.js";
@@ -5,7 +6,7 @@ import { storySignals } from "./captionReview.mjs";
 import { captionExcerpt, cliches } from "./postCraft.js";
 
 export type ReferenceUse = "writing" | "counts only" | "avoid only";
-const forcedChoice = /\b(?:pick|choose|select|type|comment|drop|write|reply with|post)\s+(?:(?:just|only|the|your|a|one|single)\s+){0,3}(?:letters?|numbers?|digits?)\b|\b(?:type|comment|drop|reply with|write)\s+["']?[a-i](?:["']?(?:\s+or\s+["']?[a-i]["']?)?)(?=\s*[.!?,…]|$)|\b(?:we will|we'll)\s+feature\b/i;
+
 const filler = cliches.map(phrase => new RegExp("\\b" + phrase.replace(/\s+/g, "\\s+") + "\\b","i"));
 
 export function wordingRestricted(caption: string) {
@@ -17,10 +18,10 @@ export function wordingRestricted(caption: string) {
 export function referenceUse(p: FacebookPost, now: number): ReferenceUse {
   const start = published(p);
   if (p.status !== "posted" || !(now-start >= 86400000) ||
-      engagementBait(p.caption) || lowSignalCaption(p.caption)) return "avoid only";
+      engagementBait(p.caption) || engagementBait(p.imageText || "") || lowSignalCaption(p.caption)) return "avoid only";
   const scan = Date.parse(p.metrics.fetchedAt || "");
   if (linkType(p)==="Chưa rõ" || (Number.isFinite(scan) && (scan>now || scan-start<20*3600000)) ||
-      wordingRestricted(p.caption) || engagementBait(p.comment) || wordingRestricted(p.comment)) return "counts only";
+      wordingRestricted(p.caption) || wordingRestricted(p.imageText || "") || engagementBait(p.comment) || wordingRestricted(p.comment)) return "counts only";
   return "writing";
 }
 

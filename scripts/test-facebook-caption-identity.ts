@@ -102,7 +102,7 @@ const detail = "The engineer left the tape running while the train passed the st
 const row = { slotNumber: 1, sourceId: 1, sampleEnglishCaption: "They kept the original take. " + detail + " " + question,
   engagementQuestion: question, sampleFirstComment: "Listen for the whistle just before the chorus." };
 const spec = { slotNumber: 1, strategy: "Engagement", isLinkSlot:false, wordRange:[10,30] as [number, number] };
-assert.throws(() => selectPlanCopy([row], [spec], 1), /Bài/);
+assert.equal(selectPlanCopy([row], [spec], 1)[0].sampleEnglishCaption, row.sampleEnglishCaption);
 assert.equal(selectPlanCopy([row], [{...spec,wordRange:[10,50]}], 1)[0].sampleEnglishCaption, row.sampleEnglishCaption);
 assert.throws(() => selectPlanCopy([row], [{...spec,wordRange:[10,50]}], 1, undefined, ["A different lead. " + detail + " " + question]), /Trùng/);
 assert.throws(() => selectPlanCopy([row], [{...spec,wordRange:[10,50]}], 1, undefined,
@@ -111,4 +111,4 @@ assert.ok(!formatOptions("V","entertainment","relationships").includes("career_t
 const pair = resolveLinkSlotCommentPair({sampleFirstComment:"Compare the two studio takes.\n[LINK_BLOG]", sampleSecondComment:""}, {fallbackDomainHint:"https://example.org/takes"});
 assert.match(pair.delayedLinkComment,/Compare the two studio takes\.\s+https:\/\/example.org\/takes/);
 assert.doesNotMatch(pair.minuteZeroSeedComment, /LINK_BLOG/);
-console.log("PASS 13 new-page scenarios x 7 modes, full-copy integrity, duplicate body and delayed link benefit");
+process.stdout.write("PASS 13 new-page scenarios x 7 modes, full-copy integrity, duplicate body and delayed link benefit" + "\n");

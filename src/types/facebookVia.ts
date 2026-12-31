@@ -93,7 +93,18 @@ export interface FacebookCatalogPage {
   assignedViaIds: string[];
   assignedViaLabels: string[];
 }
+// Optional page.json data. Only aggregate distributions enter prompts, never individual profiles.
+export type AudienceSnapshot = {
+  source: "Meta Insights" | "Page report";
+  asOf: string;
+  age?: Record<string, number>;
+  gender?: Record<string, number>;
+  country?: Record<string, number>;
+  language?: Record<string, number>;
+};
+
 export interface FacebookPage {
+  audienceSnapshot?: AudienceSnapshot;
   followerHistory?: {at:string;count:number}[];
   viaId: string;
   folderName: string;

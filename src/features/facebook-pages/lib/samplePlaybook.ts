@@ -41,14 +41,14 @@ const recipes: Record<Role, Recipe> = {
     examples: { sports: "Fan of the week: tell us the first game you saw live and who took you.", music: "Fan stories: the song tied to one moment in your life, and the year.", entertainment: "The first time you saw this film: where were you?", general: "A small family tradition you still keep." } },
   V: { tactic: "Two to nine real options on the image; make one meaningful trade-off clear. Never vote by reaction.",
     examples: { sports: "Pick one quarterback for one drive, and why.", music: "Which live performance wins: 1974 or 1999?", entertainment: "Nine roles, one pick.", news: "Which of these three proposals should come first?" } },
-  E: { tactic: "One true human moment told in 20–60 words; the photo carries the emotion. No asks.",
+  E: { tactic: "One true human moment with a specific action and its effect. Let the photo contribute. Avoid a forced question.",
     examples: { sports: "The moment after the final whistle, before anyone said a word.", music: "Backstage, minutes before her first Opry show." } },
   S: { tactic: "Replaces tag bait and fake drama: a verified turning point, anniversary or loss told as a scene, worth sending to a friend on its own.",
     examples: { sports: "Twenty years ago today he played his last home game.", music: "She wrote both songs on the same day in 1972.", entertainment: "The scene was improvised; the director kept it.", news: "Explained in 3 facts.", general: "Small detail, big story." } },
   N: { tactic: "Verified development stated plainly with the source type (official statement, league, label). BREAKING only for real breaking news.", examples: {} },
   G: { tactic: "Explain one verified detail with a number or date; good base for a later link.", examples: {} },
-  I: { tactic: "Link post: caption tells the core fact; first comment adds one new detail, promises a concrete extra from the full article, then \"Full story: <URL>\".", examples: { music: "The full story includes the letter she wrote in 1974.", sports: "The full breakdown has all 12 plays from that drive." } },
-  J: { tactic: "Link post on a turning point: caption gives the turning point; the comment promises the context or timeline the article adds, then \"Full story: <URL>\".", examples: {} },
+  I: { tactic: "Use a specific comparison or primary record to explain what the decision changed.", examples: {} },
+  J: { tactic: "Use a verified sequence or a second account to put the turning point in context.", examples: {} },
 };
 
 export function slotPlaybook(role: Role, topic?: string, event = false, pair?: string) {
@@ -56,10 +56,10 @@ export function slotPlaybook(role: Role, topic?: string, event = false, pair?: s
   if (event && (role === "Q" || role === "C")) return "Use the event design on the image. Ask one specific question about the occasion in line 2 of the caption.";
   if (role === "V" && pair) {
     const choice = pair === "L04:MATCHUP" ? "Show exactly two named choices, one per side."
-      : pair === "L09:INFO" ? "Show nine choices A–I. Give the key in the first comment."
-      : pair === "L20:INFO" ? "Compare nine verified screen roles in year order. Invite one pick."
+      : pair === "L09:INFO" ? "Choose comparable moments using one clear criterion."
+      : pair === "L20:INFO" ? "Invite one pick based on a visible difference between performances."
       : "Show two short options in the overlay.";
-    return choice + " Make the trade-off clear. Never vote by reaction.";
+    return choice;
   }
   const r = recipes[role], g = topicGroup(topic);
   if (g === "news" && ["E", "S", "N", "G"].includes(role))
@@ -72,4 +72,6 @@ export function slotPlaybook(role: Role, topic?: string, event = false, pair?: s
 
 export const playbookRule = "Use the reference technique that fits this audience. Each slot's playbook has the compliant version of their other tactics. Never invent news (especially illness or death of real people), never shorten or redirect links, never generate images of real identifiable people.";
 
-export const linkFormula = "Link posts: a specific, true headline (a name, number or year; first line may be capitalised). Banned: SHOCKING, you won't believe, BREAKING for non-breaking news, and bare pointers such as read more below, check the comments or link below. Caption states the core fact and may end with one honest pointer that names the specific extra the article adds. First comment: one new detail, one concrete promise of what the full article adds, then \"Full story: <URL>\" using only the URL returned by the Page's blog workflow, never a shortener or redirect. Pin that comment once posted.";
+const commentRule = 'First comment in 1–2 sentences: one new sourced detail and one concrete reading benefit, then "Full story: <URL>" using only the direct URL returned by the existing blog workflow. Give its VN time and pin it as soon as it is posted.';
+export const existingPostLinkRule = "Keep the published caption unchanged. " + commentRule;
+export const productionLinkRule = "For every link post use a specific, true headline. Avoid SHOCKING, invented urgency, BREAKING for non-breaking news and bare pointers such as read more below, check the comments or link below. Give the key fact on Facebook and end the caption with one honest pointer that names that specific extra in the article. For a delayed comment describe what will follow without claiming it is already available. " + commentRule;

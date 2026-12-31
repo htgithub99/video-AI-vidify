@@ -3,6 +3,8 @@
 // Usage: node scripts/check-facebook-post.mjs "<post folder>" ["<post folder>" …]
 import { storySignals, storyMatch, reviewFit } from "../src/features/facebook-pages/lib/captionReview.mjs";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
+import { comparePages, publicationReview, requiresReview } from "../src/features/facebook-pages/lib/publicationReview.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -37,6 +39,7 @@ export function checkPost(caption, post = {}) {
       add("missing-visual", "Đã chọn visual nhưng chưa nêu tư liệu hình ảnh cụ thể.");
   }
   if (!body) { add("empty", "Chưa có caption."); return out; }
+  out.push(...publicationReview(body,post));
   out.push(...reviewFit(body, eventWords[format] ? "" : post.lens, post.role, post.comment, post.article));
   if (eventWords[format] && !eventWords[format].test(lead)) add("buried-event", "Hai câu đầu chưa nói rõ sự kiện (" + format + "). Đưa tên và sự kiện lên câu 1.");
   if (eventWords[format] && !String(post.imageText || "").trim()) add("event-not-on-image", "Bài sự kiện nhưng ảnh không có chữ. Chọn kiểu có chữ nếu slot cho phép.");
@@ -149,12 +152,30 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const items = [];
   const args = process.argv.slice(2);
   const lens = args.find(x=>x.startsWith("--lens="))?.slice(7);
-  for (const folder of args.filter(x=>!x.startsWith("--lens="))) {
-    try { items.push(readPost(folder)); } catch (error) { console.log(folder + "\n  ! Không đọc được: " + error.message); }
+  const strict = args.includes("--strict");
+  for (const folder of args.filter(x=>!x.startsWith("--lens=") && x !== "--strict")) {
+    try {
+      const item = readPost(folder);
+      const media = path.join(folder,"media.png");
+      const digest = fs.existsSync(media) ? createHash("sha256").update(fs.readFileSync(media)).digest("hex") : "";
+      items.push({...item, page:path.basename(path.dirname(path.dirname(path.resolve(folder)))),digest});
+    } catch (error) {
+      process.stdout.write(folder + "\n  ! Không đọc được: " + error.message + "\n");
+      if (strict) process.exitCode = 1;
+    }
   }
+  if (strict && !items.length) process.exitCode = 1;
+  const groups = new Map();
   for (const item of items) {
     const found = [...checkPost(item.caption, {...item.post,lens}), ...checkHistory(item)];
-    console.log(path.basename(item.folder) + (found.length ? "" : ": đạt") + found.map(([code, text]) => "\n  - [" + code + "] " + text).join(""));
+    if (strict && found.some(([code])=>requiresReview(code))) process.exitCode = 1;
+    process.stdout.write(item.page + "/" + path.basename(item.folder) + (found.length ? "" : ": đạt") + found.map(([code, text]) => "\n  - [" + code + "] " + (requiresReview(code) ? (item.post.status === "posted" ? "Rà lại bài đã đăng · " : "Giữ nháp · ") : "") + text).join("") + "\n");
+    const time = Date.parse(item.post.scheduledAt || item.post.postedAt);
+    const day = Number.isFinite(time) ? new Date(time + 7*3600000).toISOString().slice(0,10) : "";
+    const key = item.page + "/" + day;
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(item);
   }
-  for (const [code, text] of checkDay(items)) console.log("Cả ngày: [" + code + "] " + text);
+  for (const [key,group] of groups) for (const [code, text] of checkDay(group)) process.stdout.write(key + ": [" + code + "] " + text + "\n");
+  for (const [code,text] of comparePages(items)) process.stdout.write("[" + code + "] " + text + "\n");
 }

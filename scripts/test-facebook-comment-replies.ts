@@ -19,6 +19,8 @@ for (const [topic,pageName,pageNiche] of pages) for (const tone of ["auto","enga
   assert.match(prompt,/EDITORIAL LENS/);
   assert.match(prompt,/exactly 2 distinct/);
   assert.ok(prompt.includes('"index":7'));
+  assert.match(prompt, /intentHint/);
+  assert.match(prompt, /Never borrow details/);
   assert.ok(!prompt.includes("https://"));
   assert.equal(prompt.includes("Reading suggestion:"),tone==="link");
 }
@@ -32,6 +34,31 @@ const good=reply("That scene in Mrs. Doubtfire is unforgettable.");
 const second=reply("The classroom scene made that friendship feel real.");
 const check=(s:string,tone:"auto"|"concise"|"link"|"engage"="auto",comment="Robin")=>normalizeCommentReplyItems([item(0,reply(s))],[comment],tone).length;
 assert.equal(check(good.replyEn,"concise"),1);
+const screenshot = ["My 4 children", "My husband", "Never seen it"];
+const safe = [
+  "All four kids together for Forrest Gump!",
+  "You shared that first viewing with your husband!",
+  "There’s still a first time for Forrest Gump.",
+];
+const guesses = [
+  "Four kids in the theater sounds like pure chaos.",
+  "Nothing beats sharing that bench scene together.",
+  "That ending must have stayed with you.",
+];
+const filtered = normalizeCommentReplyItems(screenshot.map((_, i) => item(i, reply(guesses[i]), reply(safe[i]))), screenshot, "concise");
+assert.deepEqual(filtered.map(card => card.replies.map(r => r.replyEn)), safe.map(s => [s]));
+assert.equal(check("Hope he enjoyed the running scenes as much.", "concise", "My husband"), 0);
+assert.equal(check("That must have been a great family movie night.", "concise", "My 4 children"), 0);
+assert.equal(check("Four kids together at the theater!", "concise", "My 4 children at the theater"), 1);
+assert.equal(check("Which scene stayed with you?", "engage", "Never seen it"), 0);
+assert.equal(check("Would you be interested in watching it someday?", "engage", "Never seen it"), 1);
+assert.equal(check("Which scene stayed with you?", "engage", "Never seen it until yesterday"), 1);
+assert.equal(check("You two at the stadium together!", "auto", "My dad"), 0);
+assert.equal(check("What a night in the front row!", "link", "My best friend"), 0);
+assert.equal(check("What did you think of the recipe?", "engage", "I haven't tried it"), 0);
+assert.equal(check("Yes. Absolutely. Totally.", "auto"), 0);
+const variations = normalizeCommentReplyItems([item(0, reply("What a lovely family tradition!"), reply("Such a lovely family tradition!"), reply("Three generations watching together!"))], ["Every year with my mom and daughter"]);
+assert.equal(variations[0].replies.length, 2);
 assert.equal(check("That scene was lovely. It made me smile.","concise"),0);
 assert.equal(check("Which scene did you prefer?","concise"),0);
 assert.equal(check("The classroom scene stands out. Which line stayed with you?","engage"),1);
@@ -54,4 +81,4 @@ writeCommentReplyDraft("v","p",{...createEmptyCommentReplyDraft(false),commentsI
 assert.deepEqual(hydrateCommentReplyDraft(post,false).items,[]);
 assert.equal(hydrateCommentReplyDraft(post,false).commentsInput,"New input");
 assert.deepEqual(hydrateCommentReplyDraft({...post,id:"another",commentReplySession:{...post.commentReplySession!,tone:"link"}},false).items,[]);
-console.log("PASS 13 topics x 4 tones, numeric and multiline inputs, indexed batches, translations, draft isolation and link eligibility");
+process.stdout.write("PASS 13 topics x 4 tones, context checks, near duplicates, indexed batches, draft isolation and link eligibility\n");
