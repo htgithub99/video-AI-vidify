@@ -1,25 +1,25 @@
 import type { FacebookNextDaySlotPlan as Slot, FacebookPageStrategyReport as Report } from "./facebookPageStrategyEngine.js";
 import type { PageNewsSource } from "../../../types/facebookVia.js";
-import { captionRange, captionWordCount, editorialGoals, selectPlanCopy } from "./pageEditorial.js";
+import { captionRange, editorialGoals, selectPlanCopy } from "./pageEditorial.js";
 import { eventStyles, isLayout, type LayoutId } from "./photoLayouts.js";
 import { slotAudienceDate } from "./eventRadar.js";
 import { fitsWindow, linksSeparated, planTimes, spacing } from "./postingWindows.js";
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-const forms = { quick: ["Engagement", "Hỏi ngắn, đủ ngữ cảnh."], context: ["Engagement", "Dẫn một ý ngắn rồi hỏi."], story: ["Storytelling", "Kể một cảnh cụ thể, liên hệ trải nghiệm độc giả."], hybrid: ["Hybrid", "Đưa giá trị chính lên đầu, link trong bình luận."], golden: ["Golden Storytelling", "Kể chuyện bản thu hoặc sân khấu bằng các đoạn tự nhiên, kết bằng lý do đọc tiếp."] } as const;
+const forms = { quick: ["Engagement", "Một nhận xét hoặc câu hỏi tự nhiên, đủ ngữ cảnh."], context: ["Engagement", "Dùng một tình huống để độc giả có điều muốn chia sẻ."], scene: ["Engagement", "Kể trọn một tình huống có sức gợi, để người đọc tự liên hệ. Không cần hỏi hay mời trả lời."], story: ["Storytelling", "Kể một cảnh cụ thể, liên hệ trải nghiệm độc giả."], hybrid: ["Hybrid", "Đưa giá trị chính lên đầu, link trong bình luận."], golden: ["Golden Storytelling", "Kể chuyện bản thu hoặc sân khấu bằng các đoạn tự nhiên, kết bằng lý do đọc tiếp."] } as const;
 type Form = keyof typeof forms;
 function choices(slot: Slot, report: Report): Form[] {
   if (slot.isLinkSlot) return report.audience.golden ? ["hybrid", "golden"] : ["hybrid"];
   if (slot.strategy !== "Engagement") return ["story"];
-  return ["news", "politics"].includes(report.audience.topic) ? ["context"] : ["quick", "context"];
+  return ["news", "politics"].includes(report.audience.topic) ? ["context", "scene"] : ["quick", "context", "scene"];
 }
 function limits(form: Form, report: Report) {
   const d = report.development;
   return captionRange(forms[form][0], d.mode === "launch" && d.phase < 5, form === "context");
 }
 export function editorialSchedule(report: Report) {
-  return report.nextDaySlots.map((slot) => ({ slotNumber: slot.slotNumber, timeVn: slot.timeVn, isLinkSlot: slot.isLinkSlot, suggested: slot.strategy === "Engagement" ? (slot.wordRange?.[1] === 30 ? "quick" : "context") : slot.isLinkSlot ? slot.strategy==="Golden Storytelling"?"golden":"hybrid":"story", forms: choices(slot, report).map((f) => [f, forms[f][0], forms[f][1]]), layoutChoices: slot.layoutChoices }));
+  return report.nextDaySlots.map((slot) => ({ slotNumber: slot.slotNumber, timeVn: slot.timeVn, isLinkSlot: slot.isLinkSlot, suggested: slot.strategy === "Engagement" ? (choices(slot, report)[0]) : slot.isLinkSlot ? slot.strategy==="Golden Storytelling"?"golden":"hybrid":"story", forms: choices(slot, report).map((f) => [f, forms[f][0], forms[f][1]]), layoutChoices: slot.layoutChoices }));
 }
 
 // A permutation changes only the order. Each item keeps its role and allowed layouts.
@@ -84,15 +84,9 @@ export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageN
         return;
       }
       const available = choices(slot, report);
-      const n = captionWordCount(str(row.sampleEnglishCaption));
       const requested = str(row.captionForm);
-      const form =
-        available.find((f) => f === requested) ??
-        available.find((f) => {
-          const [a, b] = limits(f, report);
-          return n >= a && n <= b;
-        }) ??
-        available[0];
+      const form = available.find(f => f === requested) ??
+        (slot.strategy === "Golden Storytelling" && available.includes("golden") ? "golden" : available[0]);
       const [strategy, instruction] = forms[form];
       // Historical word bands describe the form for analytics only.
       const wordRange = limits(form, report);
@@ -109,11 +103,12 @@ export function resolveEditorialPlan(rows: Row[], report: Report, sources: PageN
       // posts, while factCheck still blocks any explicitly unverified row.
       if (!source && !slot.isLinkSlot && /\b(tonight|tomorrow|just announced|just in|last night)\b/i.test(copy)) return;
       const question = report.audience.questions[Number(row.questionType) - 1];
-      const engagementFormat = strategy === "Engagement" ? report.audience.focus + " · " + (question || (form === "quick" ? "Câu hỏi nhanh" : "Câu hỏi có bối cảnh")) : undefined;
+      const engagementFormat = strategy === "Engagement" ? report.audience.focus + " · " +
+        (form === "scene" ? "Tình huống gợi liên tưởng" : question || (form === "quick" ? "Nhận xét hoặc câu hỏi ngắn" : "Thảo luận theo tình huống")) : undefined;
       const spec = { ...slot, layoutChoices, ...(layoutChoices !== slot.layoutChoices ? { layoutReason: "Bố cục theo sự kiện đã chọn." } : {}), strategy, wordRange, engagementFormat, weaponTitle: strategy, postSequenceRole: strategy, captionSpec: instruction + " " + goal + " " + report.audience.angle };
       const angle = str(row.topicAndHookAngle);
       if (!angle || (fallback && !str(row.visualDirection)) || (slot.isLinkSlot && !str(row.blogTopicAndAngle))) return;
-      return { spec, row: { ...row, chosenSpec: spec, ...(fallback ? { whyOrderAndTiming: goal } : {}) } };
+      return { spec, row: { ...row, assignedEvent: Boolean(event && !fallback), chosenSpec: spec, ...(fallback ? { whyOrderAndTiming: goal } : {}) } };
     },recentCaptions,
   );
   return { selected, specs: selected.map((row) => row.chosenSpec as Slot) };

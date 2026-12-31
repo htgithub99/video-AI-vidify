@@ -40,14 +40,6 @@ assert.match(generated.text, /allowedPairs/);
 assert.match(generated.text, /pageCandidates/);
 assert.ok(generated.text.includes("2026-12-22 VN only"));
 
-console.log("PASS: page plan rules regression");
-
-
-
-
-
-
-
 // Launch volume: 3 posts on days 1–3, 4 after, held at 3 when the newest posts fall 30% behind.
 {
   const t = Date.parse("2026-12-28T12:00:00+07:00");
@@ -62,4 +54,23 @@ console.log("PASS: page plan rules regression");
   assert.equal(launchVolume(8, falling, t), 3, "a 30% drop holds three");
   const views = falling.map(p => ({ ...p, metrics: { ...p.metrics, views: 500 } }));
   assert.equal(launchVolume(8, views, t), 4, "hand-entered views win over reactions");
+}
+
+// A 19:10 post should enter the mature cohort at the next VN midnight.
+{
+  const at = (date: string, time: string) => Date.parse(date + "T" + time + ":00+07:00");
+  const sample = (date: string, time: string, reactions: number) => {
+    const published = at(date, time);
+    return { status: "posted", postedAt: new Date(published).toISOString(),
+      metrics: { history: [{ at: new Date(published + 86400000).toISOString(), reactions, comments: 0, shares: 0 }] }
+    } as unknown as FacebookPost;
+  };
+  const history = [
+    ...["08:00","12:00","16:00"].map(time => sample("2026-12-26", time, 7)),
+    ...[2,3,5,6].map((r,i) => sample("2026-12-29", "1" + i + ":00", r)),
+    sample("2026-12-30", "19:10", 10),
+  ];
+  const times = ["00:00","19:08","19:12","23:59"].map(time => at("2026-12-31",time));
+  assert.deepEqual(times.map(time => launchVolume(10,history,time)), [3,3,3,3]);
+  assert.equal(launchVolume(10,history,at("2027-01-01","00:00")),4);
 }

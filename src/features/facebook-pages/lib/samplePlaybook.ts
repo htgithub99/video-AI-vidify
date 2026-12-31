@@ -52,8 +52,8 @@ const recipes: Record<Role, Recipe> = {
 };
 
 export function slotPlaybook(role: Role, topic?: string, event = false, pair?: string) {
-  if (event && role === "V") return "Use the event design on the image. Line 2 of the caption asks readers to choose between real options tied to this event. Never vote by reaction.";
-  if (event && (role === "Q" || role === "C")) return "Use the event design on the image. Ask one specific question about the occasion in line 2 of the caption.";
+  if (event && role === "V") return "Use the event design on the image. For a celebration, offer relevant options naturally. For a loss, share a memory without a vote.";
+  if (event && (role === "Q" || role === "C")) return "Use the event design on the image. Respond to the occasion naturally. A question is optional.";
   if (role === "V" && pair) {
     const choice = pair === "L04:MATCHUP" ? "Show exactly two named choices, one per side."
       : pair === "L09:INFO" ? "Choose comparable moments using one clear criterion."
@@ -74,4 +74,4 @@ export const playbookRule = "Use the reference technique that fits this audience
 
 const commentRule = 'First comment in 1–2 sentences: one new sourced detail and one concrete reading benefit, then "Full story: <URL>" using only the direct URL returned by the existing blog workflow. Give its VN time and pin it as soon as it is posted.';
 export const existingPostLinkRule = "Keep the published caption unchanged. " + commentRule;
-export const productionLinkRule = "For every link post use a specific, true headline. Avoid SHOCKING, invented urgency, BREAKING for non-breaking news and bare pointers such as read more below, check the comments or link below. Give the key fact on Facebook and end the caption with one honest pointer that names that specific extra in the article. For a delayed comment describe what will follow without claiming it is already available. " + commentRule;
+export const productionLinkRule = "For every link post use a specific, true headline. Avoid SHOCKING, invented urgency, BREAKING for non-breaking news and bare pointers such as read more below, check the comments or link below. Give the key fact on Facebook. Name what the article adds where it fits naturally, without a stock closing line. For a delayed comment describe what will follow without claiming it is already available. " + commentRule;

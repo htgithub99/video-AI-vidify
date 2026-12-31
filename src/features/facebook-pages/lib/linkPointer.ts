@@ -2,7 +2,7 @@ import type { FacebookPost as Post, LinkPointer } from "../../../types/facebookV
 import { clicks, isLink, median, published } from "./marketingAnalytics.js";
 import { checkpoint, hour } from "./smartScan.js";
 
-// A link post ends its caption with one honest pointer naming what the article adds.
+// A link post explains what the article adds wherever the detail fits naturally.
 // "detail" promises a fact, number or timeline; "visual" promises photos or a clip.
 export const linkPointers = ["detail", "visual"] as const satisfies readonly LinkPointer[];
 export const isLinkPointer = (v: unknown): v is LinkPointer => linkPointers.includes(v as LinkPointer);

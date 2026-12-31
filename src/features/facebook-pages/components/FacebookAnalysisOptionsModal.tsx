@@ -633,7 +633,7 @@ export function FacebookAnalysisOptionsModal({
           <div
             role="group"
             aria-label={choose("Ngày đăng bài", "Posting date")}
-            className={cn(PS.FILTER_GROUP, "grid w-full grid-cols-3")}>
+            className={cn(PS.FILTER_GROUP, "w-full")}>
             {dateLabels.map((label, idx) => {
               const dayState = dayStates[idx];
               const { date, hasPosts, booked: dayBooked } = dayState;
@@ -658,7 +658,7 @@ export function FacebookAnalysisOptionsModal({
                   }}
                   className={cn(
                     PS.FILTER_SEG_BASE,
-                    "w-full px-3",
+                    "w-1/3 px-1 sm:px-3",
                     hasPosts && "!cursor-not-allowed opacity-40 select-none",
                     selected ? cn(PS.FILTER_SEG_ACTIVE, S.BTN_ACTIVE) : PS.FILTER_SEG_IDLE,
                   )}>

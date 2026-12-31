@@ -1099,8 +1099,8 @@ export const FB_POST_STYLES = {
   DELETE_MODE_TITLE: "text-xs font-black flex items-center gap-1.5",
   DELETE_MODE_DESC: "text-[11px] text-slate-400 leading-relaxed font-normal whitespace-normal",
   DELETE_MODE_DESC_HARD: "text-[11px] text-rose-200/90 leading-relaxed font-normal whitespace-normal",
-  FILTER_GROUP: "fb-segmented-bar box-border h-10 min-h-[40px] max-h-[40px] inline-flex items-stretch rounded-xl border border-slate-800 bg-slate-950/85 p-0 gap-0 overflow-x-auto overflow-y-hidden scrollbar-none min-w-0 max-w-full flex-nowrap",
-  FILTER_SEG_BASE: "fb-action-btn btn-tag inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-extrabold whitespace-nowrap overflow-hidden min-w-0 shrink-0 cursor-pointer !min-h-0 !h-full !max-h-full !border-0 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none",
+  FILTER_GROUP: "fb-segmented-bar box-border h-10 min-h-[40px] max-h-[40px] inline-flex items-stretch rounded-xl border border-slate-800 bg-slate-950/85 p-0 gap-0 overflow-hidden min-w-0 flex-nowrap",
+  FILTER_SEG_BASE: "fb-action-btn btn-tag inline-flex items-center justify-center gap-1.5 px-2.5 text-xs font-extrabold whitespace-nowrap overflow-hidden min-w-0 cursor-pointer !min-h-0 !h-full !max-h-full !border-0 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none",
   FILTER_SEG_ACTIVE: "bg-[var(--studio-primary)] text-[var(--studio-on-primary)] fb-action-btn-active",
   FILTER_SEG_IDLE: "bg-transparent text-slate-400",
   DATE_NAV_GROUP: "fb-segmented-bar box-border h-10 min-h-[40px] max-h-[40px] relative inline-flex items-stretch rounded-xl border border-slate-800 bg-slate-950/85 p-0 gap-0 overflow-hidden shrink-0 flex-nowrap",
@@ -1346,7 +1346,10 @@ export const FB_POST_STYLES = {
 } as const;
 export const FB_POST_STATUS_TONE: Record<FacebookPostStatus, string> = { draft: "bg-amber-500/15 text-amber-200 border-amber-500/35", scheduled: "bg-purple-500/15 text-purple-200 border-purple-500/35", posted: "bg-emerald-500/20 text-emerald-200 border-emerald-500/40" };
 export const FB_PAGE_TAB_STYLES = {
-  TAB_GROUP: "fb-segmented-bar box-border h-10 min-h-[40px] max-h-[40px] inline-flex items-stretch rounded-xl border border-slate-800 bg-slate-950/85 p-0 gap-0 overflow-x-auto overflow-y-hidden scrollbar-none min-w-0 max-w-full flex-nowrap shrink",
+  TAB_GROUP_SHELL:
+    "fb-page-tab-scroll-shell box-border h-10 min-h-[40px] max-h-[40px] inline-flex items-stretch rounded-xl bg-slate-950/85 min-w-0 max-w-full shrink",
+  TAB_GROUP:
+    "fb-segmented-bar fb-page-tab-scroll-track box-border h-10 min-h-[40px] max-h-[40px] inline-flex items-stretch rounded-xl border border-slate-800 bg-transparent p-0 gap-0 overflow-x-auto overflow-y-hidden scrollbar-none min-w-0 max-w-full flex-nowrap shrink",
   TAB_BTN: "fb-action-btn btn-tag inline-flex items-center justify-center gap-1.5 px-3 text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer !min-h-0 !h-full !max-h-full !border-0 !shadow-none !ring-0 !outline-none focus:!ring-0 focus:!outline-none focus-visible:!outline-none",
   TAB_ACTIVE: "bg-[var(--studio-primary)] text-[var(--studio-on-primary)] fb-action-btn-active",
   TAB_IDLE: "bg-transparent text-slate-400",

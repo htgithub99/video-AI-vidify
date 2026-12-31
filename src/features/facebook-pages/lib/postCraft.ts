@@ -1,3 +1,4 @@
+import { readerDirection } from "./readerDirection.js";
 import { profileGuidance, type EditorialProfile } from "./editorialProfile.js";
 
 export { bond } from "./editorialProfile.js";
@@ -39,7 +40,7 @@ export function craftSummary(profile: EditorialProfile, mode: string) {
     "SOUND LIKE A PERSON: read aloud. Cut only redundancy. Keep the telling detail and natural rhythm. If swapping in another name still works, find a more specific angle. Vary the underlying situation and ending, not just the first words.",
     "Banned filler, even where the Page bio uses it: " + cliches.join(", ") + ".",
     "Read the batch together. Each ordinary post needs its own reason to stop. If two drafts use the same setup and ending, rewrite the weaker one around a different verified detail. Keep assigned events and any required question or image wording.",
-    "Choose the natural form for each story, from a brief observation to a reported scene, recollection, comparison or full account. Treat writingGoal as the reader benefit, not a sentence template. Never invent reader experiences or ask for reactions.",
+    readerDirection(profile.lens),
   ].join("\n");
 }
 
@@ -47,11 +48,11 @@ export function craftBrief(opts: { profile: EditorialProfile; cold: boolean; mod
   return [
     craftSummary(opts.profile, opts.mode),
     "Stay consistent with the Public bio (theme only; do not copy its wording). Compare candidate stories against the actual evidence, photo and audience. Record Angle and Shape in notes.",
-    "Q and V make the question or choice clear in the caption or image. C can open with a scene and invite a related experience later. Give context instead of repeating on-image wording. Avoid default first-time questions. For E slots the question is optional. Let stories end naturally.",
+    "Q and V make the question or choice clear once, in the caption or image. C can open with a scene and let readers recognize their own experience. Give context instead of repeating on-image wording. Avoid default first-time questions. For E slots the question is optional. Let stories end naturally.",
     "At most one exact date (month and day) per caption unless chronology requires it.",
     opts.single ? "Use different aspects of this Page's central subject through a different work, decision, performance or context." : "Avoid featuring the same lead twice in a day when equally relevant alternatives exist.",
     "For labelled choices start the comment with the key, one choice per line, using the names in the final image order.",
     "IMAGE TELLS THE SAME STORY: show the actual subject at the relevant time. Preserve event designs. CLEAN only when the photo can carry the story.",
-    opts.cold ? "COLD PAGE: make participation accessible without forcing a question. Check reach and relevant replies before drawing conclusions." : "",
+    opts.cold ? "COLD PAGE: compare reach, topic fatigue and recent openings. Try a different reader benefit without forcing a question or a vote." : "",
   ].filter(Boolean).join("\n");
 }

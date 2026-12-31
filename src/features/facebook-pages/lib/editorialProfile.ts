@@ -108,7 +108,7 @@ export function captionIntent(p: EditorialProfile, kind: string) {
   const roles = strategyRoles[kind];
   if (!roles) return goal;
   const angles = roles.flatMap(role => formatOptions(role, topicGroup(p.editorialTopic), p.lens));
-  return goal + " Optional angles (keep captionForm unchanged): " + [...new Set(angles)].join(", ") + ". Choose one that fits the evidence and the assigned event.";
+  return goal + " Optional angles (choose a compatible captionForm): " + [...new Set(angles)].join(", ") + ". Choose one that fits the evidence and the assigned event.";
 }
 
 function writingGoal(p: EditorialProfile, kind: string) {
@@ -126,7 +126,7 @@ function writingGoal(p: EditorialProfile, kind: string) {
     case "Hybrid": case "Golden Storytelling":
       return "Give the core finding on Facebook."
         + " Choose a reading benefit specific to this story. One possibility if relevant: " + p.extra + ". Verify the promised extra against the body before publishing. No forced question.";
-    case "Engagement": return "Invite one concrete response about this subject. Allow a short scene before the question.";
+    case "Engagement": return "Offer a detail a reader might recognize, debate or pass along. A direct question is optional.";
     default: return "Make the change clear through a specific decision, contrast or consequence.";
   }
 }

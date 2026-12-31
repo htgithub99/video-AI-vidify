@@ -189,7 +189,7 @@ for (const [topic, name, niche, subject] of pages) {
     }
     if (roles.some(r => r === "I" || r === "J")) assert.match(text, /Full story: <URL>/, where + " link formula");
     if (roles.some(r => r === "I" || r === "J")) {
-      assert.match(text, /end the caption with one honest pointer that names that specific extra/, where + " click pointer");
+      assert.match(text, /Name what the article adds where it fits naturally/, where + " click pointer");
       assert.match(text, /pin it as soon as it is posted/, where + " pin link comment");
       assert.match(text, /Link pointer test \(24h link clicks per reach\): detail \d+ posts?, median [^;]+; visual \d+ posts?, median .+Today's first link post uses a (?:detail|visual) pointer/, where + " click test");
       assert.match(text, /linkPointer \(\\"detail\\" or \\"visual\\"|linkPointer \("detail" or "visual"/, where + " post.json linkPointer");
@@ -209,14 +209,14 @@ assert.equal(briefs, 364);
 assert.ok(groupBriefs > 50, "group layouts offered in " + groupBriefs + " briefs");
 process.stdout.write("group layout briefs " + groupBriefs + "\n");
 
-// Cold Page: near-zero reactions make at least half of the non-link slots easy to answer, in every mode and topic.
+// A cold page should test reader interests without imposing a question quota.
 const coldNow = Date.parse("2026-12-25T20:00:00+07:00");
 const coldPosts = (folder: string) => Array.from({ length: 6 }, (_, i) => ({ order: i + 1, viaId: "v", pageFolder: folder, folderName: String(i + 1).padStart(3, "0"), status: "posted",
   postedAt: new Date(coldNow - (i + 1) * 14 * H).toISOString(), caption: "A real story about a real person number " + i, comment: "", notes: "", role: i % 2 ? "S" : "E",
   layoutId: "L01", imageStyle: "CLEAN", imageSourceMode: "REAL_HD", metrics: { reactions: i % 3, comments: 0, shares: 0, reach: 0, missing: [], fetchedAt: new Date(coldNow - H).toISOString() } } as unknown as FacebookPost));
 assert.ok(coldPage(coldPosts("x"), coldNow));
 assert.ok(!coldPage(history("x", "y"), now));
-let coldBriefs = 0;
+let coldBriefs = 0, withoutQuestionQuota = 0;
 for (const [topic, name, niche] of pages) for (const mode of modes) {
   const page = { name, niche, folderName: name, folderPath: "D:/SEO FACEBOOK/pages/" + name, viaId: "v" } as unknown as FacebookPage;
   const { text } = strategyBrief({ page, posts: coldPosts(name), blogs: [], rules: "", now: coldNow, options: { mode, targetDate: "2026-12-27" } });
@@ -240,10 +240,12 @@ for (const [topic, name, niche] of pages) for (const mode of modes) {
   if (text.includes("MATCHUP: -Title")) assert.match(text, /-Subtitle is required/, where + " matchup subtitle");
   if (text.includes("MATCHUP: -Title")) assert.match(text, topicGroup(topic) === "sports" ? /MATCHUP: -Title is only the short centre word: pass -Title "VS"/ : /MATCHUP: -Title is only the short centre word: pass -Title "OR"/, where + " matchup word");
   const easy = nonLink.filter(s => ["Q", "C", "V"].includes(s.role)).length;
-  assert.ok(easy >= Math.ceil(nonLink.length / 2), where + " easy " + easy + "/" + nonLink.length + " " + slots.map(s => s.role).join(""));
+  if (easy < Math.ceil(nonLink.length / 2)) withoutQuestionQuota++;
+  assert.match(text,/without forcing a question or a vote/,where);
   coldBriefs++;
 }
 assert.equal(coldBriefs, 91);
+assert.ok(withoutQuestionQuota > 0);
 
 // Calendar: fixed and floating US occasions, and one Christmas brief per topic group with its own angle.
 const names = (d: string) => occasionsAround(d).filter(o => o.offset === 0).map(o => o.name);
@@ -317,7 +319,7 @@ for (const rp of realPages) {
     }
     if (!rp.rel && mode === "launch") {
       const v = slots.find(s => s.role === "V" && s.event?.includes("Anthony Hopkins"));
-      assert.ok(v && v.playbook.includes("Line 2") && !v.playbook.includes("options on the image"), JSON.stringify(slots.map(s => [s.role, s.event])));
+      assert.ok(v && v.playbook.includes("For a celebration") && !v.playbook.includes("options on the image"), JSON.stringify(slots.map(s => [s.role, s.event])));
     }
   }
   const angles = new Set(["2027-01-05", "2027-01-06", "2027-01-07"].flatMap(date =>

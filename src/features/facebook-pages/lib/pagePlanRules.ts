@@ -107,12 +107,15 @@ const launchFill: readonly (readonly Role[])[] = [["S","V","E","G","Q"],["S","E"
 /** Launch volume: 3 posts on days 1–3, then 4, held at 3 while the newest posts fall well behind the ones before. */
 export function launchVolume(dayNumber: number, posts: readonly FacebookPost[], now: number) {
   if (dayNumber <= 3) return 3;
+  // Compare complete VN publication days. Leave yesterday to mature and
+  // use only checkpoints available at the start of the planning day.
+  const cutoff = Date.parse(vnPlanDate(now) + "T00:00:00+07:00");
   const score = (p: FacebookPost) => {
     if (p.metrics.views && p.metrics.views > 0) return p.metrics.views;
-    const s = checkpoint(p, 24, now);
+    const s = checkpoint(p, 24, cutoff);
     return s ? s.reactions + s.comments + s.shares : undefined;
   };
-  const window = (from: number, to: number) => posts.filter(p => p.status === "posted" && published(p) >= now - from * day && published(p) < now - to * day)
+  const window = (from: number, to: number) => posts.filter(p => p.status === "posted" && published(p) >= cutoff - from * day && published(p) < cutoff - to * day)
     .map(score).filter((v): v is number => v != null);
   const recent = window(4, 1), before = window(7, 4);
   return recent.length >= 3 && before.length >= 3 && median(recent) < 0.7 * median(before) ? 3 : 4;
@@ -164,16 +167,7 @@ export function dailyRoles(topic: Topic, mode: PageGrowthMode, date: string, sta
       asked = true;
     }
   }
-  if (coldPage(posts, now)) {
-    // Cold Page: at least half of the non-link posts should be easy to answer.
-    const nonLink = roles.filter(r => !linkRole(r));
-    const easy = () => roles.filter(r => discussion(r)).length;
-    const need = Math.ceil(nonLink.length / 2);
-    for (let i = roles.length - 1; i >= 0 && easy() < need; i--) {
-      if (linkRole(roles[i]) || discussion(roles[i])) continue;
-      roles[i] = profile.questionEveryDays > 1 ? "C" : roles.includes("Q") ? "V" : "Q";
-    }
-  }
+  // Weak results trigger an editorial review, never a quota of questions.
   return {active, cycleDay:active==="recovery" || active==="launch" ? index+1 : undefined, roles};
 }
 

@@ -51,9 +51,33 @@ export function storyMatch(a,b) {
   return (names >= 2 && ratio >= .45) || (overlap.length >= 8 && ratio >= .65) ? "review" : "";
 }
 
+// Conservative comparison signals. A complete observation may be a single sentence.
+const genericLead = /^(?:did you know\b|let(?:'|’)s take a moment\b|in (?:a world|the world) of\b|there(?:'|’)s something (?:special|magical) about\b|(?:who|does anyone) (?:else )?(?:still )?remembers?\b|what(?:'|’)s your favou?rite\b)/i;
+const emptyPrompt = /^(?:thoughts|agree|what do you think|who remembers|anyone else|yes or no)\s*\?$/i;
+const genericClaim = /^(?:some (?:stories|moments|memories) (?:stay with us forever|never fade)|(?:a|an|the) (?:true|real|timeless) (?:legend|icon|classic))\s*[.!]*$/i;
+export function readerConcerns(caption, imageText = "", linked = false) {
+  const text = caption.trim();
+  const flags = [];
+  if (genericLead.test(text)) flags.push("generic-lead");
+  if (emptyPrompt.test(text) || genericClaim.test(text)) flags.push("empty-observation");
+  if (/^(?:what|which|who|when|where|how|do you|did you|would you|can you)\b[^.!?]*\?$/i.test(text))
+    flags.push("question-only");
+  const visual = tokens(imageText).join(" ");
+  if (visual && (tokens(text).join(" ") === visual ||
+      (imageText.includes("?") && tokens(text.split("?")[0]).join(" ") === visual))) flags.push("echo");
+  if (linked && /\b(?:find out what happened|read more below|link (?:in the comments|below)|click (?:here|to find out))\b/i.test(text))
+    flags.push("bare-pointer");
+  return flags;
+}
+
 // These are review prompts, not evidence that a statement is false or a caption is bad.
 export function reviewFit(caption, lens, role, comment="", article="") {
   const flags = [];
+  const concerns = readerConcerns(caption, "", role === "I" || role === "J");
+  if (concerns.includes("generic-lead") || concerns.includes("empty-observation"))
+    flags.push(["reader-detail","Thử mở bằng chi tiết riêng của câu chuyện thay cho lời dẫn chung."]);
+  if (concerns.includes("bare-pointer"))
+    flags.push(["reader-benefit","Nêu điều bài web giúp người đọc hiểu thêm."]);
   const pair = /\b[A-Z][a-z]+(?: [A-Z][a-z]+)? (?:and|&) [A-Z][a-z]+\b/.test(caption);
   if (lens==="relationships" && !pair && !/\b(wife|husband|family|friends?|friendship|partners?|marriage|married|wedding|couple|parents?|kids?|children|daughter|son|sister|brother|mother|father|mom|dad|met|together|each other|their|they|both)\b/i.test(caption))
     flags.push(["page-focus","Kiểm tra chi tiết thể hiện mối quan hệ giữa hai người trong bài."]);

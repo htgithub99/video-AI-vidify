@@ -1,5 +1,5 @@
 import { engagementBait, forcedChoice, normalizeCaption } from "./engagementRules.mjs";
-import { storySignals, storyMatch } from "./captionReview.mjs";
+import { readerConcerns, storySignals, storyMatch } from "./captionReview.mjs";
 import type { FacebookPost, PageGrowthMode } from "../../../types/facebookVia.js";
 import { checkpoint, features } from "./smartScan.js";
 import { isLink, linkType, median, period, published } from "./marketingAnalytics.js";
@@ -118,7 +118,10 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean) {
   if (!key(raw) || engagementBait(raw) || engagementBait(text(row.sampleFirstComment)) || /\[LINK_BLOG\]|@followers/i.test(raw)) return [];
   if (/\b(\p{L}+)\b(?:\s+\1\b){3,}/iu.test(raw)) return [];
   if (/^(?:too|so|very|really)\s+(?:short|long|good|bad|nice|great|interesting|amazing|beautiful|sad|happy|exciting|cool)[?!.]*$/i.test(raw)) return [];
-  if (engagement && (raw.match(/\?/g)?.length ?? 0) !== 1) return [];
+  const concerns = readerConcerns(raw, text(row.imageText), spec.isLinkSlot);
+  if (concerns.includes("empty-observation")) return [];
+  const lines = sentences(raw).map(key).filter(s => s.split(" ").length >= 3);
+  if (lines.length >= 3 && lines.some((s,i) => s === lines[i+1] && s === lines[i+2])) return [];
   const captionKey = key(raw);
   // Legacy plans may have a seed reply, not a description of the article.
   const originalComment = text(row.sampleFirstComment);
@@ -133,7 +136,7 @@ function copyOptions(row: Row, spec: CopyRules, sourced: boolean) {
     .join(" ");
   if (engagement && !comment) return [];
   const hashtags = [...captionTags(text(row.sampleEnglishCaption)), ...(Array.isArray(row.hashtags) ? row.hashtags : [])];
-  return [{ row, caption: raw, hashtags, comment, opening: opening(raw) }];
+  return [{ row, caption: raw, hashtags, comment, opening: opening(raw), concerns }];
 }
 
 // Try combinations in memory. A later post may need the first post to use its alternate.
@@ -148,6 +151,7 @@ export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sou
             sampleEnglishCaption: row.alternateCaption,
             sampleFirstComment: row.alternateComment,
             sourceId: 0,
+            imageText: row.alternateImageText,
             hashtags: row.alternateHashtags,
             visualDirection: row.alternateVisualDirection,
             imageSourceMode: "REAL_HD",
@@ -163,10 +167,21 @@ export function selectPlanCopy<T extends CopyRules>(rows: Row[], specs: T[], sou
       if (!variant) return [];
       const id = Number(variant.row.sourceId ?? 0);
       if (!Number.isInteger(id) || id < 0 || id > sourceCount) return [];
-      return copyOptions(variant.row, variant.spec, id > 0);
+      return copyOptions(variant.row, variant.spec, id > 0).map(option => ({
+        ...option,
+        protectedEvent: !fallback && variant.row.assignedEvent === true,
+        preferred: !!text(row.copyReason) && row.preferredCopy === (fallback ? "alternate" : "primary"),
+      }));
     });
     if (!options.length) throw new Error("Bài " + spec.slotNumber + " chưa đạt yêu cầu. Đã giữ kế hoạch cũ.");
-    return options;
+    // Keep event coverage first. Compare whole candidates without rewarding length,
+    // punctuation or a particular tone. A tie keeps the original order.
+    return options.sort((a,b) =>
+      Number(b.protectedEvent) - Number(a.protectedEvent) ||
+      Number(a.concerns.some(c=>c!=="question-only")) - Number(b.concerns.some(c=>c!=="question-only")) ||
+      Number(b.preferred) - Number(a.preferred) ||
+      Number(a.concerns.includes("question-only")) - Number(b.concerns.includes("question-only")));
+
   });
   const result: Row[] = [];
   const used = new Set(recentCaptions.map(c=>opening(body(c))).filter(Boolean));

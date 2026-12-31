@@ -1,4 +1,6 @@
-import type { AudienceSnapshot, FacebookPage, PageGrowthMode } from "../../../types/facebookVia.js";
+import type { AudienceSnapshot, FacebookPage, FacebookPost, PageGrowthMode } from "../../../types/facebookVia.js";
+
+import { clicks, isLink, period } from "./marketingAnalytics.js";
 
 export function audienceSnapshot(data: unknown, now = Date.now()): AudienceSnapshot | undefined {
   if (!data || typeof data !== "object") return;
@@ -26,25 +28,32 @@ export function audienceSnapshot(data: unknown, now = Date.now()): AudienceSnaps
 }
 
 const priorities: Record<PageGrowthMode, string> = {
-  auto: "Use the best-supported audience need. When evidence is weak, test a single change.",
-  launch: "Make the Page promise clear to newcomers. Test distinct reader interests across days.",
-  recovery: "Revisit a proven interest through fresh evidence. Avoid unrelated trends and compare with the previous baseline.",
-  growth: "Look for an adjacent audience that shares a specific interest with existing readers. Test share-worthy discoveries.",
-  steady: "Protect returning readers' favorite coverage. Try a fresh angle when it adds value.",
-  traffic: "Prefer questions with genuine demand for deeper reporting. Evaluate recorded clicks separately from reactions.",
-  link_push: "Only use approved link slots for material with a verified extra. Watch reach and feedback alongside clicks.",
+  auto: "Compare a proven reader interest with the strongest fresh development or adjacent discovery. If history is sparse, start from the Page promise. Let evidence and relevance decide. Name the deciding signal or the uncertainty behind one test, even when the schedule repeats.",
+  launch: "Help a first-time reader recognize what this Page will keep offering. Test distinct interests across days and watch which earn shares or follows when measured.",
+  recovery: "Rebuild interest with a different incident on a previously reliable subject. Check whether reach and meaningful replies recover against comparable posts before expanding.",
+  growth: "Give existing readers a discovery worth passing to someone outside the usual audience. Check shares per reach and non-follower reach when known.",
+  steady: "Serve returning readers with a new installment of a familiar theme. Preserve its appeal and vary the episode. Compare consistency across installments before changing direction.",
+  traffic: "Choose the strongest documented follow-up for the permitted article. Compare clicks per reach and measured sessions with similar link posts. Keep surrounding posts complete.",
+  link_push: "Give each approved article a different reason to read. Compare each placement separately and check neighboring organic reach before recommending more links.",
 };
 
-export function marketingDirection(page: Pick<FacebookPage,"audienceSnapshot">, mode: PageGrowthMode, now: number) {
+export function marketingDirection(page: Pick<FacebookPage,"audienceSnapshot">, mode: PageGrowthMode, now: number, posts: readonly FacebookPost[] = []) {
+  const linked = period(posts, 30, now).filter(isLink);
+  const known = linked.filter(p => clicks(p) != null);
+  const sessions = linked.filter(p => p.metrics.web?.sessions != null);
   const snapshot = audienceSnapshot(page.audienceSnapshot, now);
   const current = snapshot && now-Date.parse(snapshot.asOf) <= 90*86400000;
   return [
     "PAGE STRATEGY: " + priorities[mode],
+    "Reading evidence (30d, confirmed link posts only): " + linked.length + " linked, " + known.length + " with measured clicks, " + sessions.length + " with measured sessions. "
+      + (known.length < 5 ? "Treat reading demand as a hypothesis. Missing measurements are unknown. Never pick a subject just for youth, fame or reaction totals."
+        : "Compare subjects only at similar exposure, age and placement with at least five comparable observations. Check sessions where available. Treat smaller groups as hypotheses."),
+    "Choose between plausible subjects by asking what these readers already care about and what they would genuinely spend time understanding. Prefer a familiar connection with a fresh consequence over name recognition alone. For a link, specify what the article can actually show beyond the feed answer. If the extra is weak, replace the angle before drafting. Never add a link to a no-link slot.",
     current ? "Aggregate audience percentages (partial, unlisted segments unknown): " + JSON.stringify(snapshot)
       : "No current audience breakdown. Use the niche, bio, category and observed behavior. Treat inferred reader interests as hypotheses.",
     "Never infer individual traits or stereotype by age or gender. Test vocabulary, accessibility and cultural references against measured responses. Keep the configured language and market.",
     "Compare core stories, adjacent interests, current developments, community occasions and experiments across days, without quotas. For each candidate weigh evidence, reader benefit, freshness, fit to this Page, recent repetition and the mode's objective. In the existing rationale name the reader need and why this angle wins. On a new Page prefer a defensible hypothesis over borrowed performance.",
-    "A wider occasion needs a concrete bridge to the niche. Skip unrelated viral topics. Keep assigned events, slot roles, timing, link allowances and image rules. Compare like-for-like results at 24h and 72h before expanding.",
+    "A wider occasion needs a concrete bridge to the niche. Skip unrelated viral topics. Keep assigned events, final slot roles, timing, link allowances and image rules. Compare like-for-like results at 24h and 72h before expanding.",
   ].join("\n");
 }
 

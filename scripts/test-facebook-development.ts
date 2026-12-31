@@ -14,6 +14,17 @@ const previous = {startDate:vnPlanDate(now,0)} as PageDevelopment;
 const post = {pageFolder:"kc",order:1,folderName:"001",postUrl:"",blogTitle:"",blogBody:"",blogUrl:"",notes:"",status:"posted",caption:"NFL",comment:"",assets:[],blogAssets:[],postedAt:new Date(now-96*3600000).toISOString(),
   metrics:{reactions:50,comments:10,shares:5,history:[19,23,25,32,73].map(h=>({at:new Date(now-(96-h)*3600000).toISOString(),reactions:h,comments:1,shares:2}))}} as FacebookPost;
 const posts = Array.from({length:5},()=>post);
+for (const [topic, days] of Object.entries({film:[], celebrity:[], entertainment:[], news:[], politics:[], sports:[6,8], music:[10,12], general:[10,12]} as Record<string,number[]>)) {
+  for (let i=1;i<=14;i++) for (const en of [false,true]) for (const data of [posts, []]) {
+    const state=developmentSchedule(data,{mode:"launch",topic,targetDate:vnPlanDate(now,i-1)},previous,now,en);
+    const eligible=days.includes(i) && data.length>=5;
+    assert.equal(state.mix?.links,Number(eligible));
+    assert.equal(state.summary.includes(en?"Test at most one link":"Chỉ thử tối đa một link"),eligible);
+    assert.doesNotMatch(state.details.goal,/link|lượt nhấp|clicks/i);
+    if (!days.length) assert.match(state.summary,en?/14 launch days link-free.*day 15/:/14 ngày Xây Page.*không gắn link.*ngày 15/);
+    if (days.includes(i) && !eligible) assert.match(state.summary,en?/link-free.*75%/:/không gắn link.*75%/);
+  }
+}
 assert.deepEqual(developmentCheckpoints(posts,now).map(s=>[s.count,s.reactions]),[[5,23],[5,73]]);
 assert.deepEqual(developmentCheckpoints([],now).map(s=>s.reactions),[null,null]);
 for (const mode of Object.keys(growthModes) as PageGrowthMode[]) {
@@ -84,4 +95,4 @@ const reset=await run("launch",2,true);
 assert.equal(reset.development?.day,1);
 assert.equal(reset.analysisOptions?.restartLaunch,undefined);
 assert.equal(calls,14);
-console.log("PASS: all growth modes, date boundaries, overrides, measurement windows, scoped history, restart and cancellation");
+process.stdout.write("PASS: all growth modes, launch link guidance, date boundaries, overrides, measurement windows, scoped history, restart and cancellation\n");

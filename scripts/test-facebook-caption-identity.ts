@@ -110,5 +110,8 @@ assert.throws(() => selectPlanCopy([row], [{...spec,wordRange:[10,50]}], 1, unde
 assert.ok(!formatOptions("V","entertainment","relationships").includes("career_timeline"));
 const pair = resolveLinkSlotCommentPair({sampleFirstComment:"Compare the two studio takes.\n[LINK_BLOG]", sampleSecondComment:""}, {fallbackDomainHint:"https://example.org/takes"});
 assert.match(pair.delayedLinkComment,/Compare the two studio takes\.\s+https:\/\/example.org\/takes/);
-assert.doesNotMatch(pair.minuteZeroSeedComment, /LINK_BLOG/);
+assert.equal(pair.minuteZeroSeedComment, "");
+assert.equal(resolveLinkSlotCommentPair({sampleFirstComment:"@followers What do you think?",sampleSecondComment:"[LINK_BLOG]"}).minuteZeroSeedComment, "");
+const observation = "Listen for the bass just before the second chorus.";
+assert.equal(resolveLinkSlotCommentPair({sampleFirstComment:observation,sampleSecondComment:"[LINK_BLOG]"}).minuteZeroSeedComment, observation);
 process.stdout.write("PASS 13 new-page scenarios x 7 modes, full-copy integrity, duplicate body and delayed link benefit" + "\n");

@@ -1,7 +1,7 @@
 import { sourcePolicy } from "./sourcePolicy.js";
 import { orderForPage, type PeerHistory } from "./pageStoryHistory.js";
 import { copyPolicy, discoveryRule, marketingDirection } from "./marketingDirection.js";
-import { assignSlots, coldPage, dailyRoles, discussion, linkRole, sampleGuide } from "./pagePlanRules.js";
+import { allowedPairs, assignSlots, coldPage, dailyRoles, discussion, linkRole, sampleGuide } from "./pagePlanRules.js";
 import { choicePair, validatePairs, visualConsistency } from "./editorialVisual.js";
 import { coachingBrief } from "./captionLibrary.js";
 import { dailyFormats, formatLabel, formatOptions } from "./contentFormats.js";
@@ -291,7 +291,8 @@ export function strategyBrief(input: Input) {
     const eventOf = new Map<number, SlotEvent>(radar.placed.map((e) => [e.slot, e]));
     const notes = new Map<number, Record<string, unknown>>();
     const pick = (roles: string[]) => slots.findIndex((s, i) => roles.includes(s.role) && !notes.has(i) && !eventOf.has(i));
-    if (fanInvite) { const i = pick(["C", "Q"]); if (i >= 0) notes.set(i, { series: "Fan stories invitation (" + profile.series.find(([n]) => /fan/i.test(n))?.[0] + "): ask for one specific memory (no promise to feature replies: a recap runs only once the comments are scanned). Write \"series: Fan stories\" in notes." }); }
+    // Only a published invitation can seed a recap. A weekday is an opportunity, not an assignment.
+    const inviteIndex = fanInvite && group !== "news" ? pick(["C", "Q"]) : -1;
     // A recap needs the readers' own comments; without scanned comment text there is nothing to paraphrase.
     const recapThemes = (inviteSource?.metrics.insights?.sampleComments ?? []).filter(t => t.trim()).slice(0, 6).map(t => t.slice(0, 140));
     const recapSlot = inviteSource && recapThemes.length ? pick(["S", "E", "C"]) : -1;
@@ -322,7 +323,7 @@ export function strategyBrief(input: Input) {
     const formatText = (i: number) => {
       const f = slotFormats[i]; const fb = eventOf.has(i) ? everyday[i] : undefined;
       const gone = eventOf.get(i)?.gone && f === "birthday";
-      const base = f === "quote" && discussion(slots[i].role) ? formatLabel(f, topicGroup(editorial.topic), writing.lens) + " Ask about the quote in line 1 and give the verified quote in line 2. On CLEAN keep the question in the caption only." : gone ? "birthday · Remembered on their birthday: a warm wish or \"would have turned\", with words in line 1 or 2 that show they are gone, then one true story that shows who they were." : i === recapSlot ? formatLabel(f, topicGroup(editorial.topic), writing.lens) + " Here: the Fan stories recap below, built from the readers' memories." : formatLabel(f, topicGroup(editorial.topic), writing.lens);
+      const base = f === "quote" && discussion(slots[i].role) ? formatLabel(f, topicGroup(editorial.topic), writing.lens) + " Pair the verified quote with a relevant invitation only when useful. On CLEAN keep the question in the caption only." : gone ? "birthday · Remembered on their birthday: a warm wish or \"would have turned\", with words in line 1 or 2 that show they are gone, then one true story that shows who they were." : i === recapSlot ? formatLabel(f, topicGroup(editorial.topic), writing.lens) + " Here: the Fan stories recap below, built from the readers' memories." : formatLabel(f, topicGroup(editorial.topic), writing.lens);
       if (eventOf.get(i)?.belated) return base + " This is a belated wish. If the original date cannot be verified, switch to fallback.";
       return fb ? base + " Only when a reliable source confirms it for this slot's US date; otherwise write the slot as " + formatLabel(fb, topicGroup(editorial.topic), writing.lens) + " and record \"" + fb + "\"." : base;
     };
@@ -389,9 +390,23 @@ export function strategyBrief(input: Input) {
       return { contentFormat: formatLabel(f, topicGroup(editorial.topic), writing.lens), allowedPairs, requiredPairByFormat,
         playbook: slotPlaybook(role, editorial.topic, false, pair), writingGoal: captionIntent(writing, role) };
     };
+    // Reuse a renderer-compatible pair already present in the day's layout menu.
+    // Event, recap, series and link commitments are never replaced.
+    const storyPairs = new Set<string>(allowedPairs("S", documentary, albumTaken));
+    const storyLooks = [...new Set(slots.flatMap(s => s.allowedPairs))]
+      .filter(pair => storyPairs.has(pair) && !pair.startsWith("L10:")).slice(0,3);
+    const storyOption = (index: number) => {
+      if (!storyLooks.length || !discussion(slots[index].role) || eventOf.has(index) || notes.has(index)) return {};
+      const formats = formatOptions("S", group, writing.lens).filter(f => !slotFormats.includes(f));
+      if (!formats.length) return {};
+      return { storyAlternative: { role: "S", metric: "shares", pageCandidates: candidatesFor({ ...slots[index], role: "S", metric: "shares" }), allowedPairs: storyLooks, formats,
+        playbook: slotPlaybook("S", editorial.topic, false, undefined), writingGoal: captionIntent(writing, "S") } };
+    };
     const choices = [{dailyTotal:booked.count+additional, additional, maxNewLinks:availableLinks, suggestedEngagement,
       suggestedStories:additional-suggestedEngagement-availableLinks, suggestedTimesVN, linkPostTimesVN, slots: slots.map((slot, index)=>({
         ...slot,
+        ...storyOption(index),
+        ...(index === inviteIndex ? { optionalInvitation: 'If the story brings a specific reader memory to mind, invite it once and write "series: Fan stories" in notes. Otherwise skip both invitation and marker. Never promise a feature.' } : {}),
         purpose: slot.role !== "V" ? slot.purpose : eventOf.has(index)
           ? "Compare real choices tied to the occasion in the caption."
           : "Use the pair for the final choice format." + (group === "sports" && slot.allowedPairs.includes("L16:OVERLAY") ? " Score predictions require OVERLAY." : ""),
@@ -399,11 +414,11 @@ export function strategyBrief(input: Input) {
         // US readers are 11–12 hours behind: before 12:00 VN the target date has not started in the US yet.
         usDate: radar.dates[index],
         ...(radar.dates[index] !== date ? { usDay: "The evening before the VN date: never call the target date's birthday, anniversary or event 'today'." } : {}),
-        ...(eventOf.has(index) ? { event: eventOf.get(index)!.label + " (" + eventOf.get(index)!.date + "). Confirm it, then make it the point of line 1 and of the words on the image."
+        ...(eventOf.has(index) ? { event: eventOf.get(index)!.label + " (" + eventOf.get(index)!.date + "). Confirm it and make the occasion clear early and on the image."
           + (eventOf.get(index)!.belated ? " This Page missed it yesterday: say so plainly in line 1 (\"Happy belated birthday, <name>!\") and never write \"today\"." : "")
           + (eventOf.get(index)!.gone ? " This person has died. A warm wish is welcome, but line 1 or 2 must show they are gone, e.g. \"Happy heavenly birthday, <name>!\", \"Happy birthday, <name>. We still miss you.\" or \"<name> would have turned <age> today.\" Never \"Happy <age>th birthday\" as if they were alive." : "")
           + (eventOf.get(index)!.kind === "wedding" ? eventOf.get(index)!.late ? " " + eventOf.get(index)!.late + " has died: remember the marriage in the past tense, never \"Happy anniversary\" to the couple." : " First confirm that both are alive and still married; if not, drop the wish." : "")
-          + (discussion(slot.role) ? " Line 2 of the caption is the question; the image carries the event design, not the question." : ""), ...eventImage(eventOf.get(index)!) } : {}),
+          + (discussion(slot.role) ? " Keep the event design on the image. If appropriate, weave the invitation into the caption. Never solicit votes on a loss." : ""), ...eventImage(eventOf.get(index)!) } : {}),
         topicAnchorRule: "Apply PAGE PROFILE to " + (eventOf.get(index)?.label ?? slotFormats[index]) + " (" + writing.lens + ").",
         contentFormat: formatText(index),
         ...(eventOf.has(index) ? { fallback: fallbackFor(index) } : {}),
@@ -419,11 +434,12 @@ export function strategyBrief(input: Input) {
         sourcePolicy.en,
         timelyBrief({ topic: editorial.topic, date, now, niche: page.niche, mode: activeMode, busy: booked.busy, planned: [], noExtra: true })
           + "\nOn a full day the only allowed change is this: when the radar finds a P0 item, back up and rewrite the latest unpublished non-link draft for it (same folder, time and layout options); never touch posted or scheduled-with-link posts.",
-        craftBrief({ profile: writing, single: !!focusSubject(page.niche), cold: coldPage(posts, now), mode: activeMode }),
+        craftBrief({ profile: writing, single: !!focusSubject(page.niche), cold: coldPage(posts, now), mode: requested }),
         JSON.stringify({page:page.name,date,activeMode,booked:booked.booked,busyMinutesFromMidnight:booked.busy,choices})].join("\n\n"),startDate,recoveryStart,allowWeb:false};
     }
     const pairs = new Set<string>();
     for (const slot of choices[0].slots) {
+      if (slot.storyAlternative) validatePairs(slot.storyAlternative.allowedPairs, documentary);
       validatePairs(slot.allowedPairs, documentary, "requiredPairByFormat" in slot ? slot.requiredPairByFormat : undefined);
       for (const pair of [...slot.allowedPairs, ...(slot.fallback?.allowedPairs ?? [])]) pairs.add(pair);
     }
@@ -433,14 +449,14 @@ export function strategyBrief(input: Input) {
     allowWeb = availableLinks > 0;
     lines.push(
       "TASK: Research, plan and produce the additional posts for " + date + " VN only. " + developmentLabel(schedule),
-      "Preferred daily volume including bookings: " + choices[0].dailyTotal + ". Follow exactly the attached slots. Strategy: " + activeMode + (plan.cycleDay ? " · day " + plan.cycleDay : ""),
+      "Preferred daily volume including bookings: " + choices[0].dailyTotal + ". Keep the scheduled times, count and link permissions. Strategy: " + activeMode + (requested === "auto" ? " (automatic schedule only; evaluate today’s story options independently)" : "") + (plan.cycleDay ? " · day " + plan.cycleDay : ""),
       planningAdvice(activeMode, schedule.phase, availableLinks, true),
-      marketingDirection(page, activeMode, now), discoveryRule,
+      marketingDirection(page, requested, now, posts), discoveryRule,
       coachingBrief(writing, recent, now, slots.map(s => s.role), slotFormats),
       sampleGuide(editorial.topic, writing.lens),
       topicProfileBrief(editorial.topic),
       timelyBrief({ topic: editorial.topic, date, now, niche: page.niche, mode: activeMode, busy: booked.busy, planned: suggestedTimesVN, radar, slots }),
-      craftBrief({ profile: writing, single: !!focusSubject(page.niche), cold: coldPage(posts, now), mode: activeMode }),
+      craftBrief({ profile: writing, single: !!focusSubject(page.niche), cold: coldPage(posts, now), mode: requested }),
       ...data,
       playbookRule,
       layoutModeRule[activeMode] ?? "",
@@ -454,8 +470,8 @@ export function strategyBrief(input: Input) {
       visualConsistency,
       eventOf.size ? "If an assigned event is already covered or cannot be verified, replace the whole event brief with its fallback. Discard the event image, wording, date claim and event-specific purpose. Use only the fallback pairs, writing goal and playbook, keeping the slot time and role. Apply the ordinary rules to that replacement." : "",
       "Each slot lists allowedPairs as layoutId:imageStyle plus topicAnchorRule, anchorCandidates, usDate and a contentFormat. anchorCandidates illustrate subject or storytelling only, never clicks. For I/J, pageCandidates lists only same-Page link posts with recorded click signals. An empty list means no qualifying example. The suggested format and examples yield to the slot constraints. Prefer verified material over the suggested angle. Use a quote only with its original context and a fan hypothetical only with a verified news peg. Choose from otherFormatsIfBetter when a different verified story fits the Page and slot better. Record the actual format and avoid repetition. Preserve assigned events and recaps. Every slot has one concrete named subject, the same in the caption, the comment and the image; never a generic memory, mood or audience question. Choose exactly one pair inside that slot. allowedPairs are in priority order for this topic, role and mode; take the first pair that shows this story well with the photos you have. Do not combine options across slots." + (slots.some(s=>s.role==="Q"||s.role==="C") ? " Q and C must show the complete question on the image (a slot with an event shows its event design instead)" + (slots.some(s=>s.role==="Q"&&ordinaryPairs[slots.indexOf(s)].includes("L05:CLEAN"))
-        ? ", except a Q on L05:CLEAN: three big photos of the same named person, no text on the image, and a clear question about that person as the first line of the caption. Until this Page has 24h comment data for both, alternate the text-on-image option and L05:CLEAN across days and compare comments at 24h."
-        : ".") : "") + (slots.some(s=>s.role==="V") ? " For V show the actual choices. On an event design put choices in line 2 of the caption. For an ordinary vote, requiredPairByFormat takes precedence over the ranked list. If the format changes, discard the original playbook and use the final pair's requirements." : ""),
+        ? ", except a Q on L05:CLEAN: three big photos of the same named person, no text on the image, and a clear question about that person where it fits the caption. Until this Page has 24h comment data for both, alternate the text-on-image option and L05:CLEAN across days and compare comments at 24h."
+        : ".") : "") + (slots.some(s=>s.role==="V") ? " For V show the actual choices. With an event design put any appropriate choices in the caption. For an ordinary vote, requiredPairByFormat takes precedence over the ranked list. If the format changes, discard the original playbook and use the final pair's requirements." : ""),
       "If a confirmed news item is unavailable, choose a sourced evergreen subject within the slot. If a proposed article has no extra value, keep the story standalone with the same compatible pair and no URL.",
       excludedReferences.length ? "Excluded from writing examples. Never assume raw totals explain why a post worked. " + JSON.stringify(excludedReferences) + ". Use counts only for measurement. Use avoid only to prevent repeats. Never copy wording, asks or mentions." : "",
       standouts.rows.length ? [
@@ -485,15 +501,16 @@ export function strategyBrief(input: Input) {
       input.peerHistory?.excerpts.length ? "Related Pages, previous 14 VN days plus the planned day and undated items (null). Each row is [VN date, subjects, details, years] for collision checks only. Never cite them or infer a match from a shared name alone. If the incident and payoff match, choose another story. For shared major news require independent evidence and a distinct consequence for this audience. " + JSON.stringify(input.peerHistory.excerpts.map(h => [h.date, h.subjects, h.details, h.dates])) : "",
       input.peerHistory?.incomplete ? "Related Page history is partial. Do not claim a complete duplicate check." : "",
       ...(launch ? [schedule.summary] : []),
-      ...(activeMode === "traffic" || push ? [] : [modeAdvice[activeMode]]),
+      ...(activeMode === "traffic" || push ? [] : [modeAdvice[requested]]),
       "Aim for " + preferredGap + " minutes apart. trialZone is a US audience hypothesis, not measured geography. Favor comparable Page data. All times below are VN.",
       JSON.stringify({ budget, trialZone: audience.trialZone, startDate, booked: booked.booked, busyMinutesFromMidnight: booked.busy, choices, scheduled: posts.filter((p) => (p.status === "scheduled" || p.status === "draft") && vnPlanDate(Date.parse(p.scheduledAt || "") || 0) === date).map((p) => historyCopy(p, 200, now)) }),
-      "Follow the listed roles and times. Never exceed maxNewLinks. linkPostTimesVN gives post times, separate from delayed comments. Schedule 07:00–23:30 VN" + (nightTrial ? " (the listed 00:30 slot is a deliberate timing test; keep it and compare its 24h reach with the usual evening slot)" : "") + ", at least " +
+      choices[0].slots.some(slot => slot.storyAlternative) ? "Compare each offered storyAlternative with the discussion before drafting. Keep the discussion when readers have a real choice or a specific experience to share. If the scene or consequence is stronger on its own, use the alternative role, pair, playbook and format together. Record S and the actual format, keep the same time and no-link status. Use the alternative metric and references. Drop the original question, invitation, series marker and voting rules." : "",
+      "Follow the final roles and listed times. Never exceed maxNewLinks. linkPostTimesVN gives post times, separate from delayed comments. Schedule 07:00–23:30 VN" + (nightTrial ? " (the listed 00:30 slot is a deliberate timing test; keep it and compare its 24h reach with the usual evening slot)" : "") + ", at least " +
         preparation +
         " minutes from now and " +
         spacing +
         " minutes apart including existing slots across midnight. Never backdate or cram. Explain timing using observed data or label it a test.",
-      activeMode === "link_push" && availableLinks === 1 ? "At most one additional link post. Separate it from any other link post with an engagement post." : activeMode === "link_push" && allowWeb ? "Aim for two eligible links with engagement between them. Explain any shortfall." : "",
+      activeMode === "link_push" && availableLinks === 1 ? "At most one additional link post. Separate it from any other link post with a standalone no-link post." : activeMode === "link_push" && allowWeb ? "Aim for two eligible links with a standalone no-link post between them. Explain any shortfall." : "",
       newsSlots ? "Keep assigned events in their non-link slots. For N use an assigned event or an unused verified story. I and J each need an independent story with extra material in the article. Never reuse an event or story already covered or reserved that day. For open news slots search Google News for this Page's subjects over the last " + audience.hours + " hours. Use an item only when it can drive meaningful comments, shares or reactions, and add a link only when the slot permits one and the article adds real value; otherwise use a sourced evergreen subject." : "No slot is a news slot today: after the event radar, skip broader news research and use a sourced evergreen subject unless the radar found something worth covering.",
       "Give a short diagnosis and 7/30-day priorities, then for each new post: time, the angle sentence, why this story today, final caption, first comment, layout ID and photo count. No engagement bait. No URLs in captions.",
       allowWeb ? "Rank candidates by reader demand, verifiable extra value and actual clicks when available. " +
@@ -501,9 +518,9 @@ export function strategyBrief(input: Input) {
         " Keep simple opinions and reactions on Facebook. Choose the pointer kind with the link pointer test below." : "",
       allowWeb ? pointerBrief(posts, now) : "",
       copyPolicy,
-      "Prefer " +
+      "When a direct question genuinely helps, prefer " +
         (documentary ? "context" : contextPreference === undefined ? "the form that fits the subject" : contextPreference ? "context" : "short questions") +
-        " for engagement. Vary questions.",
+        ". Avoid repeating the same invitation.",
       allowWeb ? captionSourceRule : captionPlainRule,
       hashtagGuidance(allowWeb),
       "Choose imageSourceMode by purpose and comparable results. For " + (allowWeb ? "link posts, " : "") + "current news, politics or factual match reports use REAL_HD only.",
@@ -540,7 +557,7 @@ export function strategyBrief(input: Input) {
       usedLayout("L23") && "L23: photo 1 is the best portrait of the person; photos 2–4 are three different periods of the same life, oldest first, with -CellNotes the three years. Put an important person of that life (a spouse, a parent, a child) in one of the small photos when the caption mentions them.",
       group !== "news" && group !== "general" && "EVENT DESIGNS (a slot with an event already lists them; use the same ones for an event you found yourself, even when the slot does not list them): a living person's birthday → L01, L02 or L13 with BIRTHDAY; the birthday of someone who has died → L01 or L02 with HEAVENLY; a death or its anniversary → L01 or L02 with MEMORIAL; a wedding anniversary → L01, L13 or L02 with WEDDING; the date a film, show, album or song came out, or a famous game or opening → L02, L01 or L13 with ANNIVERSARY (round years only: 5, 10, 15 …); a round number or a life worth telling in pictures → L23 with INFO (four photos of the same person: one large portrait, then three periods of the life, oldest first, each with its year). BIRTHDAY never goes on a person who has died. The image carries the wish or the remembrance; the caption opens with it in one short line and goes straight to one true story.",
       usedLayout("L06") && "L06 defaults top, optional BOTTOM (L06).",
-      usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for short questions, 5–14 words.",
+      usedLayout("L16") && "L16 requires OVERLAY and one media.png, 1080×1350. Use L16.png for a short question or hook, 5–14 words.",
       usedStyles.has("SIGN") && "SIGN: a genuine photo of a blank sign or a photorealistic AI fan scene holding a blank sign (AI label), lettered afterwards by the shared renderer with -SignBox. Use 5–14 words.",
       usedStyles.has("QUESTION") && "QUESTION: use 6–16 words.",
       usedStyles.has("MATCHUP") && "MATCHUP: -Title is only the short centre word: " + (group === "sports" ? "pass -Title \"VS\"" : "pass -Title \"OR\" (a friendly choice, not a fight)") + " (at most 6 characters); name each side with -LeftLabel and -RightLabel (one line each, at most about 18 characters: surnames or the short name fans use); -Subtitle is required (the renderer rejects a MATCHUP without it): a short question or hook in the spirit of the caption question, at most 24 characters, e.g. PICK ONE or WHO WINS THIS ONE?. Both photos the same kind and crop (head-and-shoulders portraits from the same era, eyes level, facing inward), with no event text, logos or posters behind the subjects. The renderer rejects longer labels.",

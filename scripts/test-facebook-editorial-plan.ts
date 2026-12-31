@@ -14,7 +14,7 @@ const now=Date.now(), date=vnPlanDate(now,1);
 const measuredPosts=Array.from({length:5},(_,i)=>({order:i+1,folderName:String(i+1),blogBody:"",notes:"",status:"posted",caption:"Previous post "+i,comment:"",postUrl:"",assets:[],blogAssets:[],blogTitle:"",blogSlug:"",blogUrl:"",postedAt:new Date(now-86400000).toISOString(),metrics:{reactions:i<2?550:50,comments:10,shares:2,reach:0,linkClicks:0}} as FacebookPost));
 const analysisOptions={mode:"launch" as const,targetDate:date,mix:{total:2,engagement:1,links:1},newsHours:24 as const};
 const report=analyzeFacebookPageStrategy(page,[],now,"vi",analysisOptions);
-assert.deepEqual(editorialSchedule(report).map(s=>s.forms.map(f=>f[0])),[["quick","context"],["hybrid","golden"]]);
+assert.deepEqual(editorialSchedule(report).map(s=>s.forms.map(f=>f[0])),[["quick","context","scene"],["hybrid","golden"]]);
 const source={title:"Lịch biểu diễn",url:"https://www.billboard.com/music/album",eventAt:new Date(now-3600000).toISOString(),publishedAt:new Date(now-3600000).toISOString()};
 const primary={slotNumber:1,position:2,offsetMinutes:15,sourceId:1,questionType:2,captionForm:"context",topicAndHookAngle:"Kỷ niệm radio",
 sampleEnglishCaption:"Which country duet reminds you of a long drive home? Sometimes two voices sound so natural together that the melody stays with you long after you turn off the radio.",
@@ -23,6 +23,12 @@ const link={slotNumber:2,position:1,offsetMinutes:-30,sourceId:1,captionForm:"hy
 sampleEnglishCaption:"The guitar starts softly before the whole band joins in and gives the chorus a lift that makes the song so memorable.",
 alternateForm:"hybrid",alternateComment:"Compare the fiddle and guitar parts in the final chorus. [LINK_BLOG]",alternateTopicAndHookAngle:"Bản thay thế",alternateBlogTopicAndAngle:"Phân tích hòa âm",alternateVisualDirection:"Ảnh nghệ sĩ trong phòng thu",alternateHashtags:["RadioMemories"],
 alternateCaption:"Listen for the fiddle behind the opening guitar and the way the harmony changes as the song moves into its last chorus."};
+const scenePlan = resolveEditorialPlan([{ ...primary, position:1, captionForm:"scene",
+  sampleEnglishCaption:"The band drops out for the last line. All you hear is the harmony." }],
+  {...report,nextDaySlots:[report.nextDaySlots[0]]}, [source],date,now);
+assert.equal(scenePlan.specs[0].strategy,"Engagement");
+assert.match(scenePlan.specs[0].engagementFormat ?? "",/Tình huống gợi liên tưởng/);
+assert.equal(scenePlan.specs[0].isLinkSlot,false);
 // Invalid event cards must switch the whole row, including artwork and caption.
 {
   const eventReport = { ...report, nextDaySlots: [{ ...report.nextDaySlots[0], timeVn: "19:00" }] };
@@ -60,7 +66,7 @@ assert.equal(b.sampleEnglishCaption,primary.sampleEnglishCaption);
 assert.equal(a.timeUtc,"01:00Z");
 assert.equal(a.newsSource,undefined);
 assert.equal(b.newsSource?.url,source.url);
-assert.match(b.captionDirection,/Dẫn một ý ngắn rồi hỏi/);
+assert.match(b.captionDirection,/Dùng một tình huống để độc giả có điều muốn chia sẻ/);
 assert.doesNotMatch(b.captionDirection,/30–50/);
 assert.match(a.sampleEnglishCaption,/#RadioMemories/);
 assert.match(a.visualDirection,/trong phòng thu/);

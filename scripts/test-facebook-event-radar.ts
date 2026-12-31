@@ -89,7 +89,7 @@ assert.match(couples, /Already placed in slots: Denzel Washington[^\n]*missed ye
 assert.match(couples, /"allowedPairs":\["L01:BIRTHDAY","L02:BIRTHDAY","L13:BIRTHDAY"\][^\n]*-PersonName 'Denzel Washington' -Age 72 -Belated/);
 assert.match(couples, /EDITORIAL LENS \[relationships\]/); assert.match(film, /EDITORIAL LENS \[film\]/);
 assert.doesNotMatch(couples + film, /Rose or Carl\?/);
-assert.match(film, /Mary Tyler Moore would have turned 90[^\n]*?Happy heavenly birthday[^\n]*?Line 2 of the caption is the question/);
+assert.match(film, /Mary Tyler Moore would have turned 90[^\n]*?Happy heavenly birthday[^\n]*?Keep the event design on the image/);
 assert.match(film, /birthday · Remembered on their birthday/); assert.doesNotMatch(film, /a warm birthday wish/);
 const tributePost = post({ order: 15, viaId: "v", pageFolder: "Silver Screen Keepsakes", folderName: "015", postedAt: "2026-12-29T03:45:00Z", contentFormat: "tribute", caption: "Clint Eastwood had a thank-you just for his mom.", metrics: { reactions: 2, comments: 0, shares: 0, reach: 0 } as never });
 assert.match(plan("Silver Screen Keepsakes", niches.screen, "launch", [tributePost]), /Tribute series running: Clint Eastwood[^\n]*no extra post/);

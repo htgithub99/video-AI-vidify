@@ -1,5 +1,5 @@
 import { engagementBait, forcedChoice, normalizeCaption } from "./engagementRules.mjs";
-import { storyMatch, storySignals } from "./captionReview.mjs";
+import { readerConcerns, storyMatch, storySignals } from "./captionReview.mjs";
 
 const filled = value => typeof value === "string" && !!value.trim() &&
   !/^(?:unknown|pending|none|n\/a|tbd|chưa rõ|\.\.\.|…)$/i.test(value.trim());
@@ -56,6 +56,9 @@ export function publicationReview(caption, post) {
     add("repeat-paragraph","Có đoạn lặp nguyên văn. Giữ mỗi ý một lần.");
   if (post.role === "Q" && comment.split(/\s+/).length > 2 * caption.split(/\s+/).length)
     add("buried-detail","Đọc riêng caption để kiểm tra xem chi tiết chính có bị dồn xuống bình luận.");
+  const echoesImage = readerConcerns(caption,post.imageText || "").includes("echo");
+  if (echoesImage && !post.imageText?.includes("?"))
+    add("echo-image","Caption lặp chữ trên ảnh. Thử thêm một chi tiết giúp người đọc hiểu điều đang xảy ra.");
   if (post.imageText?.includes("?") && caption.includes("?")) {
     const question = s => normalizeCaption(s).toLowerCase().replace(/[^a-z0-9 ]/g,"").trim();
     if (question(caption.split("?")[0]) === question(post.imageText))

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { chromium } from "playwright";
+import { compile } from "tailwindcss";
 import { growthModes, vnPlanDate } from "../src/features/facebook-pages/lib/pageAnalysisOptions.js";
 import { buildAllGrowthModeBriefs, strategyBrief } from "../src/features/facebook-pages/lib/strategyBrief.js";
 import type { FacebookPage, PageGrowthMode } from "../src/types/facebookVia.js";
@@ -127,6 +128,19 @@ try {
   const button=(name:string)=>page.getByRole("button",{name,exact:true});
   const selected=()=>group.locator('[aria-pressed="true"]').innerText();
   await mount("a");
+  // Include Tailwind's actual display precedence. Role counts alone miss clipped days.
+  const utilities = await compile("@tailwind utilities;");
+  await page.addStyleTag({ content: utilities.build(["grid", "inline-flex", "grid-cols-3", "w-full", "w-1/3", "shrink-0", "min-w-0", "box-border"]) });
+  const dates = page.getByRole("group", { name: "Ngày đăng bài" });
+  for (const width of [636, 320]) {
+    const layout = await dates.evaluate((bar, width) => {
+      bar.style.width = width + "px";
+      const buttons = Array.from(bar.querySelectorAll("button"), b => b.getBoundingClientRect());
+      return { count: buttons.length, overflow: bar.scrollWidth - bar.clientWidth,
+        sameRow: buttons.every(b => b.width > 0 && b.top === buttons[0].top) };
+    }, width);
+    assert.deepEqual(layout, {count: 3, overflow: 0, sameRow: true}, "All posting dates must fit at " + width);
+  }
   await page.evaluate(()=>localStorage.setItem("/a:options", JSON.stringify({offset:1,mode:"auto",mix:{total:1,engagement:0,links:1},newsHours:6})));
   await mount("a");
   assert.equal(await group.getByRole("button").count(),7);

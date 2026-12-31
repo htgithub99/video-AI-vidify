@@ -1,3 +1,4 @@
+import { readerConcerns } from "./captionReview.mjs";
 import { engagementBait } from "./engagementBait.js";
 import { captionRange, editorialGoals, pageTimes, preferContext } from "./pageEditorial.js";
 import {scanKey,movement,linkTiming,checkpoint} from "./smartScan.js";
@@ -213,7 +214,7 @@ export function resolveLinkSlotCommentPair(
   const firstRaw = (slot.sampleFirstComment || "").trim();
   const secondRaw = (slot.sampleSecondComment || "").trim();
   const fallbackDomain = (options?.fallbackDomainHint || "<URL bài blog của Page>").trim();
-  const subject = (options?.subjectLabel || "this story").trim();
+
 
   const placeholder = /\[LINK_BLOG\]/i;
   const firstHasUrl = placeholder.test(firstRaw) || /https?:\/\/\S+/i.test(firstRaw) || /^read\s+more\s*:/i.test(firstRaw);
@@ -225,7 +226,7 @@ export function resolveLinkSlotCommentPair(
       ? firstRaw
       : !secondHasUrl && secondRaw
         ? secondRaw
-        : `Which part of ${subject} surprised you most?`;
+        : "";
 
   const urlHit = /https?:\/\/[^\s"'<>[\]]+/i.exec(rawLinkCandidate)?.[0]?.replace(/[.,;:!?)]+$/, "") || "";
   const openableLinkUrl = urlHit && !urlHit.includes("...") && !urlHit.includes("…") && !urlHit.includes("<") ? urlHit : "";
@@ -236,7 +237,7 @@ export function resolveLinkSlotCommentPair(
   const cleanSeed = rawSeedCandidate.replace(/https?:\/\/\S+/gi, "").replace(/\bread\s+more\s*:/gi, "").trim();
   // Mass mentions (@followers/@everyone) are engagement bait; strip them instead of adding them.
   const withoutMentions = cleanSeed.replace(/@(?:followers|everyone|highlight)\b\s*/gi, "").trim();
-  const normalizedSeedComment = withoutMentions || `Which part of ${subject} surprised you most?`;
+  const normalizedSeedComment = hasRepetitiveYesBaitPhrase(withoutMentions) || readerConcerns(withoutMentions).includes("empty-observation") ? "" : withoutMentions;
 
   return {
     minuteZeroSeedComment: normalizedSeedComment,
@@ -1492,9 +1493,9 @@ export function analyzeFacebookPageStrategy(
     const launch = development.mode === "launch" && development.phase < 5;
     const context = ["news","politics"].includes(audience.topic) || (engagement && engagementIndex % 2 === (contextFirst ? 1 : 0));
     const wordRange = captionRange(strategy,launch,context);
-    const format = engagement ? (context ? "Dẫn bằng chi tiết liên quan rồi mời thảo luận." : "Hỏi ngắn, đủ ngữ cảnh.")
+    const format = engagement ? (context ? "Chọn một chi tiết khiến người đọc muốn góp chuyện." : "Gợi sự đồng cảm bằng nhận xét hoặc câu hỏi tự nhiên.")
       : golden ? "Mở bằng khoảnh khắc cụ thể, ngắt đoạn theo diễn biến và nêu phần đáng đọc thêm."
-      : isLinkSlot ? (isEn ? "Lead with the key fact, end with one honest pointer naming the extra the article adds; link in the comment." : "Đưa giá trị chính lên đầu, kết bằng một câu dẫn trung thực nêu đúng phần bài web có thêm; link trong bình luận.") : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
+      : isLinkSlot ? (isEn ? "Give a complete answer and show what the article adds. Link in the comment." : "Kể trọn ý chính và nêu phần đáng đọc thêm ở vị trí tự nhiên. Đặt link trong bình luận.") : "Kể một cảnh cụ thể, kết nối với trải nghiệm độc giả, không link.";
     return {wordRange,targetDate,engagementFormat,slotNumber:(i+1) as FacebookNextDaySlotPlan["slotNumber"],strategy,timeVn,timeUtc:new Date(targetDate+"T"+timeVn+":00+07:00").toISOString().slice(11,16)+"Z",
       postCategory:resolveWeaponRoleCategory(weaponCode,isLinkSlot),postSequenceRole:strategy,isLinkSlot,weaponCode,weaponTitle:strategy,
       imageSourceMode:"REAL_HD",visualSpec:"",
@@ -1622,7 +1623,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
   const photographicStyle = "Ảnh Facebook và blog phải chân thực như ảnh chụp, ánh sáng và chất liệu tự nhiên, không tranh vẽ hay CGI. Ghi thông tin AI trong metadata, không chèn vào caption.";
   if(slot.strategy) return [page.name,photographicStyle,slot.strategy,slot.targetDate && displayPlanDate(slot.targetDate),slot.timeVn+" VN",slot.weaponTitle,slot.engagementFormat,slot.newsSource && ["Nguồn đối chiếu nội bộ",slot.newsSource.title,sourceLine(slot.newsSource,Date.now()),slot.newsSource.url].join("\n"),"Nguồn ảnh "+slot.imageSourceMode+" · "+(slot.photoCountSuggestion ?? 1)+" tệp · post.json isAiImage="+((slot.imageSourceMode === "REAL_HD" || slot.imageSourceMode.startsWith("AI_")) ? "true" : "false"),slot.topicAndHookAngle,slot.whyOrderAndTiming,slot.visualDirection,slot.layoutReason,slot.captionDirection,captionSourceRule,hashtagRule,caption,slot.firstCommentDirection,slot.sampleFirstComment,slotWebBrief(slot)].filter(Boolean).join("\n\n");
   const category = slot.postCategory ?? resolveWeaponRoleCategory(slot.weaponCode, slot.isLinkSlot);
-  const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (GẮN LINK BLOG TRỄ 10–15 PHÚT + BÌNH LUẬN KÉP)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
+  const roleName = category === "POST" ? (slot.isLinkSlot ? "BÀI POST (LINK BLOG TRONG BÌNH LUẬN)" : "BÀI POST KỂ CHUYỆN (0-LINK)") : "BÀI TƯƠNG TÁC (0-LINK)";
   const linkComments = slot.isLinkSlot
     ? resolveLinkSlotCommentPair(slot, {
         fallbackDomainHint: page.websiteUrl ? `${page.websiteUrl.replace(/\/+$/, "")}/<slug>` : "<URL bài blog của Page>",
@@ -1638,7 +1639,7 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `# LỆNH SẢN XUẤT BÀI #${slot.slotNumber} (${slot.timeVn} VN / ${slot.timeUtc}) — ${page.name}`,
     `- **Phân loại bài:** ${roleName}`,
     `- **Thứ tự & Vai trò chiến thuật:** ${slot.postSequenceRole}`,
-    `- **Chế độ Link:** ${slot.isLinkSlot ? "THẢ BÌNH LUẬN MỞ BÁT Ở PHÚT 0 (KHÔNG @followers, GIỮ 0-LINK QUA VÒNG 15 PHÚT ĐẦU) -> SAU 10–15 PHÚT MỚI THẢ LINK BLOG TRẦN 1 DÒNG (Tuyệt đối 0% từ nhắc đến link/comments trên Caption)" : '100% 0-LINK (Xóa sạch thư mục blog/, đặt blog.status = "none")'}`,
+    `- **Chế độ Link:** ${slot.isLinkSlot ? "Đặt link trong bình luận, giữ trọn ý chính trong caption." : '100% 0-LINK (Xóa sạch thư mục blog/, đặt blog.status = "none")'}`,
     `- **Vũ khí (tham khảo Page mẫu):** ${slot.weaponTitle} (${slot.weaponCode})`,
     `- **Nguồn hình ảnh bắt buộc:** ${AI_SLOT_IMAGE_MODE_LABELS[slot.imageSourceMode]}${photoCountNote} · **Ghi vào \`post.json\`:** \`"isAiImage": ${isAiSlot ? "true" : "false"}\``,
     `- **Chủ đề & Góc đánh tâm lý (Hook):** ${slot.topicAndHookAngle}`,
@@ -1650,16 +1651,17 @@ export function buildSingleAiSlotBriefMarkdown(page: FacebookPage, slot: Faceboo
     `- **Chỉ đạo viết Caption thu hút:** ${slot.captionDirection}`,
     ...(slot.curiosityGapHook ? [`- **Phân vai Tóm tắt minh bạch trên FB → Chiều sâu trên Blog (Chuẩn Luật Meta):** ${slot.curiosityGapHook}`] : []),
     ...(slot.debateClosingQuestion && !isDebateQuestionRedundantInCaption(slot.debateClosingQuestion, caption)
-      ? [`- **Câu hỏi thảo luận cuối bài (Giữ bình luận 15 phút đầu):** ${slot.debateClosingQuestion}`]
+      ? [`- **Gợi ý thảo luận nếu phù hợp:** ${slot.debateClosingQuestion}`]
       : []),
     `- **Caption tiếng Anh mẫu định hướng:**`,
     caption,
     ...(slot.isLinkSlot && linkComments
       ? [
-          `- **Quy trình 2 Bình luận chống bóp Reach:** ${slot.firstCommentDirection}`,
-          `- **Bước 1 — Phút 0 (Bình luận mở bát bằng một câu hỏi thật, không @followers, giữ bài ở dạng 0-Link):**`,
-          linkComments.minuteZeroSeedComment,
-          `- **Bước 2 — Sau 10–15 phút có tương tác đầu: 1 chi tiết mới + lời hứa giá trị cụ thể + "Full story: <URL>" (không rút gọn/chuyển hướng link), đăng xong ghim bình luận này:**`,
+          `- **Cách đặt link:** ${slot.firstCommentDirection}`,
+          ...(!isDebateQuestionRedundantInCaption(linkComments.minuteZeroSeedComment, caption)
+            ? ["- **Bình luận bổ sung nếu phù hợp:**", linkComments.minuteZeroSeedComment]
+            : []),
+          "- **Bình luận chứa link:**",
           linkComments.delayedLinkComment,
         ]
       : [

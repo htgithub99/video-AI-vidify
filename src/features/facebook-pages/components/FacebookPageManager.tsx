@@ -16,6 +16,7 @@ import { cn } from "../../../lib/utils.js";
 import type { FacebookPage, FacebookPageDetailTab, FacebookPageSummaryOption, FacebookPaginatedPagesResult, FacebookPaginatedViasResult, FacebookPost, FacebookSyncOverdueResult, FacebookViaAccountFields, FacebookViaDetail, FacebookViaInput, FacebookViaOpenResult, FacebookViaProfile, FacebookViasGlobalSummary } from "../../../types/facebookVia";
 import { getErrorMessage } from "../../../utils/errorUtils.js";
 import { useFacebookViaWorkspace } from "../hooks/useFacebookViaWorkspace";
+import { useLocalTabBarScroll } from "../hooks/useLocalTabBarScroll.js";
 import { parseFacebookAccountVia, type FacebookViaImportRow } from "../lib/facebookViaParser";
 import { facebookBrandingUrl, requestFacebookViaApi } from "../services/facebookViaApi";
 import { isFacebookPageTabReady, prefetchFacebookPageTab, warmFacebookPageAllTabs } from "../services/facebookPagePrefetch.js";
@@ -805,6 +806,9 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
   const selectedPage = pages.find((page) => page.folderName === selectedPageFolder) || (activeSelectedPage?.folderName === selectedPageFolder ? activeSelectedPage : null);
   const isDeletingVia = selectedVia ? pending[selectedVia.id] === FB_VIA_UI.OP_DELETE : false;
   const isPostsView = Boolean(selectedVia && activeView === FB_VIA_UI.VIEW_POSTS && selectedPageFolder);
+  const { trackRef: pageTabsScrollRef, revealTabElement: revealPageTabElement } = useLocalTabBarScroll(
+    `${selectedVia?.id ?? ""}:${selectedPageFolder ?? ""}:${activePageTab}`,
+  );
   const isPagesFetching = pagesLoading || Boolean(activePagesKey && loadedPagesKey !== activePagesKey);
   const displayPageCount = activePagesKey && loadedPagesKey === activePagesKey ? pagesTotal : (selectedVia?.pageCount ?? 0);
   const handleManualRefresh = () => {
@@ -957,40 +961,43 @@ export default function FacebookPageManager({ currentLang = FB_VIA_UI.LANG_VI }:
                   ) : (
                     <span className={S.POSTS_PAGE_NAME}>{selectedPage?.name || selectedPageFolder}</span>
                   )}
-                  <div className={TS.TAB_GROUP}>
-                    {(
-                      [
-                        { key: FB_VIA_UI.TAB_POSTS, label: t.tabPosts, icon: Newspaper, count: selectedPage?.postCount },
-                        { key: FB_VIA_UI.TAB_BLOGS, label: t.tabBlogs, icon: BookOpen, count: selectedPage?.blogCount },
-                        { key: FB_VIA_UI.TAB_STRATEGY, label: t.tabStrategy, icon: TrendingUp, count: undefined },
-                        { key: FB_VIA_UI.TAB_RULES, label: t.tabWritingRules, icon: ShieldCheck, count: undefined },
-                        { key: FB_VIA_UI.TAB_BRANDING, label: t.tabBranding, icon: Globe2, count: undefined },
-                        { key: FB_VIA_UI.TAB_ADS, label: t.tabAds, icon: Megaphone, count: selectedPage?.adsCount },
-                      ] as const
-                    ).map((tab) => {
-                      const active = activePageTab === tab.key;
-                      const tabTitle = tab.count !== undefined ? FB_VIA_UI.filterCountLabel(tab.label, tab.count) : tab.label;
-                      return (
-                        <Button
-                          key={tab.key}
-                          variant={FB_VIA_UI.UNSTYLED}
-                          type={FB_VIA_UI.TYPE_BUTTON}
-                          aria-pressed={active}
-                          title={tabTitle}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            navigateToPageDetailTab(selectedVia.id, selectedPageFolder, tab.key, () => {
-                              if (tab.key !== FB_VIA_UI.TAB_BLOGS) setBlogJumpRequest(null);
-                              setActivePageTab(tab.key);
-                            });
-                          }}
-                          className={cn(TS.TAB_BTN, active ? TS.TAB_ACTIVE : TS.TAB_IDLE)}>
-                          <tab.icon className={S.ICON_3_5_SHRINK} />
-                          <span className={S.TRUNCATE}>{tab.label}</span>
-                          {tab.count !== undefined && <span className={TS.TAB_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>}
-                        </Button>
-                      );
-                    })}
+                  <div className={TS.TAB_GROUP_SHELL}>
+                    <div ref={pageTabsScrollRef} className={TS.TAB_GROUP}>
+                      {(
+                        [
+                          { key: FB_VIA_UI.TAB_POSTS, label: t.tabPosts, icon: Newspaper, count: selectedPage?.postCount },
+                          { key: FB_VIA_UI.TAB_BLOGS, label: t.tabBlogs, icon: BookOpen, count: selectedPage?.blogCount },
+                          { key: FB_VIA_UI.TAB_STRATEGY, label: t.tabStrategy, icon: TrendingUp, count: undefined },
+                          { key: FB_VIA_UI.TAB_RULES, label: t.tabWritingRules, icon: ShieldCheck, count: undefined },
+                          { key: FB_VIA_UI.TAB_BRANDING, label: t.tabBranding, icon: Globe2, count: undefined },
+                          { key: FB_VIA_UI.TAB_ADS, label: t.tabAds, icon: Megaphone, count: selectedPage?.adsCount },
+                        ] as const
+                      ).map((tab) => {
+                        const active = activePageTab === tab.key;
+                        const tabTitle = tab.count !== undefined ? FB_VIA_UI.filterCountLabel(tab.label, tab.count) : tab.label;
+                        return (
+                          <Button
+                            key={tab.key}
+                            variant={FB_VIA_UI.UNSTYLED}
+                            type={FB_VIA_UI.TYPE_BUTTON}
+                            aria-pressed={active}
+                            title={tabTitle}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                              revealPageTabElement(event.currentTarget);
+                              navigateToPageDetailTab(selectedVia.id, selectedPageFolder, tab.key, () => {
+                                if (tab.key !== FB_VIA_UI.TAB_BLOGS) setBlogJumpRequest(null);
+                                setActivePageTab(tab.key);
+                              });
+                            }}
+                            className={cn(TS.TAB_BTN, active ? TS.TAB_ACTIVE : TS.TAB_IDLE)}>
+                            <tab.icon className={S.ICON_3_5_SHRINK} />
+                            <span className={S.TRUNCATE}>{tab.label}</span>
+                            {tab.count !== undefined && <span className={TS.TAB_COUNT}>{FB_VIA_UI.filterCount(tab.count)}</span>}
+                          </Button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
                 <div className={S.POSTS_TOP_RIGHT}>{renderChromeButton(selectedVia)}</div>

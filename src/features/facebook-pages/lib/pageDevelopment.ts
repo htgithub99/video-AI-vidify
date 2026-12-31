@@ -16,7 +16,7 @@ const volumeAdvice: Record<PageGrowthMode, string> = {
 };
 const launchExperiments = [
   "",
-  "Days 1–3: test subject and question preferences with distinct easy prompts. Record early comments and reactions.",
+  "Days 1–3: try different subjects and openings that are easy to follow. Record early comments and reactions.",
   "Days 4–7: repeat the best-supported theme with a fresh subject, varying one element. With sparse data keep exploring.",
   "Days 8–10: turn a promising theme into a series. Compare shares and comments at 24h.",
   "Days 11–14: reinforce a recognizable series. Review matched 24h/72h results and select a repeatable week-three format.",
@@ -35,8 +35,8 @@ const phases = [
   ["", ""],
   ["Thử các góc nội dung cho từng nhóm độc giả", "Test angles for different readers"],
   ["So sánh phản hồi và chọn chủ đề có tín hiệu tốt", "Compare responses and select promising topics"],
-  ["Mở rộng chủ đề tốt, cân nhắc thử link", "Expand strong topics and assess link readiness"],
-  ["Đối chiếu tương tác với lượt nhấp, chọn hướng tuần 3", "Compare engagement and clicks to plan week 3"],
+  ["Thử góc kể mới cho chủ đề có tín hiệu tốt và tìm hiểu điều độc giả muốn đọc sâu hơn", "Try a fresh angle on a promising topic and identify what readers want to explore further"],
+  ["So sánh phản hồi ở mốc 24h và 72h để chọn hướng cho tuần 3", "Compare responses at 24h and 72h to plan week three"],
   ["Đã hết 14 ngày. Dùng lịch tự động và tổng kết chu kỳ", "Launch complete. Use automatic scheduling and review results"],
 ];
 const goals: Record<Exclude<PageGrowthMode,"launch">,[string,string]> = {
@@ -80,8 +80,11 @@ export function developmentSchedule(posts: readonly FacebookPost[], options: Pag
     : undefined;
   const mix = options.mix ?? suggested;
   const note = options.mix ? (en ? "Custom counts take priority." : "Ưu tiên số bài tự chọn.")
-    : launch && !profile.launchLinkDays.length ? (en ? "No link tests during launch for this topic; links start after day 14." : "Chủ đề này không thử link trong 14 ngày khởi động; link bắt đầu từ ngày 15.")
-    : launch && (elapsed ?? 0) >= profile.launchLinkDays[0]-3 ? (en ? "Test a link on days " + profile.launchLinkDays.join(" and ") + " with 5+ posts measured at 24h and 75% coverage over 30 days." : "Ngày " + profile.launchLinkDays.join(" và ") + " chỉ thử link nếu 30 ngày qua có ít nhất 5 bài đo ở mốc 24h và đạt 75% độ phủ số liệu.") : "";
+    : launch && !profile.launchLinkDays.length ? (en ? "Keep all 14 launch days link-free. From day 15, check the available quota before considering a link." : "Trong 14 ngày Xây Page, tất cả bài đều không gắn link. Từ ngày 15, kiểm tra hạn mức còn lại trước khi cân nhắc gắn link.")
+    : linkTest ? (en ? "Test at most one link, only in an assigned link slot with quota remaining." : "Chỉ thử tối đa một link khi kế hoạch có vị trí dành cho link và còn hạn mức.")
+    : launch && elapsed != null && profile.launchLinkDays.includes(elapsed)
+      ? (en ? "Keep this day link-free. A trial requires at least five 24h samples and 75% measurement coverage over 30 days." : "Ngày này không gắn link vì chưa đủ dữ liệu. Điều kiện thử là có ít nhất 5 bài đo ở mốc 24h và độ phủ số liệu đạt 75% trong 30 ngày qua.")
+    : launch ? (en ? "No link trial is scheduled for this launch day." : "Ngày này không nằm trong lịch thử link của chủ đề.") : "";
   const progress=mode==="launch"?(en?"Active posting days: ":"Số ngày thực đăng · ")+postedDays.size+(en?" · 24h samples (30 days): ":" · Mẫu 24h trong 30 ngày · ")+mature:"";
   const summary = [goal[en ? 1 : 0],progress,note].filter(Boolean).join(". ");
   const details = {
